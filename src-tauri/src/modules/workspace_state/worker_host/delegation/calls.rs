@@ -218,6 +218,19 @@ pub(super) fn worker_call(
             if run.inbox.pending.is_some() {
                 return Err("question_pending".into());
             }
+            // A lost reply may cause the same final report to be sent again.
+            // Keep its revision, history and wake tied to the original delivery.
+            if state == "done"
+                && run.report_state.as_deref() == Some("done")
+                && run.report.as_deref() == Some(message)
+                && run.artifact == file
+                && tasklists
+                    .run_task(&meta.id, &run_id)
+                    .and_then(|id| tasklists.task(&meta.id, id))
+                    .is_some_and(|task| task.reported_run.as_ref() == Some(&run_id))
+            {
+                return Ok(json!({"status":run_status(run), "final":true}));
+            }
             // A name can move to another tab after a report. The approval
             // revision must not match a different worker's report.
             *report_seq = report_seq.checked_add(1).ok_or("revision_overflow")?;

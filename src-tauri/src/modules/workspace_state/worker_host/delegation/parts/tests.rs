@@ -2,6 +2,7 @@ use super::super::super::tests::{host_view, live};
 use super::*;
 use crate::modules::workspace_state::task_list::{Change, Status};
 
+mod completion;
 mod wake;
 
 const SPACE: &str = "s";

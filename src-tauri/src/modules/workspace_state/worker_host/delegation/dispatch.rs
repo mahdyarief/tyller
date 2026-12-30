@@ -15,6 +15,9 @@ fn rows(
     let state = app.state::<PtyState>();
     let space = s.model.spaces().iter().find(|s| s.meta.id == meta.id);
     let own = by.and_then(|run| task_of(list, run));
+    if by.is_some() && own.is_none() {
+        return Vec::new();
+    }
     let ids: Vec<String> = live
         .iter()
         .filter(|(id, r)| {
@@ -68,7 +71,8 @@ fn named<'a>(rows: &'a [Value], name: &Value) -> Result<&'a Value, String> {
 }
 
 /// Accepts a reported result and closes its task.
-fn complete(
+pub(super) fn complete(
+    by: Option<&str>,
     item: &Value,
     args: &Value,
     space: &str,
@@ -77,19 +81,15 @@ fn complete(
     tasklists: &mut tasks::TaskLists,
 ) -> Result<Value, String> {
     let run_id = item["runId"].as_str().ok_or("not_found")?;
-    let r = live.get_mut(run_id).ok_or("not_found")?;
-    if item["revision"] != args["revision"]
-        || r.report.is_none()
-        || r.complete
-        || r.inbox.pending.is_some()
-    {
+    let run = live.get(run_id).ok_or("not_found")?;
+    if args["revision"].as_u64() != Some(u64::from(run.task_revision)) {
         return Err("stale_context".into());
     }
-    tasklists.check_complete(space, run_id)?;
-    r.complete = true;
-    r.updated_at = clock();
+    if by.is_some() && parts::leader(live, tasklists.tasks(space), run_id).as_deref() != by {
+        return Err("not_your_part".into());
+    }
+    tasklists.complete_run(space, run_id, live, clock())?;
     tasks.touch(space);
-    tasklists.complete_run(space, run_id, live, clock());
     Ok(json!({"status":"complete"}))
 }
 
@@ -236,7 +236,7 @@ pub(super) fn dispatch_scoped(
                 "agent_status" => return named(&found, &args["name"]).cloned(),
                 "task_complete" => {
                     let item = named(&found, &args["name"])?;
-                    return complete(item, args, &meta.id, live, tasks, tasklists);
+                    return complete(Some(&run_id), item, args, &meta.id, live, tasks, tasklists);
                 }
                 "agent_stop" => {
                     let id = named(&found, &args["name"])?["runId"].as_str();
@@ -307,6 +307,7 @@ pub(super) fn dispatch_scoped(
         let split = parts::offered(&team, list, task);
         let own = parts::rows(live, list, task);
         let run = live.get_mut(&run_id).ok_or("stale_context")?;
+        let previous = run.task_revision;
         let mut answer = worker_call(
             op,
             &args,
@@ -322,7 +323,9 @@ pub(super) fn dispatch_scoped(
                 all.for_each(|ops| ops.extend(parts::OPS.map(|op| json!(op))));
             }
             "task_list" if !own.is_empty() => answer["tasks"] = json!(own),
-            "task_report" => parts::pass_on(live, leader, &run_id, task),
+            "task_report" if run.task_revision != previous => {
+                parts::pass_on(live, leader, &run_id, task)
+            }
             _ => (),
         }
         return Ok(answer);
@@ -448,7 +451,7 @@ pub(super) fn dispatch_scoped(
                 }
                 return Ok(json!({"status":"pending_confirmation","id":key}));
             }
-            complete(item, args, &meta.id, live, tasks, tasklists)
+            complete(None, item, args, &meta.id, live, tasks, tasklists)
         }
         _ => Err("unsupported".into()),
     }

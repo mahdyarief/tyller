@@ -25,9 +25,9 @@ pub(in super::super) fn worker_view(
         if !run.complete {
             running = true;
         }
-        let reported = task.reported_run.as_deref() == Some(run_id.as_str())
-            || matches!(run.report_state.as_deref(), Some("done") | Some("failed"));
-        if !reported {
+        // A live worker may have asked another question since a saved result.
+        // Failed still permits an explicit cancellation or takeover.
+        if !run.has_reported() || run.inbox.pending.is_some() {
             reported_all = false;
         }
     }
