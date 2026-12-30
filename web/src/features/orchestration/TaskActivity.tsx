@@ -103,10 +103,31 @@ export function entryLine(entry: Entry): [who: string, what: string] {
   }
 }
 
+/** Match QuestionRow::line exactly so a later decision cannot rewrite history. */
+function displayText(entry: Entry, task: TaskItem) {
+  if (entry.kind !== "answer" || entry.by !== "person" || entry.outcome)
+    return entry.text;
+  // Rust debug strings escape e.g. combining marks and emoji joiners.
+  // Skip escaped backslashes so a literal Unicode escape stays literal.
+  const line = entry.text?.replace(/\\\\|\\u\{([a-f0-9]{1,6})\}/g, (s, hex) => {
+    const code = Number.parseInt(hex, 16);
+    return code > 127 && code <= 0x10ffff ? String.fromCodePoint(code) : s;
+  });
+  for (const { id, question, answer } of task.decision?.questions ?? []) {
+    if (!answer) continue;
+    const value = answer.text
+      ? JSON.stringify(answer.text)
+      : `[${answer.selected.map((s) => JSON.stringify(s)).join(", ")}]`;
+    if (line === `[${id}] ${JSON.stringify(question)} ${value}`)
+      return `${question}\n${answer.text ?? `• ${answer.selected.join("\n• ")}`}`;
+  }
+  return entry.text;
+}
+
 function Row(props: {
   entry: Entry;
   scope: WorkerSession["scope"];
-  task: number;
+  task: TaskItem;
   source?: MessageSource;
   now: number /** The entry before says the same. */;
   repeats: boolean;
@@ -126,7 +147,7 @@ function Row(props: {
           {formatTaskTime(props.entry.at, props.now, false)}
         </time>
       </p>
-      <Show when={!props.repeats && props.entry.text}>
+      <Show when={!props.repeats && displayText(props.entry, props.task)}>
         {(text) => (
           <Show
             when={props.entry.kind === "links"}
@@ -152,7 +173,7 @@ function Row(props: {
       <Show when={props.entry.images}>
         <TaskEvidenceMessage
           scope={props.scope}
-          task={props.task}
+          task={props.task.id}
           entry={props.entry}
           source={props.source}
         />
@@ -268,7 +289,7 @@ export default function TaskActivity(props: {
           {(entry) => (
             <Row
               entry={entry()}
-              task={props.task.id}
+              task={props.task}
               scope={props.session.scope}
               source={activity()?.sources?.find((s) => s.entry === entry().id)}
               now={now()}

@@ -118,3 +118,63 @@ it("shows a comment, why it has no reply, and the reply as formatted text", asyn
   expect(rows()[1]).toContain("The Coordinator could not reply.");
   await waitFor(() => expect(screen.getByText("Done").tagName).toBe("STRONG"));
 });
+
+it("matches only the recorded personal answers to saved question rows", async () => {
+  const cols = '[cols] "Which columns?" ["Date", "Name, ref."]';
+  const where = '[where] "Where?" "C:\\\\QA \\"cafe\\u{301}\\" 👩\\u{200d}💻"';
+  const old = '[where] "Where?" "Archive"';
+  const answer = (id: number, text: string) =>
+    entry(id, { kind: "answer", by: "person", text });
+  const history = [
+    answer(1, cols),
+    answer(2, where),
+    answer(3, old),
+    entry(4, { kind: "comment", by: "person", text: cols }),
+    entry(5, { kind: "answer", text: cols }),
+    { ...answer(6, cols), outcome: "changes_requested" },
+    answer(7, '[where] "Where?" "\\u{ffffff}"'),
+  ];
+  request.mockResolvedValue(reply(history));
+  const destination = 'C:\\QA "cafe\u0301" 👩‍💻';
+  const update = show({
+    ...task(1),
+    decision: {
+      revision: 1,
+      question: "Export",
+      choices: [],
+      confirm: false,
+      questions: [
+        {
+          id: "where",
+          revision: 1,
+          question: "Where?",
+          choices: [],
+          multiple: false,
+          allowText: true,
+          answer: { selected: [], text: destination },
+        },
+        {
+          id: "cols",
+          revision: 1,
+          question: "Which columns?",
+          choices: ["Name, ref.", "Date"],
+          multiple: true,
+          allowText: false,
+          answer: { selected: ["Date", "Name, ref."] },
+        },
+      ],
+    },
+  });
+  await waitFor(() => expect(rows()).toHaveLength(7));
+  expect(rows()[0]).toContain("Which columns?\n• Date\n• Name, ref.");
+  expect(rows()[1]).toContain(`Where?\n${destination}`);
+  expect(rows()[2]).toContain(old);
+  for (const index of [3, 4, 5]) expect(rows()[index]).toContain(cols);
+  expect(rows()[6]).toContain("\\u{ffffff}");
+  expect(history[0].text).toBe(cols);
+  expect(history[1].text).toBe(where);
+  update(task(1));
+  expect(rows()[0]).toContain(cols);
+  expect(rows()[1]).toContain(where);
+  expect(request).toHaveBeenCalledOnce();
+});
