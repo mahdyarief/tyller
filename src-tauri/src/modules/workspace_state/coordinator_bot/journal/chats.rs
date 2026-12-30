@@ -428,17 +428,7 @@ impl Index {
                 }
             }
         }
-        if matches!(r.item, ChatItem::EngineChanged { .. })
-            || matches!(&r.item,ChatItem::Turn{state:TurnState::Running, reason,..} if reason.as_deref()!=Some("continuing"))
-        {
-            for cut in &self.restart.interrupted {
-                if r.turn.as_ref().is_none_or(|t| {
-                    t != &cut.turn && self.routes.turn(t) == self.routes.turn(&cut.turn)
-                }) {
-                    self.pending_rows.remove(&cut.turn);
-                }
-            }
-        }
+        self.retire_previous(r);
         let Some(turn) = &r.turn else { return };
         pos.room = self.routes.number(self.routes.turn(turn));
         if let ChatItem::Turn { state, .. } = r.item {

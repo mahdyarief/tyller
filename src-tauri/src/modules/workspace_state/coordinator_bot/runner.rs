@@ -269,7 +269,10 @@ impl Writer {
                     .iter()
                     .position(|j| j.key.turn == turn)
                     .ok_or(STALE)?;
-                self.state(&turn, TurnState::Cancelled, None)?;
+                // A waiting Continue has no new journal turn to cancel.
+                if !self.queue[index].continuing {
+                    self.state(&turn, TurnState::Cancelled, None)?;
+                }
                 self.queue.remove(index);
             }
             ChatAction::ContinueWorker { .. }

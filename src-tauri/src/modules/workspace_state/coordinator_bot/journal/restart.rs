@@ -153,11 +153,7 @@ impl History {
                 );
             }
             Running => {
-                self.interrupted.retain(|cut| {
-                    cut.turn != *turn
-                        && (reason.as_deref() == Some("continuing")
-                            || routes.turn(&cut.turn) != routes.turn(turn))
-                });
+                self.interrupted.retain(|cut| cut.turn != *turn);
                 if reason.as_deref() == Some("stopping") {
                     self.stopping.insert(turn.clone());
                 } else {
@@ -288,6 +284,38 @@ impl Writer {
 }
 
 impl Index {
+    pub(super) fn retire_previous(&mut self, r: &ChatRecord) {
+        // A stop or an approval changes the state of a live turn. Neither
+        // supersedes an unrelated decision that moved into the same chat.
+        let fresh = matches!(
+            r.item,
+            ChatItem::Turn {
+                state: TurnState::Running,
+                ..
+            }
+        ) && r.turn.as_ref().is_some_and(|turn| {
+            matches!(
+                self.states.get(turn),
+                Some(TurnState::Accepted | TurnState::Queued)
+            )
+        });
+        if matches!(r.item, ChatItem::EngineChanged { .. }) || fresh {
+            for cut in &self.restart.interrupted {
+                if r.turn.as_ref().is_none_or(|t| {
+                    t != &cut.turn && self.routes.turn(t) == self.routes.turn(&cut.turn)
+                }) {
+                    self.pending_rows.remove(&cut.turn);
+                }
+            }
+        }
+        let Some(turn) = &r.turn else { return };
+        if fresh {
+            self.restart
+                .interrupted
+                .retain(|cut| self.routes.turn(&cut.turn) != self.routes.turn(turn));
+        }
+    }
+
     pub(super) fn valid_change(&self, r: &ChatRecord) -> bool {
         if let ChatItem::Choice { pending, .. } = r.item {
             return r.turn.is_none()

@@ -267,6 +267,14 @@ export function EngineSelector(props: {
         stamp: before,
       });
     } catch (error) {
+      if (String(error).includes("continue_required")) {
+        setExpected(undefined);
+        setNotice(
+          "Continue interrupted replies in Conversations before switching agents.",
+        );
+        props.refresh();
+        return;
+      }
       if (String(error).includes("effort_refused")) {
         setExpected(undefined);
         setNotice(

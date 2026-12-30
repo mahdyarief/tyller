@@ -198,6 +198,9 @@ impl Writer {
         model: Option<String>,
     ) -> Result<ChatReply, String> {
         let snapshot = self.idle_snapshot(c)?;
+        if self.cut_for_owner()?.is_some() {
+            return Err("continue_required".into());
+        }
         let policy = policy(host, c, engine, model)?;
         let routes = self.journal.routes()?;
         let chat = self.address().to_owned();
@@ -257,6 +260,9 @@ impl Writer {
         sharing: Sharing,
     ) -> Result<(), String> {
         let snapshot = self.idle_snapshot(c)?;
+        if self.cut_for_owner()?.is_some() {
+            return Err("continue_required".into());
+        }
         let review = self.selection.review.as_ref().ok_or(STALE)?;
         if review.chat != self.address()
             || review.digest != self.memory.snapshot(c, host)?.0

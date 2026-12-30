@@ -93,7 +93,9 @@ impl Writer {
     pub(super) fn invalidate(&mut self, host: &dyn Host) -> Result<(), String> {
         self.stop_all(host)?;
         while let Some(job) = self.queue.pop_front() {
-            self.state(&job.key.turn, TurnState::Cancelled, None)?;
+            if !job.continuing {
+                self.state(&job.key.turn, TurnState::Cancelled, None)?;
+            }
         }
         Ok(())
     }

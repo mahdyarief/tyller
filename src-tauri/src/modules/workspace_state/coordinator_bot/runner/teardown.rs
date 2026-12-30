@@ -76,14 +76,16 @@ pub(crate) fn permissions_changed(app: &AppHandle) {
             if job.authorized(app) {
                 return true;
             }
-            cancelled.push(job.key.turn.clone());
+            cancelled.push((job.key.turn.clone(), job.continuing));
             false
         });
         if cancelled.is_empty() {
             continue;
         }
-        for turn in cancelled {
-            let _ = w.state(&turn, TurnState::Cancelled, Some(STALE.into()));
+        for (turn, continuing) in cancelled {
+            if !continuing {
+                let _ = w.state(&turn, TurnState::Cancelled, Some(STALE.into()));
+            }
         }
         let space = w.space.clone();
         let change = w.refresh();

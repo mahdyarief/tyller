@@ -443,3 +443,58 @@ fn legacy_clear_marker_releases_the_queue_without_mixing_context() {
         .is_empty());
     assert_eq!(f.starts.load(SeqCst), 2);
 }
+
+#[test]
+fn withdrawing_a_waiting_continuation_keeps_both_decisions_and_the_writer() {
+    let f = Fixture::new();
+    let side = crash_pair(&f, true);
+    let view = snapshot(&f, &side);
+    let pending = view.chats.unwrap().interruptions.unwrap();
+    let engine = f.catalog().into_iter().find(|e| *e != view.engine).unwrap();
+    assert_eq!(
+        call(
+            &f,
+            &side,
+            false,
+            ChatAction::SelectEngine {
+                engine,
+                generation: 1
+            }
+        )
+        .err()
+        .as_deref(),
+        Some("continue_required")
+    );
+    let turn = pending[0].0.clone();
+    let resume = || ChatAction::ContinueReply {
+        generation: 1,
+        turn: turn.clone(),
+    };
+    {
+        let mut guard = f.slot.lock().unwrap();
+        let w = guard.as_mut().unwrap();
+        let mut send = |action| w.route(Some(side.clone()), &*f, f.context(false), action);
+        send(resume()).unwrap();
+        send(stop(&turn)).unwrap();
+        assert!(!w.blocked);
+    }
+    reopen(&f);
+    assert_eq!(
+        snapshot(&f, &side).chats.unwrap().interruptions.unwrap(),
+        pending
+    );
+    let mut guard = f.slot.lock().unwrap();
+    let w = guard.as_mut().unwrap();
+    w.route(Some(side.clone()), &*f, f.context(false), resume())
+        .unwrap();
+    w.state(&turn, TurnState::Running, Some("continuing".into()))
+        .unwrap();
+    w.mark_stopping(&turn).unwrap();
+    w.state(&turn, TurnState::Cancelled, None).unwrap();
+    drop(guard);
+    reopen(&f);
+    assert_eq!(
+        snapshot(&f, &side).chats.unwrap().interruptions.unwrap(),
+        pending[1..]
+    );
+}
