@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TaskSuggestions } from "../../TaskSuggestions";
@@ -23,20 +29,41 @@ vi.mock("@/core/state", () => ({
 
 const alpha = space("a", "Alpha");
 const beta = space("b", "Beta");
-const asking = (id: number, title: string, evidence = "r:1", more: Partial<BoardTask> = {}) =>
-  task(id, title, { status: "needs_you", reason: "question", attention: "question", runs: ["r"], evidence, ...more });
+const asking = (
+  id: number,
+  title: string,
+  evidence = "r:1",
+  more: Partial<BoardTask> = {},
+) =>
+  task(id, title, {
+    status: "needs_you",
+    reason: "question",
+    attention: "question",
+    runs: ["r"],
+    evidence,
+    ...more,
+  });
 let replies: Record<string, () => Promise<BoardReply> | BoardReply>;
 let publish: (id: string, revision: number) => void;
 let connect: (token: string | undefined) => void;
 
 beforeEach(() => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   localStorage.clear();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 767px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   const [topics, setTopics] = createSignal<Record<string, unknown>>({});
   const [token, setToken] = createSignal<string | undefined>("one");
   stream.topic = (name) => topics()[name];
   stream.token = token;
   publish = (id, revision) => {
-    setTopics((old) => ({ ...old, [`workers:${id}`]: { activationEpoch: 1, revision } }));
+    setTopics((old) => ({
+      ...old,
+      [`workers:${id}`]: { activationEpoch: 1, revision },
+    }));
     flush();
   };
   connect = (next) => {
@@ -45,17 +72,31 @@ beforeEach(() => {
   };
   replies = {
     a: () => boardReply([asking(1, "Export")]),
-    b: () => boardReply([task(1, "Import", { status: "waiting", attention: "review", runs: ["x"] })]),
+    b: () =>
+      boardReply([
+        task(1, "Import", {
+          status: "waiting",
+          attention: "review",
+          runs: ["x"],
+        }),
+      ]),
   };
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
 function open(spaces: BoardSpace[] = [alpha, beta], spaceId?: string) {
   const [shown, setSpaces] = createSignal(spaces);
-  const calls = { switchSpace: vi.fn(), openTask: vi.fn(), close: vi.fn(), showWindow: vi.fn(async () => null) };
+  const calls = {
+    switchSpace: vi.fn(),
+    openTask: vi.fn(),
+    close: vi.fn(),
+    showWindow: vi.fn(async () => null),
+  };
   render(() => (
     <TaskBoard
       spaces={shown()}
@@ -63,15 +104,19 @@ function open(spaces: BoardSpace[] = [alpha, beta], spaceId?: string) {
       currentKey={alpha.key}
       off={[]}
       paired={false}
-      view={{}}
-      send={(async (request: { spaceId: string }) => replies[request.spaceId]()) as never}
+      view={{ column: "done" }}
+      send={
+        (async (request: { spaceId: string }) =>
+          replies[request.spaceId]()) as never
+      }
       {...calls}
     />
   ));
   return { ...calls, setSpaces };
 }
 const strip = () => screen.queryByRole("region", { name: "Suggestions" });
-const items = () => [...(strip()?.querySelectorAll("li") ?? [])].map((item) => item.textContent);
+const items = () =>
+  [...(strip()?.querySelectorAll("li") ?? [])].map((item) => item.textContent);
 const button = (name: string) => screen.findByRole("button", { name });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
 
@@ -81,7 +126,13 @@ it("suggests over all Spaces with their names, and over one without", async () =
   await vi.waitFor(() => expect(items()).toHaveLength(2));
   expect(items()[0]).toContain("Alpha · Asks a question you have not answered");
   expect(items()[1]).toContain("Beta · Its result is not reviewed yet");
-  fireEvent.click(within(screen.getByRole("group", { name: "Spaces" })).getByRole("button", { name: /^Beta/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Filter by Space/ }));
+  fireEvent.click(
+    within(await screen.findByRole("group", { name: "Spaces" })).getByRole(
+      "button",
+      { name: /^Beta/ },
+    ),
+  );
   flush();
   expect(items()).toHaveLength(1);
   expect(items()[0]).toContain("#1 Import");
@@ -104,7 +155,8 @@ it("opens the task in its own Space from the keyboard's buttons", async () => {
 it("follows the board feed", async () => {
   open([alpha]);
   await button("Open #1 Export");
-  replies.a = () => boardReply([task(1, "Export", { status: "done" }), task(2, "Later")]);
+  replies.a = () =>
+    boardReply([task(1, "Export", { status: "done" }), task(2, "Later")]);
   publish("a", 2);
   await button("Open #2 Later");
   expect(items()).toHaveLength(1);
@@ -112,12 +164,17 @@ it("follows the board feed", async () => {
 });
 
 it("keeps a dismissal until the worker asks again, and moves the focus on", async () => {
-  replies.a = () => boardReply([asking(1, "Export"), asking(2, "Upload", "s:1")]);
+  replies.a = () =>
+    boardReply([asking(1, "Export"), asking(2, "Upload", "s:1")]);
   open([alpha]);
   fireEvent.click(await button("Dismiss #1 Export"));
   flush();
   expect(items()).toHaveLength(1);
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open #2 Upload" })));
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Open #2 Upload" }),
+    ),
+  );
   publish("a", 2);
   await settle();
   expect(items()).toHaveLength(1);
@@ -128,7 +185,12 @@ it("keeps a dismissal until the worker asks again, and moves the focus on", asyn
 
 it("shares a dismissal with the Tasks page under it, both ways", async () => {
   const run = (runId: string): Run => ({
-    runId, tabName: "w", status: "question", revision: 9, questionRevision: 1, canTakeover: false,
+    runId,
+    tabName: "w",
+    status: "question",
+    revision: 9,
+    questionRevision: 1,
+    canTakeover: false,
   });
   // The second task has two workers that ask; their order says nothing.
   const both = asking(2, "Upload", "s:1,t:1", { runs: ["t", "s"] });
@@ -139,16 +201,24 @@ it("shares a dismissal with the Tasks page under it, both ways", async () => {
     runs: () => [run("t"), run("s"), run("r")],
     error: () => "",
   } as unknown as WorkerSession;
-  const page = render(() => <TaskSuggestions session={session} onOpen={vi.fn()} />);
-  fireEvent.click(within(page.container).getByRole("button", { name: "Dismiss #1 Export" }));
+  const page = render(() => (
+    <TaskSuggestions session={session} onOpen={vi.fn()} />
+  ));
+  fireEvent.click(
+    within(page.container).getByRole("button", { name: "Dismiss #1 Export" }),
+  );
   flush();
   open([alpha]);
   const dismiss = await vi.waitFor(() => {
-    const found = document.querySelector<HTMLElement>('[role="dialog"] [aria-label="Dismiss #2 Upload"]');
+    const found = document.querySelector<HTMLElement>(
+      '[role="dialog"] [aria-label="Dismiss #2 Upload"]',
+    );
     if (!found) throw new Error("not on the board yet");
     return found;
   });
-  expect(document.querySelector('[role="dialog"] [aria-label="Dismiss #1 Export"]')).toBeNull();
+  expect(
+    document.querySelector('[role="dialog"] [aria-label="Dismiss #1 Export"]'),
+  ).toBeNull();
   fireEvent.click(dismiss);
   flush();
   expect(document.querySelector('[aria-label="Suggestions"]')).toBeNull();
@@ -163,12 +233,23 @@ it("hides what it last knew after a restart, until each Space is read again", as
   // The cards stay, as before.
   expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
   let answer: ((reply: BoardReply) => void) | undefined;
-  replies.b = () => new Promise((resolve) => { answer = resolve; });
+  replies.b = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
   connect("two");
   await button("Open #1 Export in Alpha");
   expect(items()).toHaveLength(1);
   await vi.waitFor(() => expect(answer).toBeTruthy());
-  answer?.(boardReply([task(1, "Import", { status: "waiting", attention: "review", runs: ["x"] })]));
+  answer?.(
+    boardReply([
+      task(1, "Import", {
+        status: "waiting",
+        attention: "review",
+        runs: ["x"],
+      }),
+    ]),
+  );
   await button("Open #1 Import in Beta");
 });
 
@@ -186,17 +267,60 @@ it("hides a Space whose read fails, and one that has not answered in a new run",
 });
 
 it("suggests nothing for a run that ended without a result", async () => {
-  replies.a = () => boardReply([task(1, "Export", { status: "waiting", attention: "exited", updatedAt: Date.now() })]);
+  replies.a = () =>
+    boardReply([
+      task(1, "Export", {
+        status: "waiting",
+        attention: "exited",
+        updatedAt: Date.now(),
+      }),
+    ]);
   open([alpha]);
   await button("Export");
   expect(strip()).toBeNull();
 });
 
-it("stays one row that scrolls sideways on a narrow screen", async () => {
+it("puts suggestions below the visible cards and keeps the same number from another Space", async () => {
   open();
   await button("Open #1 Import in Beta");
-  const list = within(screen.getByRole("region", { name: "Suggestions" })).getByRole("list");
-  expect(list.classList).toContain("overflow-x-auto");
-  expect(list.classList).not.toContain("flex-wrap");
-  expect(within(list).getAllByRole("listitem")[0].classList).toContain("max-md:min-w-64");
+  fireEvent.click(screen.getByRole("radio", { name: "Working 1" }));
+  flush();
+  expect(items()).toHaveLength(1);
+  expect(items()[0]).toContain("#1 Export");
+  expect(strip()?.closest("[data-column]")?.getAttribute("data-column")).toBe(
+    "working",
+  );
+  const work = screen.getByRole("button", { name: "Import" });
+  expect(
+    work.compareDocumentPosition(
+      screen.getByRole("region", { name: "Suggestions" }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Needs you 1" }));
+  flush();
+  expect(items()).toHaveLength(1);
+  expect(items()[0]).toContain("#1 Import");
+});
+
+it("keeps the next backlog item reachable until its card has actually been shown", async () => {
+  vi.unstubAllGlobals();
+  replies.a = () =>
+    boardReply(
+      Array.from({ length: 51 }, (_, i) => task(i + 1, `Feature ${i + 1}`)),
+    );
+  open([alpha]);
+  await button("Open #51 Feature 51");
+  expect(items()).toHaveLength(1);
+  fireEvent.click(await button("Show 1 more"));
+  flush();
+  await button("Feature 51");
+  expect(strip()).toBeNull();
+});
+
+it("shows no repeated suggestion when the desktop already displays every candidate", async () => {
+  vi.unstubAllGlobals();
+  open();
+  await button("Export");
+  await button("Import");
+  expect(strip()).toBeNull();
 });

@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@solidjs/testing-library";
+import { afterEach, expect, it, vi } from "vitest";
+import BoardColumn from "../BoardColumn";
+import type { BoardTask } from "../boardRequests";
+import { COLUMNS, columnOf } from "../boardState";
+import { cardEvidence } from "../cardEvidence";
+import { space, task } from "./fixtures";
+
+afterEach(cleanup);
+
+function show(row: BoardTask) {
+  const open = vi.fn();
+  const card = { key: `a:${row.id}`, space: space("a", "Alpha"), task: row };
+  const column = COLUMNS.find(({ id }) => id === columnOf(row));
+  if (!column) throw new Error("No column for task");
+  render(() => (
+    <BoardColumn
+      column={column}
+      cards={[card]}
+      current
+      showSpace
+      now={181000}
+      minute={180000}
+      view={{ limit: 0, top: 0 }}
+      ready
+      open={open}
+    />
+  ));
+  const title = screen.getByRole("button");
+  expect(title.textContent).toContain(row.title);
+  return { open, card, title, item: within(screen.getByRole("listitem")) };
+}
+
+it("puts the current phase first without repeating Running or clipping a long title", () => {
+  const { item, title } = show(
+    task(
+      1,
+      "Check the export for files with long names and spaces in the destination folder",
+      {
+        status: "in_progress",
+        run: { active: true, startedAt: 1000 },
+        phases: [
+          { name: "execute", done: true, now: false },
+          { name: "review", done: false, now: true },
+        ],
+        agent: { name: "oak", provider: "codex", model: "gpt-5" },
+      },
+    ),
+  );
+  expect(title.className).not.toMatch(/truncate|line-clamp/);
+  expect(item.getByText("Review").getAttribute("aria-current")).toBe("step");
+  expect(item.queryByText("Execute")).toBeNull();
+  expect(item.queryByText("Running")).toBeNull();
+  expect(item.getByText(/oak · codex · gpt-5/i)).toBeTruthy();
+  expect(item.getByText("for 3:00")).toBeTruthy();
+  expect(item.getByText("Alpha")).toBeTruthy();
+});
+
+it("opens a real question and its impact for review without acting on the recommendation", () => {
+  const question = "Include archived lists?";
+  const { item, open, title, card } = show(
+    task(7, "Export lists as CSV", {
+      status: "needs_you",
+      attention: "asked",
+      note: "Archived records will be included in every export.",
+      decision: {
+        revision: 3,
+        question,
+        choices: ["Include", "Skip"],
+        recommended: "Include",
+        confirm: true,
+      },
+    }),
+  );
+  expect(item.getByText(question)).toBeTruthy();
+  expect(item.getByText(/Archived records/)).toBeTruthy();
+  expect(item.queryByText("Include")).toBeNull();
+  expect(
+    item.getByRole("button", {
+      name: "Review options for Export lists as CSV",
+    }),
+  ).toBe(title);
+  fireEvent.click(item.getByText("Review options"));
+  expect(open.mock.calls).toEqual([[card]]);
+});
+
+it("keeps a new request actionable when an older question already has an answer", () => {
+  const { item } = show(
+    task(1, "Publish", {
+      status: "needs_you",
+      attention: "approval",
+      note: "Review the additional worker",
+      decision: {
+        revision: 1,
+        question: "Keep the draft?",
+        choices: ["Yes", "No"],
+        confirm: false,
+        answer: "Yes",
+      },
+    }),
+  );
+  expect(item.queryByText("Keep the draft?")).toBeNull();
+  expect(item.getByText("Waiting for approval")).toBeTruthy();
+  expect(item.getByText("Review request")).toBeTruthy();
+});
+
+it("keeps failures in Working and leaves empty Needs you neutral", () => {
+  const { item } = show(
+    task(3, "Build", {
+      status: "waiting",
+      attention: "failed",
+      note: "Compiler failed",
+    }),
+  );
+  expect(item.getByText("Failed")).toBeTruthy();
+  expect(item.getByText("Compiler failed")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Working" })).toBeTruthy();
+  render(() => (
+    <BoardColumn
+      column={COLUMNS[2]}
+      cards={[]}
+      current
+      showSpace={false}
+      now={0}
+      minute={0}
+      view={{ limit: 0, top: 0 }}
+      ready
+      open={vi.fn()}
+    />
+  ));
+  const empty = screen.getByRole("region", { name: "Needs you" });
+  expect(empty.className).not.toMatch(/amber|decision/);
+  expect(within(empty).getByRole("heading").className).not.toMatch(
+    /amber|decision/,
+  );
+  expect(within(empty).getByText("Nothing needs you.")).toBeTruthy();
+});
+
+it("separates a retained worktree from the test verdict and never infers success from Done", () => {
+  const { item } = show(
+    task(1, "Export CSV", {
+      status: "done",
+      checked: true,
+      checkout: {
+        task: 2,
+        path: "/repo/feature",
+        branch: "feature",
+        base: null,
+        integrationRef: null,
+        dirty: false,
+        state: "bound",
+        history: [
+          {
+            reason: "The task is still open.",
+            removed: false,
+            branchKept: true,
+            tip: "abc",
+            at: 1000,
+          },
+        ],
+      },
+    }),
+  );
+  expect(item.getByText("Not checked")).toBeTruthy();
+  expect(item.getByText(/Worktree retained for task #2/)).toBeTruthy();
+  expect(item.queryByText(/passed|still open/i)).toBeNull();
+});
+
+it.each([
+  [{ testOutcome: "passed" }, "Tests passed", true, false],
+  [
+    { testPolicy: "investigation", testOutcome: "untested" },
+    "Untested",
+    false,
+    false,
+  ],
+  [
+    { testPolicy: "not_applicable", testOutcome: "not_applicable" },
+    "Not applicable",
+    false,
+    false,
+  ],
+  [
+    { testOutcome: "passed", testCounts: { passed: 0, total: 0 } },
+    "Not checked",
+    false,
+    false,
+  ],
+  [{ combined: true, testPolicy: "must_pass" }, "Not checked", false, false],
+  [
+    {
+      combined: true,
+      testOutcome: "failed",
+      testCounts: { passed: 2, total: 3 },
+    },
+    "Tests failed (2/3 passed)",
+    false,
+    true,
+  ],
+  [
+    { combined: true, reviewResult: "failed" },
+    "Review failed · Not checked",
+    false,
+    true,
+  ],
+  [
+    { combined: true, reviewResult: "unchecked" },
+    "Review incomplete · Not checked",
+    false,
+    false,
+  ],
+  [
+    {
+      combined: true,
+      reviewResult: "passed",
+      testCounts: { passed: 12, total: 12 },
+      testOutcome: "passed",
+    },
+    "Review passed · 12/12 tests passed",
+    true,
+    false,
+  ],
+] as const)(
+  "reports only the evidence present in %j",
+  (more, text, passed, failed) => {
+    expect(
+      cardEvidence(task(1, "Export", { status: "done", ...more })),
+    ).toMatchObject({ text, passed, failed });
+  },
+);
+
+it("keeps a pending decision visible even without a separate attention field", () => {
+  const { item } = show(
+    task(1, "Export", {
+      status: "needs_you",
+      decision: {
+        question: "Start export?",
+        revision: 4,
+        choices: ["Start", "Change"],
+        confirm: false,
+      },
+    }),
+  );
+  expect(screen.getByRole("region", { name: "Needs you" })).toBeTruthy();
+  expect(item.getByText("Start export?")).toBeTruthy();
+});
+
+it("reports both a successful test run and a negative review without a success accent", () => {
+  const { item } = show(
+    task(5, "Validate the merge", {
+      status: "waiting",
+      combined: true,
+      reviewResult: "failed",
+      testPolicy: "must_pass",
+      testCounts: { passed: 3, total: 3 },
+      testOutcome: "passed",
+    }),
+  );
+  expect(item.getByText("Combined · Tests must pass")).toBeTruthy();
+  const verdict = item.getByText("Review failed · 3/3 tests passed");
+  expect(verdict.className).not.toContain("--board-pass");
+});
