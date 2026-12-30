@@ -1,8 +1,11 @@
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
+import { Disclosure } from "@/ui/disclosure";
 import { MenuActions } from "@/ui/menu-items";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { ClampedText } from "../ClampedText";
 import { MoreMenu } from "../MoreMenu";
 import { startReason } from "../StartWait";
+import { TaskPhases } from "../TaskFlow";
 import { type Step, TaskLines } from "../TaskLines";
 import { TaskPill, workerLabel } from "../TaskPill";
 import { reviewNote } from "../taskReviews";
@@ -103,7 +106,7 @@ export function TaskCard(
       run,
       finished,
       report,
-      result: task?.status === "done" ? task.note?.trim() : undefined,
+      result: task?.status === "done" ? task.summary?.done || task.note?.trim() : undefined,
       live: !waiting && ["running", "starting", "progress"].includes(status ?? ""),
       attention: status === "manual" || status === "waiting_paste",
       retry: status === "failed" || status === "ended",
@@ -132,9 +135,14 @@ export function TaskCard(
     return start != null && end != null ? duration(start, end) : "";
   };
   const meta = () => {
-    const { provider, closed, tab, task } = current();
-    return [provider, elapsed(), closed && tab == null && "Terminal closed", task && `Task #${task.id}`]
+    const { provider, closed, tab, task, run, finished } = current();
+    return [run?.tabName ?? finished?.tabName, provider, elapsed(), closed && tab == null && "Terminal closed", task && `Task #${task.id}`]
       .filter(Boolean).join(" · ");
+  };
+  const note = () => {
+    const value = current().task?.note?.trim();
+    if (!current().result || value === current().result || value === current().report) return;
+    return value;
   };
   const reason = () => {
     const { task, run, attention, status, report } = current();
@@ -159,9 +167,9 @@ export function TaskCard(
     ].filter((step) => !!step);
   });
   return (
-    <section class="agents-task-card min-w-0 rounded-xl border border-koma-border bg-koma-panel px-3.5 py-3 shadow-md">
-      <div class="flex min-w-0 items-start gap-2">
-        <strong class="min-w-0 flex-1 text-[13.5px]">{current().title}</strong>
+    <section class="agents-task-card flex min-w-0 flex-col gap-1.5 rounded-lg border border-koma-border bg-koma-panel px-3 py-2">
+      <div class="flex min-w-0 flex-wrap items-start gap-2">
+        <strong class="min-w-0 flex-[1_1_8rem] text-[0.9375rem]/5 wrap-anywhere">{current().title}</strong>
         <span role="status" data-task-status={current().task?.status}>
           <TaskPill label={quiet() ? "Needs check" : current().status} />
         </span>
@@ -171,27 +179,37 @@ export function TaskCard(
           </MoreMenu>
         </Show>
       </div>
+      <Show when={current().result}>
+        {(result) => (
+          <div data-task-result="" class="min-w-0 text-sm text-koma-fg">
+            <strong class="sr-only">Result</strong>
+            <ClampedText text={result()} />
+            <Show when={note()}>{(more) => <ClampedText text={more()} class="text-xs text-koma-dim" />}</Show>
+          </div>
+        )}
+      </Show>
+      <Show when={current().task}>
+        {(task) => <TaskPhases task={task()} compact space={props.session?.scope?.spaceId} />}
+      </Show>
       <Show when={meta() || reason() || steps().length}>
-        <TaskLines meta={<span class="truncate" title={meta()}>{meta()}</span>} reason={reason()} full
+        <TaskLines meta={<span class="min-w-0 wrap-anywhere">{meta()}</span>} reason={reason()} full
           tone={quiet() || current().attention ? "attention" : "plain"} live step={steps()[0]} />
       </Show>
       <Show when={props.row.asked}>
         {(text) => <p class="whitespace-pre-wrap [overflow-wrap:anywhere]"><span class="text-koma-dim">You: </span>{text()}</p>}
       </Show>
-      <Show when={current().result}>
-        {(result) => (
-          <div data-task-result="">
-            <strong>Result</strong>
-            <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{result()}</p>
-          </div>
-        )}
-      </Show>
       <Show when={current().report}>
         {(report) => (
-          <>
-            <strong>Worker report</strong>
-            <ChatMarkdown text={report()} />
-          </>
+          <Show when={current().result && !current().retry && !current().attention && current().run?.status !== "question"} fallback={
+            <>
+              <strong>Worker report</strong>
+              <ChatMarkdown text={report()} />
+            </>
+          }>
+            <Disclosure summary="Worker report" class="text-xs text-koma-dim" summaryClass="max-sm:min-h-11 pointer-coarse:min-h-11">
+              <div class="pl-5 text-koma-fg"><ChatMarkdown text={report()} /></div>
+            </Disclosure>
+          </Show>
         )}
       </Show>
     </section>

@@ -980,3 +980,18 @@ it("cleans up only after a preview, exports exactly that first and drops older p
   await waitFor(() => expect(view.queryByText("Old one")).toBeNull());
   expect(view.queryByText(/will be\s+removed from/)).toBeNull();
 });
+
+it("keeps every open decision in Needs you and suggests a different task in this Space", async () => {
+  const tasks = [1, 2, 3, 4].map((id) => ({
+    id, revision: 1, title: "Export", status: "needs_you" as const,
+    decision: { revision: 1, question: `Include list ${id}?`, confirm: false, choices: ["Yes", "No"] },
+  }));
+  const { view } = await mount({
+    initial: { ...base, tasks: [...tasks, { id: 5, title: "Export", status: "planned", revision: 1 }] },
+  });
+  const strip = within(view.getByRole("region", { name: "Suggestions" }));
+  expect(strip.getByRole("button", { name: "Open #5 Export" })).toBeTruthy();
+  expect(strip.getAllByRole("listitem")).toHaveLength(1);
+  expect(view.getAllByRole("region", { name: "Needs you" })).toHaveLength(4);
+  for (const task of tasks) expect(view.getAllByText(task.decision.question)).toHaveLength(1);
+});

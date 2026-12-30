@@ -41,11 +41,12 @@ function sourceOf(session: WorkerSession, task: TaskItem): SuggestionSource {
 }
 
 /** What to look at next. It only opens a task; it never starts or changes one. */
-export function TaskSuggestions(props: { session: WorkerSession; onOpen: (task: TaskItem) => void }) {
+export function TaskSuggestions(props: { visibleNeeds?: ReadonlySet<number>; session: WorkerSession; onOpen: (task: TaskItem) => void }) {
   // After a failed read the list may be old, or no longer allowed.
   const ranked = createMemo(() =>
     props.session.error()
       ? []
       : rankSuggestions((props.session.catalog()?.tasks ?? []).map((task) => sourceOf(props.session, task)), Date.now()));
-  return <SuggestionList ranked={ranked()} onOpen={(item) => props.onOpen(item.task as TaskItem)} />;
+  return <SuggestionList ranked={ranked()}
+    covered={(item) => item.space === props.session.scope.spaceId && !!props.visibleNeeds?.has(item.task.id)} onOpen={(item) => props.onOpen(item.task as TaskItem)} />;
 }

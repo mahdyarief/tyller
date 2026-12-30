@@ -2,7 +2,6 @@ import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
-import Checkout from "./Checkout";
 import { waiting } from "./coordinator-chat/OwnerQuestion";
 import { PlanFold } from "./TaskFlow";
 import { TaskParts } from "./TaskParts";
@@ -50,17 +49,18 @@ export function TaskResult(props: Row) {
 
 /** Everything else of an open task. Each part opens in its place. */
 export function TaskFolds(props: Row & { openTask?: (task: TaskItem) => void }) {
-  const { task, session, now, newest, result, earlier, checkout, checkoutLine, checkoutWarning, commenting, canComment, comment } = props.row;
+  const { task, session, now, newest, result, earlier, commenting, canComment, comment } = props.row;
   const [activity, setActivity] = createSignal(false);
   createEffect(commenting, (asked) => { if (asked) setActivity(true); });
+  const planInQuestion = () => waiting(task()) && task().plan?.approved === false;
   const messages = () => newest()?.messages?.length ?? 0;
   const events = () => task().activity ?? 0;
   return (
     <div class="mt-1 flex min-w-0 flex-col gap-0! border-t border-koma-border pt-1 text-koma-dim empty:hidden">
       {/* A plan that waits for approval stands in its question. */}
-      <Show when={!waiting(task())}><PlanFold task={task()} open={!newest() && !task().summary} /></Show>
+      <Show when={!planInQuestion()}><PlanFold task={task()} open={!newest() && !task().summary} /></Show>
       <TaskParts session={session} task={task()} open={props.openTask} />
-      <Show when={task().doneMeans}>
+      <Show when={!planInQuestion() && task().doneMeans}>
         {(text) => (
           <Disclosure open={!newest() && !result()} summary="Done means">
             <p class="min-w-0 pl-5 text-koma-fg/80 [overflow-wrap:anywhere]">{text()}</p>
@@ -68,13 +68,6 @@ export function TaskFolds(props: Row & { openTask?: (task: TaskItem) => void }) 
         )}
       </Show>
       <EarlierAttempts session={session} items={earlier()} now={now()} />
-      <Show when={checkout()}>
-        {(value) => (
-          <Disclosure open={checkoutWarning()} summary={checkoutLine()}>
-            <div class="pl-5"><Checkout session={session} value={value()} /></div>
-          </Disclosure>
-        )}
-      </Show>
       <Show when={messages() ? newest() : undefined}>
         {(run) => (
           <Disclosure summary={plural(messages(), "message")}>

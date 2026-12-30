@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { TaskPhases } from "../TaskFlow";
 import { TaskItemRow } from "../TaskItemRow";
 import type { TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
 import type { PhaseName, TaskPhase } from "../workerSessionModel";
@@ -127,11 +128,12 @@ it("puts the summary on top of the finished task and folds the rest", () => {
   expect(shown.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it("says who checked it and does not repeat the line above", () => {
+it("does not claim verification for zero tests or repeat the result above", () => {
   const own = { ...summary, passed: 0, total: 0, testedBy: undefined };
   const view = row({ phases: at(), summary: own, note: own.done, status: "done", setBy: "agent" });
   view.open();
-  expect(view.getByText("No test result, checked by the Coordinator")).toBeTruthy();
+  expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe("Not checked");
+  expect(view.queryByText(/checked by the Coordinator/i)).toBeNull();
   expect(view.getAllByText("The export works")).toHaveLength(1);
 });
 
@@ -155,4 +157,78 @@ it("distinguishes untested work from tests that do not apply", () => {
 it("keeps a negative review visible before another check", () => {
   const view = row({ phases: at("review"), combined: true, testPolicy: "must_pass", reviewResult: "failed" });
   expect(view.getByText("· Review failed").className).toContain("destructive");
+});
+
+it("keeps Done independent of absent, failing and passing test evidence without phases", () => {
+  for (const [data, label] of [
+    [{}, "Not checked"],
+    [{ testOutcome: "failed", testCounts: { passed: 0, total: 1 } }, "Failed (0/1)"],
+    [{ summary: { ...summary, passed: 12 } }, "12/12 tests passed"],
+    [{ testOutcome: "passed", testCounts: { passed: 0, total: 0 } }, "Not checked"],
+  ] as const) {
+    const view = row({ status: "done", ...data });
+    expect(view.getByText("Done")).toBeTruthy();
+    expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe(label);
+    cleanup();
+  }
+});
+
+it("retires prior combined evidence on a refreshed task without leaking across Spaces", () => {
+  const task: TaskItem = {
+    id: 3, title: "Export", revision: 7, status: "in_progress",
+    combined: true, testPolicy: "must_pass", phases: at("review"),
+  };
+  const [space, switchSpace] = createSignal("lists");
+  const [current, update] = createSignal<TaskItem>({
+    ...task, testCounts: { passed: 12, total: 12 }, testOutcome: "passed", reviewResult: "passed",
+  });
+  const view = render(() => <TaskPhases task={current()} space={space()} />);
+  expect(view.container.textContent).toContain("12/12 tests passed");
+  update({ ...task, revision: 8 });
+  flush();
+  expect(view.container.textContent).not.toContain("passed");
+  expect(view.container.textContent).toContain("Previous tests no longer current");
+  expect(view.container.textContent).toContain("Previous review no longer current");
+  switchSpace("different");
+  flush();
+  expect(view.container.textContent).toContain("Not checked");
+  expect(view.container.textContent).not.toContain("Previous");
+});
+
+it.each([1, 42])("separates a retained checkout for task #%i from the finished result", (task) => {
+  const path = `/project/${"nested/".repeat(60)}`;
+  const view = row({
+    status: "done", summary,
+    checkout: {
+      task, path, branch: "export", base: "1234567890", integrationRef: "refs/heads/main", state: "bound", dirty: false,
+      history: [{ reason: "Kept worktree. The task is still open.", removed: false, branchKept: true, at: 1, tip: "abcdef" }],
+    },
+  });
+  expect(view.getByText("Done")).toBeTruthy();
+  expect(view.getByText("The export works")).toBeTruthy();
+  expect(view.card.textContent).toContain("Failed (11/12)");
+  const fold = view.getByText(/Worktree retained/).closest("details");
+  expect(fold?.open).toBe(false);
+  expect(fold?.textContent).toContain(`Task #${task} was open at that time.`);
+  expect(fold?.textContent).not.toContain("still open");
+  expect(fold?.textContent).toContain("…/nested/nested");
+  expect(fold?.querySelector("button")?.getAttribute("aria-label")).toBe(`Copy ${path}`);
+  view.open();
+  expect(view.getByText("View evidence").closest("details")?.open).toBe(false);
+  expect(view.getByText(/Worktree retained/).closest("details")).toBe(fold);
+});
+
+it("keeps a worker inbox question visible alongside the owner's decision", () => {
+  const view = row({
+    status: "needs_you", reason: "question", runs: ["r"],
+    decision: { revision: 2, question: "Include archived rows?", choices: ["Yes", "No"], confirm: false },
+  }, {
+    canSetStatus: true,
+    runs: [{ runId: "r", status: "question", questionRevision: 1, revision: 3, canTakeover: false, canSend: true,
+      tabName: "oak", report: "Which format?", choices: ["CSV", "JSON"] }],
+  });
+  expect(view.getByText("Include archived rows?")).toBeTruthy();
+  expect(view.getByText("oak: Which format?")).toBeTruthy();
+  expect(view.getByRole("button", { name: "CSV" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Yes" })).toBeTruthy();
 });

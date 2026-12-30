@@ -1,6 +1,6 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
-import { createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
 import { type BoardSend, createBoardRequests } from "./board/boardRequests";
 import { CleanupNotice } from "./board/CleanupNotice";
 import TaskRow, { TaskItemRow } from "./TaskRow";
@@ -23,7 +23,11 @@ export default function TasksPage(props: TasksPageProps) {
   maintainTaskOrder(taskState);
   const reviews = createTaskReviews(session);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
-  const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
+  const { needsSpoken, toggleOpened, openRow, setMenuOpen } = taskEntries;
+  const entries = createMemo(taskEntries.entries);
+  const visibleNeeds = createMemo(() => new Set(
+    entries().flatMap(({ task }) => task?.status === "needs_you" ? [task.id] : []),
+  ));
 
   const hasWork = () => hasTaskList()
     ? liveTasks().length > 0
@@ -75,7 +79,7 @@ export default function TasksPage(props: TasksPageProps) {
           </For>
         }
       >
-        <TaskSuggestions session={session} onOpen={showTask} />
+        <TaskSuggestions session={session} onOpen={showTask} visibleNeeds={visibleNeeds()} />
         <Show when={session.catalog()?.canClear && session.catalog()?.cleanupAt}>
           {(at) => <CleanupNotice at={at()} review={() => setCleaning(true)} />}
         </Show>
@@ -99,7 +103,7 @@ export default function TasksPage(props: TasksPageProps) {
             }}
             role="list"
             aria-label="Task list"
-            class="agents-task-list min-w-0 [font-family:system-ui,sans-serif]"
+            class="agents-task-list min-w-0"
             onFocusIn={() => holdFocus()}
             onFocusOut={(event) => {
               const next = event.relatedTarget as Node | null;

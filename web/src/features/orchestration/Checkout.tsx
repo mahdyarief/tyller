@@ -28,7 +28,11 @@ export default function Checkout(props: { value?: CheckoutSummary; session?: Wor
             <span role="alert" class="text-amber-600 dark:text-amber-400">Less than 1 GiB free on the worktree drive.</span>
           </Show>
           <Show when={value().history?.at(-1)}>
-            {(receipt) => <span role="status">{receipt().reason}</span>}
+            {(receipt) => (
+              <span role="status" class="wrap-anywhere">
+                Last cleanup · {receipt().reason.replace("The task is still open.", `Task #${value().task} was open at that time.`)}
+              </span>
+            )}
           </Show>
           <Show when={props.session?.catalog()?.canManage && value().pin}>
             {(pin) => (

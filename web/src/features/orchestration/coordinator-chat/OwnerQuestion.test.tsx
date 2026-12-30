@@ -97,6 +97,7 @@ it("lists the recommended choice first and Other last, which opens a focused fie
   const view = render(() => <OwnerQuestion scope={scope} task={task} />);
   const labels = () => view.getAllByRole("button").map((b) => b.textContent);
   expect(labels()).toEqual(["Tomorrow Recommended", "Today", "Other"]);
+  expect(view.getByText("Recommended").classList.contains("basis-full")).toBe(false);
   expect(view.queryByRole("textbox")).toBeNull();
   fireEvent.click(view.getByText("Other"));
   flush();
@@ -277,4 +278,32 @@ it("goes to the next open question of the list after an answer, and to none afte
   answer(1);
   await waitFor(() => expect(question(1)).toBeNull());
   expect(document.activeElement).toBe(document.body);
+});
+
+it("puts the decision and impact before an expandable plan and keeps long choices intact while sending", async () => {
+  const choice = "Include archived records and preserve the full history in a separate CSV export";
+  const question = "Include archived lists?";
+  const goal = "Export all lists with their history";
+  const item = {
+    ...task, note: goal, doneMeans: "All rows present",
+    plan: { goal, approved: false, parts: [], verify: "Count exported rows" },
+    decision: { ...task.decision, question, choices: ["Active only", choice], recommended: choice },
+  };
+  let finish: () => void = () => {};
+  answers(() => new Promise((resolve) => { finish = () => resolve({ kind: "changed" }); }));
+  const view = render(() => <OwnerQuestion task={item} scope={scope} />);
+  const plan = view.getByText("View plan and checks").closest("details");
+  expect(plan?.open).toBe(false);
+  expect(view.getByText("Count exported rows").closest("details")).toBe(plan);
+  expect(view.getByText(goal).closest("details")).toBeNull();
+  expect(view.container.textContent).toContain(question + goal);
+  const answer = view.getByRole<HTMLButtonElement>("button", { name: `${choice} Recommended` });
+  expect(answer.querySelector(".flex-wrap")).toBeTruthy();
+  expect(view.getByText("Recommended").classList.contains("basis-full")).toBe(true);
+  fireEvent.click(answer);
+  flush();
+  expect(view.getByRole("status").textContent).toBe("Sending answer…");
+  expect(answer.disabled).toBe(true);
+  finish();
+  expect(await view.findByText(`You · ${choice}`)).toBeTruthy();
 });

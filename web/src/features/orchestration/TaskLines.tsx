@@ -28,7 +28,7 @@ export function TaskLines(props: {
 }) {
   return (
     <div class="agents-task-lines">
-      <div data-task-meta class="flex min-w-0 items-center gap-1.5 text-[11px] text-koma-dim">{props.meta}</div>
+      <div data-task-meta class="flex min-w-0 items-center gap-1.5 text-xs text-koma-dim">{props.meta}</div>
       <Show when={props.reason}>
         {(reason) => (
           <div data-task-note role={props.live ? "status" : undefined} class={`min-w-0 ${TONES[props.tone ?? "plain"]}`}>

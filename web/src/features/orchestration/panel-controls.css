@@ -53,7 +53,7 @@
 .agents-ui .agents-task-card {
   display: flex;
   flex-direction: column;
-  row-gap: 4px;
+  row-gap: 0.375rem;
 }
 
 .agents-ui .agents-task-head {
@@ -154,7 +154,8 @@
   margin-block: 0.25rem;
   min-width: 0;
   gap: 0.5rem;
-  font: 13px/1.25rem system-ui, sans-serif;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--foreground);
   overflow-wrap: anywhere;
 }
@@ -164,28 +165,18 @@
   min-width: 0;
   border-radius: var(--radius-md);
   align-items: flex-start;
-  gap: 0;
+  gap: 0.25rem;
   padding-block: 0.25rem;
   text-align: left;
   line-height: 18px;
 }
 
-.agents-task-title:focus-visible {
-  outline: 2px solid var(--sidebar-ring);
+.agents-task-title[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
 }
 
-/* A 44 px touch area that does not push a short title away from its pill. */
-@media (pointer: coarse) {
-  .agents-task-title {
-    position: relative;
-  }
-
-  .agents-task-title::after {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: max(100%, 44px);
-  }
+.agents-task-title:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
 }
 
 .task-pill {
@@ -272,4 +263,69 @@
 
 .task-entry[data-entry="question"]::before {
   background: var(--color-amber-500);
+}
+
+.agents-task-list,
+.owner-question,
+.agents-task-card,
+.agents-ui [aria-label="Suggestions"] {
+  font-family: Lato, ui-sans-serif, sans-serif;
+}
+
+.agents-ui .owner-question {
+  row-gap: 0.375rem;
+}
+
+.owner-question:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .agents-ui :is(.agents-task-card, .owner-question) summary {
+    min-height: 44px;
+  }
+
+  .agents-ui :is(.agents-task-card, .owner-question) summary::after {
+    content: none;
+  }
+}
+
+.agents-task-card .task-pill {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+.agents-task-card [data-task-meta] {
+  align-items: baseline;
+}
+
+.agents-task-card [data-task-note] {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.agents-task-card [data-step] {
+  max-width: 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .agents-task-lines > [data-step] {
+    margin-block: 0;
+    height: auto;
+    min-height: 44px;
+  }
+
+  .agents-ui .agents-task-head {
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    align-items: center;
+  }
+
+  .agents-task-head button {
+    height: auto;
+    min-height: 44px;
+  }
 }

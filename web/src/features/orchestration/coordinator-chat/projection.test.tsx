@@ -319,3 +319,22 @@ it("shows a comment without its frame and links it to the task", () => {
   fireEvent.click(screen.getByRole("button", { name: "Comment on task #9 · Export" }));
   expect(openChatTask).toHaveBeenCalledWith(9);
 });
+
+it("shows the result and failed checks ahead of a routine report in Coordinator", () => {
+  const task = {
+    id: 9, title: "CSV", status: "done", runs: ["one"], note: "Windows not checked",
+    summary: { done: "Export ready", passed: 2, total: 3 },
+    testOutcome: "failed", testPolicy: "investigation",
+  };
+  const session = {
+    props: {}, catalog: () => ({ tasks: [task] }),
+    runs: () => [{ runId: "one", status: "complete", tabName: "fir", provider: "local" }],
+  } as unknown as WorkerSession;
+  mount([report(1, "helper · done · Changed three files", "one")], session);
+  const card = screen.getByRole("article");
+  expect(screen.getByText("Export ready").closest("details")).toBeNull();
+  expect(screen.getByText("Windows not checked")).toBeTruthy();
+  expect(card.querySelector("[data-task-meta]")?.textContent).toContain("fir · local");
+  expect(card.querySelector("[data-task-evidence]")?.textContent).toContain("Failed (2/3)");
+  expect(screen.getByText("Changed three files").closest("details")?.open).toBe(false);
+});
