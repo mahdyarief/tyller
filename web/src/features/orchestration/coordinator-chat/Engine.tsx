@@ -416,10 +416,10 @@ export function EngineSelector(props: {
             }}
             description="Choose what to share with your next message in this chat."
           >
-            <div class="grid min-w-0 gap-1.5 text-xs">
+            <div class="context-review grid min-w-0 grid-cols-1 gap-1.5 text-xs">
               <For each={sharingOptions}>
                 {([value, label]) => (
-                  <label class="flex items-center gap-2 max-sm:min-h-11">
+                  <label class="flex items-center gap-2">
                     <Radio
                       name="sharing"
                       disabled={saving()}
@@ -430,7 +430,7 @@ export function EngineSelector(props: {
                   </label>
                 )}
               </For>
-              <label class="flex items-center gap-2 max-sm:min-h-11">
+              <label class="flex items-center gap-2">
                 <Checkbox
                   checked={memory()}
                   disabled={saving()}

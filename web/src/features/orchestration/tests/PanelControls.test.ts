@@ -66,3 +66,12 @@ describe("Agents panel controls", () => {
     );
   });
 });
+
+it("keeps preview and approval targets in separate rows in the portal", () => {
+  expect(css).toMatch(
+    /@media \(pointer: coarse\), \(width < 40rem\)\s*\{\s*\.context-review :is\(label, summary, button\)\s*\{\s*min-height: 44px/,
+  );
+  expect(css).toMatch(
+    /\.context-review :is\(summary, button\)::after\s*\{\s*content: none/,
+  );
+});

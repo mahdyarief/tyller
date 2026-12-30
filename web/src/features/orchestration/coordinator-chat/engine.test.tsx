@@ -50,58 +50,68 @@ it("labels history and explains recovery without raw engine diagnostics", () => 
     ).toContain(action);
   }
 });
-it.each(["full", "withoutNotes", "empty", "emptyWithoutMemory"])("confirms the selected preview with %s", async (sharing) => {
-  vi.stubGlobal("matchMedia", () => ({matches:true}));
-  const request = vi
-    .fn()
-    .mockResolvedValueOnce(models("codex"))
-    .mockResolvedValueOnce(models("claude"))
-    .mockResolvedValueOnce({
-      kind: "preview", model: null,
+it.each(["full", "withoutNotes", "empty", "emptyWithoutMemory"])(
+  "confirms the selected preview with %s",
+  async (sharing) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(models("codex"))
+      .mockResolvedValueOnce(models("claude"))
+      .mockResolvedValueOnce({
+        kind: "preview",
+        model: null,
+        review: "r",
+        full: "notes included",
+        without_notes: "just tasks",
+        empty: "memory only",
+        empty_without_memory: "",
+      })
+      .mockResolvedValueOnce({ kind: "changed" });
+    const refresh = vi.fn();
+    render(() => (
+      <EngineSelector
+        access={coordinatorReply({ agents: ready.access.agents }).access}
+        snapshot={reply().snapshot}
+        disabled={false}
+        request={request}
+        refresh={refresh}
+      />
+    ));
+    fireEvent.click(screen.getByText("Codex · CLI default"));
+    fireEvent.click(await screen.findByLabelText("Agent Codex"));
+    fireEvent.click(await screen.findByText("Claude Code"));
+    fireEvent.click(await screen.findByText("Review context"));
+    const dialog = (await screen.findByText("Show context")).closest("details");
+    expect(dialog?.open).toBe(false);
+    const review = dialog?.closest(".context-review");
+    expect(review?.contains(screen.getByText("Confirm switch"))).toBe(true);
+    fireEvent.click(screen.getByText("Show context"));
+    await screen.findByText("notes included");
+    expect(request).toHaveBeenCalledTimes(3);
+    const tick = screen.getByLabelText("Include memory") as HTMLInputElement;
+    expect(tick.checked).toBe(true);
+    if (sharing === "empty" || sharing === "emptyWithoutMemory") {
+      fireEvent.click(screen.getByLabelText("Start without prior context"));
+      await screen.findByText("memory only");
+    }
+    if (sharing === "withoutNotes" || sharing === "emptyWithoutMemory") {
+      fireEvent.click(tick);
+      await screen.findByText(
+        sharing === "withoutNotes" ? "just tasks" : "No previous context.",
+      );
+    }
+    fireEvent.click(screen.getByText("Confirm switch"));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(request).toHaveBeenLastCalledWith({
+      kind: "confirmEngine",
+      engine: "claude",
+      generation: 2,
       review: "r",
-      full: "notes included",
-      without_notes: "just tasks", empty: "memory only", empty_without_memory: "",
-    })
-    .mockResolvedValueOnce({ kind: "changed" });
-  const refresh = vi.fn();
-  render(() => (
-    <EngineSelector
-      access={coordinatorReply({ agents: ready.access.agents }).access}
-      snapshot={reply().snapshot}
-      disabled={false}
-      request={request}
-      refresh={refresh}
-    />
-  ));
-  fireEvent.click(screen.getByText("Codex · CLI default"));
-  fireEvent.click(await screen.findByLabelText("Agent Codex"));
-  fireEvent.click(await screen.findByText("Claude Code"));
-  fireEvent.click(await screen.findByText("Review context"));
-  const dialog = (await screen.findByText("Show context")).closest("details");
-  expect(dialog?.open).toBe(false);
-  fireEvent.click(screen.getByText("Show context"));
-  await screen.findByText("notes included");
-  expect(request).toHaveBeenCalledTimes(3);
-  const tick = screen.getByLabelText("Include memory") as HTMLInputElement;
-  expect(tick.checked).toBe(true);
-  if (sharing === "empty" || sharing === "emptyWithoutMemory") {
-    fireEvent.click(screen.getByLabelText("Start without prior context"));
-    await screen.findByText("memory only");
-  }
-  if (sharing === "withoutNotes" || sharing === "emptyWithoutMemory") {
-    fireEvent.click(tick);
-    await screen.findByText(sharing === "withoutNotes" ? "just tasks" : "No previous context.");
-  }
-  fireEvent.click(screen.getByText("Confirm switch"));
-  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-  expect(request).toHaveBeenLastCalledWith({
-    kind: "confirmEngine",
-    engine: "claude",
-    generation: 2,
-    review: "r",
-    sharing,
-  });
-});
+      sharing,
+    });
+  },
+);
 const ready = coordinatorReply({
   agents: pendingReply.access.agents,
   active: { agentId: "claude", modelId: "sonnet" },

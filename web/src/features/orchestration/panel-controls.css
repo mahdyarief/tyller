@@ -339,3 +339,15 @@
 :is(.owner-question, .agents-task-card) [data-number] span {
   color: inherit;
 }
+
+/* The dialog is portalled outside .agents-ui. Keep the disclosure and the
+   approval actions inside their own grid rows, even with a long preview. */
+@media (pointer: coarse), (width < 40rem) {
+  .context-review :is(label, summary, button) {
+    min-height: 44px;
+  }
+
+  .context-review :is(summary, button)::after {
+    content: none;
+  }
+}

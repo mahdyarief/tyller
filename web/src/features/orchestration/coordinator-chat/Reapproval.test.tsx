@@ -56,7 +56,24 @@ it("keeps sends on hold until the sole agent has a new approval", async () => {
   await waitFor(() => expect(hold).toHaveBeenLastCalledWith(true));
   expect(request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Review context"));
-  fireEvent.click(await screen.findByText("Show context"));
+  const label = await screen.findByText("Show context");
+  const summary = label.closest("summary");
+  const details = label.closest("details");
+  const review = label.closest(".context-review");
+  const arrow = summary?.querySelector("svg");
+  if (!summary || !details || !review || !arrow) throw Error("No disclosure");
+  expect(review.contains(screen.getByText("Confirm context"))).toBe(true);
+  expect(review.contains(screen.getByText("Cancel"))).toBe(true);
+  expect(details.open).toBe(false);
+  summary.focus();
+  expect(document.activeElement).toBe(summary);
+  for (const target of [label, summary, arrow]) {
+    const open = details.open;
+    fireEvent.click(target);
+    expect(details.open).toBe(!open);
+    expect(request).toHaveBeenCalledOnce();
+    expect(hold).toHaveBeenLastCalledWith(true);
+  }
   await screen.findByText("instructions");
   expect(request).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "setChoice", engine: "codex" }),
