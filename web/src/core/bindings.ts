@@ -397,12 +397,16 @@ export type Agent = Agent_Serialize | Agent_Deserialize;
 export type AgentAcknowledgement = AgentAcknowledgement_Serialize | AgentAcknowledgement_Deserialize;
 
 export type AgentAcknowledgement_Deserialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
+/**  Older pages also sent Dismiss automatically. Reserve it for terminal rows. */
+{ kind: "dismiss-work"; id: string } |
 /**  An automatic read can arrive after the same bell slot has been reused. */
 { kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId?: string | null; task?: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
 /**  The updates about tasks and the Coordinator, for every Space. */
 { kind: "mute-work"; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
 
 export type AgentAcknowledgement_Serialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
+/**  Older pages also sent Dismiss automatically. Reserve it for terminal rows. */
+{ kind: "dismiss-work"; id: string } |
 /**  An automatic read can arrive after the same bell slot has been reused. */
 { kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId: string | null; task: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
 /**  The updates about tasks and the Coordinator, for every Space. */

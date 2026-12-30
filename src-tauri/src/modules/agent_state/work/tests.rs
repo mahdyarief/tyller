@@ -325,8 +325,19 @@ fn delayed_automatic_reads_match_the_exact_result_inside_the_bell_lock() {
         row.set(NotificationKind::Finished, "Replied");
         read(&mut r, work);
         let bell = r.notifications.as_mut().unwrap();
+        let legacy = serde_json::from_value(json!({"kind":"dismiss","id":"chat:a"})).unwrap();
+        let changed =
+            super::super::bell::apply_action(bell, "old page", legacy, 21, |_| false, |_| true)
+                .unwrap()
+                .0;
+        assert!(!changed);
+        assert_eq!(bell.work().len(), 1);
         let mut see = |room: &str, epoch, rev, allowed| {
-            let action=serde_json::from_value(json!({"kind":"seen-work","id":"chat:a","spaceId":"a","activationEpoch":epoch,"task":null,"chatId":room,"revision":rev})).unwrap();
+            let action = serde_json::from_value(json!({
+                "kind":"seen-work", "id":"chat:a", "spaceId":"a", "activationEpoch":epoch,
+                "task":null, "chatId":room, "revision":rev
+            }))
+            .unwrap();
             super::super::bell::apply_action(bell, "phone", action, 22, |_| false, |_| allowed)
                 .unwrap()
                 .0

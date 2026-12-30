@@ -66,7 +66,10 @@ const summary = (over: Partial<AgentsSummary> = {}): AgentsSummary => ({
   ...over,
 });
 
-async function open(over: Partial<AgentsSummary>, entities: AgentEntity[] = []) {
+async function open(
+  over: Partial<AgentsSummary>,
+  entities: AgentEntity[] = [],
+) {
   render(() => (
     <NotificationBell
       summary={summary(over)}
@@ -95,7 +98,9 @@ it("groups the work and says what, where, who and when", async () => {
   expect(needs.textContent).toContain("Fix the login");
   expect(needs.textContent).toMatch(/5m agoNeeds your answer· Alpha · Codex/);
   expect(fresh.textContent).toContain("Write the notes");
-  expect(fresh.textContent).toMatch(/Replied· Beta · Coordinator · Claude Code/);
+  expect(fresh.textContent).toMatch(
+    /Replied· Beta · Coordinator · Claude Code/,
+  );
 });
 
 it("opens the row in its Space, closes the bell and dismisses by id", async () => {
@@ -105,7 +110,7 @@ it("opens the row in its Space, closes the bell and dismisses by id", async () =
   const fresh = within(screen.getByRole("region", { name: "New" }));
   fireEvent.click(fresh.getByRole("button", { name: "Dismiss notification" }));
   expect(native.agentAcknowledge).toHaveBeenLastCalledWith({
-    kind: "dismiss",
+    kind: "dismiss-work",
     id: "chat:b",
   });
   fireEvent.click(fresh.getByRole("button", { name: /Write the notes/ }));
@@ -122,9 +127,9 @@ it("counts what needs the person apart from what finished", () => {
   ));
   const bell = screen.getByRole("button", { name: "Agent notifications" });
   expect(bell.title).toBe("Agent notifications · 2 need you · 3 finished");
-  expect([...bell.querySelectorAll("span")].map((el) => el.textContent)).toEqual(
-    ["2", "3"],
-  );
+  expect(
+    [...bell.querySelectorAll("span")].map((el) => el.textContent),
+  ).toEqual(["2", "3"]);
 });
 
 it("answers a question with options from the row", async () => {

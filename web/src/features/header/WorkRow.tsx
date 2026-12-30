@@ -83,7 +83,9 @@ export function WorkRow(props: {
               </span>
             </span>
             <span class="flex min-w-0 gap-1 text-[10px] text-muted-foreground">
-              <span class={`shrink-0 ${tone()} ${needs() ? "font-medium" : ""}`}>
+              <span
+                class={`shrink-0 ${tone()} ${needs() ? "font-medium" : ""}`}
+              >
                 {row().label}
               </span>
               <span class="min-w-0 truncate">
@@ -109,7 +111,9 @@ export function WorkRow(props: {
           aria-label="Dismiss notification"
           title="Dismiss notification"
           disabled={props.pending}
-          onClick={() => props.onAcknowledge({ kind: "dismiss", id: row().id })}
+          onClick={() =>
+            props.onAcknowledge({ kind: "dismiss-work", id: row().id })
+          }
         >
           <Icon icon={Cancel01Icon} size={14} />
         </button>

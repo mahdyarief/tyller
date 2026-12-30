@@ -12,6 +12,10 @@ pub enum AgentAcknowledgement {
     Dismiss {
         id: String,
     },
+    /// Older pages also sent Dismiss automatically. Reserve it for terminal rows.
+    DismissWork {
+        id: String,
+    },
     /// An automatic read can arrive after the same bell slot has been reused.
     SeenWork {
         id: String,
@@ -116,7 +120,7 @@ pub(super) fn apply_bell_action(
         AgentAcknowledgement::ReadHistory => bell.mark_read(allows),
         AgentAcknowledgement::ClearHistory => bell.clear(allows),
         AgentAcknowledgement::Dismiss { id } => bell.dismiss(&id, allows),
-        AgentAcknowledgement::SeenWork { .. } => false,
+        AgentAcknowledgement::DismissWork { .. } | AgentAcknowledgement::SeenWork { .. } => false,
         AgentAcknowledgement::Mute {
             tab_id,
             leaf_id,
@@ -161,7 +165,7 @@ pub(super) fn apply_action(
     let work = match &acknowledgement {
         AgentAcknowledgement::ReadHistory => bell.mark_work_read(&sees),
         AgentAcknowledgement::ClearHistory => bell.clear_work(&sees),
-        AgentAcknowledgement::Dismiss { id } => bell.dismiss_work(id, &sees),
+        AgentAcknowledgement::DismissWork { id } => bell.dismiss_work(id, &sees),
         AgentAcknowledgement::SeenWork {
             id,
             space_id,
