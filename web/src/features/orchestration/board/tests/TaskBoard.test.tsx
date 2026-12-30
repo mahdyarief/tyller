@@ -986,3 +986,39 @@ it("retires combined evidence only on the card whose checks disappeared", async 
   expect(evidence(await card("Beta check"))).toBe("Combined · Not checked");
   expect(screen.queryByText(/Previous/)).toBeNull();
 });
+
+it.each([
+  { revision: 1, createdAt: 1000 },
+  { revision: 9, createdAt: 2000 },
+])("clears evidence when a Board card number is reused at %j", async (next) => {
+  const base = { status: "in_progress", combined: true } as const;
+  replies.a = () =>
+    boardReply([
+      task(2, "Export", {
+        ...base,
+        revision: 8,
+        createdAt: 1000,
+        reviewResult: "passed",
+        testCounts: { passed: 4, total: 4 },
+      }),
+    ]);
+  replies.b = () => boardReply([task(2, "Beta export", { ...base, ...next })]);
+  open({ spaceId: "a" });
+  const first = await card("Export");
+  expect(first.closest("li")?.textContent).toContain("4/4 tests passed");
+  first.focus();
+  replies.a = () => boardReply([task(2, "Replacement", { ...base, ...next })]);
+  publish("a", { activationEpoch: 1, revision: 9 });
+  const replacement = await card("Replacement");
+  expect(document.activeElement).toBe(replacement);
+  const check = (button: HTMLElement) => {
+    const results = button
+      .closest("li")
+      ?.querySelectorAll("[data-task-evidence]");
+    expect(results).toHaveLength(1);
+    expect(results?.[0].textContent).toBe("Combined · Not checked");
+  };
+  check(replacement);
+  await press(/^Beta/);
+  check(await card("Beta export"));
+});
