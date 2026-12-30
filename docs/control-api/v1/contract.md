@@ -52,6 +52,7 @@ Private terminals, remote Spaces and Spaces without a root get no operations.
 | Workspace | `get_context`, `get_selection`, `notify`, `list_terminals`, `manage_layout`, `show_diff`, `open_file`, `show_preview`, `get_diagnostics` | Any allowed terminal, also with orchestration OFF |
 | Coordinator | `agent_list`, `agent_status`, `agent_spawn`, `agent_assign`, `agent_stop`, `task_create`, `task_update`, `task_list`, `task_send`, `task_artifact`, `task_complete` | The terminal a person bound as coordinator |
 | Worker | `task_report`, `task_inbox`, `task_list` (its own task) | A running worker Tyller started |
+| Worker, for parts of its own task | `agent_list`, `agent_status`, `agent_spawn`, `agent_assign`, `agent_stop`, `task_send`, `task_update` (close only), `task_complete` | The same worker while "Sub-worker levels" of the Space allows one more level, or while it has open parts |
 
 Coordinator and worker calls may pass `title` on `agent_spawn`,
 `agent_assign` and `task_create`, `task` on `agent_spawn` and `agent_assign`,
@@ -149,7 +150,13 @@ An error has a `code` for programs and a `message` for people. Match on `code`.
 | `open_failed` | The tab could not be opened. |
 | `not_found`, `ambiguous_name` | No such worker or file; for an attached file the message says that it must be in the workspace folder, the same for a missing file and one outside; two workers share the name. A worker that has exited is found only by `agent_assign` and `task_create`; without one of that name their message holds the `agent spawn` command that starts it. |
 | `incomplete_brief`, `incomplete_report` | A worker request or a done report lacks a part. Nothing happened; the message names `missing` and says what to send. |
-| `worker_only` | A worker tried to start or assign a worker. It asks the coordinator instead. |
+| `worker_only` | A worker tried to start or assign a worker while sub-workers are off. It asks the coordinator instead. |
+| `level_limit` | The worker is on the last allowed level. It does the part itself. |
+| `parts_open` | A worker reported done while parts of its task are open. Nothing was recorded; the message names them. |
+| `already_reported` | A worker that has reported tried to start a part. |
+| `not_your_part` | A worker named a task or a worker that is no part of its own task. |
+| `close_only` | A worker may only close a part with `task_update`: `done` or `canceled`, with a note. |
+| `no_coordinator` | The coordinator of this worker does not run now, so nothing can start or change. |
 | `list_too_large` | The task list does not fit one message; read it with `after`. |
 | `too_large` | The result file of a `task_report` is over 10 MiB. |
 | `unknown_role`, `unknown_agent`, `provider_mismatch` | The agent is missing from the call, not configured or turned off; the message of `unknown_agent` lists the agents that are turned on. The other two come only from a follow-up of a worker that an older version started with a role, when that role is gone or names another agent. |

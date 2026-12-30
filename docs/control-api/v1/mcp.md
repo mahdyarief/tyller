@@ -111,6 +111,29 @@ on every call.
 | `task_report` | Worker | `message`, optional `artifact`, `state` (`progress`, default; `question`, `done` or `failed`), `verified`, `files`, `unchecked` | Records the worker's progress report, with a result file in the Space root, by its relative or absolute path. `question` asks the person something and raises the waiting count; `done` says the work is finished and the coordinator must check it; it needs `verified` (how it was checked) and `files` (the changed files, or `none`), else nothing is recorded and the answer is `incomplete_report` with `missing` and `advice`. These parts and `unchecked` stand under the message in the report; `failed` says the worker cannot go on. A later progress report clears `question` and `failed`. `agent_list` and `agent_status` give its path as `artifact`, never its content. The next report replaces both. |
 | `task_complete` | Coordinator | `name`, `revision` | Marks a worker complete only after a report and at the matching revision. |
 
+### Parts of a worker's task
+
+A worker may split its own task. The Space setting "Sub-worker levels" says how
+many levels of workers may stand below the coordinator's own ones: Off, 1, 2 or
+3 (default 3). Only a person changes it.
+
+- The worker calls `agent_spawn` or `agent_assign` as a coordinator does, with a
+  complete brief. Tyller sets the task of the worker as `parentTask` and marks
+  the new task `byWorker`. The worker approval mode, the limit of four workers
+  and the reuse of a free worker are the same. A `task` must be one of its own
+  parts.
+- `agent_list` and `task_list` show it its own parts only (`part: true`). What a
+  part reports or asks arrives in the inbox of the worker, and the coordinator
+  sees it in its lists with `reportsTo`. A question with recipient `person`
+  goes to the person.
+- `task_report` with state `done` is refused with `parts_open` while a part is
+  open. It closes a part with `task_complete`, or with `task_update`, status
+  `done` or `canceled` and a note.
+- When the worker fails, exits or is taken over, its parts go on and report to
+  the coordinator, or to the next worker of the same task. When it is stopped,
+  its parts are stopped and canceled; a result that was already reported stays
+  to be checked.
+
 A settings file from an older version can still hold roles, skills and shared
 texts. No tool lists them and no panel edits them. They stay in the file, its
 shared texts are still added to every worker brief, and a follow-up of a worker
@@ -487,7 +510,8 @@ binding commands.
   wait for a human; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
   seconds, and each queue caps at 16 per coordinator. There is no self-approval or bypass.
 - **Capability-filtered surface.** In addition to the workspace tools, a worker sees only
-  `task_report`, `task_inbox` and `task_list`; a coordinator sees the other agent and task tools.
+  `task_report`, `task_inbox` and `task_list`, and for parts of its own task the tools
+  under [Parts](#parts-of-a-workers-task); a coordinator sees the other agent and task tools.
   Missing tools are `unsupported`, not permission prompts. Duplicate worker
   names return `ambiguous_name`; unknown names `not_found`.
 - **No shell/PTY control.** The MCP surface never offers shell execution,
