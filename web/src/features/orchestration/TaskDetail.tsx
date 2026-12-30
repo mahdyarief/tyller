@@ -2,7 +2,6 @@ import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
-import Checkout from "./Checkout";
 import { waiting } from "./coordinator-chat/OwnerQuestion";
 import { PlanFold } from "./TaskFlow";
 import { TaskParts } from "./TaskParts";
@@ -14,7 +13,8 @@ import type { TaskItem } from "./WorkerPanel";
 const TaskActivity = lazy(() => import("./TaskActivity"));
 
 type Row = { row: ReturnType<typeof createTaskItemRow> };
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** What came out of the task: the newest report and its file. */
 export function TaskResult(props: Row) {
@@ -23,7 +23,11 @@ export function TaskResult(props: Row) {
     <Show when={result()}>
       {(shown) => (
         <div class="flex min-w-0 flex-col gap-1 text-koma-fg">
-          <AttemptOutput session={session} item={shown().item} report={shown().report} />
+          <AttemptOutput
+            session={session}
+            item={shown().item}
+            report={shown().report}
+          />
         </div>
       )}
     </Show>
@@ -31,14 +35,24 @@ export function TaskResult(props: Row) {
   return (
     <Show when={result()}>
       {(shown) => (
-        <section aria-label={shown().label} class="flex min-w-0 flex-col gap-1 pt-1">
+        <section
+          aria-label={shown().label}
+          class="flex min-w-0 flex-col gap-1 pt-1"
+        >
           {/* Behind a closing summary the last report is a detail. */}
-          <Show when={!task().summary} fallback={
-            <Disclosure class="text-koma-dim" summary={shown().label}><div class="pl-5">{output()}</div></Disclosure>
-          }>
+          <Show
+            when={!task().summary}
+            fallback={
+              <Disclosure class="text-koma-dim" summary={shown().label}>
+                <div class="pl-5">{output()}</div>
+              </Disclosure>
+            }
+          >
             <h4 class="flex items-baseline gap-2 text-[11px] text-koma-dim">
               <span class="flex-1 font-semibold">{shown().label}</span>
-              <Show when={shown().at}>{(at) => <time>{formatTaskTime(at(), now(), false)}</time>}</Show>
+              <Show when={shown().at}>
+                {(at) => <time>{formatTaskTime(at(), now(), false)}</time>}
+              </Show>
             </h4>
             {output()}
           </Show>
@@ -49,32 +63,45 @@ export function TaskResult(props: Row) {
 }
 
 /** Everything else of an open task. Each part opens in its place. */
-export function TaskFolds(props: Row & { openTask?: (task: TaskItem) => void }) {
-  const { task, session, now, newest, result, earlier, checkout, checkoutLine, checkoutWarning, commenting, canComment, comment } = props.row;
+export function TaskFolds(
+  props: Row & { openTask?: (task: TaskItem) => void },
+) {
+  const {
+    task,
+    session,
+    now,
+    newest,
+    result,
+    earlier,
+    commenting,
+    canComment,
+    comment,
+  } = props.row;
   const [activity, setActivity] = createSignal(false);
-  createEffect(commenting, (asked) => { if (asked) setActivity(true); });
+  createEffect(commenting, (asked) => {
+    if (asked) setActivity(true);
+  });
+  const planInQuestion = () =>
+    waiting(task()) && task().plan?.approved === false;
   const messages = () => newest()?.messages?.length ?? 0;
   const events = () => task().activity ?? 0;
   return (
     <div class="mt-1 flex min-w-0 flex-col gap-0! border-t border-koma-border pt-1 text-koma-dim empty:hidden">
       {/* A plan that waits for approval stands in its question. */}
-      <Show when={!waiting(task())}><PlanFold task={task()} open={!newest() && !task().summary} /></Show>
+      <Show when={!planInQuestion()}>
+        <PlanFold task={task()} open={!newest() && !task().summary} />
+      </Show>
       <TaskParts session={session} task={task()} open={props.openTask} />
-      <Show when={task().doneMeans}>
+      <Show when={!planInQuestion() && task().doneMeans}>
         {(text) => (
           <Disclosure open={!newest() && !result()} summary="Done means">
-            <p class="min-w-0 pl-5 text-koma-fg/80 [overflow-wrap:anywhere]">{text()}</p>
+            <p class="min-w-0 pl-5 text-koma-fg/80 [overflow-wrap:anywhere]">
+              {text()}
+            </p>
           </Disclosure>
         )}
       </Show>
       <EarlierAttempts session={session} items={earlier()} now={now()} />
-      <Show when={checkout()}>
-        {(value) => (
-          <Disclosure open={checkoutWarning()} summary={checkoutLine()}>
-            <div class="pl-5"><Checkout session={session} value={value()} /></div>
-          </Disclosure>
-        )}
-      </Show>
       <Show when={messages() ? newest() : undefined}>
         {(run) => (
           <Disclosure summary={plural(messages(), "message")}>
@@ -92,15 +119,34 @@ export function TaskFolds(props: Row & { openTask?: (task: TaskItem) => void }) 
       </Show>
       <Show when={events() > 1 || commenting()}>
         <div class="relative">
-          <Disclosure open={activity()} onToggle={(event) => setActivity(event.currentTarget.open)} summary={plural(events(), "event")}>
+          <Disclosure
+            open={activity()}
+            onToggle={(event) => setActivity(event.currentTarget.open)}
+            summary={plural(events(), "event")}
+          >
             <Show when={activity()}>
               <div class="pl-5">
-                <Loading><TaskActivity task={task()} session={session} now={now()} comment={canComment()} focus={commenting()} /></Loading>
+                <Loading>
+                  <TaskActivity
+                    task={task()}
+                    session={session}
+                    now={now()}
+                    comment={canComment()}
+                    focus={commenting()}
+                  />
+                </Loading>
               </div>
             </Show>
           </Disclosure>
           <Show when={canComment() && !commenting()}>
-            <Button size="xs" variant="ghost" class="absolute top-0 right-0" onClick={comment}>Comment</Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              class="absolute top-0 right-0"
+              onClick={comment}
+            >
+              Comment
+            </Button>
           </Show>
         </div>
       </Show>

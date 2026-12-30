@@ -1,4 +1,5 @@
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { OptionList } from "@/ui/option-list";
@@ -13,7 +14,8 @@ import type { TaskMessage } from "./TaskComposer";
 
 const TaskComposer = lazy(() => import("./TaskComposer"));
 const GONE = "Question changed or already answered. Check Tasks.";
-const gone = (e: unknown) => /changed|already answered|stale_context/.test(String(e)) ? GONE : undefined;
+const gone = (e: unknown) =>
+  /changed|already answered|stale_context/.test(String(e)) ? GONE : undefined;
 
 type Scope = Parameters<typeof chatRequest>[0];
 export const waiting = (t: TaskItem) =>
@@ -36,6 +38,46 @@ export function OwnerQuestion(props: {
     <Show keyed when={props.task.decision?.revision}>
       {(_revision: number) => <Answer {...props} />}
     </Show>
+  );
+}
+
+function DecisionContext(props: { task: TaskItem }) {
+  const plan = () =>
+    props.task.plan?.approved === false ? props.task.plan : undefined;
+  const question = () => props.task.decision?.question;
+  const note = () => props.task.note?.trim();
+  const goal = () => plan()?.goal.trim();
+  return (
+    <>
+      <Show when={plan()}>
+        <span class="text-xs font-semibold text-amber-800 dark:text-amber-300">
+          Plan approval
+        </span>
+      </Show>
+      <strong class="text-[0.9375rem]/5 font-semibold">{question()}</strong>
+      <Show when={goal() && goal() !== question()}>
+        <p class="text-koma-fg/90">{goal()}</p>
+      </Show>
+      <Show when={note() && note() !== question() && note() !== goal()}>
+        <p class="whitespace-pre-wrap text-koma-dim">{note()}</p>
+      </Show>
+      <Show when={plan()}>
+        {(value) => (
+          <Disclosure
+            summary="View plan and checks"
+            summaryClass="font-semibold text-primary"
+          >
+            <div class="pl-5">
+              <PlanText
+                plan={value()}
+                doneMeans={props.task.doneMeans}
+                hideGoal
+              />
+            </div>
+          </Disclosure>
+        )}
+      </Show>
+    </>
   );
 }
 
@@ -80,12 +122,19 @@ function Answer(props: {
       revision: props.task.revision,
       text: close ? "" : text,
       close,
-      ...(message?.images ? { images: message.images, choiceRevision: message.choiceRevision } : {}),
+      ...(message?.images
+        ? { images: message.images, choiceRevision: message.choiceRevision }
+        : {}),
     });
     // The host also settles some choices alone, without a turn.
-    if (result.kind !== "changed" && (close || result.kind !== "accepted")) throw Error();
+    if (result.kind !== "changed" && (close || result.kind !== "accepted"))
+      throw Error();
     // In the task list the next open question follows, else the first one.
-    const asked = [...(section?.closest('[role="list"]')?.querySelectorAll<HTMLElement>("[data-owner-question]") ?? [])];
+    const asked = [
+      ...(section
+        ?.closest('[role="list"]')
+        ?.querySelectorAll<HTMLElement>("[data-owner-question]") ?? []),
+    ];
     const next = asked[asked.indexOf(section!) + 1] ?? asked[0];
     accepted(text);
     if (next !== section) showQuestion(next);
@@ -112,7 +161,11 @@ function Answer(props: {
   return (
     <Show
       when={!sent()}
-      fallback={<p class="truncate text-koma-dim">You · {sent()}</p>}
+      fallback={
+        <p role="status" class="wrap-anywhere text-koma-dim">
+          You · {sent()}
+        </p>
+      }
     >
       <section
         ref={section}
@@ -126,19 +179,17 @@ function Answer(props: {
             <strong class="shrink-0 text-amber-800 dark:text-amber-300">
               Needs you
             </strong>
-            <span class="truncate text-koma-dim">
+            <span class="min-w-0 wrap-anywhere text-koma-dim">
               #{props.task.id} · {props.task.title}
             </span>
           </div>
         </Show>
-        <p class="text-koma-dim">{props.task.note}</p>
-        <Show when={props.task.plan?.approved === false && props.task.plan}>
-          {(plan) => <PlanText plan={plan()} doneMeans={props.task.doneMeans} />}
-        </Show>
-        <strong class="text-sm">{decision()?.question}</strong>
+        <DecisionContext task={props.task} />
         <Show when={!typing()}>
           <OptionList
-            ref={(list) => { choices = list; }}
+            ref={(list) => {
+              choices = list;
+            }}
             label="Answers"
             options={options()}
             disabled={disabled()}
@@ -150,8 +201,14 @@ function Answer(props: {
             <TaskComposer
               scope={props.scope}
               about={`answer/${props.task.id}/${decision()?.revision}`}
-              label={field() === "changes" ? "Requested changes" : "Your answer"}
-              placeholder={field() === "changes" ? "What should change?" : "Write your answer"}
+              label={
+                field() === "changes" ? "Requested changes" : "Your answer"
+              }
+              placeholder={
+                field() === "changes"
+                  ? "What should change?"
+                  : "Write your answer"
+              }
               place={props.place}
               limit={2048}
               disabled={disabled()}
@@ -172,6 +229,11 @@ function Answer(props: {
               Back
             </Button>
           </Show>
+        </Show>
+        <Show when={busy()}>
+          <p role="status" class="text-xs text-koma-dim">
+            Sending answer…
+          </p>
         </Show>
         <Show when={error()}>
           <p role="alert">{error()}</p>
@@ -198,12 +260,17 @@ export function ownerQuestions(
   });
   // The longest wait first, as in the Needs you column of the Board.
   const oldest = createMemo(() =>
-    [...open()].sort((a, b) => (a.updatedAt ?? a.createdAt ?? 0) - (b.updatedAt ?? b.createdAt ?? 0) || a.id - b.id),
+    [...open()].sort(
+      (a, b) =>
+        (a.updatedAt ?? a.createdAt ?? 0) - (b.updatedAt ?? b.createdAt ?? 0) ||
+        a.id - b.id,
+    ),
   );
   const show = (task: TaskItem) => {
     const openTask = session()?.props?.openChatTask;
     if (openTask) openTask(task.id);
-    else showQuestion(log()?.querySelector(`[data-owner-question="${task.id}"]`));
+    else
+      showQuestion(log()?.querySelector(`[data-owner-question="${task.id}"]`));
   };
   function Jump() {
     const label = () => `Needs you · ${open().length}`;
@@ -212,7 +279,15 @@ export function ownerQuestions(
       <Show when={open().length}>
         <Show
           when={open().length > 1}
-          fallback={<Button variant="ghost" class={tone} onClick={() => show(open()[0])}>{label()}</Button>}
+          fallback={
+            <Button
+              variant="ghost"
+              class={tone}
+              onClick={() => show(open()[0])}
+            >
+              {label()}
+            </Button>
+          }
         >
           <DropdownMenu
             label="Needs you"
@@ -236,7 +311,11 @@ export function ownerQuestions(
             {() => (
               <For each={oldest()} keyed={(task) => task.id}>
                 {(task) => (
-                  <MenuItem class="pointer-coarse:min-h-11" title={task().title} onSelect={() => show(task())}>
+                  <MenuItem
+                    class="pointer-coarse:min-h-11"
+                    title={task().title}
+                    onSelect={() => show(task())}
+                  >
                     <span class="shrink-0 text-koma-dim">#{task().id}</span>
                     <span class="truncate">{task().title}</span>
                   </MenuItem>
@@ -249,14 +328,37 @@ export function ownerQuestions(
     );
   }
   const card = (task: () => TaskItem) => (
-    <Show when={session()?.props?.openChatTask} fallback={<OwnerQuestion scope={scope} task={task()} disabled={disabled()} />}>
-        <div data-owner-question={task().id} role="group" aria-label="Needs you" class="owner-question flex items-center">
-          <strong class="shrink-0 text-xs text-amber-800 dark:text-amber-300">Needs you</strong>
-          <span class="min-w-0 flex-1">{task().decision?.question}</span>
-          <Button size="xs" variant="outline" class="max-sm:min-h-11" aria-label={`Open ${task().title}`} onClick={() => session()?.props.openChatTask?.(task().id)}>
-            Open
-          </Button>
+    <Show
+      when={session()?.props?.openChatTask}
+      fallback={
+        <OwnerQuestion scope={scope} task={task()} disabled={disabled()} />
+      }
+    >
+      <div
+        data-owner-question={task().id}
+        role="group"
+        aria-label="Needs you"
+        class="owner-question grid grid-cols-[minmax(0,1fr)_auto] items-center border-l-2 border-amber-500 pl-2"
+      >
+        <strong class="col-span-full text-xs text-amber-800 dark:text-amber-300">
+          Needs you
+        </strong>
+        <div class="min-w-0">
+          <strong>{task().decision?.question}</strong>
+          <Show when={task().plan?.approved === false && task().plan?.goal}>
+            {(goal) => <p class="text-koma-dim">{goal()}</p>}
+          </Show>
         </div>
+        <Button
+          size="xs"
+          variant="outline"
+          class="max-sm:min-h-11"
+          aria-label={`Open ${task().title}`}
+          onClick={() => session()?.props.openChatTask?.(task().id)}
+        >
+          Open
+        </Button>
+      </div>
     </Show>
   );
   function At(props: { row: HistoryEntry }) {
@@ -273,7 +375,7 @@ export function ownerQuestions(
       <Show
         when={pending()}
         fallback={
-          <p class="truncate py-1 text-koma-dim">
+          <p class="wrap-anywhere py-1 text-koma-dim">
             {ask()?.question} ·{" "}
             {task()?.decision?.answer ?? ask()?.answer ?? "Replaced"}
           </p>

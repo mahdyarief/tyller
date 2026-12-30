@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { TaskPhases } from "../TaskFlow";
 import { TaskItemRow } from "../TaskItemRow";
 import type { TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
 import type { PhaseName, TaskPhase } from "../workerSessionModel";
@@ -43,35 +44,68 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
     continuing: () => undefined,
     confirmStop: () => undefined,
   } as unknown as WorkerSession;
-  const task: TaskItem = { id: 1, title: "Export", revision: 1, runs: [], status: "in_progress", ...change };
+  const task: TaskItem = {
+    id: 1,
+    title: "Export",
+    revision: 1,
+    runs: [],
+    status: "in_progress",
+    ...change,
+  };
   const view = render(() => (
-    <TaskItemRow task={task} session={session} now={100} opened={opened()} onOpen={vi.fn()} onToggleOpened={() => setOpened((value) => !value)} />
+    <TaskItemRow
+      task={task}
+      session={session}
+      now={100}
+      opened={opened()}
+      onOpen={vi.fn()}
+      onToggleOpened={() => setOpened((value) => !value)}
+    />
   ));
   flush();
   const card = view.getByRole("article");
   const open = () => {
-    fireEvent.click(within(card).getByRole("button", { name: "Export", expanded: false }));
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Export", expanded: false }),
+    );
     flush();
   };
   return { ...within(card), card, open };
 }
 const line = (view: ReturnType<typeof row>) =>
-  view.getAllByRole("listitem").map((item) => `${item.textContent}${item.getAttribute("aria-current") ? "*" : ""}`);
+  view
+    .getAllByRole("listitem")
+    .map(
+      (item) =>
+        `${item.textContent}${item.getAttribute("aria-current") ? "*" : ""}`,
+    );
 
 it.each([
-  ["plan", ["Plan current*", "Execute to come", "Review to come", "Test to come"]],
-  ["execute", ["Plan done", "Execute current*", "Review to come", "Test to come"]],
+  [
+    "plan",
+    ["Plan current*", "Execute to come", "Review to come", "Test to come"],
+  ],
+  [
+    "execute",
+    ["Plan done", "Execute current*", "Review to come", "Test to come"],
+  ],
   ["review", ["Plan done", "Execute done", "Review current*", "Test to come"]],
   ["test", ["Plan done", "Execute done", "Review done", "Test current*"]],
   [undefined, ["Plan done", "Execute done", "Review done", "Test done"]],
-] as const)("marks one phase and ticks those before it: %s", (now, expected) => {
-  const view = row({ phases: at(now) });
-  expect(view.getByRole("list", { name: "Progress" })).toBeTruthy();
-  expect(line(view)).toEqual(expected);
-});
+] as const)(
+  "marks one phase and ticks those before it: %s",
+  (now, expected) => {
+    const view = row({ phases: at(now) });
+    expect(view.getByRole("list", { name: "Progress" })).toBeTruthy();
+    expect(line(view)).toEqual(expected);
+  },
+);
 
 it("shows only the phases of a fix, and none on a question or an old task", () => {
-  expect(line(row({ phases: at("test", ["execute", "test"]) }))).toEqual(["Execute done", "Test current*"]);
+  expect(line(row({ phases: at("test", ["execute", "test"]) }))).toEqual([
+    "Execute done",
+    "Test current*",
+  ]);
   cleanup();
   for (const phases of [undefined, []]) {
     expect(row({ phases }).queryByRole("list")).toBeNull();
@@ -85,7 +119,12 @@ it("shows the plan with its parts on the open task", () => {
   view.open();
   const fold = view.getByText("Plan · 2 parts").closest("details")!;
   expect(fold.open).toBe(true);
-  for (const text of ["Export as CSV", "Add the button", "web/Export.tsx", "Open the file"])
+  for (const text of [
+    "Export as CSV",
+    "Add the button",
+    "web/Export.tsx",
+    "Open the file",
+  ])
     expect(within(fold).getByText(text)).toBeTruthy();
   expect(within(fold).getByText(/^elm/)).toBeTruthy();
 });
@@ -96,12 +135,24 @@ it("puts a plan that waits for approval into its question", () => {
     plan: { ...plan, approved: false },
     doneMeans: "It opens in a spreadsheet",
     status: "needs_you",
-    decision: { revision: 1, question: "Should the work start with this plan?", choices: ["Start with this plan", "Change the plan"], recommended: "Start with this plan", confirm: false },
+    decision: {
+      revision: 1,
+      question: "Should the work start with this plan?",
+      choices: ["Start with this plan", "Change the plan"],
+      recommended: "Start with this plan",
+      confirm: false,
+    },
   });
   const question = within(view.getByRole("region", { name: "Needs you" }));
-  for (const text of ["Export as CSV", "Write the export", "It opens in a spreadsheet"])
+  for (const text of [
+    "Export as CSV",
+    "Write the export",
+    "It opens in a spreadsheet",
+  ])
     expect(question.getByText(text)).toBeTruthy();
-  expect(question.getByRole("button", { name: /^Start with this plan/ })).toBeTruthy();
+  expect(
+    question.getByRole("button", { name: /^Start with this plan/ }),
+  ).toBeTruthy();
   view.open();
   expect(view.queryByText("Plan · 2 parts")).toBeNull();
 });
@@ -109,34 +160,66 @@ it("puts a plan that waits for approval into its question", () => {
 it("puts the summary on top of the finished task and folds the rest", () => {
   const view = row(
     { phases: at(), plan, summary, status: "done", runs: ["r"] },
-    { runs: [{ runId: "r", tabName: "fir", status: "reported", revision: 1, canTakeover: false, report: "Long report" }] },
+    {
+      runs: [
+        {
+          runId: "r",
+          tabName: "fir",
+          status: "reported",
+          revision: 1,
+          canTakeover: false,
+          report: "Long report",
+        },
+      ],
+    },
   );
   expect(view.queryByRole("region", { name: "Summary" })).toBeNull();
   view.open();
   const shown = view.getByRole("region", { name: "Summary" });
   const text = within(shown);
   expect(text.getByText("The export works")).toBeTruthy();
-  expect(text.getByText("11 of 12 passed, run by fir").className).toContain("destructive");
+  expect(text.getByText("11 of 12 passed, run by fir").className).toContain(
+    "destructive",
+  );
   expect(text.getByText("Files above 1 GB")).toBeTruthy();
   const how = text.getByText("How it was done · 2 parts").closest("details")!;
   expect(how.open).toBe(false);
-  expect(within(how).getByText("Reuses the menu").parentElement?.textContent).toContain("Add the button");
+  expect(
+    within(how).getByText("Reuses the menu").parentElement?.textContent,
+  ).toContain("Add the button");
   expect(text.getByText("1 file changed").closest("details")?.open).toBe(false);
   const report = view.getByText("Long report");
   expect(report.closest("details")?.open).toBe(false);
-  expect(shown.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    shown.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
-it("says who checked it and does not repeat the line above", () => {
+it("does not claim verification for zero tests or repeat the result above", () => {
   const own = { ...summary, passed: 0, total: 0, testedBy: undefined };
-  const view = row({ phases: at(), summary: own, note: own.done, status: "done", setBy: "agent" });
+  const view = row({
+    phases: at(),
+    summary: own,
+    note: own.done,
+    status: "done",
+    setBy: "agent",
+  });
   view.open();
-  expect(view.getByText("No test result, checked by the Coordinator")).toBeTruthy();
+  expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe(
+    "Not checked",
+  );
+  expect(view.queryByText(/checked by the Coordinator/i)).toBeNull();
   expect(view.getAllByText("The export works")).toHaveLength(1);
 });
 
 it("shows the policy and keeps failed combined checks visible on a closed disclosure", () => {
-  const view = row({ phases: at("test"), combined: true, testPolicy: "must_pass", testOutcome: "failed", testCounts: { passed: 1, total: 2 } });
+  const view = row({
+    phases: at("test"),
+    combined: true,
+    testPolicy: "must_pass",
+    testOutcome: "failed",
+    testCounts: { passed: 1, total: 2 },
+  });
   expect(view.getByText("Combined · Tests must pass")).toBeTruthy();
   expect(view.getByText("· Failed (1/2)").className).toContain("destructive");
 });
@@ -146,13 +229,163 @@ it("distinguishes untested work from tests that do not apply", () => {
     ["investigation", "untested", "Untested"],
     ["not_applicable", "not_applicable", "Not applicable"],
   ] as const) {
-    const view = row({ phases: at(), status: "done", testPolicy, testOutcome, summary: { ...summary, testOutcome, total: 0, passed: 0 } });
+    const view = row({
+      phases: at(),
+      status: "done",
+      testPolicy,
+      testOutcome,
+      summary: { ...summary, testOutcome, total: 0, passed: 0 },
+    });
     view.open();
-    expect(within(view.getByRole("region", { name: "Summary" })).getByText(label)).toBeTruthy();
+    expect(
+      within(view.getByRole("region", { name: "Summary" })).getByText(label),
+    ).toBeTruthy();
   }
 });
 
 it("keeps a negative review visible before another check", () => {
-  const view = row({ phases: at("review"), combined: true, testPolicy: "must_pass", reviewResult: "failed" });
+  const view = row({
+    phases: at("review"),
+    combined: true,
+    testPolicy: "must_pass",
+    reviewResult: "failed",
+  });
   expect(view.getByText("· Review failed").className).toContain("destructive");
+});
+
+it("keeps Done independent of absent, failing and passing test evidence without phases", () => {
+  for (const [data, label] of [
+    [{}, "Not checked"],
+    [
+      { testOutcome: "failed", testCounts: { passed: 0, total: 1 } },
+      "Failed (0/1)",
+    ],
+    [{ summary: { ...summary, passed: 12 } }, "12/12 tests passed"],
+    [
+      { testOutcome: "passed", testCounts: { passed: 0, total: 0 } },
+      "Not checked",
+    ],
+  ] as const) {
+    const view = row({ status: "done", ...data });
+    expect(view.getByText("Done")).toBeTruthy();
+    expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe(
+      label,
+    );
+    cleanup();
+  }
+});
+
+it("retires prior combined evidence on a refreshed task without leaking across Spaces", () => {
+  const task: TaskItem = {
+    id: 3,
+    title: "Export",
+    revision: 7,
+    status: "in_progress",
+    combined: true,
+    testPolicy: "must_pass",
+    phases: at("review"),
+  };
+  const [space, switchSpace] = createSignal("lists");
+  const [current, update] = createSignal<TaskItem>({
+    ...task,
+    testCounts: { passed: 12, total: 12 },
+    testOutcome: "passed",
+    reviewResult: "passed",
+  });
+  const view = render(() => <TaskPhases task={current()} space={space()} />);
+  expect(view.container.textContent).toContain("12/12 tests passed");
+  update({ ...task, revision: 8 });
+  flush();
+  expect(view.container.textContent).not.toContain("passed");
+  expect(view.container.textContent).toContain(
+    "Previous tests no longer current",
+  );
+  expect(view.container.textContent).toContain(
+    "Previous review no longer current",
+  );
+  switchSpace("different");
+  flush();
+  expect(view.container.textContent).toContain("Not checked");
+  expect(view.container.textContent).not.toContain("Previous");
+});
+
+it.each([1, 42])(
+  "separates a retained checkout for task #%i from the finished result",
+  (task) => {
+    const path = `/project/${"nested/".repeat(60)}`;
+    const view = row({
+      status: "done",
+      summary,
+      checkout: {
+        task,
+        path,
+        branch: "export",
+        base: "1234567890",
+        integrationRef: "refs/heads/main",
+        state: "bound",
+        dirty: false,
+        history: [
+          {
+            reason: "Kept worktree. The task is still open.",
+            removed: false,
+            branchKept: true,
+            at: 1,
+            tip: "abcdef",
+          },
+        ],
+      },
+    });
+    expect(view.getByText("Done")).toBeTruthy();
+    expect(view.getByText("The export works")).toBeTruthy();
+    expect(view.card.textContent).toContain("Failed (11/12)");
+    const fold = view.getByText(/Worktree retained/).closest("details");
+    expect(fold?.open).toBe(false);
+    expect(fold?.textContent).toContain(`Task #${task} was open at that time.`);
+    expect(fold?.textContent).not.toContain("still open");
+    expect(fold?.textContent).toContain("…/nested/nested");
+    expect(fold?.querySelector("button")?.getAttribute("aria-label")).toBe(
+      `Copy ${path}`,
+    );
+    view.open();
+    expect(view.getByText("View evidence").closest("details")?.open).toBe(
+      false,
+    );
+    expect(view.getByText(/Worktree retained/).closest("details")).toBe(fold);
+  },
+);
+
+it("keeps a worker inbox question visible alongside the owner's decision", () => {
+  const view = row(
+    {
+      status: "needs_you",
+      reason: "question",
+      runs: ["r"],
+      decision: {
+        revision: 2,
+        question: "Include archived rows?",
+        choices: ["Yes", "No"],
+        confirm: false,
+      },
+    },
+    {
+      canSetStatus: true,
+      runs: [
+        {
+          runId: "r",
+          status: "question",
+          questionRevision: 1,
+          revision: 3,
+          canTakeover: false,
+          canSend: true,
+          tabName: "oak",
+          report: "Which format?",
+          choices: ["CSV", "JSON"],
+        },
+      ],
+    },
+  );
+  expect(view.getByText("Include archived rows?")).toBeTruthy();
+  expect(view.getByText("oak: Which format?")).toBeTruthy();
+  expect(view.getByRole("button", { name: "CSV" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Yes" })).toBeTruthy();
 });

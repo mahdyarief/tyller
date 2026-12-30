@@ -1,6 +1,15 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
-import { createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  Loading,
+  lazy,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
 import { type BoardSend, createBoardRequests } from "./board/boardRequests";
 import { CleanupNotice } from "./board/CleanupNotice";
 import TaskRow, { TaskItemRow } from "./TaskRow";
@@ -18,31 +27,66 @@ const CleanupDialog = lazy(() => import("./board/CleanupDialog"));
 
 export default function TasksPage(props: TasksPageProps) {
   const [cleaning, setCleaning] = createSignal(false);
-  const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
-  const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, loadOlder, loadingOlder, olderError, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
+  const taskState: ReturnType<typeof createTaskListState> =
+    createTaskListState(props);
+  const {
+    closedOpen,
+    liveTasks,
+    session,
+    setClosedOpen,
+    hasTaskList,
+    needs,
+    now,
+    canStart,
+    continueTask,
+    running,
+    done,
+    holdFocus,
+    releaseFocus,
+    setPlannedLimit,
+    loadOlder,
+    loadingOlder,
+    olderError,
+    opened,
+    setConfirmOpen,
+    setShowTrees,
+    showTrees,
+  } = taskState;
   maintainTaskOrder(taskState);
   const reviews = createTaskReviews(session);
-  const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
-  const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
+  const taskEntries: ReturnType<typeof createTaskEntries> =
+    createTaskEntries(taskState);
+  const { needsSpoken, toggleOpened, openRow, setMenuOpen } = taskEntries;
+  const entries = createMemo(taskEntries.entries);
+  const visibleNeeds = createMemo(
+    () =>
+      new Set(
+        entries().flatMap(({ task }) =>
+          task?.status === "needs_you" ? [task.id] : [],
+        ),
+      ),
+  );
 
-  const hasWork = () => hasTaskList()
-    ? liveTasks().length > 0
-    : !!(session.runs().length || session.catalog()?.finished?.length);
+  const hasWork = () =>
+    hasTaskList()
+      ? liveTasks().length > 0
+      : !!(session.runs().length || session.catalog()?.finished?.length);
   const showTask = ({ id, status }: TaskItem) => {
-    if (status === "planned") setPlannedLimit((limit) => Math.max(limit, liveTasks().length));
+    if (status === "planned")
+      setPlannedLimit((limit) => Math.max(limit, liveTasks().length));
     openRow(id);
     setTimeout(() => {
       const row = taskState.listRef?.querySelector(`[data-task-id="${id}"]`);
       row?.scrollIntoView?.({ block: "nearest" });
-      row?.querySelector<HTMLElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+      row
+        ?.querySelector<HTMLElement>("button[aria-expanded]")
+        ?.focus({ preventScroll: true });
     });
   };
   return (
     <section aria-label="Tasks" class="flex min-w-0 flex-col gap-3">
       <Show when={session.catalog() && !hasWork()}>
-        <p class="break-words text-koma-dim">
-          No tasks yet.
-        </p>
+        <p class="break-words text-koma-dim">No tasks yet.</p>
       </Show>
 
       <Show
@@ -50,12 +94,24 @@ export default function TasksPage(props: TasksPageProps) {
         fallback={
           <For each={[needs, running, done]}>
             {(rows) => {
-              const label = rows === needs ? "Needs you" : rows === running ? "Running" : "Finished";
+              const label =
+                rows === needs
+                  ? "Needs you"
+                  : rows === running
+                    ? "Running"
+                    : "Finished";
               return (
                 <Show when={rows().length}>
-                  <section aria-label={label} class="flex min-w-0 flex-col gap-1">
+                  <section
+                    aria-label={label}
+                    class="flex min-w-0 flex-col gap-1"
+                  >
                     <h3 class="flex items-center gap-2 border-b border-koma-border pb-1 text-[11px] font-semibold text-koma-dim">
-                      <span class={rows === done ? "min-w-0 flex-1 truncate" : ""}>{label}</span>
+                      <span
+                        class={rows === done ? "min-w-0 flex-1 truncate" : ""}
+                      >
+                        {label}
+                      </span>
                       <span>{rows().length}</span>
                     </h3>
                     <For each={rows()} keyed={rowKey}>
@@ -75,14 +131,26 @@ export default function TasksPage(props: TasksPageProps) {
           </For>
         }
       >
-        <TaskSuggestions session={session} onOpen={showTask} />
-        <Show when={session.catalog()?.canClear && session.catalog()?.cleanupAt}>
+        <TaskSuggestions
+          session={session}
+          onOpen={showTask}
+          visibleNeeds={visibleNeeds()}
+        />
+        <Show
+          when={session.catalog()?.canClear && session.catalog()?.cleanupAt}
+        >
           {(at) => <CleanupNotice at={at()} review={() => setCleaning(true)} />}
         </Show>
         <Show when={cleaning()}>
           <Loading>
             <CleanupDialog
-              spaces={[{ ...session.scope, key: session.key, name: session.props.name ?? "This Space" }]}
+              spaces={[
+                {
+                  ...session.scope,
+                  key: session.key,
+                  name: session.props.name ?? "This Space",
+                },
+              ]}
               leftOut={[]}
               requests={createBoardRequests(session.send as BoardSend)}
               close={() => setCleaning(false)}
@@ -99,7 +167,7 @@ export default function TasksPage(props: TasksPageProps) {
             }}
             role="list"
             aria-label="Task list"
-            class="agents-task-list min-w-0 [font-family:system-ui,sans-serif]"
+            class="agents-task-list min-w-0"
             onFocusIn={() => holdFocus()}
             onFocusOut={(event) => {
               const next = event.relatedTarget as Node | null;
@@ -114,10 +182,19 @@ export default function TasksPage(props: TasksPageProps) {
                 <Switch>
                   <Match when={entry().kind === "header"}>
                     <h3 class="sticky -top-3 z-[1] flex min-h-7 min-w-0 items-center gap-2 border-b border-koma-border bg-koma-panel text-[11px] font-semibold text-koma-dim">
-                      <span class={entry().group === "needs_you" ? "text-koma-fg" : ""}>
-                        {entry().group === "closed" ? "Finished" : statusLabel(entry().group as TaskStatus)}
+                      <span
+                        class={
+                          entry().group === "needs_you" ? "text-koma-fg" : ""
+                        }
+                      >
+                        {entry().group === "closed"
+                          ? "Finished"
+                          : statusLabel(entry().group as TaskStatus)}
                       </span>
-                      <span class="font-normal tabular-nums">{entry().count}{entry().more ? "+" : ""}</span>
+                      <span class="font-normal tabular-nums">
+                        {entry().count}
+                        {entry().more ? "+" : ""}
+                      </span>
                       <span class="min-w-0 flex-1" />
                       <Show when={entry().group === "closed"}>
                         <Button
@@ -142,7 +219,9 @@ export default function TasksPage(props: TasksPageProps) {
                   <Match when={entry().key === "m:closed"}>
                     <div class="flex min-w-0 flex-col gap-1 py-1">
                       <Show when={olderError()}>
-                        <p role="alert" class="break-words text-koma-dim">{olderError()}</p>
+                        <p role="alert" class="break-words text-koma-dim">
+                          {olderError()}
+                        </p>
                       </Show>
                       <Button
                         variant="ghost"
@@ -189,15 +268,14 @@ export default function TasksPage(props: TasksPageProps) {
       </Show>
 
       <Show
-        when={
-          hasWork() &&
-          session.onOpenWorktree &&
-          session.worktreeRoot()
-        }
+        when={hasWork() && session.onOpenWorktree && session.worktreeRoot()}
         keyed
       >
         {(folder) => (
-          <Disclosure onToggle={(e) => setShowTrees(e.currentTarget.open)} summary="Isolated Git worktrees">
+          <Disclosure
+            onToggle={(e) => setShowTrees(e.currentTarget.open)}
+            summary="Isolated Git worktrees"
+          >
             <Show when={showTrees()}>
               <WorkerWorktrees
                 session={session}

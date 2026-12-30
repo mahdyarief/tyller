@@ -48,27 +48,36 @@ const ERROR_TEXT: Record<string, string> = {
     "This version of Tyller cannot do that yet. Update and try again.",
   invalid_params: "That request could not be sent. Try again.",
   invalid_parent: "Choose an open task as the parent for this step.",
+  not_your_part:
+    "This worker cannot manage that part. Check which worker started it.",
   permission_denied: "You do not have permission to do that here.",
-  terminal_input_required: "This device needs permission to type in terminals to use Full access.",
+  terminal_input_required:
+    "This device needs permission to type in terminals to use Full access.",
   stale_context: "This task changed meanwhile. Choose again.",
   not_found: "That task or worker is no longer there. Check the list again.",
   ambiguous_name: "Two workers share that name. Rename one first.",
   too_large: "The result is too large to show here.",
-  unknown_role: "This task uses a role from an older version that is gone. Start a new task instead.",
+  unknown_role:
+    "This task uses a role from an older version that is gone. Start a new task instead.",
   unknown_agent: "That agent is not set up. Check the agent settings.",
   provider_mismatch: "That agent does not match the role.",
   model_not_allowed: "That model is not allowed for this agent.",
   model_unsupported: "This agent does not accept that model.",
-  unsupported_command: "Tyller cannot start that command. Change it in Settings > CLI Agents.",
-  provider_command: "That agent has no usable command. Check Settings > CLI Agents.",
+  unsupported_command:
+    "Tyller cannot start that command. Change it in Settings > CLI Agents.",
+  provider_command:
+    "That agent has no usable command. Check Settings > CLI Agents.",
   queue_full: "Too many open tasks or requests. Close some tasks first.",
   rate_limited: "Too many changes in a minute. Wait a moment and try again.",
   request_conflict:
     "That request was already used for something else. Try again.",
-  worker_still_running: "The previous worker is still running. Stop it or wait for it to exit, then try again.",
-  shared_required: "This folder has no Git checkout. Use shared placement to edit the same files.",
+  worker_still_running:
+    "The previous worker is still running. Stop it or wait for it to exit, then try again.",
+  shared_required:
+    "This folder has no Git checkout. Use shared placement to edit the same files.",
   task_busy: "Choose a separate task for each worker.",
-  detached_head: "HEAD is detached. Specify a target branch or switch to a branch before retrying.",
+  detached_head:
+    "HEAD is detached. Specify a target branch or switch to a branch before retrying.",
   task_closed: "This task was closed by a person. Reopen it first.",
   worker_running:
     "A worker is still running on this task. Stop the worker first.",
@@ -85,7 +94,8 @@ const ERROR_TEXT: Record<string, string> = {
   server_unavailable: "Tyller is starting. Try again in a moment.",
   launch_failed:
     "The task did not start. Open the task in Agents and try again.",
-  question_pending: "Read the answer in the worker inbox before reporting again.",
+  question_pending:
+    "Read the answer in the worker inbox before reporting again.",
   approval_in_flight: "A start is already waiting for an answer.",
   partial_approval:
     "Some workers started before it failed. Check the worker list.",
@@ -196,7 +206,8 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_role_id: "That role name is not allowed.",
   invalid_skill_id: "That skill name is not allowed.",
   duplicate_id: "Two roles or skills have the same name. Rename one.",
-  unknown_skill: "This task uses a skill from an older version that is gone. Start a new task instead.",
+  unknown_skill:
+    "This task uses a skill from an older version that is gone. Start a new task instead.",
   "No proposals returned":
     "Those workers no longer wait for an answer. Check the list again.",
   "No approval returned": "The review did not start. Try again.",
