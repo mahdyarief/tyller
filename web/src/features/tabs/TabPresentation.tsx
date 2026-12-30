@@ -107,7 +107,7 @@ export function tabLabel(tab: Tab_Serialize) {
   if (tab.customTitle) return tab.customTitle;
   if (tab.private) return "private";
   if (tab.cwd) return tab.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? "/";
-  return /^[\p{L}\p{N}._+-]+$/u.test(tab.title) ? tab.title : "shell";
+  return /^[\p{L}\p{N}._+-]+$/u.test(tab.title) ? tab.title : `Tab ${tab.id}`;
 }
 
 function brand(name: string | null) {

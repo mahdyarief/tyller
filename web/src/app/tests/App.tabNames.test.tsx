@@ -1,6 +1,7 @@
 import { createAppPanes } from "@/app/AppPanes";
 import type { AppAgentActions } from "@/app/appAgentActions";
 import type { Tab_Serialize } from "@/core/commands";
+import WorkspaceAgents from "@/features/sidebar/WorkspaceAgents";
 import { cardTabNames, groupStrip, TabBar } from "@/features/tabs";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
@@ -194,4 +195,43 @@ it("never expands to a full path or shares private folders or shell arguments", 
       /hidden|common|token|node|bin/,
     );
   }
+});
+
+it("uses the same safe tab IDs in both strips and the sidebar without a folder", () => {
+  const title = "node --token hidden";
+  const tabs = [
+    tab(71, null, { title }),
+    tab(72, null, { title }),
+    tab(73, null, { title, customTitle: "My notes" }),
+    tab(74, null, { title: "" }),
+    tab(75, null, { title: "zsh" }),
+  ];
+  const expected = ["Tab 71", "Tab 72", "My notes", "Tab 74", "zsh"];
+  const open = vi.fn();
+  const ui = render(() => (
+    <WorkspaceAgents
+      spaceId="example"
+      name="Example"
+      tabs={tabs}
+      remoteTabs={tabs.map(({ id, kind, title }) => ({
+        window: "main",
+        spaceId: "example",
+        id,
+        kind,
+        title,
+        agent: { kind: "codex", state: "working" },
+      }))}
+      open={open}
+    />
+  ));
+  for (const [index, name] of expected.entries()) {
+    const label = `${name}, Codex, running`;
+    const row = ui.getByRole("button", { name: label });
+    expect(row.title).toBe(label);
+    fireEvent.click(row);
+    expect(open).toHaveBeenLastCalledWith(tabs[index].id, undefined);
+  }
+  expect(topLabels(tabs)).toEqual(expected);
+  expect([...cardTabNames(tabs).values()]).toEqual(expected);
+  expect(document.body.innerHTML).not.toContain("node --token hidden");
 });
