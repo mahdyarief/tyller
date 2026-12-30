@@ -247,7 +247,7 @@ fn request<B: Backend>(
             let mut tools: Vec<Value> = OPS
                 .iter()
                 .chain([&MINDMAP])
-                .chain(B::BOT.then_some([&HISTORY, &GUIDE]).into_iter().flatten())
+                .chain(tools::PRIVATE_READS.iter().filter(|_| B::BOT))
                 .chain(DIRECT)
                 .chain(MEMORY)
                 .filter(|op| offered(&ops, op))
@@ -311,7 +311,7 @@ fn tools_call<B: Backend>(
     if name == "agent_wait" {
         return agent_wait_call(server, args, id);
     }
-    let private = B::BOT && matches!(name, "ask_owner" | HISTORY | GUIDE);
+    let private = B::BOT && (name == "ask_owner" || tools::PRIVATE_READS.contains(&name));
     let direct = name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name);
     if !OPS.contains(&name) && !AGENT_OPS.contains(&name) && !private && !direct {
         return Err((-32602, format!("unsupported: {name}")));

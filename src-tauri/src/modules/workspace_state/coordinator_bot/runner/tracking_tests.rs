@@ -25,6 +25,7 @@ fn work_is_told_from_questions() {
         // Nothing ran, or only the Coordinator's own books were read.
         ("Fix the login bug", "Which one?", &[], false),
         ("Update your memory", "Saved.", &["memory_update"], false),
+        ("Check the request", "Read.", &["request_status"], false),
         ("Create a mind map", "Done.", &["mindmap_create"], false),
         (
             "How do I fix the parser?",

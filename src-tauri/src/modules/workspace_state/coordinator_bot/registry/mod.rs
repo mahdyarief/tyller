@@ -400,7 +400,8 @@ pub(super) const GRANT_LIFE: std::time::Duration = std::time::Duration::from_sec
 
 #[allow(clippy::too_many_arguments)]
 /// What a review of one task may call. The grant also checks the arguments.
-const REVIEW: [&str; 6] = [
+const REVIEW: [&str; 7] = [
+    "request_status",
     "task_list",
     "agent_status",
     "task_update",

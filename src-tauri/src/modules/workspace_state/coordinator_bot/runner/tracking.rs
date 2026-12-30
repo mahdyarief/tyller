@@ -25,7 +25,8 @@ fn aside(tool: &str) -> bool {
     tool.starts_with("memory_")
         || matches!(
             tool,
-            "history_read"
+            "request_status"
+                | "history_read"
                 | "coordinator_guide"
                 | "mindmap_create"
                 | "task_list"
@@ -170,6 +171,15 @@ fn refusal(error: &str) -> &'static str {
     }
 }
 
+pub(super) fn unconfirmed(effects: &[String]) -> bool {
+    effects.iter().any(|effect| {
+        matches!(
+            effect.split_whitespace().next(),
+            Some("agent_spawn" | "agent_assign" | "task_create")
+        )
+    })
+}
+
 impl Writer {
     /// Makes the task of a turn that ends now, unless it has one.
     pub(super) fn track(
@@ -192,7 +202,12 @@ impl Writer {
             return Ok(());
         };
         let words = mentioned(&text);
-        if !accepted(&text, reply, work, interrupted, !words.is_empty()) {
+        if !accepted(&text, reply, work, interrupted, !words.is_empty())
+            || self
+                .journal
+                .saved(turn)?
+                .is_some_and(|s| unconfirmed(&s.effects))
+        {
             return Ok(());
         }
         let named = self.find_task(turn, record.seq, named_task)?;
@@ -259,6 +274,7 @@ impl Writer {
             return Ok(());
         };
         if stopped
+            || unconfirmed(&saved.effects)
             || record.source == "automatic"
             || !saved.tracking && !accepted(&text, "", &Work::default(), true, false)
             || !host.policy(&c, record.engine)?.mcp

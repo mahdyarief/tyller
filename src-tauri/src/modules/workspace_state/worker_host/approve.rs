@@ -449,13 +449,15 @@ pub(super) fn approve_member(
         if let Some((check, data)) = candidate {
             check.save(&mut host.tasklists, data);
         }
-        super::super::coordinator_bot::delegation::approved(
+        super::super::coordinator_bot::delegation::approved_request(
             &s.path,
             coordinator.as_ref(),
             task,
             &start.run_id,
             person_start.then_some(caller),
             !person_start && team.approval_mode() == Approval::Always,
+            auto.and_then(|s| s.permit.as_ref())
+                .map(|permit| permit.request.as_str()),
         );
         begun.started(task, &start.run_id);
         service.changed(s);

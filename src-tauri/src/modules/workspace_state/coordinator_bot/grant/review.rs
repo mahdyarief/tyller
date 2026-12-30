@@ -45,7 +45,7 @@ pub(super) fn restrict(
     }
     if let Some((task, run)) = &review {
         let valid = match tool {
-            ReadTool::TaskList | ReadTool::AgentStatus => true,
+            ReadTool::TaskList | ReadTool::AgentStatus | ReadTool::RequestStatus => true,
             ReadTool::TaskSend => args["id"] == *run,
             ReadTool::TaskUpdate => {
                 args["task"] == *task
@@ -165,4 +165,74 @@ pub(super) fn bind(
         .filter(|_| repair);
     let after = |part| worker_host::after_part(app, &identity.key.space.id, part, child);
     restrict(identity, tool, args, after)
+}
+
+pub(super) fn dispatch(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    tool: ReadTool,
+    call: bot::Call,
+) -> Result<Value, String> {
+    let key = &identity.key;
+    let mut args = prepare(app, identity, &call.name, call.arguments)?;
+    let (review, about) = bind(app, identity, tool, &mut args)?;
+    if tool == ReadTool::RequestStatus {
+        let workspace = workspace(app, identity, tool)?;
+        let mut value = journal::status::lookup(&workspace, key, &args)?;
+        return authorized(app, identity, Some(tool), |session, owner| {
+            if session.path != workspace || owner != Owner::Bot(key.space.clone(), key.activation) {
+                return Err(DENIED.into());
+            }
+            keep(review.as_ref(), &mut value)?;
+            if value["result"] == "pending_review" && value["proposalId"].is_string() {
+                let state = worker_host::refresh_proposal(app, &owner, &value)?;
+                journal::status::refresh(&mut value, &state);
+            }
+            Ok(value)
+        });
+    }
+    if bot::READS.contains(&call.name.as_str()) {
+        return authorized(app, identity, Some(tool), |session, owner| {
+            let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
+            keep(review.as_ref(), &mut value)?;
+            Ok(worker_host::page(value, &args))
+        })?;
+    }
+    let workspace = workspace(app, identity, tool)?;
+    let mut replay = true;
+    let result = journal::receipts::dispatch(&workspace, key, &call.name, &args, |request| {
+        replay = false;
+        let probe = probe(app, identity, tool, &args)?;
+        let mut pending = None;
+        let result = authorized(app, identity, Some(tool), |session, owner| {
+            if session.path != workspace {
+                return Err(DENIED.into());
+            }
+            Ok(worker_host::bot_write(
+                session,
+                app,
+                owner,
+                &call.name,
+                &args,
+                (about, probe),
+                &mut pending,
+            ))
+        })?
+        .inspect_err(|reason| worker_host::evidence::flush_refusal(app, reason))?;
+        if let Some(start) = pending.as_mut() {
+            start.permit = Some(AutoPermit {
+                request: request.into(),
+                key: key.clone(),
+                connection: identity.connection,
+                tool,
+            });
+        }
+        worker_host::finish_call(app, &call.name, result, pending)
+    })?;
+    if replay && result["proposalId"].is_string() && result["runId"].is_null() {
+        return authorized(app, identity, Some(tool), |_, owner| {
+            worker_host::refresh_proposal(app, &owner, &result)
+        });
+    }
+    Ok(result)
 }

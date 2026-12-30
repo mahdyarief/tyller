@@ -6,7 +6,8 @@ use std::io::{self, BufRead, Read, Write};
 pub mod flow;
 
 /// Calls with fields that only the chat Coordinator has.
-pub const CHECKED: [&str; 5] = [
+pub const CHECKED: [&str; 6] = [
+    REQUEST_STATUS,
     "task_create",
     "task_update",
     "ask_owner",
@@ -23,12 +24,22 @@ pub const MEMORY: &[&str] = &[
     "memory_forget",
     "memory_write",
 ];
+pub const REQUEST_STATUS: &str = "request_status";
+pub const REQUEST_OPERATIONS: [&str; 6] = [
+    "agent_spawn",
+    "agent_assign",
+    "task_create",
+    "task_send",
+    "task_update",
+    "ask_owner",
+];
 pub const HISTORY: &str = "history_read";
 pub const MINDMAP: &str = "mindmap_create";
 pub const GUIDE: &str = "coordinator_guide";
 pub const GUIDES: [&str; 5] = ["tasks", "workers", "decisions", "evidence", "notes"];
 pub const TOOLS: &[&str] = &[
     MINDMAP,
+    REQUEST_STATUS,
     HISTORY,
     GUIDE,
     "memory_list",
@@ -118,8 +129,37 @@ fn fits(args: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// The two operations with host-derived keys use their original inputs.
+/// Accept no caller-supplied identity, location, grant or activation.
+fn status_query(mut args: Value) -> Result<Value, String> {
+    let bad = "invalid_params: supply operation and its requestId, or original arguments for task_update and ask_owner";
+    let map = args.as_object_mut().filter(|m| m.len() == 2).ok_or(bad)?;
+    let op = map
+        .get("operation")
+        .and_then(Value::as_str)
+        .filter(|s| REQUEST_OPERATIONS.contains(s))
+        .ok_or(bad)?;
+    if matches!(op, "task_update" | "ask_owner") {
+        let input = map.get("arguments").ok_or(bad)?.clone();
+        let clean = validate_task(op, input)?;
+        map.insert("arguments".into(), clean);
+    } else {
+        let id = map.get("requestId").and_then(Value::as_str).ok_or(bad)?;
+        if id.trim().is_empty()
+            || id.chars().count() > 128
+            || id.chars().any(crate::public::agents::forbidden)
+        {
+            return Err(bad.into());
+        }
+    }
+    Ok(args)
+}
+
 /// Extensions belong to the private Coordinator bridge only.
 pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
+    if op == REQUEST_STATUS {
+        return status_query(args);
+    }
     let flow = flow::take(op, &mut args)?;
     if flow.is_empty() {
         return validate_rest(op, args);
@@ -402,5 +442,28 @@ mod tests {
         let mut buf = Vec::new();
         assert!(send(&mut buf, &"a".repeat(crate::MAX_MESSAGE_BYTES)).is_err());
         assert!(buf.is_empty());
+    }
+}
+
+#[test]
+fn request_status_only_accepts_private_scoped_inputs() {
+    use serde_json::json;
+    for args in [
+        json!({"operation":"agent_spawn","requestId":"x"}),
+        json!({"operation":"task_update","arguments":{"task":1,"revision":2,"status":"waiting"}}),
+        json!({"operation":"ask_owner","arguments":{"context":"Export","question":"Which?"}}),
+    ] {
+        assert!(validate_task(REQUEST_STATUS, args.clone()).is_ok());
+        assert!(crate::public::agents::validate(REQUEST_STATUS, args).is_err());
+    }
+    for args in [
+        json!({"operation":"task_create","requestId":"x","space":"other"}),
+        json!({"operation":"agent_assign","requestId":"x","owner":"desktop"}),
+        json!({"operation":"task_update","requestId":"x"}),
+        json!({"operation":"ask_owner","arguments":{"activation":4}}),
+        json!({"operation":"agent_spawn","requestId":""}),
+        json!({"operation":"file_write","requestId":"x"}),
+    ] {
+        assert!(validate_task(REQUEST_STATUS, args).is_err());
     }
 }

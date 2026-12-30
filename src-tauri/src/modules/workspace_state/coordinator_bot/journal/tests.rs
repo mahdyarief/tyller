@@ -3,6 +3,7 @@ use std::{fs, io::Write};
 use TurnState::*;
 mod history;
 mod shape;
+mod status_tests;
 struct Fixture {
     _dir: tempfile::TempDir,
     workspace: PathBuf,

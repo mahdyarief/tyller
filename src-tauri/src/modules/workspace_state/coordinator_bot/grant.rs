@@ -6,6 +6,7 @@ pub enum ReadTool {
     TaskList,
     AgentList,
     AgentStatus,
+    RequestStatus,
     TaskCreate,
     TaskUpdate,
     AgentSpawn,
@@ -27,6 +28,7 @@ impl ReadTool {
             bot::MINDMAP => Ok(Self::MindMap),
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
+            bot::REQUEST_STATUS => Ok(Self::RequestStatus),
             "agent_status" => Ok(Self::AgentStatus),
             "task_create" => Ok(Self::TaskCreate),
             "task_update" | "ask_owner" => Ok(Self::TaskUpdate),
@@ -379,56 +381,13 @@ pub(crate) fn dispatch(
         ReadTool::Direct => return policy::call(app, identity, key, call, connected),
         _ => {}
     }
-    let mut args = review::prepare(app, identity, &call.name, call.arguments)?;
-    let (review, about) = review::bind(app, identity, tool, &mut args)?;
-    if bot::READS.contains(&call.name.as_str()) {
-        return authorized(app, identity, Some(tool), |session, owner| {
-            let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
-            review::keep(review.as_ref(), &mut value)?;
-            Ok(worker_host::page(value, &args))
-        })?;
-    }
-    let workspace = review::workspace(app, identity, tool)?;
-    let mut replay = true;
-    let result = journal::receipts::once(&workspace, key, &call.name, &args, || {
-        replay = false;
-        let probe = review::probe(app, identity, tool, &args)?;
-        let mut pending = None;
-        let result = authorized(app, identity, Some(tool), |session, owner| {
-            if session.path != workspace {
-                return Err(DENIED.into());
-            }
-            Ok(worker_host::bot_write(
-                session,
-                app,
-                owner,
-                &call.name,
-                &args,
-                (about, probe),
-                &mut pending,
-            ))
-        })?
-        .inspect_err(|reason| worker_host::evidence::flush_refusal(app, reason))?;
-        if let Some(start) = pending.as_mut() {
-            start.permit = Some(AutoPermit {
-                key: key.clone(),
-                connection: identity.connection,
-                tool,
-            });
-        }
-        worker_host::finish_call(app, &call.name, result, pending)
-    })?;
-    if replay && result["proposalId"].is_string() {
-        return authorized(app, identity, Some(tool), |_, owner| {
-            worker_host::refresh_proposal(app, &owner, &result)
-        });
-    }
-    Ok(result)
+    review::dispatch(app, identity, tool, call)
 }
 
 /// A delayed automatic start crosses two more workspace admissions.
 /// Neither may reuse the bot's long-lived ownership as an engine grant.
 pub(in super::super) struct AutoPermit {
+    pub(in super::super) request: String,
     key: TurnKey,
     connection: u64,
     tool: ReadTool,

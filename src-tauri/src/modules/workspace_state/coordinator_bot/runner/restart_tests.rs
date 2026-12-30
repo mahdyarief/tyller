@@ -731,20 +731,21 @@ fn request_tracking_does_not_adopt_a_manual_title() {
     let f = Fixture::new();
     let c = f.context(false);
     let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap();
-    let mut list = task_list::TaskList::new();
     let title = "Fix ".to_owned() + &"x".repeat(85);
-    let manual =
-        task_list::person_create(&mut list, &task_list::one_line(&title, 80), "", 30).unwrap();
-    fs::write(&path, task_list::encode_list(&list).unwrap()).unwrap();
     let a = format!("{title}\nAndroid");
     let b = format!("{title}\nDesktop");
     let first = track(f.dir.path(), &c, &a, "one", &[]).unwrap();
+    let mut list = task_list::load(&path).unwrap();
+    let manual =
+        task_list::person_create(&mut list, &task_list::one_line(&title, 80), "", 30).unwrap();
+    fs::write(&path, task_list::encode_list(&list).unwrap()).unwrap();
     let second = track(f.dir.path(), &c, &b, "two", &[]).unwrap();
+    assert_ne!(second, manual.id);
     assert_ne!(first, manual.id);
     assert_ne!(first, second);
     assert_eq!(track(f.dir.path(), &c, &a, "one", &[]), Ok(first));
     assert_eq!(tasks(&c).len(), 3);
-    assert_eq!(tasks(&c)[0], manual);
+    assert_eq!(tasks(&c)[1], manual);
 }
 
 #[test]
@@ -797,4 +798,58 @@ fn request_tracking_resume_uses_the_saved_task_before_continuing() {
         .unwrap()
         .input
         .contains("belongs to task #1"));
+}
+
+#[test]
+fn request_tracking_reconciles_assignments_before_resuming_or_tracking() {
+    for (resume, admitted) in [(true, true), (true, false), (false, true), (false, false)] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        fs::write(f.dir.path().join("mcp"), "").unwrap();
+        if !resume {
+            interrupted(&f, "previous", false);
+        }
+        let (w, turn) = interrupted(&f, "lost", false);
+        let key = TurnKey {
+            turn,
+            space: c.space.clone(),
+            activation: c.activation,
+            generation: w.change.generation,
+        };
+        let args = serde_json::json!({"requestId":"lost","name":"oak"});
+        let owner = Owner::Bot(c.space.clone(), c.activation);
+        let cut = std::panic::catch_unwind(|| {
+            journal::receipts::dispatch(&c.workspace, &key, "agent_spawn", &args, |id| {
+                if admitted {
+                    delegation::approved_request(
+                        &c.workspace,
+                        Some(&owner),
+                        7,
+                        "run7",
+                        None,
+                        true,
+                        Some(id),
+                    );
+                }
+                panic!("lost response")
+            })
+        });
+        assert!(cut.is_err());
+        drop(w);
+        let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+        w.restore_jobs(&*f).unwrap();
+        assert!(tasks(&c).is_empty());
+        let page = w.journal.page(None).unwrap();
+        let proven = page.records.iter().any(|r|matches!(&r.item, ChatItem::EffectEnded{success:true,receipt:Some(payload),..} if payload.contains("run7")));
+        assert_eq!(proven, admitted);
+        if resume {
+            let input = &w.queue.front().unwrap().input;
+            assert!(
+                input.contains("request_status") && !input.contains("create one with doneMeans")
+            );
+            assert_eq!(input.contains("belongs to task #7"), admitted);
+        } else {
+            assert!(w.queue.is_empty());
+        }
+    }
 }

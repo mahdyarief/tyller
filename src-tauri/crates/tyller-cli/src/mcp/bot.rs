@@ -206,7 +206,19 @@ mod tests {
             .unwrap()
             .iter()
             .any(|t| t["name"] == "ask_owner"));
+        let status = list["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "request_status")
+            .unwrap();
+        assert_eq!(status["annotations"]["readOnlyHint"], true);
+        assert_eq!(status["inputSchema"]["additionalProperties"], false);
         for (name, args) in [
+            (
+                "request_status",
+                json!({"operation":"agent_assign","requestId":"retry"}),
+            ),
             ("history_read", json!({"query":"decision","before":64})),
             ("coordinator_guide", json!({"name":"tasks"})),
             ("ask_owner", json!({"context":"Export","question":"Which?"})),
