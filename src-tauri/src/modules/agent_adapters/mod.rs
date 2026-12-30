@@ -20,6 +20,8 @@ use crate::modules::lsp;
 
 pub mod reach;
 pub(crate) mod trust;
+mod workers;
+pub(crate) use workers::worker;
 
 // Windows caps a process command line at 32767 UTF-16 units, so keep the
 // single brief argument well below that on its own.

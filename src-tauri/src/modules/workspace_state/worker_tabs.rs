@@ -139,11 +139,9 @@ pub(super) fn admit_continued(
             return Err("Session access has changed.".into());
         }
     }
-    let title = match identity.agent.as_str() {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        _ => return Err("Unsupported agent.".into()),
-    };
+    let title = crate::modules::agent_adapters::worker(identity.agent.as_str())
+        .past_title
+        .ok_or("Unsupported agent.")?;
     let window = meta.terminal_window().to_owned();
     let private = granted_root.is_none();
     let staged = stage_local(
@@ -329,7 +327,7 @@ fn checkout_changes_with_the_pane_but_the_space_root_stays() {
         &model,
         &space,
         "worker",
-        Some("codex"),
+        Some("test-agent"),
         &format!("{path}/first"),
     )
     .unwrap();

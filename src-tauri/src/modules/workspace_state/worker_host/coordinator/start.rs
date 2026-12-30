@@ -1,6 +1,7 @@
 //! Starting a coordinator in a new tab.
 
 use super::*;
+use crate::modules::agent_adapters::worker;
 use tyller_state::settings::AgentBrief;
 
 pub(super) const DEFAULT_INSTRUCTIONS: &str =
@@ -68,12 +69,13 @@ pub(in super::super) fn tab_title(model: &Workspace, space_id: &str) -> String {
     "coordinator".into()
 }
 
-// The human-driven entry always runs the official CLI directly. Never start
-// an account picker, user wrapper, trust flag, resume or prompt automatically.
-pub(super) fn freebuff_enabled(settings: &Settings) -> bool {
-    settings
-        .agent_launch("freebuff", WORKER_SCOPE)
-        .is_some_and(|a| matches!(a.command.as_str(), "freebuff" | "freebuff-auth run auto"))
+/// The program of an agent the person drives, when the settings start it plainly.
+fn by_hand(settings: &Settings, provider: &str) -> Option<&'static str> {
+    let commands = worker(provider).by_hand?;
+    let set = settings.agent_launch(provider, WORKER_SCOPE)?;
+    commands
+        .contains(&set.command.as_str())
+        .then_some(commands[0])
 }
 
 fn local_agent(
@@ -82,8 +84,8 @@ fn local_agent(
 ) -> Result<agent_command::ResolvedAgent, String> {
     let mut agent =
         agent_command::resolve(settings, provider, WORKER_SCOPE).map_err(|e| e.code())?;
-    if provider == "freebuff" && freebuff_enabled(settings) {
-        agent.command = "freebuff".into();
+    if let Some(program) = by_hand(settings, provider) {
+        agent.command = program.into();
         agent.program = agent.command.clone();
         agent.args.clear();
         agent.brief = AgentBrief::Manual { auto: false };
@@ -107,7 +109,7 @@ pub(in super::super) fn prepare_launch(
     let model = team
         .coordinator
         .as_ref()
-        .filter(|_| provider != "freebuff")
+        .filter(|_| worker(provider).model)
         .filter(|c| c.provider.is_none() || c.provider.as_deref() == Some(provider))
         .and_then(|c| c.model.as_deref());
     if let Some(model) = model {
@@ -182,10 +184,11 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
         return Err("local workspace root required".into());
     }
     let agent = local_agent(ctx.settings, ctx.provider)?;
-    if ctx.provider == "freebuff" && !ctx.permissions.allows(Permission::Assign) {
+    let worker = worker(ctx.provider);
+    if worker.by_hand.is_some() && !ctx.permissions.allows(Permission::Assign) {
         return Err("permission denied".into());
     }
-    if ctx.provider == "freebuff" && ctx.resume {
+    if ctx.resume && !worker.resume {
         return Err("unsupported".into());
     }
     if agent.command != ctx.command {
@@ -236,7 +239,7 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
     }
 
     let mut team = team_store::load(ctx.team_path)?;
-    if !team.mcp && ctx.provider == "freebuff" && freebuff_enabled(ctx.settings) {
+    if !team.mcp && by_hand(ctx.settings, ctx.provider).is_some() {
         return Err("stale_context".into());
     }
     if !team.mcp {
@@ -311,7 +314,7 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
         .as_ref()
         .and_then(|c| c.provider.as_deref())
         .map(str::to_owned);
-    if ctx.provider != "freebuff" && saved_provider.as_deref() != Some(ctx.provider) {
+    if worker.saved && saved_provider.as_deref() != Some(ctx.provider) {
         let mut updated = team.clone();
         let mut coordinator = updated.coordinator.clone().unwrap_or_default();
         // The saved model belongs to the saved provider; drop it on a change.
@@ -337,7 +340,7 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
     let model = team
         .coordinator
         .as_ref()
-        .filter(|_| ctx.provider != "freebuff")
+        .filter(|_| worker.model)
         .and_then(|c| c.model.clone());
     ctx.host.coordinators.insert(
         ctx.space_id.to_owned(),
