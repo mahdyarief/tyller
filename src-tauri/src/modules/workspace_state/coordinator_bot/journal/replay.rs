@@ -96,6 +96,9 @@ impl Index {
         self.index_spent(r);
         self.restart.track(r, &self.choices, &self.routes);
         match &r.item {
+            ChatItem::Turn { state: Failed, .. } if r.source.starts_with("handover/") => {
+                self.choices.handover = r.source.strip_prefix("handover/").map(str::to_owned)
+            }
             ChatItem::EngineChanged { .. } => {
                 self.choices.handover = r.source.strip_prefix("handover/").map(str::to_owned)
             }

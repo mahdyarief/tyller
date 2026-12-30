@@ -361,7 +361,7 @@ export function HistoryRow(
             : row().state === "uncertain" &&
               !row().previousFailure && (
                 <>
-                  {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(
+                  {/^(image_unavailable|effect_uncertain|handover_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(
                     row().reason ?? "",
                   ) && explanation()}
                   {props.resume && row().record.turn && (

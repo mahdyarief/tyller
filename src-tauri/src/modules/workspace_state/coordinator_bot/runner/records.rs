@@ -28,7 +28,14 @@ impl Writer {
                     handover: Some(_),
                     ..
                 }
-            ) {
+            ) || (matches!(
+                item,
+                ChatItem::Turn {
+                    state: TurnState::Failed,
+                    ..
+                }
+            ) && turn.is_some_and(|t| self.selection.starts_handover(t)))
+            {
                 self.selection.engine_source()?
             } else if matches!(
                 item,
@@ -63,7 +70,6 @@ impl Writer {
     ) -> Result<(), String> {
         if state == TurnState::Running && reason.is_none() && self.selection.starts_handover(turn) {
             self.finish_state(turn, state, Some("handover".into()), None, None)?;
-            self.selection.clear();
             return Ok(());
         }
         self.finish_state(turn, state, reason, None, None)

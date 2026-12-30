@@ -32,9 +32,7 @@ impl Writer {
             if record.source.starts_with("chat/clear/") {
                 record.item = ChatItem::NewConversation;
             }
-            if matches!(record.item, ChatItem::EngineChanged { .. })
-                && record.source.starts_with("handover/")
-            {
+            if record.source.starts_with("handover/") {
                 record.source = "bot".into();
             }
             restart::show_tracking(&mut record);

@@ -100,9 +100,14 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 return Ok(None);
             };
             let started = w.active.as_ref().is_some_and(|a| a.key == job.key);
-            Ok(Some((job, w.refresh()?, started)))
+            let preview = if started {
+                w.selection.claim_preview(&job.key.turn)
+            } else {
+                None
+            };
+            Ok(Some((job, w.refresh()?, started, preview)))
         });
-        let (job, change, active) = match next {
+        let (job, change, active, preview) = match next {
             Ok(Some(next)) => next,
             Ok(None) => return,
             Err(_) => break,
@@ -113,7 +118,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
         }
         let mut output = Output::default();
         let mut attempt = 0;
-        let (stream, mut outcome, cause) = loop {
+        let (stream, mut outcome, cause, undelivered) = loop {
             let mut stream = restart::launch(&slot, &job, &*host);
             let mut before = true;
             let mut cause = None;
@@ -131,7 +136,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 Err(e) => Outcome::Failed(known_reason(e).unwrap_or("engine_launch_failed").into()),
             };
             let delay = match &outcome {
-                Outcome::Failed(reason) if before && job.restored => {
+                Outcome::Failed(reason) if before && job.restored && preview.is_none() => {
                     restart::retry_delay(attempt, reason)
                 }
                 _ => None,
@@ -139,12 +144,29 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             if let Some(delay) = delay {
                 drop(stream);
                 if !restart::wait(&slot, &job, &*host, delay) {
-                    break (Ok(None), Outcome::Interrupted, None);
+                    break (Ok(None), Outcome::Interrupted, None, false);
                 }
                 attempt += 1;
                 continue;
             }
-            break (stream, outcome, cause);
+            // An unknown launch error does not prove that no prompt
+            // reached the process. A started stream always wins over a hint.
+            let undelivered = match &stream {
+                Ok(Some(_)) => before && output.thread.is_none(),
+                Ok(None) => false,
+                Err(e) => matches!(
+                    e.as_str(),
+                    "engine_spawn_failed"
+                        | "engine_bridge_spawn"
+                        | "engine_bridge_missing"
+                        | "engine_bridge_failed"
+                        | "engine_grant_failed"
+                        | "engine_stage_failed"
+                        | "engine_unavailable"
+                        | "stale_context"
+                ),
+            };
+            break (stream, outcome, cause, undelivered);
         };
         if matches!(&outcome, Outcome::Failed(reason) if reason == delivery_policy::NO_ANSWER) {
             outcome = delivery_policy::missing(job.automatic)
@@ -187,6 +209,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     (TurnState::Failed, Some("interrupted".into()))
                 }
                 Outcome::Interrupted => (TurnState::Cancelled, None),
+                Outcome::Failed(_)
+                    if preview.is_some() && !undelivered && output.thread.is_none() =>
+                {
+                    (TurnState::Uncertain, Some("handover_uncertain".into()))
+                }
                 Outcome::Failed(reason) if job.restored && reason == "image_unavailable" => {
                     (TurnState::Uncertain, Some(reason))
                 }
@@ -262,6 +289,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             }
             let resume = matches!(reason.as_deref(), Some("engine_exit" | "engine_silent"));
             let reset = reason.as_deref() == Some(super::super::effort::RESET);
+            if let Some(approval) = preview
+                .filter(|_| undelivered && state == TurnState::Failed && stopped == Ok(false))
+            {
+                w.selection.return_preview(approval);
+            }
             w.finish_state(turn, state, reason, stats, context)?;
             if reset {
                 w.selection.revision = w.journal.choices()?.revision;

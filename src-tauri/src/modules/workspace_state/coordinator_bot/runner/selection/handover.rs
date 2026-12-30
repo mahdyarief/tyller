@@ -4,7 +4,9 @@ use super::*;
 use crate::modules::workspace_state::worker_request::fingerprint;
 
 #[derive(serde::Serialize, serde::Deserialize)]
-pub(super) struct Frozen {
+pub(in super::super) struct Frozen {
+    #[serde(default)]
+    caller: String,
     chat: String,
     activation: u64,
     cursor: u64,
@@ -42,6 +44,7 @@ impl Frozen {
         sharing: Sharing,
     ) -> Result<Self, String> {
         Ok(Self {
+            caller: review.caller.clone(),
             chat: review.chat.clone(),
             activation: c.activation,
             cursor: review.cursor,
@@ -57,16 +60,12 @@ impl Frozen {
 
     pub(super) fn recover(
         saved: Option<String>,
-        snapshot: &ChatSnapshot,
         routes: &journal::chats::Routes,
         seq: u64,
     ) -> Result<Option<Self>, String> {
         let Some(json) = saved else { return Ok(None) };
         let frozen: Self = serde_json::from_str(&json).map_err(|_| BLOCKED)?;
-        Ok(
-            (frozen.valid(routes, seq) && frozen.activation == snapshot.change.activation_epoch)
-                .then_some(frozen),
-        )
+        Ok(frozen.valid(routes, seq).then_some(frozen))
     }
 
     fn valid(&self, routes: &journal::chats::Routes, seq: u64) -> bool {
@@ -86,6 +85,21 @@ impl Selection {
     // record commits the decision in the same journal as the engine switch.
     pub(in super::super) fn starts_handover(&self, turn: &str) -> bool {
         self.frozen.as_ref().and_then(|f| f.prepared.as_deref()) == Some(turn)
+    }
+
+    // Running spends the approval durably. Keep only its coordinates on
+    // that driver so another chat cannot consume or return it.
+    pub(in super::super) fn claim_preview(&mut self, turn: &str) -> Option<Frozen> {
+        if !self.starts_handover(turn) {
+            return None;
+        }
+        let mut frozen = self.frozen.take()?;
+        frozen.cached = None;
+        Some(frozen)
+    }
+
+    pub(in super::super) fn return_preview(&mut self, frozen: Frozen) {
+        self.frozen = Some(frozen);
     }
 
     pub(in super::super) fn discard_review(&mut self) {
@@ -125,6 +139,9 @@ impl Writer {
         digest: &str,
     ) -> Result<(), String> {
         let f = self.selection.frozen.as_ref().ok_or(STALE)?;
+        if !f.caller.is_empty() && f.caller != context::principal(&job.context)? {
+            return Err(STALE.into());
+        }
         let notes = if f.include { notes } else { "" };
         let text = if let Some(text) = &f.cached {
             text.clone()
@@ -143,7 +160,10 @@ impl Writer {
                 f.delivered,
             )
         };
-        if f.activation != job.context.activation || f.stamp != stamp(&text, &job.policy, digest)? {
+        if f.caller.is_empty()
+            || f.activation != job.context.activation
+            || f.stamp != stamp(&text, &job.policy, digest)?
+        {
             self.selection.clear();
             return Err(STALE.into());
         }

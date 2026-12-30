@@ -9,6 +9,8 @@ export function recovery(reason: string | null | undefined, agent: string) {
     case "The model does not accept images.":
     case "An attached image is missing or damaged.":
       return reason;
+    case "handover_uncertain":
+      return "Delivery is unknown. The preview won’t be reused. Check history before continuing with current notes.";
     case "handover_expired":
       return "The approved context changed. Your message was not sent. Review the current settings before sending again.";
     case "not_delivered":

@@ -127,7 +127,7 @@ impl Selection {
             conversation: saved.conversation,
             delivered: 0,
             review: None,
-            frozen: Frozen::recover(saved.handover, snapshot, &*journal.routes()?, saved.floor)?,
+            frozen: Frozen::recover(saved.handover, &*journal.routes()?, saved.floor)?,
         };
         selection.delivered = snapshot
             .page

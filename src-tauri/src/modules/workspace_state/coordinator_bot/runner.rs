@@ -84,7 +84,7 @@ impl Writer {
         }
         if self.change.activation_epoch != c.activation {
             self.invalidate(host)?;
-            self.selection.clear();
+            self.selection.discard_review();
             self.selection.pending = None;
             self.wake = wake::State::load(&c)?;
             self.change.activation_epoch = c.activation;

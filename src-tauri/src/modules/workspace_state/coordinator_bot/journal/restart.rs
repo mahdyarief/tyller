@@ -159,7 +159,7 @@ impl History {
                 } else {
                     self.stopping.remove(turn);
                 }
-                if reason.as_deref() == Some("continuing") {
+                if matches!(reason.as_deref(), Some("continuing" | "handover")) {
                     self.claimed.insert(turn.clone());
                 }
             }
