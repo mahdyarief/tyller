@@ -51,6 +51,12 @@ Use [shared Solid and Kobalte controls](web/src/ui/) such as `Button`, `IconButt
 - Keep focus, selection and status updates inside reserved space. Use the shared motion durations and honor reduced motion and inactive windows. Avoid persistent animation, blur and additional compositing layers on the terminal surface.
 - Use Tailwind `md` (48 rem) for the Board's four-column layout. Below it, show one column with a tab strip and counts. The paired app uses [the narrow viewport query](web/src/core/useNarrowViewport.ts) through 767 px for the drawer and single card. Respect container width too. At 360 px or narrower inside a card, split commands remain accessible through the tab menu where supported.
 
+### UI zoom
+
+In Settings → General, [UI zoom level](web/src/features/settings/GeneralSection.tsx) adjusts the main workspace from 50% to 200% in five percentage point steps. Desktop and paired `/app` use the same saved setting. The [zoom shortcuts](web/src/app/appShortcuts.ts) start from that value. Display 100% until a value is available. Follow the settings topic after an edit or reload. A rejected edit leaves the previous scale in place.
+
+Apply [the scale](web/src/app/styles/globals.css) once to the [main workspace](web/src/app/App.tsx). Keep the app header, status bar and portalled dialogs outside it. Preserve the [terminal surface](web/src/features/terminal/TerminalPane.tsx) compensation and independent Monitor and pinch controls. Allow the Coordinator header actions to wrap as zoom reduces the available width. Keep the full label and arrow of Show context separate from the confirmation buttons.
+
 ## Surface rules
 
 ### Board
@@ -81,7 +87,7 @@ If someone sends “Wait for QA” to “Ship?” on revision 3 and “Archive i
 
 For eligible plain text, [retry metadata](web/src/features/orchestration/coordinator-chat/draftReceipt.ts) stays with the draft on this desktop or in the paired web tab. An uncertain comment keeps the generation and model choice revision it had at Send, even with the editor still open. Repeated clicks must never move it to a replacement context. Reuse the original request ID only for the same message and destination. If the original context is unavailable, disable retry and offer “Discard draft”. The person can select the remaining text before discarding it. Never reconstruct a missing attachment or quote from the visible text. Keep likely credentials out of storage. Recovery across reloads depends on writable storage.
 
-Keep chat, comment and answer [drafts](web/src/features/orchestration/coordinator-chat/draftStorage.ts) with the same paired device, tab and permissions. The host’s tab label includes the device ID. Two devices named “Phone” have different labels. A new grant revision starts with separate drafts. Reloading the same tab with the same grant may restore safe text and a pending request even when the document and session IDs change. Keep those temporary IDs out of draft storage. Leave older web drafts whose owner is unknown untouched and out of the editor.
+Keep chat, comment and answer [drafts](web/src/features/orchestration/coordinator-chat/draftStorage.ts) with the same paired device, tab and permissions. The host’s tab label includes the device ID. Two devices named “Phone” have different labels. A new grant revision starts with separate drafts. While [permissions](web/src/core/remoteWorkspace.ts) are loading, keep drafts separate from both granted and explicitly denied contexts. Reloading the same tab with the same grant may restore safe text and a pending request even when the document and session IDs change. Keep those temporary IDs out of draft storage. Leave older web drafts whose owner is unknown untouched and out of the editor.
 
 ### Conversations and grouped questions
 
@@ -164,7 +170,7 @@ Keep “Status limited” distinct from “Limit reached”. The account state c
 
 Use the same revision and comparable sample state across the native desktop and `/app`. Record viewport, theme, zoom, input method and whether the phone is emulated or physical. Separate observed results from targets.
 
-- [ ] Check desktop, 360 px wide and 390 × 844 in light and dark themes. Repeat with larger text, zoom and reduced motion. Verify contrast, edges, focus return and touch areas.
+- [ ] Check desktop, 360 px wide and 390 × 844 in light and dark themes. Repeat with larger text and reduced motion. Reload at 125% and 130% UI zoom. Check that each chat action remains reachable, the expanded Agent alerts list scrolls when needed and Show context only toggles the preview. Verify contrast, edges, focus return and touch areas.
 - [ ] Compare one Space and multiple Spaces, zero and active decisions, long titles and long choices. At 390 × 844, normal scale, one Space and Working selected, aim for the first active card near 145 CSS px from the viewport top. Measure its top edge at initial scroll. Treat this as a target, never a reason to clip text or hide errors.
 - [ ] Hold a send while changing questions, then simulate an answer on another device. Check Back, focus return, copy and discard. Reload after a lost receipt and check that only an explicit retry reuses the request.
 - [ ] Switch between two chats with equal task titles and separate drafts. Hand off a partially answered group, finish it from another device, then open an archived image in Activity. Check the remaining count, final destination, focus return and draft isolation. Repeat after an engine change and with a read-only client.
