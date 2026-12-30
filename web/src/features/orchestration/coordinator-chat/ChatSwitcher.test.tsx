@@ -263,6 +263,32 @@ it("keeps decisions in their chat and targets Space checks at each task owner", 
   expect(await screen.findByText("Name 2?")).toBeTruthy();
   expect(screen.queryByText("Name 1?")).toBeNull();
   expect(screen.getAllByText("1 question left")).toHaveLength(1);
+  const field = screen.getByLabelText("Your answer to Name 2?");
+  fireEvent.input(field, { target: { value: "Ledger" } });
+  flush();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Send answer to Name 2?" }),
+  );
+  await screen.findByText("Answer saved");
+  expect(api.request).toHaveBeenCalledWith({
+    spaceId: scope.spaceId,
+    activationEpoch: 4,
+    chatId: side,
+    action: {
+      kind: "answerTask",
+      task: 2,
+      revision: 3,
+      text: "",
+      close: false,
+      part: {
+        id: "b",
+        revision: 2,
+        generation: 2,
+        selected: [],
+        text: "Ledger",
+      },
+    },
+  });
   fireEvent.click(
     await screen.findByRole("button", { name: /Checks and waits/ }),
   );
@@ -284,4 +310,39 @@ it("keeps decisions in their chat and targets Space checks at each task owner", 
       ),
     );
   }
+});
+
+it("uses the last bell selection even if two locators return in reverse order", async () => {
+  const scope = { spaceId: "switch", activationEpoch: 4 };
+  let release!: (value: { kind: "located"; chatId: string }) => void;
+  const late = new Promise<{ kind: "located"; chatId: string }>((resolve) => {
+    release = resolve;
+  });
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) => {
+    if (action.kind === "locateTurn")
+      return action.seq === 10 ? late : { kind: "located", chatId: side };
+    return read(chatId ?? base);
+  });
+  mount();
+  await screen.findByText("Left history");
+  type("local draft");
+  openTurn({ ...scope, revision: 10 });
+  flush();
+  await waitFor(() =>
+    expect(api.request).toHaveBeenCalledWith({
+      ...scope,
+      action: { kind: "locateTurn", seq: 10 },
+    }),
+  );
+  openTurn({ ...scope, revision: 12 });
+  flush();
+  await screen.findByText("Right history");
+  release({ kind: "located", chatId: base });
+  await late;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  flush();
+  expect(screen.queryByText("Left history")).toBeNull();
+  expect(screen.queryByDisplayValue("local draft")).toBeNull();
+  await select(1);
+  expect(screen.getByDisplayValue("local draft")).toBeTruthy();
 });

@@ -175,3 +175,112 @@ fn grouped_handoff_delivers_once_and_forget_filters_the_bound_turn_after_restart
         assert_eq!(f.starts.load(SeqCst), 3);
     }
 }
+
+#[test]
+fn activity_finds_an_answer_image_in_the_archived_chat_after_handoff() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let f = Fixture::new();
+    fs::write(f.dir.path().join("chats"), "").unwrap();
+    let source = create(&f);
+    sent(&f, &source, false, "first", "Ask before export");
+    f.idle();
+    let c = f.context(true);
+    let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap();
+    let task = || task_list::load(&path).unwrap().tasks.remove(0);
+    let original = task();
+    let mut png = vec![];
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[0])
+        .unwrap();
+    let data = STANDARD.encode(&png);
+    let ChatReply::ImageAdded { id } = call(
+        &f,
+        &source,
+        true,
+        ChatAction::AddImage {
+            generation: 1,
+            data: data.clone(),
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let reply = call(
+        &f,
+        &source,
+        true,
+        ChatAction::AnswerTask(TaskAnswer {
+            task: original.id,
+            revision: original.revision,
+            text: "Attached".into(),
+            images: vec![id.clone()],
+            choice_revision: Some(0),
+            ..Default::default()
+        }),
+    )
+    .unwrap();
+    let ChatReply::Accepted { turn, request } = reply else {
+        panic!()
+    };
+    f.idle();
+    let revision = snapshot(&f, &source).chats.unwrap().revision;
+    call(
+        &f,
+        &source,
+        false,
+        ChatAction::HandoffChat {
+            revision,
+            target: BASE.into(),
+        },
+    )
+    .unwrap();
+    reopen(&f);
+    let mut activity = TaskActivity {
+        task: original.id,
+        entries: task().history,
+        earlier: false,
+        sources: vec![],
+    };
+    activity.link_messages(&c);
+    assert_eq!(activity.sources.len(), 1);
+    let link = &activity.sources[0];
+    assert_eq!(link.turn, turn);
+    let ChatReply::Located { chat_id } = call(
+        &f,
+        BASE,
+        true,
+        ChatAction::LocateMessage {
+            turn: turn.clone(),
+            seq: link.seq,
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(chat_id, source);
+    let ChatReply::Page { page } = call(
+        &f,
+        &source,
+        true,
+        ChatAction::Page {
+            before: link.seq + 1,
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let row = page.records.last().unwrap();
+    assert_eq!(row.request.as_ref(), Some(&request));
+    assert_eq!(row.seq, link.seq);
+    let read = || ChatAction::ReadImage {
+        turn: turn.clone(),
+        id: id.clone(),
+    };
+    assert!(call(&f, BASE, true, read()).is_err());
+    assert!(matches!(call(&f,&source,true,read()),Ok(ChatReply::Image{data:d,..}) if d==data));
+    f.revoked.store(true, SeqCst);
+    assert!(call(&f, &source, true, read()).is_err());
+    assert_eq!(f.starts.load(SeqCst), 2);
+}
