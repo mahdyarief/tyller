@@ -314,33 +314,38 @@ export function App(props: AppProps) {
           }}
           agentsButton={(compact) => (
             <>
-            <Show when={app.boardSpaces().length}>
-              <Button variant="ghost" size="icon" title="Board" aria-label="Board"
-                class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
-                onClick={() => app.setBoard({})}>
-                <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
-              </Button>
-            </Show>
-            {/* A phone has room for both only without the visible label. */}
-            <span class="contents max-sm:[&_button>span:nth-of-type(2)]:hidden">
-            <Show when={agentsContext()}>
-              {(context) => (
-                <AgentsButton
-                  compact={compact}
-                  open={isCoordinator(app.active())}
-                  on={context().enabled}
-                  key={context().key}
-                  spaceId={context().spaceId}
-                  activationEpoch={context().activationEpoch}
-                  bootId={context().bootId}
-                  toggle={openChat}
-                  send={(request) =>
-                    workersRequest<{ waiting?: number }>(request)
-                  }
-                />
-              )}
-            </Show>
-            </span>
+              <Show when={app.boardSpaces().length}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title="Board"
+                  aria-label="Board"
+                  class="max-sm:size-11 text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
+                  onClick={() => app.setBoard({})}
+                >
+                  <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
+                </Button>
+              </Show>
+              {/* A phone has room for both only without the visible label. */}
+              <span class="contents max-sm:[&_button>span:nth-of-type(2)]:hidden">
+                <Show when={agentsContext()}>
+                  {(context) => (
+                    <AgentsButton
+                      compact={compact}
+                      open={isCoordinator(app.active())}
+                      on={context().enabled}
+                      key={context().key}
+                      spaceId={context().spaceId}
+                      activationEpoch={context().activationEpoch}
+                      bootId={context().bootId}
+                      toggle={openChat}
+                      send={(request) =>
+                        workersRequest<{ waiting?: number }>(request)
+                      }
+                    />
+                  )}
+                </Show>
+              </span>
             </>
           )}
           spaceSwitcher={

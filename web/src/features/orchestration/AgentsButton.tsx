@@ -35,7 +35,7 @@ export default function AgentsButton(props: AgentsButtonProps) {
   return (
     <Button
       variant="ghost"
-      class="gap-1 px-1.5 font-normal text-koma-dim hover:bg-koma-hover hover:text-koma-fg aria-[current=page]:bg-koma-active aria-[current=page]:text-koma-fg max-sm:w-7 max-sm:min-w-0"
+      class="gap-1 px-1.5 font-normal text-koma-dim hover:bg-koma-hover hover:text-koma-fg aria-[current=page]:bg-koma-active aria-[current=page]:text-koma-fg max-sm:size-11"
       aria-current={props.open ? "page" : undefined}
       title="Open Coordinator"
       onClick={() => props.toggle()}

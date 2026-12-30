@@ -63,7 +63,7 @@ export function Header(props: Props) {
     <div
       ref={root}
       data-tauri-drag-region=""
-      class={`hit-dense [--hit-height:36px] flex h-11 shrink-0 items-center gap-1.5 max-md:gap-1 sm:h-9 border-b border-koma-border bg-koma-panel select-none ${IS_MAC ? "pr-2 pl-20" : "pr-0 pl-2"}`}
+      class={`hit-dense [--hit-height:36px] flex h-11 shrink-0 items-center gap-0 sm:gap-1 md:gap-1.5 sm:h-9 sm:border-b border-koma-border max-sm:shadow-[inset_0_-1px_var(--sidebar-border)] bg-koma-panel select-none ${IS_MAC ? "pr-2 pl-20" : "pr-0 sm:pl-2"}`}
     >
       <div class="flex shrink-0 items-center gap-0.5">
         <Button
@@ -102,7 +102,7 @@ export function Header(props: Props) {
 
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Prevent the native Reload menu on the tab strip. */}
       <div
-        class="flex min-w-0 flex-1 items-center gap-2 max-md:gap-1"
+        class="flex min-w-0 flex-1 items-center sm:gap-1 md:gap-2"
         onContextMenu={(event) => event.preventDefault()}
         data-tauri-drag-region=""
       >
