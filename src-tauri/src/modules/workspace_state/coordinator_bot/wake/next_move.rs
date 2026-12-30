@@ -145,9 +145,19 @@ impl State {
 
     /// What moves this task next, with what only the chat knows.
     fn mover(&self, o: &Open, all: &[Open], at: u64) -> Next {
+        match self.own_mover(o, all, at) {
+            // Its parent answers for it, so the owner gets one question for both.
+            Next::Nobody if o.belongs(all) => Next::Event,
+            next => next,
+        }
+    }
+
+    fn own_mover(&self, o: &Open, all: &[Open], at: u64) -> Next {
         let step = |c: &Open| {
             let aside = self.moves.tasks.get(&c.task).is_some_and(|m| m.aside);
-            c.parent == Some(o.task) && c.accepted && !aside
+            // A part that nobody moves cannot keep the task that it belongs to.
+            let moves = || !c.part || c.task > o.task && self.own_mover(c, all, at) != Next::Nobody;
+            c.parent == Some(o.task) && c.accepted && !aside && moves()
         };
         if self.moves.unheard.contains_key(&o.task) && o.next != Next::Event {
             return Next::Nobody;

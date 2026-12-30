@@ -282,6 +282,7 @@ pub fn after_restart(
     now: u64,
 ) -> usize {
     let mut changed = 0;
+    let led = parts::with_open_parent(list);
     for task in &mut list.tasks {
         if !task.pending()
             && task.status == Status::NeedsYou
@@ -298,7 +299,12 @@ pub fn after_restart(
             changed += 1;
         } else if task.lost(live_runs) {
             lost::clear_old_words(task);
-            task.ask_lost(now);
+            if led.contains(&task.id) {
+                // The one question is on its parent. Whoever goes on there leads it again.
+                task.hand_over(now);
+            } else {
+                task.ask_lost(now);
+            }
             changed += 1;
         } else if task.status == Status::NeedsYou
             && task.set_by == SetBy::Tyller
@@ -388,6 +394,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             reported_run: None,
             proposed: false,
             parent_task: None,
+            by_worker: false,
             decision: None,
             checked: false,
             links: Vec::new(),

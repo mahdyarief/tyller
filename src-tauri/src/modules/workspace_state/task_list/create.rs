@@ -87,6 +87,7 @@ fn build(
         reported_run: None,
         proposed: false,
         parent_task: None,
+        by_worker: false,
         decision: None,
         checked: false,
         links: Vec::new(),

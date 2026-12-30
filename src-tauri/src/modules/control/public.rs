@@ -8,7 +8,7 @@ use tyller_state::settings_store::SettingsStore;
 /// agents that are turned on, what to do with an attached file, how to read in
 /// pages, the models there are, who has a name, what a brief or a report lacks,
 /// and what a worker does instead of starting workers.
-const DETAILED: [&str; 9] = [
+const DETAILED: [&str; 15] = [
     "stale_context",
     "unknown_agent",
     "not_found",
@@ -18,6 +18,12 @@ const DETAILED: [&str; 9] = [
     "incomplete_brief",
     "incomplete_report",
     "worker_only",
+    "level_limit",
+    "already_reported",
+    "not_your_part",
+    "close_only",
+    "no_coordinator",
+    "parts_open",
 ];
 
 fn detailed(error: &str) -> Option<(&str, &str)> {

@@ -54,13 +54,8 @@ pub(super) fn execute_inner(
                 return access::before_setup(app, caller, req, s, meta, permissions);
             }
             on?;
-            if let Some(start) = auto.filter(|start| matches!(start.owner, Owner::Bot(..))) {
-                start.permit.as_ref().ok_or("stale_context")?.check(
-                    app,
-                    s,
-                    &start.owner,
-                    start.team_revision,
-                )?;
+            if let Some(start) = auto {
+                may_begin(app, s, start, meta)?;
             }
             let cli = app
                 .try_state::<crate::modules::control::ControlState>()
@@ -249,6 +244,9 @@ pub(super) fn execute_inner(
                         if allow::may_set_approval(manage, permissions) {
                             response["canSetApproval"] = json!(true);
                         }
+                    }
+                    Action::SetSubLevels { levels } => {
+                        response = review::set_sub_levels(&host, admission, *levels)?;
                     }
                     Action::Waiting => {
                         response = review::waiting(&host, admission);

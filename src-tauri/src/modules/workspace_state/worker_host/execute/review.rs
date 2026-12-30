@@ -141,6 +141,7 @@ pub(super) fn decline_proposals(
     let declined = c.decline(ids, &team, clock(), permissions)?;
     let now = clock();
     host.tasklists.mark_declined(&req.space_id, &declined, now);
+    host.tell_declined(&req.space_id, &declined);
 
     Ok(host.snapshot(&view))
 }
@@ -180,7 +181,13 @@ pub(super) fn stop_run(
     }
     crate::modules::pty::worker::stop(app, &target, pty)?;
     let _ = host.registry.record_exit(&view, run_id, &pty.to_string());
+    let task = host.tasklists.run_task(&req.space_id, run_id);
     host.leave(run_id, Some(tasks::STOPPED_BY_PERSON));
+    if let Some(task) = task {
+        host.stop_parts(&view, task, tasks::STOPPED_BY_PERSON, |run| {
+            crate::modules::pty::worker::stop(app, &target, run.pty)
+        });
+    }
 
     Ok(host.snapshot(&view))
 }
@@ -241,4 +248,20 @@ pub(super) fn waiting(host: &Workers, admission: Admission<'_>) -> Value {
         waiting += coordinator_bot::pending_actions(&req.space_id, req.activation_epoch);
     }
     json!({"waiting":waiting})
+}
+
+/// The levels of workers below the Coordinator's own, with the rights of the
+/// approval mode: both say what may start without the owner.
+pub(super) fn set_sub_levels(
+    host: &Workers,
+    admission: Admission<'_>,
+    levels: u32,
+) -> Result<Value, String> {
+    if !allow::may_set_approval(admission.manage, admission.permissions) {
+        return Err("permission denied".into());
+    }
+    let team = super::super::super::team_store::set_sub_levels(&admission.team_path, levels)?;
+    let mut response = host.snapshot(&admission.view);
+    response["subWorkerLevels"] = json!(team.sub_levels());
+    Ok(response)
 }

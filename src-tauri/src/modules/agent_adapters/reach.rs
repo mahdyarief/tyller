@@ -9,6 +9,8 @@ use crate::modules::agent_command::ResolvedAgent;
 
 mod brief;
 pub use brief::{reports, Start, WorkerBrief};
+mod split;
+pub use split::{commands, Split};
 
 /// The MCP server every started Codex, Claude and OpenClaude points at Tyller.
 pub const SERVER: &str = "tyller_pane";
@@ -138,7 +140,8 @@ pub const TASK_RULES: &str =
     starts; follow-ups reuse it. Answer plain questions and lookups directly, without a task. \
     Repo, code and long work goes to a terminal worker by default, an idle one first. Work \
     directly only if it is small or the person says so; still record that task and close it. \
-    Assign parts of this request at once. Only report older backlog until the person chooses. \
+    Assign parts of this request at once. A worker may split its own task: leave those parts \
+    to it while it works. Only report older backlog until the person chooses. \
     When work ends or a worker reports, continue the request or name the best next step and \
     why, or the decision you need, in one or two lines from open tasks, results and doneMeans. \
     Recommend only; never start unrequested work. Skip this after a plain question or when \

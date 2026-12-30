@@ -164,7 +164,11 @@ pub(super) fn auto_start_with(
             ),
             Err(_) => false,
         };
-        AutoResult::LimitReached(allow::worker_limit(&start.owner, advice, cli))
+        let mut limit = allow::worker_limit(&start.owner, advice, cli);
+        if start.by.is_some() {
+            limit["advice"] = json!(delegation::parts::LIMIT);
+        }
+        AutoResult::LimitReached(limit)
     } else if always {
         AutoResult::Failed(failed_reason(&code).to_owned())
     } else {
@@ -310,4 +314,24 @@ pub(super) fn auto_start(app: &AppHandle, start: delegation::PendingStart) -> Au
             execute_inner(app, &start.caller, &approve, Some(start))
         },
     )
+}
+
+/// Who asked for this start still may: the worker that splits its task, or the
+/// turn of the chat's Coordinator.
+pub(super) fn may_begin(
+    app: &AppHandle,
+    s: &Session,
+    start: &delegation::PendingStart,
+    meta: &SpaceMeta,
+) -> Result<(), String> {
+    if let Some(run) = &start.by {
+        let state = app.state::<Mutex<Workers>>();
+        let host = state.lock().map_err(|_| "worker registry unavailable")?;
+        return host.may_start_part(start, run, &s.path, meta);
+    }
+    if matches!(start.owner, Owner::Bot(..)) {
+        let permit = start.permit.as_ref().ok_or("stale_context")?;
+        permit.check(app, s, &start.owner, start.team_revision)?;
+    }
+    Ok(())
 }

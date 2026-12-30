@@ -1754,7 +1754,8 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
             .enumerate()
             .map(|(i, r)| (format!("r{i}"), r))
             .collect();
-        free_worker(&live, c, "space", 5, "/root", ("codex", model), host).map(|r| r.name.clone())
+        let (at, agent) = (("space", 5, "/root"), ("codex", model));
+        free_worker(&live, c, at, agent, host, &Default::default()).map(|r| r.name.clone())
     };
     assert_eq!(
         find(vec![worker(&|_| {})], &c, None, None).as_deref(),

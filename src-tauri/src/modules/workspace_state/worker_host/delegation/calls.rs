@@ -153,6 +153,15 @@ pub(in super::super::super) fn finish_call(
     Ok(result)
 }
 
+/// Marks what the Coordinator only has to know: a worker acts on it.
+pub(in super::super) fn of_part(led: bool) -> &'static str {
+    if led {
+        "part "
+    } else {
+        ""
+    }
+}
+
 /// Answers a call from a worker's own terminal.
 pub(super) fn worker_call(
     op: &str,
@@ -161,7 +170,7 @@ pub(super) fn worker_call(
     (run_id, run): (String, &mut Live),
     (tasks, tasklists): (&mut tasks::Tasks, &mut tasks::TaskLists),
     (report_seq, bot): (&mut u32, Option<&mut Board>),
-    coordinator_live: bool,
+    (coordinator_live, led): (bool, bool),
 ) -> Result<Value, String> {
     match op {
         "" => Ok(json!(["task_report", "task_inbox", "task_list"])),
@@ -215,7 +224,8 @@ pub(super) fn worker_call(
             run.set_report_state(message, file, (state != "progress").then_some(state));
             run.task_revision = *report_seq;
             if let Some(Owner::Bot(space, activation)) = &run.coordinator {
-                if coordinator_live && *activation == run.epoch {
+                // The worker that split this part off reads it first.
+                if coordinator_live && !led && *activation == run.epoch {
                     crate::modules::workspace_state::coordinator_bot::wake_report(
                         space,
                         *activation,
@@ -260,7 +270,7 @@ pub(super) fn worker_call(
                 board.events.push(
                     &run_id,
                     tasklists.run_task(&meta.id, &run_id),
-                    format!("{} · {state} · {message}", run.name),
+                    format!("{} · {}{state} · {message}", run.name, of_part(led)),
                 );
             }
             let mut reply = json!({"status":run_status(run)});
@@ -347,6 +357,7 @@ pub(super) fn next_task(
     let mut args_with_task = args.clone();
     if let Some(fields) = args_with_task.as_object_mut() {
         fields.remove("reviewedRun");
+        fields.remove("newTask");
     }
     let mut created = None;
     if let Some((id, new_task)) =

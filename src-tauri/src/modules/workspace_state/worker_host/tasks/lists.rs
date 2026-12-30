@@ -386,6 +386,48 @@ impl TaskLists {
         s.dirty = true;
         Ok(())
     }
+
+    /// Links the task of a new worker below the task of the worker that asked for it.
+    pub(in super::super) fn make_part(
+        &mut self,
+        space: &str,
+        id: u32,
+        parent: u32,
+    ) -> Result<(), String> {
+        if self.task(space, id).and_then(ListTask::split_from) == Some(parent) {
+            return Ok(());
+        }
+        self.set_parent(space, id, parent)?;
+        let s = self.space_mut(space);
+        let task = s.list.tasks.iter_mut().find(|t| t.id == id);
+        task.ok_or("not_found")?.by_worker = true;
+        Ok(())
+    }
+
+    /// Cancels a part nobody works on any more. Returns whether it was open.
+    pub(in super::super) fn drop_part(
+        &mut self,
+        space: &str,
+        id: u32,
+        note: &str,
+        now: u64,
+    ) -> bool {
+        let s = self.space_mut(space);
+        let Some(revision) = s.list.task(id).map(|t| t.revision) else {
+            return false;
+        };
+        let change = Change {
+            status: Some(Status::Canceled),
+            note: Some(note.to_owned()),
+            ..Default::default()
+        };
+        let worker = WorkerView::default();
+        let dropped = task_list::agent_update(&mut s.list, id, revision, change, worker, now);
+        let changed = dropped.is_ok_and(|update| update.changed);
+        s.dirty |= changed;
+        changed
+    }
+
     /// When the next snooze of a Space ends.
     pub(in super::super) fn snooze_end(&self, space: &str, now: u64) -> Option<u64> {
         let tasks = self.tasks(space).iter();

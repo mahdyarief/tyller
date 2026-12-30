@@ -60,6 +60,7 @@ pub(super) fn save(path: &Path, mut team: Team) -> Result<Team, String> {
 pub(super) fn save_settings(path: &Path, mut incoming: Team) -> Result<Team, String> {
     let existing = load(path)?;
     incoming.approval = existing.approval;
+    incoming.sub_worker_levels = existing.sub_worker_levels;
     save(path, incoming)
 }
 
@@ -69,8 +70,20 @@ pub(super) fn set_approval(
     path: &Path,
     approval: super::worker_roles::Approval,
 ) -> Result<Team, String> {
+    set(path, |team| team.approval = Some(approval))
+}
+
+/// Only the owner's panel comes here, so no worker can raise its own limit.
+pub(super) fn set_sub_levels(path: &Path, levels: u32) -> Result<Team, String> {
+    if levels > super::worker_roles::MAX_SUB_LEVELS {
+        return Err("invalid_params".into());
+    }
+    set(path, |team| team.sub_worker_levels = Some(levels))
+}
+
+fn set(path: &Path, change: impl FnOnce(&mut Team)) -> Result<Team, String> {
     let mut team = load(path)?;
-    team.approval = Some(approval);
+    change(&mut team);
     let bytes = serde_json::to_vec(&team).map_err(|_| "Invalid team")?;
     if bytes.len() > 65536 {
         return Err("Team settings are too large".into());

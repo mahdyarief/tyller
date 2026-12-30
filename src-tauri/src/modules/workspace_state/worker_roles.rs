@@ -3,6 +3,9 @@ use std::collections::HashSet;
 use crate::modules::agent_adapters::{valid_agent_id, valid_model};
 use serde::{Deserialize, Serialize};
 
+mod levels;
+pub use levels::MAX as MAX_SUB_LEVELS;
+
 const MAX_ROLES: usize = 16;
 const MAX_SKILLS: usize = 32;
 const MAX_MODELS: usize = 16;
@@ -36,6 +39,13 @@ pub struct Team {
         deserialize_with = "deserialize_approval"
     )]
     pub approval: Option<Approval>,
+    /// Levels of workers below the Coordinator's own. Unset uses the default.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "levels::read"
+    )]
+    pub sub_worker_levels: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]

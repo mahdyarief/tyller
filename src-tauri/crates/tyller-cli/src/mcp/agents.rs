@@ -217,7 +217,7 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["task", "revision"]),
         ),
         "task_list" => (
-            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision. A long list comes in pages: while an answer has nextAfter, call again with it as after. A worker gets only its own task, with its whole brief.",
+            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision. A long list comes in pages: while an answer has nextAfter, call again with it as after. A worker gets only its own task, with its whole brief, and the parts it started.",
             json!({ "after": after() }),
             json!([]),
         ),

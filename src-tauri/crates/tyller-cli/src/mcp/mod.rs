@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 mod agents;
 use crate::next;
-use tools::{annotations, description, offered, schema};
+use tools::{annotations, callable, description, offered, schema};
 use tyller_control_protocol::bot::{DIRECT, GUIDE, HISTORY, MEMORY, MINDMAP};
 use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
 use tyller_sdk::{Client, Error};
@@ -320,7 +320,7 @@ fn tools_call<B: Backend>(
         .backend
         .operations()
         .map_err(|error| (-32603, format!("{}: {}", error.code, error.message)))?;
-    if !ops.iter().any(|available| available.as_str() == name) {
+    if !callable(&ops, name, B::BOT) {
         return Err((-32602, format!("unsupported: {name}")));
     }
     let mut args = if B::BOT && matches!(name, "task_create" | "task_update" | "ask_owner") {

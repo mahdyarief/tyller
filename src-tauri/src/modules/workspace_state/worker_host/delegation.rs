@@ -13,14 +13,14 @@ use tyller_state::settings::Settings;
 mod auto;
 mod board;
 mod by_hand;
-pub(super) use board::*;
-pub(super) use by_hand::beside;
+pub(super) use {board::*, by_hand::beside};
 mod write;
 #[cfg(unix)]
 pub(in super::super) use write::bot_write;
 mod calls;
 mod dispatch;
 mod named;
+pub(super) mod parts;
 mod proposals;
 #[cfg(test)]
 mod question_tests;

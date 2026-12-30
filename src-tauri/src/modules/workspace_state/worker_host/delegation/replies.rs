@@ -139,16 +139,16 @@ pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: 
 pub(in super::super) fn free_worker<'a>(
     live: &'a HashMap<String, Live>,
     c: &Board,
-    space: &str,
-    epoch: u64,
-    root: &str,
+    (space, epoch, root): (&str, u64, &str),
     agent: (&str, Option<&str>),
     host_session: Option<&str>,
+    taken: &std::collections::HashSet<u32>,
 ) -> Option<&'a Live> {
     let now = clock();
     live.iter()
         .filter(|(id, r)| {
             r.is_free()
+                && !taken.contains(&r.pty)
                 && r.space == space
                 && r.epoch == epoch
                 && r.coordinator.as_ref() == Some(&c.owner)

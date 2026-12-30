@@ -1,9 +1,15 @@
 //! How the tools describe themselves.
 
 use serde_json::{json, Value};
+use tyller_control_protocol::public::agents::reaches_host;
 
 pub(super) fn offered(ops: &[String], op: &str) -> bool {
     ops.iter().any(|candidate| candidate == op)
+}
+
+/// Whether a call goes on to Tyller. The chat only gets what it was offered.
+pub(super) fn callable(ops: &[String], op: &str, bot: bool) -> bool {
+    offered(ops, op) || !bot && reaches_host(op, ops)
 }
 
 pub(super) fn annotations(op: &str) -> Option<Value> {

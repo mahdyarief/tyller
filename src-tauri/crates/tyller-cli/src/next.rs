@@ -18,6 +18,10 @@ const APPROVE: &str = "Nothing has run yet. A person must approve the worker. As
 const PASTE: &str = "A worker waits until the person copies its task from the Agents panel and pastes it into that worker's tab: tell them once; you cannot do it for them.";
 const DONE: &str = "A worker reported done: check its result, then call task_complete with its name and revision from agent_list. That worker is then free: give it the next task for its agent with agent_assign.";
 const QUESTION: &str = "A worker asks something: answer with task_send to its runId with questionRevision when supplied, or set its task to needs_you with a note when the person must decide.";
+const PART_APPROVE: &str = "Nothing has run yet. The person sees this proposal in Tyller and decides; you cannot ask them for it. Go on with your own part of the work meanwhile.";
+const PART_PASTE: &str = "A worker waits until the person pastes its task. Tyller shows them that; you cannot do it for them.";
+const PART_QUESTION: &str = "A worker of yours asks something: answer with task_send to its runId with questionRevision when supplied. If you cannot decide it, ask with task_report, state question, and pass the answer on.";
+const PART_IDLE: &str = "A part of your task is open and nobody works on it: give it to a worker with its task number, or do it yourself and close it with task_update. You cannot report done before.";
 const FAILED: &str = "A worker reported failed: read why, then call agent_assign with a new brief, or close its task with task_update.";
 const IDLE: &str = "No worker runs or waits for approval, but a task is still open: if it is yours, go on with it, first with a free worker and agent_assign, or close it with task_update.";
 const SENT: &str = "Call agent_wait with the latest cursor until the worker reports.";
@@ -50,7 +54,10 @@ pub(crate) fn after_call(
 ) -> Option<String> {
     let status = answer["status"].as_str()?;
     if answer.get("proposalId").is_some() {
+        let part = answer["part"] == true;
         let first = match status {
+            "pending_review" if part => PART_APPROVE,
+            "waiting_paste" if part => PART_PASTE,
             "pending_review" => APPROVE,
             "claimed" => "The person has this proposal or already approved it.",
             "starting" => "The worker is starting.",
@@ -83,10 +90,11 @@ pub(crate) fn after_call(
 /// What follows a look at all current runs and tasks.
 pub(crate) fn after_wait(state: &WaitState) -> Option<String> {
     let look = Look::at(state);
+    let of = |own, other| if look.part { own } else { other };
     let mut parts = Vec::new();
     for (found, text) in [
         (look.done, DONE),
-        (look.question, QUESTION),
+        (look.question, of(PART_QUESTION, QUESTION)),
         (look.failed, FAILED),
     ] {
         if found {
@@ -94,10 +102,10 @@ pub(crate) fn after_wait(state: &WaitState) -> Option<String> {
         }
     }
     if look.approve {
-        parts.push(APPROVE);
+        parts.push(of(PART_APPROVE, APPROVE));
     }
     if look.paste {
-        parts.push(PASTE);
+        parts.push(of(PART_PASTE, PASTE));
     } else if look.busy && !look.approve {
         parts.push(STILL_OPEN);
     }
@@ -105,7 +113,7 @@ pub(crate) fn after_wait(state: &WaitState) -> Option<String> {
         parts.push(KEEP_WAITING);
     }
     if parts.is_empty() && look.idle {
-        parts.push(IDLE);
+        parts.push(of(PART_IDLE, IDLE));
     }
     (!parts.is_empty()).then(|| parts.join(" "))
 }
@@ -124,6 +132,8 @@ struct Look {
     approve: bool,
     busy: bool,
     idle: bool,
+    /// A worker looks at the parts of its own task.
+    part: bool,
 }
 
 impl Look {
@@ -136,12 +146,17 @@ impl Look {
                     .as_array()
                     .is_some_and(|runs| runs.contains(&run["runId"]))
             });
+            look.part |= run["part"] == true;
             if run["complete"] == true || task.is_some_and(|task| !open(task)) {
                 continue;
             }
             // A follow-up already waits for the person, so this report was read.
             let answered = task.is_some_and(|task| task["proposed"] == true);
             match run["status"].as_str() {
+                // Another worker split this part off and settles it.
+                Some("question" | "failed" | "reported") if run["reportsTo"].is_string() => {
+                    look.busy = true;
+                }
                 // The coordinator already passed the question on to the person.
                 Some("question")
                     if run["recipient"] == "person"
@@ -162,6 +177,7 @@ impl Look {
             }
         }
         for task in tasks.into_iter().filter(|task| open(task)) {
+            look.part |= task["part"] == true;
             look.approve |= task["proposed"] == true;
             look.busy |= task["proposed"] == true;
             // What the person planned or decided is not the agent's to go on with.
@@ -429,5 +445,44 @@ mod tests {
         let mut nothing = json!({"status":"x"});
         add(Way::Tools, &mut nothing, None);
         assert_eq!(nothing, json!({"status":"x"}));
+    }
+
+    #[test]
+    fn a_worker_reads_hints_for_its_parts_that_it_can_follow() {
+        let part = |status: &str, state: Value| {
+            let mut run = run(status, state);
+            run["part"] = json!(true);
+            run
+        };
+        let mut row = task("in_progress");
+        row["part"] = json!(true);
+        let hint = |agents: Value| next(agents, json!([row])).unwrap();
+        assert!(hint(json!([part("question", json!("question"))])).starts_with(PART_QUESTION));
+        assert!(hint(json!([part("waiting_paste", Value::Null)])).starts_with(PART_PASTE));
+        assert_eq!(hint(json!([])), PART_IDLE);
+        let proposal = json!({"proposalId":"p","status":"pending_review","part":true});
+        assert!(call("agent_spawn", proposal)
+            .unwrap()
+            .starts_with(PART_APPROVE));
+        for text in [PART_QUESTION, PART_PASTE, PART_APPROVE] {
+            assert!(
+                !text.contains("Ask them") && !text.contains("needs_you"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_coordinator_leaves_the_parts_of_a_worker_to_it() {
+        for (status, state) in [
+            ("reported", "done"),
+            ("failed", "failed"),
+            ("question", "question"),
+        ] {
+            let mut led = run(status, json!(state));
+            led["reportsTo"] = json!("export");
+            let text = next(json!([led]), json!([task("in_progress")])).unwrap();
+            assert_eq!(text, format!("{STILL_OPEN} {KEEP_WAITING}"), "{status}");
+        }
     }
 }

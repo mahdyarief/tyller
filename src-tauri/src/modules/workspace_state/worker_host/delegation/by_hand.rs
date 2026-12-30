@@ -192,7 +192,14 @@ pub(super) fn again(
         checkout: live.get(&id).and_then(|run| run.talk.checkout.clone()),
         continues: false,
     };
-    let facts = start_facts::start_facts(starting, live, &[], lists, at.settings);
+    let facts = start_facts::start_facts(
+        starting,
+        live,
+        &[],
+        lists,
+        at.settings,
+        at.team.sub_levels(),
+    );
     let run = live.get_mut(&id).ok_or("not_found")?;
     let mut request = args.clone();
     let stored = lists
@@ -263,6 +270,9 @@ impl Workers {
     ) -> Result<(), String> {
         let epoch = u64::from(meta.orchestration.unwrap_or_default().activation_epoch);
         let root = meta.root.as_deref().unwrap_or_default();
+        let list = self.tasklists.tasks(&meta.id);
+        let leader = parts::leader(&self.live, list, run_id);
+        let task = self.tasklists.run_task(&meta.id, run_id);
         let run = self
             .live
             .get_mut(run_id)
@@ -287,8 +297,9 @@ impl Workers {
             (run_id.to_owned(), run),
             (&mut self.tasks, &mut self.tasklists),
             (&mut self.report_seq, bot),
-            bound,
+            (bound || leader.is_some(), leader.is_some()),
         )?;
+        parts::pass_on(&mut self.live, leader, run_id, task);
         Ok(())
     }
 }

@@ -19,6 +19,8 @@ pub(in super::super::super) struct PendingStart {
     pub(in super::super) owner: Owner,
     pub(in super::super) team_revision: u32,
     pub(in super::super) host_session: String,
+    /// The run of the worker that asked, when it is for a part of its own task.
+    pub(in super::super) by: Option<String>,
 }
 
 /// Rechecks at Reserve and Approve that the starting context is still the one
@@ -167,5 +169,6 @@ pub(in super::super) fn admit_auto(
         owner,
         team_revision: ctx.team.revision,
         host_session: Caller::host_session(ctx.meta).unwrap_or_default(),
+        by: None,
     })
 }

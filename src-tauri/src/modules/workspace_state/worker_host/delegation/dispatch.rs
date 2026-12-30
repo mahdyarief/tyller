@@ -2,8 +2,133 @@
 
 use super::*;
 
-const WORKER_ONLY: &str = "worker_only:A worker cannot start or assign workers. Ask the \
-    Coordinator with task_report, state question, and name the parts: it starts the workers.";
+/// The workers a caller may see, as rows. `by`: a worker sees those of its own
+/// parts, and the Coordinator reads which ones a worker leads.
+fn rows(
+    (s, app, meta): (&Session, &AppHandle, &SpaceMeta),
+    live: &mut HashMap<String, Live>,
+    list: &[super::super::super::task_list::Task],
+    mine: impl Fn(&Live) -> bool,
+    by: Option<&str>,
+) -> Vec<Value> {
+    let settings = agent_settings(app);
+    let state = app.state::<PtyState>();
+    let space = s.model.spaces().iter().find(|s| s.meta.id == meta.id);
+    let own = by.and_then(|run| task_of(list, run));
+    let ids: Vec<String> = live
+        .iter()
+        .filter(|(id, r)| {
+            let part = || task_of(list, id).and_then(|t| t.split_from());
+            mine(r) && own.is_none_or(|own| part() == Some(own.id))
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut rows = Vec::new();
+    for id in ids {
+        let leader = parts::leader(live, list, &id);
+        let leads = leader.and_then(|l| live.get(&l)).map(|l| l.name.clone());
+        let Some(run) = live.get_mut(&id) else {
+            continue;
+        };
+        if let Some(tab) = space.and_then(|s| s.tabs.iter().find(|t| t.id == run.tab)) {
+            run.name.clone_from(&tab.title);
+        }
+        let mut row = public_run(&id, run, &settings);
+        if let Some(target) = state.pane_target(run.pane, Some(run.pty)) {
+            add_output(
+                &mut row,
+                target.link.last_output(),
+                target.link.quiet_since().is_some(),
+            );
+        }
+        if by.is_some() {
+            row["part"] = json!(true);
+        } else if let Some(name) = leads {
+            row["reportsTo"] = json!(name);
+        }
+        rows.push(row);
+    }
+    rows
+}
+
+fn task_of<'a>(
+    list: &'a [super::super::super::task_list::Task],
+    run: &str,
+) -> Option<&'a super::super::super::task_list::Task> {
+    list.iter().find(|t| t.runs.iter().any(|r| r == run))
+}
+
+fn named<'a>(rows: &'a [Value], name: &Value) -> Result<&'a Value, String> {
+    let mut matching = rows.iter().filter(|r| r["name"] == *name);
+    let item = matching.next().ok_or("not_found")?;
+    if matching.next().is_some() {
+        return Err("ambiguous_name".into());
+    }
+    Ok(item)
+}
+
+/// Accepts a reported result and closes its task.
+fn complete(
+    item: &Value,
+    args: &Value,
+    space: &str,
+    live: &mut HashMap<String, Live>,
+    tasks: &mut tasks::Tasks,
+    tasklists: &mut tasks::TaskLists,
+) -> Result<Value, String> {
+    let run_id = item["runId"].as_str().ok_or("not_found")?;
+    let r = live.get_mut(run_id).ok_or("not_found")?;
+    if item["revision"] != args["revision"]
+        || r.report.is_none()
+        || r.complete
+        || r.inbox.pending.is_some()
+    {
+        return Err("stale_context".into());
+    }
+    tasklists.check_complete(space, run_id)?;
+    r.complete = true;
+    r.updated_at = clock();
+    tasks.touch(space);
+    tasklists.complete_run(space, run_id, live, clock());
+    Ok(json!({"status":"complete"}))
+}
+
+/// Ends a worker that Tyller started by itself, with the workers of its parts.
+fn stop(
+    (s, app, meta): (&Session, &AppHandle, &SpaceMeta),
+    host: &mut Workers,
+    run_id: &str,
+) -> Result<Value, String> {
+    let state = app.state::<PtyState>();
+    let end = |run: &Live| crate::modules::pty::worker::stop(app, &state, run.pty);
+    let run = host.live.get(run_id).ok_or("not_found")?;
+    let (pty, provider, epoch) = (run.pty, run.provider.clone(), run.epoch);
+    end(run)?;
+    let scope = SpaceScope::new(s.stamp.boot_id.as_str(), &meta.id, "worker").map_err(failure)?;
+    let view = HostView {
+        scope: &scope,
+        enabled: true,
+        activation_epoch: epoch,
+        permissions: Permissions::none(),
+        now_ms: clock(),
+    };
+    let task = host.tasklists.run_task(&meta.id, run_id);
+    let _ = host.registry.record_exit(&view, run_id, &pty.to_string());
+    continuation::leave_run_bare(
+        &mut host.live,
+        &mut host.tasks,
+        &mut host.exited,
+        &mut host.tasklists,
+        run_id,
+        Some("stopped"),
+        true,
+    );
+    if let Some(task) = task {
+        host.stop_parts(&view, task, "stopped", end);
+    }
+    allow::log_auto_stop(&meta.id, &provider);
+    Ok(json!({"status":"stopped","runId":run_id}))
+}
 
 pub(super) fn dispatch_scoped(
     s: &super::super::super::Session,
@@ -54,7 +179,6 @@ pub(super) fn dispatch_scoped(
         super::super::super::task_list::tasklist_path(&s.path, &meta.id, root)?,
     );
     let Workers {
-        registry,
         live,
         tasks,
         tasklists,
@@ -89,15 +213,75 @@ pub(super) fn dispatch_scoped(
         if run.complete {
             return Err("stale_context".into());
         }
-        if matches!(op, "agent_spawn" | "agent_assign") {
-            return Err(WORKER_ONLY.into());
-        }
-        if !worker_op_supported(op) {
+        let own_part = parts::OPS.contains(&op);
+        if !own_part && !worker_op_supported(op) {
             return Err("permission_denied".into());
         }
         // Any call but the tool listing proves the agent has its task.
         if !op.is_empty() {
             run.called();
+        }
+        if own_part {
+            let owner = run.coordinator.clone();
+            let mine = |r: &Live| current(r) && r.coordinator == owner;
+            let list = tasklists.tasks(&meta.id);
+            let found = match op {
+                "agent_list" | "agent_status" | "agent_stop" | "task_complete" => {
+                    rows((s, app, meta), live, list, mine, Some(&run_id))
+                }
+                _ => Vec::new(),
+            };
+            match op {
+                "agent_list" => return Ok(json!(found)),
+                "agent_status" => return named(&found, &args["name"]).cloned(),
+                "task_complete" => {
+                    let item = named(&found, &args["name"])?;
+                    return complete(item, args, &meta.id, live, tasks, tasklists);
+                }
+                "agent_stop" => {
+                    let id = named(&found, &args["name"])?["runId"].as_str();
+                    let id = id.ok_or("not_found")?;
+                    let session = Caller::host_session(meta)?;
+                    let own = live.get(id).zip(owner.as_ref()).is_some_and(|(r, owner)| {
+                        let epoch = u64::from(pref.activation_epoch);
+                        allow::own_worker(r, owner, &meta.id, epoch, &session)
+                    });
+                    if !own {
+                        return Err(parts::OWNER_KEEPS.into());
+                    }
+                    return stop((s, app, meta), &mut host, id);
+                }
+                _ => (),
+            }
+            let board = match &owner {
+                Some(Owner::Bot(key, _)) => bots.get_mut(&key.id),
+                Some(Owner::Terminal(_)) if coordinator_live => {
+                    coordinators.get_mut(&meta.id).map(|c| &mut c.board)
+                }
+                _ => None,
+            };
+            let board = board.filter(|b| Some(&b.owner) == owner.as_ref());
+            let lead = parts::Lead {
+                s,
+                app,
+                meta,
+                team: &team,
+                pane,
+                run: &run_id,
+            };
+            let mut hold = parts::Hold {
+                live,
+                tasks,
+                tasklists,
+                exited,
+                auto_seq,
+            };
+            return match op {
+                "agent_spawn" | "agent_assign" => {
+                    parts::start(&lead, &mut hold, board, op, args, pending)
+                }
+                _ => parts::change(&lead, &mut hold, board, op, args),
+            };
         }
         if op == "task_inbox" && std::mem::take(&mut run.inbox.unread) {
             if let Some(Owner::Bot(key, epoch)) = &run.coordinator {
@@ -113,15 +297,35 @@ pub(super) fn dispatch_scoped(
                     || coordinators
                         .get(&meta.id)
                         .is_some_and(|c| run.coordinator == Some(Owner::Terminal(c.pty))));
-        return worker_call(
+        let args = report::whole(op, args)?;
+        let task = tasklists.run_task(&meta.id, &run_id);
+        if op == "task_report" && args["state"] == "done" {
+            parts::check_done(tasklists.tasks(&meta.id), task)?;
+        }
+        let list = tasklists.tasks(&meta.id);
+        let leader = parts::leader(live, list, &run_id);
+        let split = parts::offered(&team, list, task);
+        let own = parts::rows(live, list, task);
+        let run = live.get_mut(&run_id).ok_or("stale_context")?;
+        let mut answer = worker_call(
             op,
-            &report::whole(op, args)?,
+            &args,
             meta,
-            (run_id, run),
+            (run_id.clone(), run),
             (tasks, tasklists),
             (report_seq, bots.get_mut(&meta.id)),
-            bound,
-        );
+            (bound || leader.is_some(), leader.is_some()),
+        )?;
+        match op {
+            "" if split => {
+                let all = answer.as_array_mut().into_iter();
+                all.for_each(|ops| ops.extend(parts::OPS.map(|op| json!(op))));
+            }
+            "task_list" if !own.is_empty() => answer["tasks"] = json!(own),
+            "task_report" => parts::pass_on(live, leader, &run_id, task),
+            _ => (),
+        }
+        return Ok(answer);
     }
     let owner = Owner::Terminal(pty);
     let c = coordinator_for_caller(coordinators, &meta.id, pane, pty)?;
@@ -146,29 +350,13 @@ pub(super) fn dispatch_scoped(
     }
     // Work on an allowance is valid only while the bound coordinator is live.
     let settings = agent_settings(app);
-    let mut runs = Vec::new();
-    for (id, run) in live
-        .iter_mut()
-        .filter(|(_, r)| current(r) && r.coordinator.as_ref() == Some(&owner))
-    {
-        if let Some(tab) = model
-            .spaces()
-            .iter()
-            .find(|s| s.meta.id == meta.id)
-            .and_then(|s| s.tabs.iter().find(|t| t.id == run.tab))
-        {
-            run.name.clone_from(&tab.title);
-        }
-        let mut row = public_run(id, run, &settings);
-        if let Some(target) = state.pane_target(run.pane, Some(run.pty)) {
-            add_output(
-                &mut row,
-                target.link.last_output(),
-                target.link.quiet_since().is_some(),
-            );
-        }
-        runs.push(row);
-    }
+    let runs = rows(
+        (s, app, meta),
+        live,
+        tasklists.tasks(&meta.id),
+        |r| current(r) && r.coordinator.as_ref() == Some(&owner),
+        None,
+    );
     match op {
         "" => Ok(json!([
             "agent_list",
@@ -200,6 +388,7 @@ pub(super) fn dispatch_scoped(
             exited,
             None,
             auto_seq,
+            None,
         ),
         "task_list" => {
             let mut list = tasks::agent_list_json(&meta.id, tasklists, live, Some(c), clock());
@@ -219,11 +408,7 @@ pub(super) fn dispatch_scoped(
         })),
         "agent_list" => Ok(json!(runs)),
         "agent_status" | "task_complete" | "agent_stop" => {
-            let mut matching = runs.iter().filter(|r| r["name"] == args["name"]);
-            let item = matching.next().ok_or("not_found")?;
-            if matching.next().is_some() {
-                return Err("ambiguous_name".into());
-            }
+            let item = named(&runs, &args["name"])?;
             if op == "agent_status" {
                 return Ok(item.clone());
             }
@@ -243,32 +428,7 @@ pub(super) fn dispatch_scoped(
                         && state.pane_target(r.pane, Some(r.pty)).is_some()
                 });
                 if own {
-                    let (pty_id, provider) = {
-                        let r = live.get(&run_id).ok_or("not_found")?;
-                        (r.pty, r.provider.clone())
-                    };
-                    crate::modules::pty::worker::stop(app, &state, pty_id)?;
-                    let scope = SpaceScope::new(s.stamp.boot_id.as_str(), &meta.id, "worker")
-                        .map_err(failure)?;
-                    let view = HostView {
-                        scope: &scope,
-                        enabled: true,
-                        activation_epoch: epoch,
-                        permissions: Permissions::none(),
-                        now_ms: clock(),
-                    };
-                    let _ = registry.record_exit(&view, &run_id, &pty_id.to_string());
-                    continuation::leave_run_bare(
-                        live,
-                        tasks,
-                        exited,
-                        tasklists,
-                        &run_id,
-                        Some("stopped"),
-                        true,
-                    );
-                    allow::log_auto_stop(&meta.id, &provider);
-                    return Ok(json!({"status":"stopped","runId":run_id}));
+                    return stop((s, app, meta), &mut host, &run_id);
                 }
                 let r = live.get_mut(&run_id).ok_or("not_found")?;
                 let key = fingerprint((&args["requestId"], &owner, c.epoch, &run_id, r.revision))?;
@@ -294,23 +454,7 @@ pub(super) fn dispatch_scoped(
                 }
                 return Ok(json!({"status":"pending_confirmation","id":key}));
             }
-            {
-                let r = live.get_mut(&run_id).ok_or("not_found")?;
-                if item["revision"] != args["revision"]
-                    || r.report.is_none()
-                    || r.complete
-                    || r.inbox.pending.is_some()
-                {
-                    return Err("stale_context".into());
-                }
-                tasklists.check_complete(&meta.id, &run_id)?;
-                r.complete = true;
-                r.updated_at = clock();
-            }
-            tasks.touch(&meta.id);
-            tasklists.complete_run(&meta.id, &run_id, live, clock());
-
-            Ok(json!({"status":"complete"}))
+            complete(item, args, &meta.id, live, tasks, tasklists)
         }
         _ => Err("unsupported".into()),
     }

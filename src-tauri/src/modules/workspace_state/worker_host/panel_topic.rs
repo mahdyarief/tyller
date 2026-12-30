@@ -246,7 +246,10 @@ impl Workers {
                         .and_then(|c| c.provider.clone());
                     let approval = team
                         .as_ref()
-                        .map(|t| format!("{}:{}", t.approval_mode().as_str(), t.full_access()))
+                        .map(|t| {
+                            let (mode, levels) = (t.approval_mode().as_str(), t.sub_levels());
+                            format!("{mode}:{}:{levels}", t.full_access())
+                        })
                         .unwrap_or_default();
                     let can_start = view.permissions.allows(Permission::Approve);
                     let can_set_approval = view.permissions.allows(Permission::Assign)

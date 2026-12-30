@@ -32,6 +32,8 @@ pub(crate) struct Open {
     pub revision: u64,
     pub person: u64,
     pub parent: Option<u32>,
+    /// The worker of its parent split it off.
+    pub part: bool,
     /// The Coordinator took it on.
     pub accepted: bool,
     /// The owner put it aside.
@@ -54,6 +56,11 @@ pub(crate) struct Open {
 impl Open {
     fn orphan(&self) -> bool {
         self.accepted && !self.planned && self.outside.is_none() && self.next == Next::Nobody
+    }
+
+    /// Whether the open task it was split from answers for it.
+    pub fn belongs(&self, all: &[Open]) -> bool {
+        self.part && all.iter().any(|o| Some(o.task) == self.parent)
     }
 }
 
@@ -109,6 +116,7 @@ pub(crate) fn describe(
         revision: task.revision,
         person: task.person_revision,
         parent: task.parent_task,
+        part: task.split_from().is_some(),
         accepted: task.accepted(),
         backlog: task.backlog(),
         planned: task.status == task_list::Status::Planned,
@@ -244,7 +252,8 @@ pub(in super::super) fn ask_next(
 /// Without its history the chat cannot go on with what its Coordinator took on.
 /// The owner gets one question for each such task that nothing else moves.
 pub(in super::super) fn ask_orphans(app: &AppHandle, c: &Context) -> Result<(), String> {
-    for o in open_work(app, c)?.iter().filter(|o| o.orphan()) {
+    let open = open_work(app, c)?;
+    for o in open.iter().filter(|o| o.orphan() && !o.belongs(&open)) {
         ask_next(app, c, (o.task, o.revision), ORPHAN)?;
     }
     Ok(())

@@ -172,6 +172,9 @@ pub(crate) enum Action {
     SetApproval {
         mode: String,
     },
+    SetSubLevels {
+        levels: u32,
+    },
     Settings,
     DiscoverSkills,
     SaveSettings {
@@ -427,6 +430,7 @@ pub(super) fn review(
                     ..Start::default()
                 },
                 reports: reach::reports(way, pasted),
+                parts: reach::commands(way, &settings.agent_name(&member.provider)),
                 text: std::mem::take(&mut member.brief),
             };
             member.brief = brief.render();

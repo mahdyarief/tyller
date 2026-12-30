@@ -305,7 +305,7 @@ pub(super) fn approve_member(
             checkout: Some(placement.summary("bound")),
             continues: continues[i],
         };
-        reviewed_now.complete(i, host.start_facts(starting, &settings));
+        reviewed_now.complete(i, host.start_facts(starting, &settings, team.sub_levels()));
         let (launch, brief) = (&reviewed_now.launches[i], &reviewed_now.members[i].brief);
         if !registry.is_authorized(&staged.root)
             || dunce::canonicalize(&staged.root).ok().as_ref() != Some(&staged.root)

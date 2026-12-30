@@ -418,3 +418,11 @@ fn task_update_takes_links_alone_and_refuses_anything_else_in_them() {
     let create = json!({"title": "T", "requestId": "r", "links": ["#1"]});
     assert!(validate("task_create", create).is_err());
 }
+
+#[test]
+fn a_worker_that_may_not_start_one_still_hears_why() {
+    let worker = ["task_report".to_owned(), "task_inbox".to_owned()];
+    assert!(reaches_host("task_report", &worker) && reaches_host("agent_spawn", &worker));
+    assert!(!reaches_host("agent_stop", &worker));
+    assert!(!reaches_host("agent_spawn", &["notify".to_owned()]));
+}

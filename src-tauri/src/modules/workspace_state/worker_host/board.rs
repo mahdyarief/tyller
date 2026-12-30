@@ -108,7 +108,6 @@ impl Workers {
                 .and_then(|reason| self.evidence(task, reason, view));
             put(row, "evidence", evidence);
             put(row, "attention", attention);
-            put(row, "parentTask", task.parent_task);
             let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
             put(row, "branch", branch);
             if let Some((agent, run)) = task.runs.last().and_then(|id| self.worker_of(id, space)) {

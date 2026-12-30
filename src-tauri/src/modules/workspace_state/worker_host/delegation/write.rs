@@ -94,6 +94,7 @@ pub(in super::super::super) fn bot_write(
             exited,
             prior.as_ref(),
             auto_seq,
+            None,
         )?;
         if let Some((parent, task)) = after.zip(made["task"].as_u64()) {
             tasklists.set_parent(&meta.id, task as u32, parent)?;
@@ -138,6 +139,7 @@ pub(super) fn apply(
     exited: &[continuation::Past],
     prior: Option<&continuation::Prior>,
     auto_seq: &mut u64,
+    by: Option<&str>,
 ) -> Result<Value, String> {
     let owner = c.owner.clone();
     let model = &s.model;
@@ -185,11 +187,13 @@ pub(super) fn apply(
             return Ok(reply);
         }
     }
+    let taken = parts::taken(live, tasklists.tasks(&meta.id), by);
     // A repeated request meets the worker it started itself.
     let reuse = op == "agent_spawn" && !c.known(args)? && {
         let open = |r: &Live| state.pane_target(r.pane, Some(r.pty)).is_some();
         let at = (meta.id.as_str(), &owner);
-        named_worker(args, at, &settings, live, tasklists, current, open)?
+        let mine = |r: &Live| current(r) && !taken.contains(&r.pty);
+        named_worker(args, at, &settings, live, tasklists, mine, open)?
     };
     match op {
         "task_create" if args.get("name").is_none() => {
@@ -392,9 +396,8 @@ pub(super) fn apply(
                     Approval::Ask => None,
                 };
                 let agent = (id.as_str(), args["model"].as_str());
-                if let Some(run) =
-                    free_worker(live, c, &meta.id, epoch, root, agent, host.as_deref())
-                {
+                let at = (meta.id.as_str(), epoch, root);
+                if let Some(run) = free_worker(live, c, at, agent, host.as_deref(), &taken) {
                     return Ok(worker_free(run, cli));
                 }
             }

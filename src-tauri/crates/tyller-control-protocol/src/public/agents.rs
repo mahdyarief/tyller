@@ -20,6 +20,13 @@ pub const AGENT_OPS: &[&str] = &[
     "task_complete",
 ];
 
+/// Whether the host may get this call: it is offered, or it is the try of a
+/// worker to start another one. Only the host knows why not and what to do.
+pub fn reaches_host(op: &str, offered: &[String]) -> bool {
+    let has = |name: &str| offered.iter().any(|o| o == name);
+    has(op) || matches!(op, "agent_spawn" | "agent_assign") && has("task_report")
+}
+
 fn invalid(message: impl Into<String>) -> String {
     format!("invalid_params: {}", message.into())
 }

@@ -409,7 +409,7 @@ pub(in super::super) fn resolve_proposal_task(
         closed_by_person(id)?;
         return Ok(Some((id, false)));
     }
-    if op != "agent_spawn" {
+    if op != "agent_spawn" && args["newTask"] != true {
         if let Some(id) = origin_run.and_then(|run| lists.run_task(space, run)) {
             use super::super::super::task_list::Status;
             if lists

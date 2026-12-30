@@ -81,6 +81,8 @@ impl Workers {
         });
         let others = free.iter().map(|r| (r.provider.clone(), r.model.clone()));
         let terminal = self.coordinators.get(at.space).map(|c| &c.board);
+        let taken = parts::taken(&self.live, self.tasklists.tasks(at.space), None);
+        let place = (at.space, at.epoch, at.root);
         let boards = [self.bots.get(at.space), terminal];
         agent
             .iter()
@@ -89,8 +91,7 @@ impl Workers {
             .find_map(|(provider, model)| {
                 let agent = (provider.as_str(), model.as_deref());
                 boards.iter().flatten().find_map(|board| {
-                    let run =
-                        free_worker(&self.live, board, at.space, at.epoch, at.root, agent, None)?;
+                    let run = free_worker(&self.live, board, place, agent, None, &taken)?;
                     let (id, _) = self.live.iter().find(|(_, r)| std::ptr::eq(*r, run))?;
                     self.seat_of(at, mcp, task, &self.past(id)?, now)
                 })

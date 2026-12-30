@@ -38,7 +38,7 @@ fn routed_questions_are_pending_until_the_right_inbox_receives_one_answer() {
             ("r".into(), h.live.get_mut("r").unwrap()),
             (&mut h.tasks, &mut h.tasklists),
             (&mut h.report_seq, h.bots.get_mut(space)),
-            true,
+            (true, false),
         )
     };
     let ask = json!({"message":"Which?","state":"question","recipient":"coordinator","choices":["CSV","JSON"],"suggestedIndex":1});
@@ -178,7 +178,7 @@ fn terminal_and_bot_worker_reports_stay_with_their_owner_once() {
             (id.into(), &mut run),
             (&mut host.tasks, &mut host.tasklists),
             (&mut host.report_seq, host.bots.get_mut(space)),
-            true,
+            (true, false),
         )
         .unwrap();
         host.live.insert(id.into(), run);
@@ -234,7 +234,7 @@ fn a_worker_reads_its_own_task_again_and_learns_that_it_may_stop() {
             ("r".into(), &mut run),
             (&mut host.tasks, &mut host.tasklists),
             (&mut host.report_seq, None),
-            true,
+            (true, false),
         )
         .unwrap()
     };

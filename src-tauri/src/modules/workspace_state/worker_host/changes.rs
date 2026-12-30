@@ -239,6 +239,7 @@ impl Workers {
                 let _ = self.registry.record_exit(view, &id, &pty.to_string());
                 self.leave(&id, Some(tasks::STOPPED_BY_PERSON));
             }
+            self.stop_parts(view, task, tasks::STOPPED_BY_PERSON, &mut stop);
         }
         if update.changed && status.is_closed() {
             self.close_task_side_effects(space, task, now);

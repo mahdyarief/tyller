@@ -13,6 +13,9 @@ pub(in super::super) fn leave_run_bare(
     let Some(run) = live.remove(run_id) else {
         return;
     };
+    let list = tasklists.tasks(&run.space);
+    let leader = delegation::parts::leader(live, list, run_id);
+    let part = tasklists.run_task(&run.space, run_id);
     let now = clock();
     let requested = state;
     let state = state.map(|s| {
@@ -62,9 +65,24 @@ pub(in super::super) fn leave_run_bare(
         requested,
         ended,
         needs_person,
-        coordinator_live,
+        coordinator_live || leader.is_some(),
         now,
     );
+    // Another run goes on, or the leader has its report already.
+    if let Some(leader) = leader.filter(|_| requested != Some("done") && !run.has_reported()) {
+        let how = match requested {
+            Some(super::super::tasks::STOPPED_BY_PERSON) => "was stopped by the owner",
+            Some("stopped") => "was stopped",
+            _ => "ended",
+        };
+        let number = part.map_or(String::new(), |n| format!("#{n} "));
+        let text = format!(
+            "The worker {} of part {number}{how} without a result. Look at what is there, then \
+             start a worker for this part again or do it yourself.",
+            run.name
+        );
+        delegation::parts::tell(live, &leader, &format!("left/{run_id}"), &text);
+    }
     let Some(past) = Past::of(run_id, &run).filter(|p| p.coordinator.is_some()) else {
         return;
     };

@@ -13,6 +13,7 @@ mod history;
 mod idle;
 mod links;
 mod lost;
+mod parts;
 mod request;
 mod retention;
 mod snooze;
@@ -26,6 +27,7 @@ pub use history::{comment, comment_ended, report, Ended, Entry, EntryKind};
 pub use idle::ask_idle;
 pub use links::*;
 pub use lost::{LOST_EVENT, LOST_NOTE};
+pub use parts::{level, open_parts};
 pub use request::record_request;
 pub use retention::*;
 pub use store::*;
@@ -138,6 +140,9 @@ pub struct Task {
     pub proposed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_task: Option<u32>,
+    /// The worker of the parent task split this part off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_worker: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<Decision>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

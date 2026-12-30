@@ -1,7 +1,8 @@
 //! What only the host knows when a worker starts, for its brief.
 
+use super::super::task_list::Task as ListTask;
 use super::*;
-use crate::modules::agent_adapters::reach::Start;
+use crate::modules::agent_adapters::reach::{Split, Start};
 use tyller_state::settings::Settings;
 
 const MAX_LAST: usize = 240;
@@ -19,9 +20,21 @@ pub(super) struct Starting<'a> {
 }
 
 impl Workers {
-    pub(super) fn start_facts(&self, at: Starting<'_>, settings: &Settings) -> Start {
+    pub(super) fn start_facts(
+        &self,
+        at: Starting<'_>,
+        settings: &Settings,
+        sub_levels: u32,
+    ) -> Start {
         let finished = self.tasks.finished(at.space);
-        start_facts(at, &self.live, finished, &self.tasklists, settings)
+        start_facts(
+            at,
+            &self.live,
+            finished,
+            &self.tasklists,
+            settings,
+            sub_levels,
+        )
     }
 }
 
@@ -31,6 +44,7 @@ pub(super) fn start_facts(
     finished: &[tasks::Task],
     lists: &tasks::TaskLists,
     settings: &Settings,
+    sub_levels: u32,
 ) -> Start {
     let own = [at.run, at.origin.unwrap_or_default()];
     let beside = delegation::beside(live, lists, settings, (at.space, at.epoch), &own);
@@ -56,6 +70,29 @@ pub(super) fn start_facts(
         folder: checkout.as_ref().map(|c| c.path.clone()),
         branch: checkout.and_then(|c| c.branch.zip(c.base)),
         beside,
+        split: split(at.space, at.task, sub_levels, live, lists),
+    }
+}
+
+/// Where the worker of this task stands, and the parts it takes over.
+fn split(
+    space: &str,
+    id: u32,
+    sub_levels: u32,
+    live: &HashMap<String, Live>,
+    lists: &tasks::TaskLists,
+) -> Split {
+    let tasks = lists.tasks(space);
+    let task = lists.task(space, id);
+    let leader = task.and_then(|t| delegation::parts::leads(live, tasks, t));
+    let leader = leader.and_then(|run| live.get(&run)).map(|r| &r.name);
+    Split {
+        level: super::task_list::level(tasks, id),
+        levels: sub_levels + 1,
+        parent: leader.cloned().zip(task.and_then(ListTask::split_from)),
+        open: super::task_list::open_parts(tasks, id)
+            .map(|t| format!("#{} {} ({})", t.id, t.title, t.status.as_str()))
+            .collect(),
     }
 }
 
@@ -87,7 +124,7 @@ mod tests {
                 checkout: None,
                 continues,
             };
-            host.start_facts(at, &Settings::default())
+            host.start_facts(at, &Settings::default(), 3)
         };
         let next = facts("third", false);
         assert_eq!((next.task, next.run), (Some(task), 3));
@@ -107,7 +144,7 @@ mod tests {
             checkout: None,
             continues: false,
         };
-        let first = start_facts(at, &HashMap::new(), &[], &lists, &Settings::default());
+        let first = start_facts(at, &HashMap::new(), &[], &lists, &Settings::default(), 0);
         assert_eq!((first.run, first.last), (1, None));
     }
 }

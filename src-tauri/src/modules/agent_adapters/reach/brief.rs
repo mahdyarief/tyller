@@ -1,5 +1,6 @@
 //! What a worker reads first: who it is, how it reports and what its task is.
 
+use super::split::Split;
 use super::{Reach, SERVER};
 
 /// The task starts after this line, as the last part of the brief.
@@ -15,6 +16,8 @@ pub struct WorkerBrief {
     pub start: Start,
     /// How it reports, from [`reports`].
     pub reports: String,
+    /// How it starts workers for parts of its task, from [`super::split::commands`].
+    pub parts: String,
     pub text: String,
 }
 
@@ -33,6 +36,7 @@ pub struct Start {
     pub branch: Option<(String, String)>,
     /// The other workers that work in this Space now.
     pub beside: Vec<String>,
+    pub split: Split,
 }
 
 impl Start {
@@ -77,24 +81,23 @@ impl Start {
 impl WorkerBrief {
     pub fn render(&self) -> String {
         let number = self.start.task.map_or(String::new(), |n| format!("#{n} "));
+        let split = &self.start.split;
+        let parts = split.section(&self.parts);
         format!(
-            "{LEAD} a workspace where several coding agents work at the same time. The \
-             Coordinator of the Space \"{}\" gave you this task and checks your result.\n\
+            "{LEAD} a workspace where several coding agents work at the same time. {}\n\
              Your task is: {number}{}\n\
              Your worker name is: {}\n\
              {}\n\
-             The Coordinator cannot see this terminal: only what you report reaches it. Do only \
-             this task, yourself, and start no other agents unless the task asks. If it should be \
-             split, ask the Coordinator with a question that names the parts: it starts the \
-             workers.\n\
+             The Coordinator cannot see this terminal: only what you report reaches it. {}\n\
              Unless the task says so, do not push, merge, publish or change anything outside your \
              folder. If a command or tool is refused, do not work around it: go on without it and \
              report it, or ask. Ask instead of guessing when a wrong guess would cost work.\n\n\
-             {}\n\n{TASK}{}",
-            self.space,
+             {}\n\n{parts}{TASK}{}",
+            split.giver(&self.space),
             self.title,
             self.name,
             self.start.render(),
+            split.rule(),
             self.reports,
             own_text(&self.text)
         )
@@ -180,10 +183,10 @@ pub fn reports(reach: Reach<'_>, pasted: bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    fn brief() -> WorkerBrief {
+    pub(in super::super) fn brief() -> WorkerBrief {
         WorkerBrief {
             space: "Shop".into(),
             name: "api".into(),
@@ -198,6 +201,7 @@ mod tests {
                 ..Start::default()
             },
             reports: reports(Reach::Cli(Some("/opt/tyller cli")), false),
+            parts: String::new(),
             text: "Folder: api\n\nDone means: tests pass".into(),
         }
     }
@@ -233,8 +237,21 @@ mod tests {
         assert!(text.len() < 4000, "{}", text.len());
     }
 
+    /// Compares with the kept text. `UPDATE_BRIEF=1` writes it again.
+    pub(in super::super) fn kept(name: &str, text: &str) {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/modules/agent_adapters/reach/snapshots")
+            .join(format!("{name}.txt"));
+        if std::env::var_os("UPDATE_BRIEF").is_some() {
+            std::fs::write(&file, text).unwrap();
+        }
+        let kept = std::fs::read_to_string(&file)
+            .unwrap()
+            .replace("\r\n", "\n");
+        assert_eq!(text, kept, "{name}");
+    }
+
     /// The whole text for each way to report, to read and to compare.
-    /// `UPDATE_BRIEF=1` writes it again.
     #[test]
     fn the_whole_brief_of_each_way_to_report() {
         let path = "/opt/tyller-cli";
@@ -248,16 +265,7 @@ mod tests {
                 ..brief()
             }
             .render();
-            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/modules/agent_adapters/reach/snapshots")
-                .join(format!("{name}.txt"));
-            if std::env::var_os("UPDATE_BRIEF").is_some() {
-                std::fs::write(&file, &text).unwrap();
-            }
-            let kept = std::fs::read_to_string(&file)
-                .unwrap()
-                .replace("\r\n", "\n");
-            assert_eq!(text, kept, "{name}");
+            kept(name, &text);
         }
     }
 

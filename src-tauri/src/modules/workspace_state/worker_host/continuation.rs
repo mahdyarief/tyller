@@ -225,6 +225,10 @@ impl Workers {
             .get(run_id)
             .and_then(|run| self.coordinators.get(&run.space))
             .is_some_and(|c| c.live);
+        let led = self.live.get(run_id).is_some_and(|run| {
+            let list = self.tasklists.tasks(&run.space);
+            delegation::parts::leader(&self.live, list, run_id).is_some()
+        });
         let mut bound = coordinator_live;
         if let Some(run) = self
             .live
@@ -241,7 +245,7 @@ impl Workers {
                 b.events.push(
                     run_id,
                     self.tasklists.run_task(&run.space, run_id),
-                    format!("{} · exited", run.name),
+                    format!("{} · {}exited", run.name, delegation::of_part(led)),
                 );
             }
         }

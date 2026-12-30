@@ -383,3 +383,55 @@ fn a_check_that_moves_the_task_asks_nobody() {
         assert_eq!(k.asked(id).is_none(), aside, "{status:?}");
     }
 }
+
+/// A worker split a task into two parts, and nobody writes again.
+#[test]
+fn a_task_and_the_parts_its_worker_split_off_come_back_as_one() {
+    // The worker works, is gone, or never reports; so do the ones of its parts.
+    for (lead, parts) in [
+        (("exited", false), ("reported", true)),
+        (("exited", false), ("exited", false)),
+        (("failed", true), ("failed", true)),
+        (("running", true), ("running", true)),
+    ] {
+        let mut k = Kit::new(false);
+        let task = k.task(Status::InProgress, "");
+        k.start(task, "oak");
+        for name in ["elm", "fir"] {
+            let part = k.task(Status::InProgress, "");
+            k.start(part, name);
+            k.h.on_board(|b| {
+                let part = b.list.tasks.iter_mut().find(|t| t.id == part).unwrap();
+                (part.parent_task, part.by_worker) = (Some(task), true);
+            });
+            k.work(name, (parts.0, parts.1, k.at));
+        }
+        // While a part shows life, nobody asks about its task.
+        k.work("oak", (lead.0, lead.1, k.at));
+        k.settle();
+        if parts.0 == "running" {
+            assert!(k.w.queue.is_empty());
+            k.look(31 * MIN);
+            k.look(21);
+        }
+        k.look(21);
+        assert_eq!(k.checks(), [task], "{lead:?} {parts:?}");
+        k.end_turn(None, TurnState::Completed);
+        for _ in 0..8 {
+            k.look(DAY);
+        }
+        let asked =
+            k.h.on_board(|b| b.list.tasks.iter().filter(|t| t.pending()).count());
+        assert_eq!(asked, 1, "one decision: {lead:?} {parts:?}");
+        assert!(k.get(task).pending());
+    }
+}
+
+#[test]
+fn only_a_report_that_nobody_else_settles_asks_for_a_review() {
+    use super::super::super::follow::reviewable;
+    assert!(reviewable("rows · done · Twelve rows"));
+    for word in ["part done", "part failed", "part question", "part exited"] {
+        assert!(!reviewable(&format!("rows · {word} · Twelve rows")));
+    }
+}

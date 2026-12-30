@@ -122,6 +122,12 @@ pub(in super::super) fn task_json(
     if task.checked && !person_revision {
         value["checked"] = json!(true);
     }
+    if let Some(parent) = task.parent_task {
+        value["parentTask"] = json!(parent);
+    }
+    if task.by_worker {
+        value["byWorker"] = json!(true);
+    }
     if let Some(criteria) = &task.done_means {
         value["doneMeans"] = json!(criteria);
     }

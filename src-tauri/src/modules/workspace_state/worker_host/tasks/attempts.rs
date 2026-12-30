@@ -233,7 +233,19 @@ impl TaskLists {
         attempts: &Attempts,
     ) -> Result<Value, String> {
         let tasks = self.peek(space, path)?;
-        let mut rows: Vec<_> = tasks.iter().map(|t| attempts.describe(t)).collect();
+        let row = |task| {
+            let mut row = attempts.describe(task);
+            // Its report goes to the worker that split it off, so that one acts next.
+            let leader = super::delegation::parts::leads(attempts.live, &tasks, task);
+            if let Some(run) = leader.and_then(|id| attempts.live.get(&id)) {
+                row["reportsTo"] = json!(run.name);
+                if row["next"] == "coordinator" {
+                    row["next"] = json!("worker");
+                }
+            }
+            row
+        };
+        let mut rows: Vec<_> = tasks.iter().map(row).collect();
         fit(&mut rows, MAX_ROWS_BYTES);
         Ok(json!({"tasks":rows}))
     }
