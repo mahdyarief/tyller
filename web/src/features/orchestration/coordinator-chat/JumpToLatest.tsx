@@ -131,6 +131,7 @@ export function latestMessages(
           variant="outline"
           size="icon"
           aria-label="Jump to latest"
+          class="rounded-full bg-card dark:bg-card dark:hover:bg-secondary shadow-md"
           onMouseDown={(event) => event.preventDefault()}
           onClick={jump}
         >

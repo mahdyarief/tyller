@@ -184,14 +184,14 @@ export function HistoryRow(
       class={`group/row ${row().worker ? "py-1" : "py-3"}`}
     >
       <Show when={row().record.item.kind === "newConversation"}>
-        <div class="flex items-center gap-3 text-koma-dim before:flex-1 before:border-t before:border-koma-border after:flex-1 after:border-t after:border-koma-border">
+        <div class="conversation-divider">
           New conversation
           <time>{clock.format(row().record.timestampMs)}</time>
         </div>
       </Show>
       <Show when={marker()}>
         {(change) => (
-          <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">
+          <div class="engine-change">
             <strong>{change().title}</strong>
             <Show when={change().amount}>
               <p>

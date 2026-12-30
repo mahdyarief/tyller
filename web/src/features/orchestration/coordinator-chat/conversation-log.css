@@ -16,7 +16,7 @@
 }
 
 .chat-history > button {
-  @apply absolute top-full left-1/2 -translate-x-1/2 rounded-full pointer-coarse:size-11;
+  @apply absolute top-full left-1/2 -translate-x-1/2 pointer-coarse:size-11;
 }
 
 .chat-history > [role="log"] > div > article {
@@ -25,4 +25,30 @@
 
 .chat-history [data-message="user"] {
   @apply mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap;
+}
+
+.chat-history .conversation-divider {
+  @apply flex items-center gap-3 text-koma-dim;
+}
+
+.chat-history .conversation-divider::before,
+.chat-history .conversation-divider::after {
+  content: "";
+  @apply flex-1 border-t border-koma-border;
+}
+
+.chat-history .engine-change {
+  @apply border-y border-koma-border py-2 text-center text-xs text-koma-dim;
+}
+
+.chat-search {
+  @apply mx-auto max-h-[38%] w-full max-w-3xl shrink-0 overflow-y-auto;
+}
+
+.chat-search > button {
+  @apply block w-full border-b border-koma-border px-2 py-1 text-left hover:bg-koma-accent/10;
+}
+
+.chat-search > button > span:last-child {
+  @apply block wrap-anywhere;
 }

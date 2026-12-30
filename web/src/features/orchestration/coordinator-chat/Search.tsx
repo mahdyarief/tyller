@@ -88,16 +88,29 @@ export function historySearch(
   }
   const Panel = () => (
     <Show when={open()}>
-      <div class="mx-auto max-h-[38%] w-full max-w-3xl shrink-0 overflow-y-auto">
-        <SearchInput ref={el => { input = el; }} aria-label="Search chat history" placeholder="Search chat history"
-          value={query()} onValue={edit} onKeyDown={e => { if (e.key === "Escape") close(); }} />
-        <For each={results()}>{hit => (
-          <button type="button" class="block w-full border-b border-koma-border px-2 py-1 text-left hover:bg-koma-accent/10"
-            onClick={() => void jump(hit.seq)}>
-            <span class="text-koma-dim">{hit.who} · {new Date(hit.timestampMs).toLocaleString()}</span>
-            <span class="block [overflow-wrap:anywhere]">{hit.snippet}</span>
-          </button>
-        )}</For>
+      <div class="chat-search">
+        <SearchInput
+          ref={(el) => {
+            input = el;
+          }}
+          aria-label="Search chat history"
+          placeholder="Search chat history"
+          value={query()}
+          onValue={edit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") close();
+          }}
+        />
+        <For each={results()}>
+          {(hit) => (
+            <button type="button" onClick={() => void jump(hit.seq)}>
+              <span class="text-koma-dim">
+                {hit.who} · {new Date(hit.timestampMs).toLocaleString()}
+              </span>
+              <span>{hit.snippet}</span>
+            </button>
+          )}
+        </For>
         <p role="status">{message()}</p>
       </div>
     </Show>
