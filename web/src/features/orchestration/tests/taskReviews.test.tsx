@@ -25,15 +25,29 @@ beforeEach(() => {
   pulls = [];
   chat = {};
   rights = {};
-  api.request.mockReset().mockImplementation(async (_scope: unknown, action: ChatAction) => {
-    if (action.kind !== "snapshot") return { kind: "changed" };
-    const reply = coordinatorReply();
-    return {
-      ...reply, access: { ...reply.access, rights: { ...reply.access.rights, ...rights } },
-      snapshot: { ...reply.snapshot, available: true, canAssign: true, readOnly: false, activeTurn: null, ...chat },
-      wake: { follow: { enabled: true, pending, asked }, pulls },
-    };
-  });
+  api.request
+    .mockReset()
+    .mockImplementation(async (_scope: unknown, action: ChatAction) => {
+      if (action.kind !== "snapshot") return { kind: "changed" };
+      const reply = coordinatorReply();
+      return {
+        ...reply,
+        access: {
+          ...reply.access,
+          rights: { ...reply.access.rights, ...rights },
+        },
+        snapshot: {
+          ...reply.snapshot,
+          change: { ...reply.snapshot.change, activationEpoch: 1 },
+          available: true,
+          canAssign: true,
+          readOnly: false,
+          activeTurn: null,
+          ...chat,
+        },
+        wake: { follow: { enabled: true, pending, asked }, pulls },
+      };
+    });
 });
 afterEach(cleanup);
 
@@ -266,10 +280,28 @@ it("offers one main action for a manual worker: the open review first, else its 
 it("says that an open pull request holds a task, and one refresh ends it", async () => {
   pending = [];
   const link = "https://github.com/o/r/pull/12";
-  pulls = [{ task: 2, link, number: 12, state: "open", checks: null, head: "a", at: 1 }];
-  mount({}, { canStart: true }, worker({ status: "complete", complete: true }));
-  const refresh = await screen.findByRole("button", { name: "Refresh pull request #12" });
-  expect(screen.getByText("Pull request #12 was open when last read.")).toBeTruthy();
+  pulls = [
+    {
+      task: 2,
+      link,
+      number: 12,
+      state: "open",
+      checks: null,
+      head: "a",
+      at: 1,
+    },
+  ];
+  mount(
+    { links: [link] },
+    { canStart: true },
+    worker({ status: "complete", complete: true }),
+  );
+  const refresh = await screen.findByRole("button", {
+    name: "Refresh pull request #12",
+  });
+  expect(
+    screen.getByText("Pull request #12 was open when last read."),
+  ).toBeTruthy();
   expect(main()).toEqual(["Refresh"]);
   api.request.mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(refresh);
@@ -315,4 +347,28 @@ it("shows a snoozed task quietly and ends the snooze from More", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("ignores a merged PR and an unlinked reading before a still open PR", async () => {
+  pending = [];
+  const seen = { task: 2, state: "open", checks: "passed", head: "abc", at: 1 };
+  pulls = [
+    { ...seen, link: "#13", number: 13, state: "merged" },
+    { ...seen, link: "#11", number: 11 },
+    { ...seen, link: "#12", number: 12 },
+  ];
+  mount({ links: ["#12", "#13"] });
+  const refresh = await screen.findByRole("button", {
+    name: "Refresh pull request #12",
+  });
+  fireEvent.click(refresh);
+  fireEvent.click(refresh);
+  expect(
+    api.request.mock.calls.filter(([, action]) => action.kind === "readPull"),
+  ).toHaveLength(1);
+  expect(api.request).toHaveBeenCalledWith(expect.anything(), {
+    kind: "readPull",
+    task: 2,
+    link: "#12",
+  });
 });

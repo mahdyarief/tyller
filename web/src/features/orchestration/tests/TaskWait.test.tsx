@@ -49,12 +49,13 @@ it.each([
   expect(await shown({}, wake)).toMatch(line);
 });
 
-it("keeps an unknown worker unknown and names the newest of several pull requests", async () => {
+it("keeps an unknown worker unknown and names all linked pull requests", async () => {
   const links = ["https://github.com/o/r/pull/9", "https://github.com/o/r/pull/12"];
   const pulls = [{ task: 5, link: links[1], number: 12, state: "draft", head: "a", checks: null, at: 1 }];
   const text = await shown({ runs: ["gone"], links }, { pulls });
   expect(text).toContain("Last worker unknown.");
-  expect(text).toMatch(/Pull request #12: draft when last read\. The newest of 2\./);
+  expect(text).toContain("Pull request #9: not read yet.");
+  expect(text).toContain("Pull request #12: draft when last read.");
   cleanup();
   // A reading of an older link says nothing about the newest one.
   const old = await shown({ links }, { pulls: [{ ...pulls[0], link: links[0], number: 9 }] });

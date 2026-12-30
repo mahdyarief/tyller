@@ -3,6 +3,7 @@ import { keyedTopic } from "@/core/keyedTopic";
 import * as state from "@/core/state";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { chatRequest } from "./coordinator-chat/chatRequest";
+import { canRead, pullRows, pullSummary } from "./taskChecks";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
 
 type Snapshot = Extract<ChatReply_Serialize, { kind: "snapshot" }>;
@@ -89,7 +90,13 @@ export function createTaskReviews(session: WorkerSession) {
     again = false;
     try {
       const next = await chatRequest(scope, { kind: "snapshot" });
-      if (!disposed) setReply(next?.kind === "snapshot" ? next : undefined);
+      if (!disposed)
+        setReply(
+          next?.kind === "snapshot" &&
+            next.snapshot.change.activationEpoch === scope.activationEpoch
+            ? next
+            : undefined,
+        );
     } catch {
       if (!disposed) setReply(undefined);
     } finally {
@@ -104,8 +111,10 @@ export function createTaskReviews(session: WorkerSession) {
       if (waiting) refresh(reply() ? 1000 : 0);
     },
   );
+  let acting = false;
   async function act(task: number, action: ChatAction) {
-    if (asking() !== undefined) return;
+    if (acting || disposed || !connection()) return;
+    acting = true;
     setAsking(task);
     setRefused(undefined);
     try {
@@ -113,24 +122,38 @@ export function createTaskReviews(session: WorkerSession) {
     } catch {
       setRefused(task);
     } finally {
+      acting = false;
       setAsking(undefined);
       refresh(0);
     }
   }
-  /** Tyller gets no events from GitHub, so only a new reading ends this wait. */
+  /** The action and note must refer to the same outstanding pull request. */
   function pullHold(task: TaskItem, { wake, snapshot, access }: Snapshot): TaskReview | undefined {
-    const seen = wake?.pulls?.find((item) => item.task === task.id);
-    if (task.status !== "waiting" || !seen || (seen.state !== "open" && seen.state !== "draft")) return;
-    const note = refused() === task.id
-      ? "GitHub could not be read. Try again."
-      : `Pull request #${seen.number} was open when last read.`;
-    if (!maySend(snapshot, access ?? undefined)) return { note };
+    if (task.status !== "waiting") return;
+    const outstanding = pullRows([task], wake?.pulls ?? [], wake).filter(
+      (row) =>
+        !row.foreign && (row.read?.stale || row.seen?.state !== "merged"),
+    );
+    const row = outstanding[0];
+    if (!row) return;
+    let note = pullSummary(row);
+    if (row.seen?.state === "open" && !row.read?.stale)
+      note = `Pull request #${row.number} was open when last read.`;
+    if (outstanding.length > 1)
+      note += ` Also waiting on ${outstanding
+        .slice(1)
+        .map((item) => `#${item.number}`)
+        .join(", ")}.`;
+    if (refused() === task.id) note = "GitHub could not be read. Try again.";
+    if (!maySend(snapshot, access ?? undefined) || !canRead(row, wake))
+      return { note };
     return {
       note,
       label: "Refresh",
-      name: `Refresh pull request #${seen.number}`,
+      name: `Refresh pull request #${row.number}`,
       busy: asking() !== undefined,
-      ask: () => void act(task.id, { kind: "readPull", task: task.id, link: seen.link }),
+      ask: () =>
+        void act(task.id, { kind: "readPull", task: task.id, link: row.link }),
     };
   }
   function review(task: TaskItem): TaskReview | undefined {
