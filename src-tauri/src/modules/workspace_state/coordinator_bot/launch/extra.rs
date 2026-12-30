@@ -94,13 +94,15 @@ static COMMANDCODE_MOUNTS: Mounts = Mounts {
     packed: false,
     changed: AtomicBool::new(false),
 };
+type Chosen = fn(&Path) -> Result<bool, ()>;
+
 pub(super) struct Mounts {
     package: Option<&'static str>,
     login: Option<&'static str>,
     /// While the first file exists, the CLI uses the second one as its login.
     unified: Option<(&'static str, &'static str)>,
     /// Whether its owner chose another provider, which needs no login file.
-    route: Option<fn(&Path) -> Result<bool, ()>>,
+    route: Option<Chosen>,
     /// Its program is group-writable: only a verified private copy runs.
     pub(super) copied: bool,
     /// The same for its package.

@@ -16,10 +16,13 @@ use super::{file_stem, workers::of_program};
 
 const LOCK_WAIT: Duration = Duration::from_secs(1);
 
+/// The folder a variable names.
+type Folders<'a> = &'a dyn Fn(&str) -> Option<PathBuf>;
+
 /// Where an agent keeps its trusted folders.
 pub(crate) struct Trust {
     /// From the home folder and the variables it will get.
-    file: fn(PathBuf, &dyn Fn(&str) -> Option<PathBuf>) -> Result<PathBuf, &'static str>,
+    file: fn(PathBuf, Folders) -> Result<PathBuf, &'static str>,
     /// The text of the file with this folder marked.
     /// `None`: not the expected shape. `Some(None)`: the folder is already trusted.
     mark: fn(&str, &str) -> Option<Option<String>>,
