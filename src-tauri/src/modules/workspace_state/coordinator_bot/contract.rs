@@ -13,23 +13,8 @@ pub const INDEX_TURNS: usize = 200;
 pub const MEMORY_BYTES: usize = 24 * 1024;
 pub const CONTEXT_BYTES: usize = 96 * 1024;
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct SpaceKey {
-    pub id: String,
-    pub root: String,
-}
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum Owner {
-    Terminal(u32),
-    Bot(SpaceKey, u64),
-}
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TurnKey {
-    pub space: SpaceKey,
-    pub activation: u64,
-    pub generation: u64,
-    pub turn: String,
-}
+mod identity;
+pub use identity::*;
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChatRequest {
@@ -61,6 +46,8 @@ pub enum ChatAction {
     },
     Look(LookRequest),
     Remind(Reminding),
+    WaitTask(WaitTask),
+    CancelWait(CancelWait),
     ReadPull(PullAsk),
     InstructTask(Instruction),
     TaskActivity {
@@ -462,7 +449,7 @@ pub enum ChatReply {
         #[specta(optional)]
         access: Option<Box<ChatAccess>>,
         #[specta(optional)]
-        wake: Option<WakeStatus>,
+        wake: Option<Box<WakeStatus>>,
         #[specta(optional)]
         policy_access: Option<bool>,
         #[specta(optional)]
@@ -483,6 +470,8 @@ pub enum ChatReply {
 mod activity;
 pub use activity::*;
 
+mod waits;
+pub use waits::*;
 mod wake;
 pub use wake::*;
 

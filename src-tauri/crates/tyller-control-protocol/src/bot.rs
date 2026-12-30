@@ -4,9 +4,12 @@ use serde_json::Value;
 use std::io::{self, BufRead, Read, Write};
 
 pub mod flow;
+pub mod waits;
+pub const TASK_WAIT: &str = "task_wait";
 
 /// Calls with fields that only the chat Coordinator has.
-pub const CHECKED: [&str; 6] = [
+pub const CHECKED: [&str; 7] = [
+    TASK_WAIT,
     REQUEST_STATUS,
     "task_create",
     "task_update",
@@ -39,6 +42,7 @@ pub const GUIDE: &str = "coordinator_guide";
 pub const GUIDES: [&str; 5] = ["tasks", "workers", "decisions", "evidence", "notes"];
 pub const TOOLS: &[&str] = &[
     MINDMAP,
+    TASK_WAIT,
     REQUEST_STATUS,
     HISTORY,
     GUIDE,
@@ -157,6 +161,9 @@ fn status_query(mut args: Value) -> Result<Value, String> {
 
 /// Extensions belong to the private Coordinator bridge only.
 pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
+    if op == TASK_WAIT {
+        return waits::parse(&args).map(|_| args);
+    }
     if op == REQUEST_STATUS {
         return status_query(args);
     }

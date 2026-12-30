@@ -3,6 +3,16 @@ use super::*;
 #[serde(rename_all = "camelCase")]
 pub struct WakeStatus {
     #[specta(optional)]
+    pub waits: Option<Vec<WaitStatus>>,
+    #[specta(optional)]
+    pub can_wait: Option<bool>,
+    #[specta(optional)]
+    pub can_read_pull: Option<bool>,
+    #[specta(optional)]
+    pub pull_repo: Option<String>,
+    #[specta(optional)]
+    pub pull_reads: Option<Vec<PullRead>>,
+    #[specta(optional)]
     pub follow: Option<FollowStatus>,
     #[specta(optional)]
     pub look: Option<LookStatus>,

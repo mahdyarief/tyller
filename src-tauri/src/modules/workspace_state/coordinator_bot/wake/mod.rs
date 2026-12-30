@@ -4,6 +4,12 @@ mod answers;
 mod budget;
 mod line;
 use budget::now;
+mod waits;
+#[cfg(unix)]
+pub(in super::super) use waits::dispatch as task_wait;
+pub(super) fn wait_time() -> u64 {
+    now()
+}
 mod comments;
 pub(in super::super) use comments::bound;
 mod check_back;
@@ -15,7 +21,7 @@ use principal::Principal;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
 pub(crate) use scheduler::{permissions_changed, remember, shutdown};
-pub(in super::super) use scheduler::{read_pull, remind};
+pub(in super::super) use scheduler::{read_pull, remind, wait_pull};
 pub(in super::super::super) use scheduler::{report, signal};
 
 pub(super) fn finish(
@@ -95,6 +101,9 @@ pub(super) struct State {
     pub(super) reminders: reminder::Reminders,
     #[serde(default)]
     pulls: pr::Pulls,
+    // Older versions used waits for a task revision map.
+    #[serde(default, rename = "taskWaits")]
+    waits: waits::Waits,
     #[serde(default)]
     moves: next_move::Moves,
     /// Tasks that wait for the turn limit, the longest wait first.
@@ -185,6 +194,11 @@ impl State {
     pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
         let time = now();
         WakeStatus {
+            waits: Some(self.waits.status()),
+            can_wait: Some(waits::allowed(host, c, engine)),
+            can_read_pull: None,
+            pull_repo: None,
+            pull_reads: None,
             follow: Some(self.reviews()),
             look: Some(self.look.status(host, engine)),
             tidy: Some(self.tidy.enabled()),
@@ -346,7 +360,7 @@ impl Writer {
                     ImageSupport::resolve(agent.id, choice.model_id.as_deref(), &agent.models)
                 }),
         );
-        let wake = Some(self.wake.status(host, c, self.selection.engine));
+        let wake = Some(Box::new(self.wake.status(host, c, self.selection.engine)));
         let policy_access = Some(host.current(
             c,
             &ChatAction::Policy {

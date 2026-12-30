@@ -490,3 +490,5 @@ mod follow_tests;
 
 #[cfg(target_os = "linux")]
 mod direct;
+
+mod task_waits;

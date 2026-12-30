@@ -13,6 +13,7 @@ struct Watch {
     restart: bool,
     timer: Option<Timer>,
     reminder: Option<Timer>,
+    wait: Option<Timer>,
 }
 static WATCH: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(Default::default);
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
@@ -76,7 +77,11 @@ pub(super) fn waits(id: &str) -> Option<(u64, Option<u64>)> {
 
 type Watched = (Slot, Arc<dyn Host>);
 
-fn watched(id: &str) -> Result<Option<Watched>, String> {
+pub(super) fn app() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
+pub(super) fn watched(id: &str) -> Result<Option<Watched>, String> {
     let all = WATCH.lock().map_err(|_| BLOCKED)?;
     let Some(watch) = all.get(id) else {
         return Ok(None);
@@ -120,19 +125,26 @@ fn change(
     c: Context,
     apply: impl FnOnce(&mut Writer, &dyn Host, &Context) -> Result<(), String>,
 ) -> Result<ChatReply, String> {
-    let (id, by) = (c.space.id.clone(), Principal::from(&c));
+    let id = c.space.id.clone();
     // The usual entry opens the journal and replaces a writer of an older Space.
-    super::super::execute(app, c, ChatAction::Snapshot {})?;
+    super::super::execute(app, c.clone(), ChatAction::Snapshot {})?;
     remember(app);
     let slot = SPACES.lock().map_err(|_| BLOCKED)?.get(&id).cloned();
     let slot = slot.ok_or(STALE)?;
     let host: Arc<dyn Host> = Arc::new(app.clone());
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     let w = guard.as_mut().ok_or(STALE)?;
-    let c = by.context(w);
+    if w.workspace != c.workspace || w.space != c.space || w.change.activation_epoch != c.activation
+    {
+        return Err(STALE.into());
+    }
+    let before = w.change.revision;
     apply(w, &*host, &c)?;
     register(&slot, w, &host, false);
-    let (space, change) = (w.space.clone(), w.refresh()?);
+    let (space, mut change) = (w.space.clone(), w.refresh()?);
+    if before == change.revision {
+        change.asks = Some(drive::activity_time());
+    }
     drop(guard);
     host.notify(&space, &change);
     Ok(ChatReply::Changed { change })
@@ -147,26 +159,57 @@ pub(in super::super::super) fn remind(
     change(app, c, |w, host, c| w.set_reminder(host, c, ask, now()))
 }
 
+pub(in super::super::super) fn wait_pull(
+    app: &AppHandle,
+    c: Context,
+    ask: WaitTask,
+) -> Result<ChatReply, String> {
+    let origin = waits::Origin {
+        via_mcp: false,
+        repository: Some(waits::repository(app, &c.space.root)?),
+    };
+    change(app, c, |w, host, c| {
+        w.edit_wait(
+            host,
+            c,
+            ChatAction::WaitTask(ask),
+            now(),
+            origin,
+            |state, w| state.save(w),
+        )
+        .map(|_| ())
+    })
+}
+
 /// Asks GitHub once, for a person and without holding the chat.
 pub(in super::super::super) fn read_pull(
     app: &AppHandle,
     c: Context,
     ask: PullAsk,
 ) -> Result<ChatReply, String> {
+    if !app.current(&c, &ChatAction::ReadPull(ask.clone()))
+        || !worker_host::has_link(app, &c.space.id, ask.task, &ask.link)
+    {
+        return Err(STALE.into());
+    }
+    let seen = read_link(app, &c, &ask)?;
+    change(app, c, |w, host, c| w.note_pull(host, c, ask, seen, now()))
+}
+
+pub(super) fn read_link(app: &AppHandle, c: &Context, ask: &PullAsk) -> Result<pr::Seen, String> {
     let action = ChatAction::ReadPull(ask.clone());
-    if !app.current(&c, &action) || !worker_host::has_link(app, &c.space.id, ask.task, &ask.link) {
+    if !app.current(c, &action) {
         return Err(STALE.into());
     }
     let (number, item) = crate::modules::github::commands::read_pull(app, &c.space.root, &ask.link)
         .map_err(|_| "github_unavailable")?;
     let pull = item.pull.ok_or("github_unavailable")?;
-    let seen = pr::Seen {
+    Ok(pr::Seen {
         number,
         state: item.state,
         head: pull.head_sha,
         checks: pull.checks.map(|checks| checks.state),
-    };
-    change(app, c, |w, host, c| w.note_pull(host, c, ask, seen, now()))
+    })
 }
 
 fn look_due(id: &str, due: u64) -> Result<(), String> {
@@ -215,7 +258,15 @@ pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: b
                 restart,
                 timer: None,
                 reminder: None,
+                wait: None,
             });
+        let wait = w.wake.waits.due().map(|t| (t, 0));
+        if watch.wait.as_ref().map(|t| t.key) != wait {
+            watch.wait = wait.map(|key| Timer {
+                key,
+                task: waits::timer(w.space.id.clone(), key.0),
+            });
+        }
         let key = w.wake.look.timer();
         if watch.timer.as_ref().map(|t| t.key) != key {
             watch.timer = key.map(|key| timer(w.space.id.clone(), key));
@@ -306,7 +357,7 @@ impl Writer {
     }
 }
 
-fn process(id: &str) -> Result<(), String> {
+pub(super) fn process(id: &str) -> Result<(), String> {
     let (slot, host, restart) = {
         let mut all = WATCH.lock().map_err(|_| BLOCKED)?;
         let Some(watch) = all.get_mut(id) else {
@@ -326,6 +377,20 @@ fn process(id: &str) -> Result<(), String> {
         return Ok(());
     };
     if w.blocked || crate::modules::workspace_state::session_ending() {
+        return Ok(());
+    }
+    if !w.draining
+        && w.collect_waits(&*host, now()).unwrap_or_else(|_| {
+            log::warn!("Task wait delivery deferred");
+            false
+        })
+    {
+        register(&slot, w, &host, restart);
+        w.wait_reply(true)?;
+        let (space, change) = (w.space.clone(), w.change.clone());
+        drop(guard);
+        host.notify(&space, &change);
+        signal(id);
         return Ok(());
     }
     // An unfinished reply holds back turns, never a promise.

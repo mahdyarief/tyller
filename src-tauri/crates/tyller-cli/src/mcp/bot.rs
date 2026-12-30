@@ -195,6 +195,17 @@ mod tests {
             .iter()
             .find(|t| t["name"] == "history_read")
             .unwrap();
+        let wait = list["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "task_wait")
+            .unwrap();
+        assert_eq!(
+            wait["inputSchema"]["properties"]["trigger"]["enum"],
+            json!(["taskChanged", "pull"])
+        );
+        assert_eq!(wait["inputSchema"]["additionalProperties"], false);
         assert_eq!(history["annotations"]["readOnlyHint"], true);
         assert_eq!(history["inputSchema"]["additionalProperties"], false);
         assert!(!list.to_string().contains("agent_wait"));

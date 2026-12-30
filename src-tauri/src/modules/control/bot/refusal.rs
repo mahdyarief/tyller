@@ -42,6 +42,7 @@ fn explained(reason: &str) -> Option<&'static str> {
         "request_conflict" => "request_conflict:This requestId was used for another request. Send it with a new requestId.",
         "effect_uncertain" => "effect_uncertain:An earlier try of this call was cut off, so it may have worked. Read request_status with the same operation and requestId (original arguments for task_update and ask_owner), then task_list and agent_list. Do not replace a request whose effect is unknown.",
         "rate_limited" => "rate_limited:Too many calls in a short time. Nothing was done. Send it again later in this turn.",
+        "too_many_waits" => "too_many_waits:Read task_wait with {} to check current waits and their deadlines before scheduling more.",
         "too_many_reminders" => "too_many_reminders:Too many reminders are set. Cancel one with remindIn 0 first.",
         "unavailable" => "unavailable:Tyller could not read or save its data now. Read task_list to see whether anything changed, then try once more.",
         _ => return None,

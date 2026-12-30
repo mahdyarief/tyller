@@ -4,6 +4,7 @@ use std::time::Instant;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadTool {
     TaskList,
+    TaskWait,
     AgentList,
     AgentStatus,
     RequestStatus,
@@ -26,6 +27,7 @@ impl ReadTool {
         match name {
             bot::HISTORY | bot::GUIDE => Ok(Self::History),
             bot::MINDMAP => Ok(Self::MindMap),
+            bot::TASK_WAIT => Ok(Self::TaskWait),
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
             bot::REQUEST_STATUS => Ok(Self::RequestStatus),
@@ -373,6 +375,7 @@ pub(crate) fn dispatch(
     let key = &identity.key;
     check(app, identity, key, tool)?;
     match tool {
+        ReadTool::TaskWait => return runner::wake::task_wait(app, identity, key, call.arguments),
         ReadTool::History => return runner::history::dispatch(app, identity, key, call),
         ReadTool::MindMap => {
             return journal::mindmap::dispatch(app, identity, key, call.arguments, connected)

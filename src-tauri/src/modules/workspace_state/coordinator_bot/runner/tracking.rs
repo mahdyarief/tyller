@@ -25,7 +25,8 @@ fn aside(tool: &str) -> bool {
     tool.starts_with("memory_")
         || matches!(
             tool,
-            "request_status"
+            "task_wait"
+                | "request_status"
                 | "history_read"
                 | "coordinator_guide"
                 | "mindmap_create"
