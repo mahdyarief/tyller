@@ -5,7 +5,7 @@ import type {
 } from "@/core/commands";
 import { displayAgent } from "@/features/agents";
 import { relativeNotificationTime } from "@/features/agents/lib/notify";
-import { workNotices } from "@/features/agents/workNotices";
+import { questionRevision, workNotices } from "@/features/agents/workNotices";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import {
@@ -111,9 +111,35 @@ export function WorkRow(props: {
           aria-label="Dismiss notification"
           title="Dismiss notification"
           disabled={props.pending}
-          onClick={() =>
-            props.onAcknowledge({ kind: "dismiss-work", id: row().id })
-          }
+          onClick={() => {
+            const notice = row();
+            const {
+              id,
+              spaceId,
+              activationEpoch,
+              chatId,
+              task,
+              revision,
+              kind,
+              leafId,
+              at,
+            } = notice;
+            props.onAcknowledge({
+              kind: "dismiss-work",
+              id,
+              version: {
+                spaceId,
+                activationEpoch,
+                chatId: chatId ?? null,
+                task,
+                revision,
+                kind,
+                leafId,
+                at,
+                questionRevision: questionRevision(notice) ?? null,
+              },
+            });
+          }}
         >
           <Icon icon={Cancel01Icon} size={14} />
         </button>

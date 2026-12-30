@@ -1,4 +1,34 @@
 use super::*;
+use tyller_state::agents::policy::{NotificationGroup, NotificationKind};
+
+/// The version shown when the owner clicked. A Space or task may reuse
+/// its bell slot. Never echo the title, plan or question text to dismiss it.
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkVersion {
+    space_id: String,
+    activation_epoch: u64,
+    chat_id: Option<String>,
+    task: Option<u32>,
+    revision: u64,
+    kind: NotificationKind,
+    question_revision: Option<u64>,
+    leaf_id: Option<u32>,
+    at: u64,
+}
+impl WorkVersion {
+    fn matches(&self, row: &WorkNotice) -> bool {
+        row.space_id == self.space_id
+            && row.activation_epoch == self.activation_epoch
+            && row.task == self.task
+            && row.revision == self.revision
+            && row.chat_id.as_deref().unwrap_or("base") == self.chat_id.as_deref().unwrap_or("base")
+            && row.kind == self.kind
+            && row.question_revision() == self.question_revision
+            && row.leaf_id == self.leaf_id
+            && (row.leaf_id.is_none() || row.at == self.at)
+    }
+}
 
 #[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -15,6 +45,7 @@ pub enum AgentAcknowledgement {
     /// Older pages also sent Dismiss automatically. Reserve it for terminal rows.
     DismissWork {
         id: String,
+        version: WorkVersion,
     },
     /// An automatic read can arrive after the same bell slot has been reused.
     SeenWork {
@@ -165,7 +196,9 @@ pub(super) fn apply_action(
     let work = match &acknowledgement {
         AgentAcknowledgement::ReadHistory => bell.mark_work_read(&sees),
         AgentAcknowledgement::ClearHistory => bell.clear_work(&sees),
-        AgentAcknowledgement::DismissWork { id } => bell.dismiss_work(id, &sees),
+        AgentAcknowledgement::DismissWork { id, version } => {
+            bell.dismiss_work(id, |row| sees(row) && version.matches(row))
+        }
         AgentAcknowledgement::SeenWork {
             id,
             space_id,
@@ -173,21 +206,17 @@ pub(super) fn apply_action(
             chat_id,
             task,
             revision,
-        } => {
-            use tyller_state::agents::policy::{NotificationGroup, NotificationKind};
-            bell.dismiss_work(id, |row| {
-                sees(row)
-                    && row.space_id == *space_id
-                    && row.activation_epoch == *activation_epoch
-                    && row.task == *task
-                    && row.chat_id.as_deref().unwrap_or("base")
-                        == chat_id.as_deref().unwrap_or("base")
-                    && row.revision == *revision
-                    && row.group == NotificationGroup::New
-                    && row.kind != NotificationKind::Attention
-                    && row.leaf_id.is_none()
-            })
-        }
+        } => bell.dismiss_work(id, |row| {
+            sees(row)
+                && row.space_id == *space_id
+                && row.activation_epoch == *activation_epoch
+                && row.task == *task
+                && row.chat_id.as_deref().unwrap_or("base") == chat_id.as_deref().unwrap_or("base")
+                && row.revision == *revision
+                && row.group == NotificationGroup::New
+                && row.kind != NotificationKind::Attention
+                && row.leaf_id.is_none()
+        }),
         _ => false,
     };
     let skip = matches!(acknowledgement, AgentAcknowledgement::Skip);

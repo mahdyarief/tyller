@@ -112,6 +112,17 @@ it("opens the row in its Space, closes the bell and dismisses by id", async () =
   expect(native.agentAcknowledge).toHaveBeenLastCalledWith({
     kind: "dismiss-work",
     id: "chat:b",
+    version: {
+      spaceId: "b",
+      activationEpoch: 4,
+      chatId: null,
+      task: null,
+      revision: 3,
+      kind: "finished",
+      leafId: null,
+      at: reply.at,
+      questionRevision: null,
+    },
   });
   fireEvent.click(fresh.getByRole("button", { name: /Write the notes/ }));
   expect(opened.mock.calls[0][0]).toMatchObject({ spaceId: "b", task: null });

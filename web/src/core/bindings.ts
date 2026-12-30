@@ -398,7 +398,7 @@ export type AgentAcknowledgement = AgentAcknowledgement_Serialize | AgentAcknowl
 
 export type AgentAcknowledgement_Deserialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
 /**  Older pages also sent Dismiss automatically. Reserve it for terminal rows. */
-{ kind: "dismiss-work"; id: string } |
+{ kind: "dismiss-work"; id: string; version: WorkVersion_Deserialize } |
 /**  An automatic read can arrive after the same bell slot has been reused. */
 { kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId?: string | null; task?: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
 /**  The updates about tasks and the Coordinator, for every Space. */
@@ -406,7 +406,7 @@ export type AgentAcknowledgement_Deserialize = { kind: "activity"; ptyIds: numbe
 
 export type AgentAcknowledgement_Serialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
 /**  Older pages also sent Dismiss automatically. Reserve it for terminal rows. */
-{ kind: "dismiss-work"; id: string } |
+{ kind: "dismiss-work"; id: string; version: WorkVersion_Serialize } |
 /**  An automatic read can arrive after the same bell slot has been reused. */
 { kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId: string | null; task: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
 /**  The updates about tasks and the Coordinator, for every Space. */
@@ -5481,6 +5481,44 @@ export type WorkQuestion_Serialize = {
 	confirm: boolean,
 	/**  The finished task this follows. The last choice stops, the others start work. */
 	next: number | null,
+};
+
+/**
+ *  The version shown when the owner clicked. A Space or task may reuse
+ *  its bell slot. Never echo the title, plan or question text to dismiss it.
+ */
+export type WorkVersion = WorkVersion_Serialize | WorkVersion_Deserialize;
+
+/**
+ *  The version shown when the owner clicked. A Space or task may reuse
+ *  its bell slot. Never echo the title, plan or question text to dismiss it.
+ */
+export type WorkVersion_Deserialize = {
+	spaceId: string,
+	activationEpoch: number,
+	chatId?: string | null,
+	task?: number | null,
+	revision: number,
+	kind: NotificationKind,
+	questionRevision?: number | null,
+	leafId?: number | null,
+	at: number,
+};
+
+/**
+ *  The version shown when the owner clicked. A Space or task may reuse
+ *  its bell slot. Never echo the title, plan or question text to dismiss it.
+ */
+export type WorkVersion_Serialize = {
+	spaceId: string,
+	activationEpoch: number,
+	chatId: string | null,
+	task: number | null,
+	revision: number,
+	kind: NotificationKind,
+	questionRevision: number | null,
+	leafId: number | null,
+	at: number,
 };
 
 /**  Times are Unix milliseconds. */

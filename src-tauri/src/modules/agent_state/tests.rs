@@ -544,8 +544,12 @@ fn a_device_sees_and_dismisses_only_the_work_of_its_spaces() {
     let act = |bell: &mut NotificationState, action| {
         bell::apply_action(bell, "phone", action, 30, |_| false, sees).unwrap()
     };
-    let dismiss = |space: &str| AgentAcknowledgement::DismissWork {
-        id: WorkNotice::key(space, Some(1)),
+    let dismiss = |space: &str| {
+        serde_json::from_value(serde_json::json!({
+            "kind":"dismiss-work","id":WorkNotice::key(space, Some(1)),
+            "version":work_done(space,"1").items[0].notice
+        }))
+        .unwrap()
     };
     assert!(!act(&mut bell, dismiss("b")).0);
     let (_, token) = act(&mut bell, AgentAcknowledgement::Skip);

@@ -352,3 +352,57 @@ fn delayed_automatic_reads_match_the_exact_result_inside_the_bell_lock() {
         assert!(bell.work().is_empty());
     }
 }
+
+#[test]
+fn manual_click_matches_one_result_or_question_across_devices() {
+    use super::super::{bell::apply_action, AgentAcknowledgement};
+    assert!(serde_json::from_value::<AgentAcknowledgement>(
+        json!({"kind":"dismiss-work","id":"chat:a"})
+    )
+    .is_err());
+    for task in [false, true] {
+        let mut registry = Registry::default();
+        let mut item = snapshot("a", &[1]);
+        let row = &mut item.items[0].notice;
+        if !task {
+            item.part = WorkPart::Chat;
+            row.id = "chat:a".into();
+            row.task = None;
+            row.question = None;
+            row.set(NotificationKind::Finished, "Replied");
+        }
+        row.chat_id = Some("side".into());
+        row.revision = 26;
+        let mut version = serde_json::to_value(&*row).unwrap();
+        version["questionRevision"] = json!(row.question_revision());
+        let id = row.id.clone();
+        read(&mut registry, item);
+        let bell = registry.notifications.as_mut().unwrap();
+        let act = |bell: &mut NotificationState, version: &Value, allowed| {
+            let a =
+                serde_json::from_value(json!({"kind":"dismiss-work","id":id,"version":version}))
+                    .unwrap();
+            apply_action(bell, "phone", a, 30, |_| false, |_| allowed)
+                .unwrap()
+                .0
+        };
+        for (key, v) in [
+            ("spaceId", json!("b")),
+            ("activationEpoch", json!(4)),
+            ("revision", json!(17)),
+            ("task", json!(2)),
+            ("chatId", json!("base")),
+            ("kind", json!("error")),
+            ("leafId", json!(7)),
+            ("questionRevision", json!(9)),
+        ] {
+            let mut old = version.clone();
+            old[key] = v;
+            assert!(!act(bell, &old, true), "{key}");
+        }
+        assert!(!act(bell, &version, false));
+        assert_eq!(bell.work().len(), 1);
+        assert!(act(bell, &version, true));
+        assert!(bell.work().is_empty());
+    }
+}
