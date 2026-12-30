@@ -80,7 +80,8 @@ fn a_reminder_and_an_open_pull_request_hold_until_they_end() {
     // The task list asks through a copy that the turn cannot hold back.
     let slot = Arc::new(Mutex::new(Some(w)));
     chat_state::note(&slot, 1);
-    let held = |task, dropped| chat_state::held(&c.space.id, 1, task, dropped).unwrap_or_default();
+    let held =
+        |task, dropped| chat_state::held(&c.space.id, 1, task, dropped, true).unwrap_or_default();
     assert!(held(5, false).contains("a reminder is still set"));
     assert!(held(5, true).contains("#12") && held(6, false).is_empty());
     assert!(chat_state::pull_open(&c.space.id, 5) && !chat_state::pull_open(&c.space.id, 6));

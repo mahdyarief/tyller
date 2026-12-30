@@ -232,13 +232,24 @@ impl TaskLists {
         self.spaces.get(space).map(|s| &s.list)
     }
 
+    pub(in super::super) fn loaded(
+        &self,
+        space: &str,
+        path: &Path,
+    ) -> Option<&task_list::TaskList> {
+        self.spaces
+            .get(space)
+            .filter(|s| s.path == path)
+            .map(|s| &s.list)
+    }
+
     pub(in super::super) fn peek(
         &self,
         space: &str,
         path: &Path,
     ) -> Result<std::borrow::Cow<'_, [ListTask]>, String> {
-        Ok(match self.spaces.get(space).filter(|s| s.path == path) {
-            Some(s) => s.list.tasks.as_slice().into(),
+        Ok(match self.loaded(space, path) {
+            Some(list) => list.tasks.as_slice().into(),
             // The loader sets a corrupt file aside. A bot read must never write.
             None => task_list::peek(path)
                 .map_err(|_| "unavailable")?

@@ -322,6 +322,7 @@ pub(in super::super) const LIMIT: &str =
 /// A part goes on with a message, or closes with what its leader found.
 pub(super) fn change(
     lead: &Lead<'_>,
+    gate: &mut evidence::pulls::Gate,
     hold: &mut Hold<'_>,
     board: Option<&mut Board>,
     op: &str,
@@ -352,6 +353,13 @@ pub(super) fn change(
         );
     }
     let c = board.ok_or("no_coordinator:Your Coordinator is not running. Try again later.")?;
+    if op == "task_update" {
+        evidence::pulls::At::new(lead.s, lead.meta, lead.team).update(
+            gate,
+            hold.tasklists,
+            args,
+        )?;
+    }
     let bot = matches!(c.owner, Owner::Bot(..));
     let mut args = args.clone();
     if op == "task_send" {

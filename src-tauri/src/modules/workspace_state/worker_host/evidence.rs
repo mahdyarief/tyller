@@ -3,6 +3,7 @@
 
 mod close;
 mod lifecycle;
+pub(in super::super) mod pulls;
 mod report;
 mod start;
 use super::placement::Summary;

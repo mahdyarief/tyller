@@ -26,7 +26,7 @@ impl HoldKind {
                     .to_owned()
             }
             Self::Pull(number) => format!(
-                "pull request #{number} was open when the owner last read it, so set waiting. The owner can refresh it on the task card or close the task"
+                "pull request #{number} was open when last read. Retry Done to verify every linked pull request. The owner can close the task"
             ),
         };
         format!("task_held: {text}")
@@ -123,9 +123,15 @@ impl State {
             json!({"task":r.task,"reminder":r.reason,"told":r.told.is_some(),
                 "dueInMinutes":r.due.saturating_sub(time).div_ceil(60)})
         });
-        let pulls = self.pulls.status().into_iter().map(|p| {
-            json!({"task":p.task,"pullRequest":p.number,"state":p.state,"checks":p.checks,
-                "head":p.head,"readMinutesAgo":ago(p.at)})
+        let successes = self.pulls.status();
+        let pulls = self.pulls.reads().into_iter().map(|r| {
+            let last = successes
+                .iter()
+                .find(|p| p.task == r.task && p.link == r.link);
+            json!({"task":r.task,"pullRequest":r.number,"repo":r.repo,"link":r.link,
+                "state":last.map(|p|p.state),"checks":last.and_then(|p|p.checks),
+                "head":last.map(|p|&p.head),"readMinutesAgo":r.last_success.map(ago),
+                "stale":r.stale,"attemptedMinutesAgo":ago(r.attempted_at)})
         });
         held.chain(asks).chain(reminders).chain(pulls).collect()
     }

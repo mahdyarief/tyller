@@ -1,53 +1,149 @@
-//! What GitHub said about the pull request of a task when a person last asked.
-//! Tyller gets no events from GitHub, so nothing here watches or repairs.
+//! Last observation per task and repository PR. A failure changes freshness,
+//! never the last successful head or its checks.
 use super::*;
+pub(in super::super) use crate::modules::github::checks::Seen;
+use crate::modules::github::checks::{Batch, Request, Scope};
 use crate::modules::github::{GithubCheckState as Checks, GithubState as State};
+use crate::modules::workspace_state::worker_host::Workers;
+use std::collections::BTreeMap;
 
+mod read;
+use read::{Reader, Reading};
+#[cfg(test)]
+pub(super) use read::{Reader as Fixture, Reading as ResultRead};
 const MAX: usize = 50;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(in super::super) struct Seen {
-    pub number: u32,
-    pub state: State,
-    /// The newest commit. Checks belong to it and to no other one.
-    pub head: String,
-    pub checks: Option<Checks>,
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Look {
     link: String,
     seen: Seen,
     at: u64,
+    #[serde(default)]
+    repo: Option<String>,
+    #[serde(default)]
+    attempted_at: Option<u64>,
+    #[serde(default)]
+    stale: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct TaskReads {
+    // Older hosts still see one conservative hold on downgrade.
+    #[serde(flatten)]
+    first: Look,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    more: Vec<Look>,
+}
+
+impl TaskReads {
+    fn iter(&self) -> impl Iterator<Item = &Look> {
+        std::iter::once(&self.first).chain(&self.more)
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(super) struct Pulls(std::collections::BTreeMap<u32, Look>);
+pub(super) struct Pulls(BTreeMap<u32, TaskReads>);
+
+pub(super) struct Read {
+    pub task: u32,
+    pub link: String,
+    pub repo: Option<String>,
+    pub number: u32,
+    pub attempted_at: u64,
+    pub stale: bool,
+    pub last_success: Option<u64>,
+}
 
 impl Pulls {
-    pub(super) fn status(&self) -> Vec<PullStatus> {
-        let row = |(&task, look): (&u32, &Look)| PullStatus {
-            task,
-            link: look.link.clone(),
-            number: look.seen.number,
-            state: look.seen.state,
-            head: look.seen.head.clone(),
-            checks: look.seen.checks,
-            at: look.at,
-        };
-        self.0.iter().map(row).collect()
+    fn rows(&self) -> impl Iterator<Item = (u32, &Look)> {
+        self.0
+            .iter()
+            .flat_map(|(&task, rows)| rows.iter().map(move |r| (task, r)))
     }
 
-    /// Returns the line for the chat, only when something changed.
-    fn note(&mut self, task: u32, link: String, seen: Seen, at: u64) -> Option<String> {
-        let same = |old: &Look| old.link == link && old.seen == seen;
-        let known = self.0.get(&task).is_some_and(same);
-        let line = (!known).then(|| seen.line(task));
-        self.0.insert(task, Look { link, seen, at });
+    pub(super) fn reads(&self) -> Vec<Read> {
+        self.rows()
+            .map(|(task, r)| Read {
+                task,
+                link: r.link.clone(),
+                repo: r.repo.clone(),
+                number: r.seen.number,
+                attempted_at: r.attempted_at.unwrap_or(r.at),
+                stale: r.stale || r.attempted_at.is_none(),
+                last_success: (r.at != 0).then_some(r.at),
+            })
+            .collect()
+    }
+
+    pub(super) fn status(&self) -> Vec<PullStatus> {
+        self.rows()
+            .filter(|(_, r)| r.at != 0)
+            .map(|(task, r)| r.seen.status(task, r.link.clone(), r.at))
+            .collect()
+    }
+
+    fn note(
+        &mut self,
+        task: u32,
+        link: String,
+        repo: Option<String>,
+        number: u32,
+        seen: Option<Seen>,
+        at: u64,
+    ) -> Option<String> {
+        let mut rows: Vec<_> = self
+            .0
+            .remove(&task)
+            .into_iter()
+            .flat_map(|r| std::iter::once(r.first).chain(r.more))
+            .collect();
+        // A changed repository must never inherit the old head of a short link.
+        let old = rows.iter().find(|r| {
+            r.seen.number == number
+                && (repo.is_none() || r.repo == repo || r.repo.is_none() && r.link == link)
+        });
+        let line = seen
+            .as_ref()
+            .filter(|s| old.is_none_or(|r| r.at == 0 || r.seen != **s))
+            .map(|s| s.line(task));
+        let stale = seen.is_none();
+        let success = if stale { old.map_or(0, |r| r.at) } else { at };
+        let repo = repo.or_else(|| old.and_then(|r| r.repo.clone()));
+        // at == 0 is a missing success. No status, head or CI is exposed for it.
+        let seen = seen
+            .or_else(|| old.map(|r| r.seen.clone()))
+            .unwrap_or_else(|| Seen {
+                number,
+                state: State::Open,
+                head: String::new(),
+                checks: None,
+            });
+        rows.retain(|r| r.seen.number != number && r.link != link);
+        rows.push(Look {
+            link,
+            repo,
+            seen,
+            at: success,
+            attempted_at: Some(at),
+            stale,
+        });
+        rows.sort_by_key(|r| (!r.stale && r.seen.over(), std::cmp::Reverse(r.attempted_at)));
+        rows.truncate(tyller_control_protocol::public::agents::links::MAX_LINKS);
+        self.0.insert(
+            task,
+            TaskReads {
+                first: rows.remove(0),
+                more: rows,
+            },
+        );
         if self.0.len() > MAX {
-            let oldest = self.0.iter().min_by_key(|(_, look)| look.at);
-            if let Some(oldest) = oldest.map(|(&task, _)| task) {
-                self.0.remove(&oldest);
+            let oldest = self
+                .0
+                .iter()
+                .filter(|(&id, _)| id != task)
+                .min_by_key(|(_, r)| r.iter().map(|l| l.attempted_at.unwrap_or(l.at)).max());
+            if let Some(id) = oldest.map(|(&id, _)| id) {
+                self.0.remove(&id);
             }
         }
         line
@@ -55,6 +151,17 @@ impl Pulls {
 }
 
 impl Seen {
+    fn status(&self, task: u32, link: String, at: u64) -> PullStatus {
+        PullStatus {
+            task,
+            link,
+            number: self.number,
+            state: self.state,
+            head: self.head.clone(),
+            checks: self.checks,
+            at,
+        }
+    }
     fn over(&self) -> bool {
         matches!(self.state, State::Merged | State::Closed)
     }
@@ -100,7 +207,9 @@ impl Writer {
         let ended = seen
             .over()
             .then(|| format!("Pull request #{}", seen.number));
-        let line = next.pulls.note(task, link, seen, at);
+        let line = next
+            .pulls
+            .note(task, link, None, seen.number, Some(seen), at);
         next.reminders.looked(task);
         if let Some(reason) = ended {
             next.reminders.finish(task, &reason);
@@ -109,4 +218,41 @@ impl Writer {
         self.wake = next;
         line.map_or(Ok(()), |line| self.notice(line))
     }
+}
+
+/// Called by the timer without the writer or workspace lock.
+pub(super) fn check(
+    app: &impl Reader,
+    c: &Context,
+    ask: &PullAsk,
+    revision: u64,
+) -> Result<Reading, String> {
+    let request = read::snapshot(app, c, ask)?;
+    if request.revision != revision {
+        return Err(STALE.into());
+    }
+    let batch = app.read(request, &ask.link)?;
+    Ok(Reading {
+        request: ask.clone(),
+        by: Principal::from(c),
+        batch,
+        at: now(),
+    })
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "The scheduler owns the ReadPull entry point until integration"
+    )
+)]
+pub(super) fn refresh(app: &impl Reader, c: Context, ask: PullAsk) -> Result<ChatReply, String> {
+    let revision = app.task(&c, &ask)?.0;
+    let reading = check(app, &c, &ask, revision)?;
+    let reply = app.commit(c, &reading)?;
+    if !reading.available() {
+        return Err("github_unavailable".into());
+    }
+    Ok(reply)
 }
