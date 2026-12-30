@@ -160,7 +160,6 @@ pub(super) fn auto_start_with(
                 &start.owner,
                 &start.space_id,
                 start.activation_epoch,
-                &start.host_session,
             ),
             Err(_) => false,
         };
@@ -264,6 +263,12 @@ pub(super) fn auto_start_with(
                 }
                 if same {
                     if let Some(p) = c.proposals.get_mut(&start.proposal_id) {
+                        let why = match start.clean_only {
+                            true => delegation::Asks::NotClean,
+                            false => delegation::Asks::StartFailed,
+                        };
+                        p.why = Some(why);
+                        why.log(&start.space_id, &start.member.provider, "start");
                         if p.member.is_none() {
                             p.member = Some(start.member.clone());
                         }
@@ -329,9 +334,108 @@ pub(super) fn may_begin(
         let host = state.lock().map_err(|_| "worker registry unavailable")?;
         return host.may_start_part(start, run, &s.path, meta);
     }
+    if start.waited {
+        let root = meta.root.as_deref().unwrap_or_default();
+        let team = team_store::load(&team_store::path(&s.path, &meta.id, root)?)?;
+        return match starts_all(&start.owner, team).approval_mode() {
+            Approval::Always => Ok(()),
+            Approval::Ask => Err("stale_context".into()),
+        };
+    }
     if matches!(start.owner, Owner::Bot(..)) {
         let permit = start.permit.as_ref().ok_or("stale_context")?;
         permit.check(app, s, &start.owner, start.team_revision)?;
     }
     Ok(())
+}
+
+/// With Full access the chat's workers start by themselves. The stored choice
+/// stays for Limited.
+pub(super) fn starts_all(owner: &Owner, mut team: Team) -> Team {
+    if matches!(owner, Owner::Bot(..)) && team.full_access() {
+        team.approval = Some(Approval::Always);
+    }
+    team
+}
+
+/// Starts what still waits on a card once the owner has chosen to allow
+/// everything. Their Coordinator asked before, so no turn of it is needed.
+pub(super) fn start_waiting(app: &AppHandle, space: &str) {
+    let found = app.state::<WorkspaceService>().with_session(|s| {
+        let (meta, root) = super::usage::local_root(&s.model, space)?;
+        let pref = meta.orchestration.filter(|p| p.enabled);
+        let epoch = u64::from(pref.ok_or("orchestration_disabled")?.activation_epoch);
+        let team = team_store::load(&team_store::path(&s.path, space, &root)?)?;
+        let state = app.state::<Mutex<Workers>>();
+        let mut host = state.lock().map_err(|_| "unavailable")?;
+        let at = (meta, root.as_str(), s.stamp.boot_id.as_str(), epoch);
+        Ok(host.waiting_starts(&team, &agent_settings(app), at))
+    });
+    for start in found.unwrap_or_default() {
+        auto_start(app, start);
+    }
+    panel_topic::sync(app, Some(space));
+}
+
+impl Workers {
+    pub(super) fn waiting_starts(
+        &mut self,
+        team: &Team,
+        settings: &tyller_state::settings::Settings,
+        (meta, root, boot_id, epoch): (&SpaceMeta, &str, &str, u64),
+    ) -> Vec<delegation::PendingStart> {
+        let space = meta.id.as_str();
+        let now = clock();
+        let mut room = allow::free_slots(&self.live, space, epoch);
+        let bot = self.bots.get_mut(space);
+        let bot = bot.filter(|b| team.mcp && b.current(space, root, epoch));
+        let terminal = self.coordinators.get_mut(space).filter(|c| c.live);
+        let mut starts = vec![];
+        for board in bot.into_iter().chain(terminal.map(|c| &mut c.board)) {
+            let team = starts_all(&board.owner, team.clone());
+            if team.approval_mode() != Approval::Always {
+                continue;
+            }
+            let mut ids: Vec<_> = board
+                .proposals
+                .iter()
+                .filter_map(|(id, p)| {
+                    Some((p.until, id.clone(), p.member.as_ref()?.origin.clone()))
+                })
+                .collect();
+            ids.sort();
+            for (_, id, origin) in ids {
+                // A next task goes on in the tab of its worker.
+                let seated = origin.is_some_and(|run| self.live.contains_key(&run));
+                if !seated && room == 0 {
+                    if let Some(p) = board.proposals.get_mut(&id) {
+                        p.why = Some(delegation::Asks::Limit);
+                    }
+                    delegation::Asks::Limit.log(space, "-", "waiting");
+                    continue;
+                }
+                room -= usize::from(!seated);
+                let start = delegation::admit_auto(
+                    board,
+                    &id,
+                    delegation::AdmitCtx {
+                        op: "waiting",
+                        meta,
+                        team: &team,
+                        settings,
+                        root,
+                        space_id: space,
+                        boot_id,
+                        epoch,
+                        followup_ends_live: false,
+                        verify: &|_, _| Err("stale_context".into()),
+                        seq: &mut self.auto_seq,
+                    },
+                    now,
+                );
+                starts.extend(start.map(|s| delegation::PendingStart { waited: true, ..s }));
+            }
+        }
+        starts
+    }
 }

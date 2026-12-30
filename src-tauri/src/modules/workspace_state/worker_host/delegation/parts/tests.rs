@@ -396,8 +396,8 @@ fn a_start_is_checked_again_when_it_begins() {
         allow_id: None,
         owner,
         team_revision: 1,
-        host_session: String::new(),
         by: Some("lead".into()),
+        waited: false,
     };
     let always = Team {
         approval: Some(Approval::Always),

@@ -116,7 +116,7 @@ fn a_closed_task_leaves_its_idle_worker_for_the_next_assignment() {
     let free = |workers: &Workers| {
         let agent = (agent.0.as_str(), agent.1.as_deref());
         let (at, taken) = ((space.as_str(), 5, ROOT), Default::default());
-        free_worker(&workers.live, &board, at, agent, None, &taken).map(|r| r.name.clone())
+        free_worker(&workers.live, &board, at, agent, &taken).map(|r| r.name.clone())
     };
     let name = free(&workers).unwrap();
     let next = [Member {

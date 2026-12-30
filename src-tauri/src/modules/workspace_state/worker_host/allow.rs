@@ -263,40 +263,49 @@ pub(super) fn own_worker(
         && !run.hidden
 }
 
-/// Whether a stop goes without asking in "always" mode.
+/// Whether a stop goes without asking: with Always allow it does, whoever started
+/// the worker, but never while a person has it.
 pub(super) fn auto_stop(
     approval: Approval,
     run: &Live,
     owner: &Owner,
     space: &str,
     epoch: u64,
-    host_session: &str,
 ) -> bool {
-    approval == Approval::Always && own_worker(run, owner, space, epoch, host_session)
+    approval == Approval::Always
+        && run.space == space
+        && run.coordinator.as_ref() == Some(owner)
+        && run.epoch == epoch
+        && !run.manual
+        && !run.hidden
 }
 
 /// The 4-worker limit of a Space and activation, counted from live runs. A
 /// finished or taken-over worker that is still open holds its slot until it
 /// exits or is stopped.
 pub(super) fn at_capacity(live: &HashMap<String, Live>, space: &str, epoch: u64) -> bool {
+    free_slots(live, space, epoch) == 0
+}
+
+pub(super) fn free_slots(live: &HashMap<String, Live>, space: &str, epoch: u64) -> usize {
     let running = live
         .values()
         .filter(|r| r.space == space && r.epoch == epoch)
         .count();
-    running >= crate::modules::agent_tasks::MAX_ACTIVE_WORKERS_PER_SPACE
+    crate::modules::agent_tasks::MAX_ACTIVE_WORKERS_PER_SPACE.saturating_sub(running)
 }
 
 /// Whether a finished worker of this coordinator holds a slot, so that waiting
-/// alone can never free one.
+/// alone can never free one. Its next task needs no click with Always allow.
 pub(super) fn finished_own(
     live: &HashMap<String, Live>,
     owner: &Owner,
     space: &str,
     epoch: u64,
-    host_session: &str,
 ) -> bool {
     live.values().any(|run| {
-        own_worker(run, owner, space, epoch, host_session)
+        auto_stop(Approval::Always, run, owner, space, epoch)
+            && !run.taken_over
             && run.report_state.as_deref() != Some("question")
             && (run.report.is_some() || run.complete || run.report_state.as_deref() == Some("done"))
     })

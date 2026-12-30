@@ -555,7 +555,6 @@ fn admit(
     meta: &SpaceMeta,
     epoch: u64,
     followup_ends_live: bool,
-    followup_own: bool,
     seq: &mut u64,
 ) -> Option<PendingStart> {
     let verify = |_: &allow::CallerProof, _: &SpaceMeta| Ok(("sess".to_owned(), full_perms()));
@@ -572,7 +571,6 @@ fn admit(
             boot_id: "boot",
             epoch,
             followup_ends_live,
-            followup_own,
             verify: &verify,
             seq,
         },
@@ -623,16 +621,16 @@ fn another_model_asks_and_the_same_model_starts() {
             .to_owned()
     };
     let other = ask(&mut c, "other", json!("gpt-6"));
-    assert!(admit(&mut c, &other, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &other, &team, &settings, meta, epoch, false, &mut seq).is_none());
     assert!(c.proposals[&other].member.is_some(), "asks");
     let none = ask(&mut c, "none", Value::Null);
-    assert!(admit(&mut c, &none, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &none, &team, &settings, meta, epoch, false, &mut seq).is_none());
     assert!(
         c.proposals[&none].member.is_some(),
         "none where one was shown asks"
     );
     let same = ask(&mut c, "same", json!("gpt-5"));
-    assert!(admit(&mut c, &same, &team, &settings, meta, epoch, false, false, &mut seq).is_some());
+    assert!(admit(&mut c, &same, &team, &settings, meta, epoch, false, &mut seq).is_some());
 
     // An allowance shown with no model does not cover a named model either.
     let mut c = coordinator(meta.orchestration.unwrap().activation_epoch, true, 2);
@@ -640,9 +638,9 @@ fn another_model_asks_and_the_same_model_starts() {
         &settings, &team, "codex", None, 3, 10,
     ));
     let named = ask(&mut c, "named", json!("gpt-5"));
-    assert!(admit(&mut c, &named, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &named, &team, &settings, meta, epoch, false, &mut seq).is_none());
     let plain = ask(&mut c, "plain", Value::Null);
-    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, false, false, &mut seq).is_some());
+    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, false, &mut seq).is_some());
 }
 
 #[test]
@@ -771,17 +769,15 @@ fn session_allowance_admits_with_its_caller_and_stops_at_each_limit() {
     };
     let a = ask(&mut c, "a", "a");
     let b = ask(&mut c, "b", "b");
-    let started = admit(
-        &mut c, &a, &team, &settings, meta, epoch, false, false, &mut seq,
-    )
-    .expect("first fits atOnce 1");
+    let started = admit(&mut c, &a, &team, &settings, meta, epoch, false, &mut seq)
+        .expect("first fits atOnce 1");
     assert_eq!(started.allow_id, Some(1));
     assert!(matches!(&started.caller, Caller::Desktop(label) if label == "main"));
     assert!(c.proposals[&a].member.is_none(), "claimed");
     let allow = c.allow.as_ref().unwrap();
     assert_eq!((allow.used, allow.active), (1, 1));
     // A second proposal at once cannot pass atOnce.
-    assert!(admit(&mut c, &b, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &b, &team, &settings, meta, epoch, false, &mut seq).is_none());
     assert!(
         c.proposals[&b].member.is_some(),
         "stays an ordinary proposal"
@@ -811,15 +807,15 @@ fn session_allowance_admits_with_its_caller_and_stops_at_each_limit() {
     let c = coords.get_mut(&meta.id).unwrap();
     assert_eq!(c.allow.as_ref().unwrap().active, 0);
     assert_eq!(c.allow.as_ref().unwrap().used, 1);
-    assert!(admit(c, &b, &team, &settings, meta, epoch, false, false, &mut seq).is_some());
+    assert!(admit(c, &b, &team, &settings, meta, epoch, false, &mut seq).is_some());
 
     // total reached: the next stays a proposal.
     let mut c = coordinator(meta.orchestration.unwrap().activation_epoch, true, 2);
     c.allow = Some(test_allowance(&settings, &team, "codex", 3, 1));
     let t1 = ask(&mut c, "t1", "t1");
     let t2 = ask(&mut c, "t2", "t2");
-    assert!(admit(&mut c, &t1, &team, &settings, meta, epoch, false, false, &mut seq).is_some());
-    assert!(admit(&mut c, &t2, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &t1, &team, &settings, meta, epoch, false, &mut seq).is_some());
+    assert!(admit(&mut c, &t2, &team, &settings, meta, epoch, false, &mut seq).is_none());
     assert!(c.proposals[&t2].member.is_some());
     assert_eq!(c.allow.as_ref().unwrap().used, 1);
 }
@@ -849,13 +845,13 @@ fn allowance_fit_refuses_other_agent_role_skills_and_live_followup() {
         &mut c,
         json!({"name":"o","provider":"claude","brief":"b","requestId":"o"}),
     );
-    assert!(admit(&mut c, &other, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &other, &team, &settings, meta, epoch, false, &mut seq).is_none());
     assert!(c.proposals[&other].member.is_some());
     let role = propose(
         &mut c,
         json!({"name":"r","role":"review","brief":"b","requestId":"r"}),
     );
-    assert!(admit(&mut c, &role, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &role, &team, &settings, meta, epoch, false, &mut seq).is_none());
     let plain = propose(
         &mut c,
         json!({"name":"p","provider":"codex","brief":"b","requestId":"p"}),
@@ -867,7 +863,7 @@ fn allowance_fit_refuses_other_agent_role_skills_and_live_followup() {
         .as_mut()
         .unwrap()
         .skills = vec!["lint".into()];
-    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, false, false, &mut seq).is_none());
+    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, false, &mut seq).is_none());
     c.proposals
         .get_mut(&plain)
         .unwrap()
@@ -876,8 +872,8 @@ fn allowance_fit_refuses_other_agent_role_skills_and_live_followup() {
         .unwrap()
         .skills
         .clear();
-    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, true, false, &mut seq).is_none());
-    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, false, false, &mut seq).is_some());
+    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, true, &mut seq).is_none());
+    assert!(admit(&mut c, &plain, &team, &settings, meta, epoch, false, &mut seq).is_some());
 }
 
 #[test]
@@ -989,7 +985,6 @@ fn allowance_ends_on_team_root_command_mode_caller_and_rights() {
             boot_id: "boot",
             epoch,
             followup_ends_live: false,
-            followup_own: false,
             verify: &verify,
             seq: &mut seq,
         },
@@ -1004,7 +999,7 @@ fn allowance_ends_on_team_root_command_mode_caller_and_rights() {
 }
 
 #[test]
-fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
+fn always_admits_new_workers_and_every_follow_up() {
     let settings = super::super::super::worker_request::tests::settings("--safe");
     let team = Team {
         mcp: true,
@@ -1028,13 +1023,13 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
         .unwrap()
         .to_owned();
     let started = admit(
-        &mut c, &spawn, &team, &settings, meta, epoch, false, false, &mut seq,
+        &mut c, &spawn, &team, &settings, meta, epoch, false, &mut seq,
     )
     .expect("always starts a new worker");
     assert_eq!(started.allow_id, None);
     assert!(matches!(&started.caller, Caller::Desktop(label) if label.starts_with("host:")));
 
-    // A follow-up to its own host-started worker starts; a person's does not.
+    // Who started the worker before does not count.
     let follow = c
         .propose(
             &json!({"name":"a-next","provider":"codex","brief":"next","requestId":"next","origin":"run-1"}),
@@ -1045,13 +1040,9 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
             .as_str()
             .unwrap()
             .to_owned();
-    assert!(
-        admit(&mut c, &follow, &team, &settings, meta, epoch, false, false, &mut seq).is_none()
-    );
-    assert!(c.proposals[&follow].member.is_some());
-    assert!(admit(&mut c, &follow, &team, &settings, meta, epoch, true, true, &mut seq).is_some());
+    assert!(admit(&mut c, &follow, &team, &settings, meta, epoch, true, &mut seq).is_some());
 
-    // Stops: always only for a worker this host started itself, never for ask.
+    // Stops: always, whoever started it, but not while a person has it. Never for ask.
     let mut run = super::super::tests::live(&meta.id);
     run.coordinator = Some(Owner::Terminal(2));
     run.epoch = epoch;
@@ -1061,25 +1052,22 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
         &run,
         &Owner::Terminal(2),
         &meta.id,
-        epoch,
-        &host_session
+        epoch
     ));
     assert!(!allow::auto_stop(
         Approval::Ask,
         &run,
         &Owner::Terminal(2),
         &meta.id,
-        epoch,
-        &host_session
+        epoch
     ));
     run.owner_session = "person".into();
-    assert!(!allow::auto_stop(
+    assert!(allow::auto_stop(
         Approval::Always,
         &run,
         &Owner::Terminal(2),
         &meta.id,
-        epoch,
-        &host_session
+        epoch
     ));
     run.owner_session = host_session.clone();
     run.manual = true;
@@ -1088,8 +1076,7 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
         &run,
         &Owner::Terminal(2),
         &meta.id,
-        epoch,
-        &host_session
+        epoch
     ));
 }
 
@@ -1106,13 +1093,12 @@ fn whether_a_worker_is_own_is_decided_from_the_run() {
         5,
         "host-session"
     ));
-    assert!(!allow::auto_stop(
+    assert!(allow::auto_stop(
         Approval::Always,
         &run,
         &Owner::Terminal(2),
         "space",
-        5,
-        "host-session"
+        5
     ));
     run.owner_session = "host-session".into();
     assert!(allow::own_worker(
@@ -1127,8 +1113,7 @@ fn whether_a_worker_is_own_is_decided_from_the_run() {
         &run,
         &Owner::Terminal(2),
         "space",
-        5,
-        "host-session"
+        5
     ));
     let mut live_run = super::super::tests::live("space");
     live_run.coordinator = Some(Owner::Terminal(2));
@@ -1136,38 +1121,14 @@ fn whether_a_worker_is_own_is_decided_from_the_run() {
     live_run.owner_session = "host-session".into();
     let mut live = HashMap::new();
     live.insert("r".into(), live_run);
-    assert!(!allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(!allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
     live.get_mut("r").unwrap().complete = true;
-    assert!(allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
     live.get_mut("r").unwrap().complete = false;
     live.get_mut("r").unwrap().report = Some("done".into());
-    assert!(allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
     live.get_mut("r").unwrap().taken_over = true;
-    assert!(!allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(!allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
     // A taken-over worker that was returned still never counts as own.
     let mut pre = super::super::tests::live("space");
     pre.coordinator = Some(Owner::Terminal(2));
@@ -1182,17 +1143,13 @@ fn whether_a_worker_is_own_is_decided_from_the_run() {
         5,
         "host-session"
     ));
-    assert!(!allow::auto_stop(
+    assert!(allow::auto_stop(
         Approval::Always,
         &pre,
         &Owner::Terminal(2),
         "space",
-        5,
-        "host-session"
+        5
     ));
-    assert!(!continuation::Past::of("run", &pre)
-        .unwrap()
-        .own_for("host-session"));
 }
 
 #[test]
@@ -1265,9 +1222,7 @@ fn back_to_ask_waits_when_there_is_no_allowance_and_another_space_has_none() {
             .unwrap()
             .to_owned();
         let mut seq = 0;
-        let started = admit(
-            &mut c, &id, &team, &settings, meta, epoch, false, false, &mut seq,
-        );
+        let started = admit(&mut c, &id, &team, &settings, meta, epoch, false, &mut seq);
         assert_eq!(started.is_some(), approval.is_none());
         assert_eq!(c.proposals[&id].member.is_some(), approval.is_some());
     }
@@ -1319,7 +1274,6 @@ fn back_to_ask_waits_when_there_is_no_allowance_and_another_space_has_none() {
         &settings,
         &model.spaces()[0].meta,
         epoch,
-        false,
         false,
         &mut seq
     )
@@ -1412,13 +1366,7 @@ fn a_question_worker_does_not_hold_a_finished_slot() {
     run.set_report_state("need an answer", None, Some("question"));
     let mut live = HashMap::new();
     live.insert("r".into(), run);
-    assert!(!allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(!allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
     assert_eq!(
         allow::limit_reached(false, None)["advice"],
         "Four workers are already running. Use agent_wait, or run `tyller agent wait` on the command line, and try again."
@@ -1748,17 +1696,17 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
         change(&mut run);
         run
     };
-    let find = |runs: Vec<Live>, c: &Coordinator, model, host: Option<&str>| {
+    let find = |runs: Vec<Live>, c: &Coordinator, model| {
         let live: HashMap<_, _> = runs
             .into_iter()
             .enumerate()
             .map(|(i, r)| (format!("r{i}"), r))
             .collect();
         let (at, agent) = (("space", 5, "/root"), ("codex", model));
-        free_worker(&live, c, at, agent, host, &Default::default()).map(|r| r.name.clone())
+        free_worker(&live, c, at, agent, &Default::default()).map(|r| r.name.clone())
     };
     assert_eq!(
-        find(vec![worker(&|_| {})], &c, None, None).as_deref(),
+        find(vec![worker(&|_| {})], &c, None).as_deref(),
         Some("alpha")
     );
     assert!(
@@ -1768,7 +1716,6 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
                 r.complete = true;
             })],
             &c,
-            None,
             None
         )
         .is_some(),
@@ -1805,22 +1752,19 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
         }),
     ];
     for (why, change) in refused {
-        assert_eq!(find(vec![worker(change)], &c, None, None), None, "{why}");
+        assert_eq!(find(vec![worker(change)], &c, None), None, "{why}");
     }
-    assert_eq!(find(vec![worker(&|_| {})], &c, Some("gpt-5"), None), None);
-    // "Always" starts a next task by itself only for Tyller's own worker.
-    assert_eq!(find(vec![worker(&|_| {})], &c, None, Some("host")), None);
-    assert!(find(vec![worker(&|_| {})], &c, None, Some("sess")).is_some());
+    assert_eq!(find(vec![worker(&|_| {})], &c, Some("gpt-5")), None);
     let late = worker(&|r| {
         r.name = "beta".into();
         r.updated_at += 9;
     });
     assert_eq!(
-        find(vec![worker(&|_| {}), late], &c, None, None).as_deref(),
+        find(vec![worker(&|_| {}), late], &c, None).as_deref(),
         Some("beta")
     );
     assert_eq!(
-        find(Vec::new(), &c, None, None),
+        find(Vec::new(), &c, None),
         None,
         "nothing is left after a restart"
     );
@@ -1836,7 +1780,6 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
             vec![worker(&|r| r.coordinator = Some(Owner::Terminal(pty)))],
             &c,
             None,
-            None
         ),
         None
     );

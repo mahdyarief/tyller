@@ -414,8 +414,7 @@ pub(super) fn next_task(
         {
             return None;
         }
-        let finished = Caller::host_session(meta)
-            .is_ok_and(|host| allow::finished_own(live, &owner, &meta.id, epoch, &host));
+        let finished = allow::finished_own(live, &owner, &meta.id, epoch);
         Some(allow::worker_limit(&owner, finished, cli))
     };
     let (mut result, fresh) = submit_agent_task(
@@ -443,8 +442,6 @@ pub(super) fn next_task(
             let live_process = live
                 .get(&past.run)
                 .is_some_and(|r| state.pane_target(r.pane, Some(r.pty)).is_some());
-            let host_session = Caller::host_session(meta)?;
-            let followup_own = past.own_for(&host_session);
             let verify =
                 |proof: &allow::CallerProof, meta: &SpaceMeta| proof.caller().context(app, meta);
             *pending = admit_auto(
@@ -460,7 +457,6 @@ pub(super) fn next_task(
                     boot_id: s.stamp.boot_id.as_str(),
                     epoch,
                     followup_ends_live: live_process && (continues || same_tab),
-                    followup_own,
                     verify: &verify,
                     seq: auto_seq,
                 },

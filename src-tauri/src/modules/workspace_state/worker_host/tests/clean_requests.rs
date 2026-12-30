@@ -22,13 +22,11 @@ fn pending(rig: &AutoRig) {
 fn default_and_disabled_wait_for_a_person() {
     let mut rig = AutoRig::new(Approval::Ask);
     assert!(!rig.settings.auto_approve_worker_requests);
-    assert!(rig.admit(&spawn_args("w", "r"), false, false).is_none());
+    assert!(rig.admit(&spawn_args("w", "r"), false).is_none());
     rig.settings.auto_approve_worker_requests = true;
     pending(&rig);
     rig.settings.auto_approve_worker_requests = false;
-    assert!(rig
-        .admit(&spawn_args("second", "s"), false, false)
-        .is_none());
+    assert!(rig.admit(&spawn_args("second", "s"), false).is_none());
 }
 
 #[test]
@@ -36,10 +34,10 @@ fn every_agent_is_admitted_but_non_local_requests_stay_pending() {
     let mut rig = enabled();
     let mut args = spawn_args("w", "r");
     args["provider"] = json!("freebuff");
-    assert!(rig.admit(&args, false, false).is_some());
+    assert!(rig.admit(&args, false).is_some());
     rig = enabled();
     rig.meta.env = serde_json::from_value(json!({"kind":"ssh","host":"example"})).unwrap();
-    assert!(rig.admit(&spawn_args("w", "r"), false, false).is_none());
+    assert!(rig.admit(&spawn_args("w", "r"), false).is_none());
     pending(&rig);
 }
 
@@ -59,7 +57,7 @@ fn dirty_detached_and_shared_with_a_writer_return_to_review() {
                 start_run(&mut rig.workers.lock().unwrap(), &rig.space, "writer", 8);
             }
         }
-        let start = rig.admit(&args, false, false).unwrap();
+        let start = rig.admit(&args, false).unwrap();
         let result = auto_start_with(
             &rig.workers,
             &start,
@@ -76,7 +74,7 @@ fn dirty_detached_and_shared_with_a_writer_return_to_review() {
 fn clean_starts_automatically_but_changed_head_restores_the_proposal() {
     for changed in [false, true] {
         let rig = enabled();
-        let start = rig.admit(&spawn_args("w", "r"), false, false).unwrap();
+        let start = rig.admit(&spawn_args("w", "r"), false).unwrap();
         let result = auto_start_with(
             &rig.workers,
             &start,
@@ -129,14 +127,14 @@ fn clean_starts_automatically_but_changed_head_restores_the_proposal() {
 fn only_worker_operations_qualify_and_allowance_limits_still_apply() {
     let rig = enabled();
     assert!(rig
-        .admit_op("task_create", &spawn_args("w", "r"), false, false)
+        .admit_op("task_create", &spawn_args("w", "r"), false)
         .is_none());
     pending(&rig);
     assert!(rig
-        .admit_op("agent_assign", &spawn_args("a", "a"), false, false)
+        .admit_op("agent_assign", &spawn_args("a", "a"), false)
         .is_some());
     rig.install_allowance("codex", None);
-    assert!(rig.admit(&spawn_args("b", "b"), false, false).is_none());
+    assert!(rig.admit(&spawn_args("b", "b"), false).is_none());
 }
 
 #[test]
@@ -145,7 +143,7 @@ fn a_warning_does_not_release_the_session_restrictions() {
     rig.install_allowance("claude", None);
     let mut args = spawn_args("w", "r");
     args["placement"] = json!("shared");
-    let start = rig.admit(&args, false, false).unwrap();
+    let start = rig.admit(&args, false).unwrap();
     let result = auto_start_with(
         &rig.workers,
         &start,
