@@ -18,18 +18,26 @@ struct Place {
 }
 
 impl Workers {
+    pub(super) fn checkout_for_run(&self, space: &str, id: &str) -> Option<&placement::Summary> {
+        match self.live.get(id) {
+            Some(run) if run.space == space => run.talk.checkout.as_ref(),
+            Some(_) => None,
+            None => self
+                .tasks
+                .finished(space)
+                .iter()
+                .find(|t| t.task_id == id)?
+                .checkout
+                .as_ref(),
+        }
+    }
+
     /// Where runs worked that reported or ended since the last call.
     fn take_places(&mut self) -> Vec<Place> {
         std::mem::take(&mut self.tasklists.reported)
             .into_iter()
             .filter_map(|(space, task, run)| {
-                let checkout = match self.live.get(&run) {
-                    Some(run) => run.talk.checkout.as_ref()?,
-                    None => {
-                        let mut finished = self.tasks.finished(&space).iter();
-                        finished.find(|t| t.task_id == run)?.checkout.as_ref()?
-                    }
-                };
+                let checkout = self.checkout_for_run(&space, &run)?;
                 Some(Place {
                     path: checkout.path.clone(),
                     base: checkout.base.clone()?,

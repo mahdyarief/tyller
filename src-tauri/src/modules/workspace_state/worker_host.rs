@@ -29,6 +29,7 @@ mod board;
 mod caller;
 mod changes;
 pub(crate) mod cleanup;
+pub(super) mod evidence;
 mod execute;
 mod files;
 mod links;
