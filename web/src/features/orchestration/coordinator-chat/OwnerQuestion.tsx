@@ -461,9 +461,9 @@ export function ownerQuestions(
       <Show
         when={pending()}
         fallback={
-          <p class="wrap-anywhere py-1 text-koma-dim">
-            {ask()?.question} ·{" "}
-            {task()?.decision?.answer ?? ask()?.answer ?? "Replaced"}
+          <p class="wrap-anywhere whitespace-pre-wrap py-1 text-koma-dim">
+            {props.row.groupAnswer?.() ??
+              `${ask()?.question} · ${task()?.decision?.answer ?? ask()?.answer ?? "Replaced"}`}
           </p>
         }
       >

@@ -541,6 +541,31 @@ fn grouped_answers_from_two_devices_commit_once_across_restart() {
         assert_eq!(w.queue.len(), 1);
         let job = &w.queue[0];
         assert_eq!(job.key.turn, turn);
+        let saved = w.journal.read(job.seq).unwrap().unwrap();
+        assert_eq!(saved.request.as_deref(), Some("answer/1/2"));
+        assert_eq!(saved.source, "desktop");
+        assert_eq!(saved.turn.as_ref(), Some(&turn));
+        let ChatItem::User { text, .. } = saved.item else {
+            panic!()
+        };
+        assert_eq!(
+            text,
+            r#"Task #1 ("Export")
+Question: "Settings?"
+My answer: [format] "Which?" ["CSV", "PDF"]
+[name] "File name?" "Ledger""#
+        );
+        assert!(job.input.starts_with(&text));
+        assert_eq!(
+            w.journal
+                .page(None)
+                .unwrap()
+                .records
+                .iter()
+                .filter(|r| matches!(r.item, ChatItem::User { .. }))
+                .count(),
+            1
+        );
         for word in ["CSV", "PDF", "Ledger"] {
             assert_eq!(job.input.matches(word).count(), 1);
         }

@@ -94,7 +94,7 @@ export function HistoryRow(
   const stats = createMemo(() => replyStats(row()));
   const work = createMemo(() => replySteps(row()));
   const quote = createMemo(() => replyOf(row().user ?? ""));
-  const words = () => quote()?.rest ?? row().user;
+  const words = () => quote()?.rest ?? row().groupAnswer?.() ?? row().user;
   const stepped = () => work().parts.length > 0;
   // An automatic turn may end without a word. It then stays one line and its steps.
   const woken = () => row().user !== undefined && wakeLabel(row().record);

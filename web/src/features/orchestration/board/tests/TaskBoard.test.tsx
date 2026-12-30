@@ -1143,3 +1143,49 @@ it("tracks scrolled decisions and ignores late intersections after a filter chan
     vi.unstubAllGlobals();
   }
 });
+
+it("counts every active run in a Space and keeps the card when the newest finishes", async () => {
+  let activeRuns = 2;
+  replies.a = () =>
+    boardReply(
+      [
+        task(1, "Export", {
+          status: "in_progress",
+          activeRuns,
+          revision: 3 - activeRuns,
+          run: { active: activeRuns === 2, startedAt: 1 },
+          agent: { name: "New", provider: "codex" },
+        }),
+      ],
+      { canAdd: false, canSetStatus: false },
+    );
+  replies.b = () => boardReply([task(1, "Other", running(1))]);
+  const { setSpaces } = open();
+  const title = await card("Export");
+  await card("Other");
+  expect(screen.getByText("3 active runs")).toBeTruthy();
+  await press(/^Alpha/);
+  expect(screen.getByText("2 active runs")).toBeTruthy();
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Filter by Space: Alpha" }),
+    ),
+  );
+  title.focus();
+  activeRuns = 1;
+  publish("a", { activationEpoch: 1, revision: 2 });
+  await screen.findByText("1 active run");
+  expect(column("Working").getByText("Still running")).toBeTruthy();
+  expect(document.activeElement).toBe(title);
+  activeRuns = 0;
+  publish("a", { activationEpoch: 1, revision: 3 });
+  await screen.findByText("0 active runs");
+  expect(column("Working").queryByText("Still running")).toBeNull();
+  expect(column("Working").getByText(/^New ·/)).toBeTruthy();
+  expect(document.activeElement).toBe(title);
+  await press(/^All Spaces/);
+  await screen.findByText("1 active run");
+  setSpaces([alpha]);
+  flush();
+  await screen.findByText("0 active runs");
+});

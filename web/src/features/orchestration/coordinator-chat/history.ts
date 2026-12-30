@@ -5,6 +5,8 @@ import type {
   ChatSnapshot_Serialize,
   ReplyShape_Serialize,
 } from "@/core/bindings";
+import type { TaskItem } from "../workerSessionModel";
+import { displayAnswer } from "./groupAnswer";
 
 export const turnStatus = {
   accepted: "Waiting",
@@ -181,6 +183,7 @@ export type HistoryEntry = {
   lastSeq?: number;
   events: RecordItem[];
   user?: string;
+  groupAnswer?: () => string | undefined;
   /** The task this message is a comment on. */
   about?: number;
   images?: string[];
@@ -264,7 +267,7 @@ function fits({ version, total, steps, answer }: ReplyShape_Serialize, text: str
 }
 
 // Keep the same DOM key across cumulative text batches and worker retries.
-export function rows(records: RecordItem[]) {
+export function rows(records: RecordItem[], tasks?: () => TaskItem[] | undefined) {
   const groups = new Map<string, HistoryEntry>();
   const result: HistoryEntry[] = [];
   const taskByRun = new Map<string, string>();
@@ -272,7 +275,7 @@ export function rows(records: RecordItem[]) {
     if (item.kind === "worker" && item.run && item.task)
       taskByRun.set(item.run, item.task);
   }
-  const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
+  const asks = new Map<string, HistoryEntry>();
   const asking = new Set<string>();
   const tracked = new Map<string, Tracked>();
   let lastTurn: HistoryEntry | undefined;
@@ -285,8 +288,9 @@ export function rows(records: RecordItem[]) {
       try {
         const ask = JSON.parse(item.receipt);
         if (typeof ask?.question === "string" && Number.isInteger(ask.task) && Number.isInteger(ask.revision)) {
-          asks.set(`answer/${ask.task}/${ask.revision}`, ask);
-          result.push({ seq, record, events: [], ask });
+          const question = { seq, record, events: [], ask };
+          asks.set(`answer/${ask.task}/${ask.revision}`, question);
+          result.push(question);
           if (turn) asking.add(turn);
           continue;
         }
@@ -315,10 +319,22 @@ export function rows(records: RecordItem[]) {
       row.worker ??= resolved;
       updateTask(row, resolved);
     } else if (item.kind === "user") {
-      const ask = asks.get(record.request ?? "");
+      const { request, source } = record;
+      const question = asks.get(request ?? "");
+      const ask = question?.ask;
+      // Only the host can issue answer/ requests. Re-check this chat's tasks
+      // when displayed, including after a handoff or a change of access.
+      if (turn && request?.startsWith("answer/") && (source === "desktop" || source === "browser")) {
+        const target = question ?? row;
+        target.groupAnswer = () => {
+          const task = tasks?.()?.find((t) => request === `answer/${t.id}/${t.decision?.revision}`);
+          if (task && (ask ? task.decision?.question === ask.question : target.user === item.text))
+            return displayAnswer(task, item.text, true);
+        };
+      }
       if (ask) ask.answer = item.text.split("\n").slice(2).join(" ").replace(/^.*?: /, "");
       else {
-        const about = /^comment\/(\d+)\//.exec(record.request ?? "");
+        const about = /^comment\/(\d+)\//.exec(request ?? "");
         if (about) row.about = Number(about[1]);
         row.user = (row.user ?? "") + (about ? item.text.replace(/^Task #.*\nComment: /, "") : item.text);
       }

@@ -65,7 +65,10 @@ export function useChatWindow(
     records: [],
     nextBefore: null,
   });
-  const entries = createMemo(() => rows(history().records));
+  const chatTasks = createMemo(() =>
+    props.session?.catalog?.()?.tasks?.filter((t) => belongs(t.id)),
+  );
+  const entries = createMemo(() => rows(history().records, chatTasks));
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
@@ -89,7 +92,7 @@ export function useChatWindow(
   );
   const viewed = () => search.page() ?? history();
   const displayed = createMemo(() => {
-    const list = search.page() ? rows(viewed().records) : entries();
+    const list = search.page() ? rows(viewed().records, chatTasks) : entries();
     const cuts = snapshot()?.chats?.interruptions;
     if (!cuts) return list;
     const live = new Map(cuts.map(([turn, seq]) => [turn, seq]));
@@ -264,9 +267,6 @@ export function useChatWindow(
     }
   }
 
-  const chatTasks = createMemo(() =>
-    props.session?.catalog?.()?.tasks?.filter((t) => belongs(t.id)),
-  );
   return {
     chatTasks,
     belongs,

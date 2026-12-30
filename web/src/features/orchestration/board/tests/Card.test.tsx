@@ -379,3 +379,24 @@ it("counts only unanswered rows on one review target", () => {
   fireEvent.click(item.getByText("Review options"));
   expect(open).toHaveBeenCalledExactlyOnceWith(card);
 });
+
+it("distinguishes a stopped last run from ongoing work without borrowing its progress", () => {
+  const { item } = show(
+    task(1, "Export", {
+      status: "waiting",
+      attention: "stopped",
+      activeRuns: 1,
+      agent: { name: "oak", provider: "codex" },
+      run: {
+        active: false,
+        startedAt: 1000,
+        endedAt: 5000,
+        progress: "Old run",
+      },
+    }),
+  );
+  expect(item.getByText("Still running")).toBeTruthy();
+  expect(item.getByText("Stopped")).toBeTruthy();
+  expect(item.getByText(/Last run · oak · codex/i)).toBeTruthy();
+  expect(item.queryByText(/Old run|for 3:00/)).toBeNull();
+});
