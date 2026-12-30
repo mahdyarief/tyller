@@ -21,7 +21,7 @@ import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
 import { QuestionGroup } from "./QuestionGroup";
-import { questionsLeft, remainingLabel } from "./questionRows";
+import { questionsLeft } from "./questionRows";
 import type { TaskMessage } from "./TaskComposer";
 import { delivery } from "./taskDelivery";
 
@@ -420,7 +420,7 @@ export function ownerQuestions(
   }
   const card = (task: () => TaskItem) => (
     <Show
-      when={session()?.props?.openChatTask}
+      when={!task().decision?.questions?.length && session()?.props?.openChatTask}
       fallback={
         <OwnerQuestion scope={scope} task={task()} disabled={disabled()} />
       }
@@ -432,7 +432,7 @@ export function ownerQuestions(
         class="owner-question grid grid-cols-[minmax(0,1fr)_auto] items-center border-l-2 border-amber-500 pl-2"
       >
         <strong class="col-span-full text-xs text-amber-800 dark:text-amber-300">
-          {remainingLabel(task()) ?? "Needs you"}
+          Needs you
         </strong>
         <div class="min-w-0">
           <strong>{task().decision?.question}</strong>

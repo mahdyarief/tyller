@@ -1,6 +1,7 @@
+import type { QuestionAnswer_Deserialize } from "@/core/bindings";
 import type { TaskItem } from "../workerSessionModel";
 
-export type Selection = { selected: string[]; text?: string };
+export type Selection = Pick<QuestionAnswer_Deserialize, "selected" | "text">;
 export type QuestionRow = {
   id: string;
   revision: number;

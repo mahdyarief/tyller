@@ -1,28 +1,15 @@
-import type { TaskEntry_Serialize as Entry } from "@/core/bindings";
+import type {
+  TaskEntry_Serialize as Entry,
+  TaskMessageSource as MessageSource,
+} from "@/core/bindings";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { SentImages } from "./attachments/Photo";
-import * as chat from "./chatRequest";
-
-type Scope = Parameters<typeof chat.chatRequest>[0] & { chatId?: string };
-export type MessageSource = { entry: number; turn: string; seq: number };
-type Locate = (
-  scope: Scope,
-  source: Pick<MessageSource, "turn" | "seq">,
-) => Promise<Scope>;
+import type { Scope } from "./attachments/transfer";
+import { chatRequest, locateMessage } from "./chatRequest";
 
 type Message = { scope: Scope; turn: string; text: string; ids: string[] };
-
-// One journal in hosts without a chat selector. A multi-chat host must resolve
-// the origin by turn and sequence before requesting the page.
-const transport: typeof chat & { locateMessage?: Locate } = chat;
-const locateMessage: Locate = async (scope, target) => {
-  if ("locateMessage" in transport && transport.locateMessage)
-    return transport.locateMessage(scope, target);
-  if (scope.chatId) throw Error();
-  return scope;
-};
 
 function request(task: number, entry: Entry) {
   if (!entry.key) return;
@@ -31,22 +18,18 @@ function request(task: number, entry: Entry) {
     return entry.key;
 }
 
-export async function originalMessage(
+async function originalMessage(
   scope: Scope,
   source: MessageSource,
   key: string,
   count: number,
-  locate: Locate = locateMessage,
+  current: () => boolean,
 ): Promise<Message> {
   const { seq, turn } = source;
   if (!Number.isSafeInteger(seq + 1) || seq < 1 || !turn) throw Error();
-  const origin = await locate(scope, { seq, turn });
-  if (
-    origin.spaceId !== scope.spaceId ||
-    origin.activationEpoch !== scope.activationEpoch
-  )
-    throw Error();
-  const reply = await chat.chatRequest(origin, {
+  const origin = await locateMessage(scope, { seq, turn });
+  if (!current()) throw Error();
+  const reply = await chatRequest(origin, {
     kind: "page",
     before: seq + 1,
   });
@@ -85,6 +68,12 @@ export function TaskEvidenceMessage(props: {
     const id = key();
     if (!source || !id || pending()) return;
     const scope = { ...props.scope };
+    const current = () =>
+      !disposed &&
+      scope.spaceId === props.scope.spaceId &&
+      scope.activationEpoch === props.scope.activationEpoch &&
+      source === props.source &&
+      id === key();
     setPending(true);
     setFailed(false);
     try {
@@ -93,11 +82,11 @@ export function TaskEvidenceMessage(props: {
         source,
         id,
         props.entry.images ?? 0,
+        current,
       );
-      if (!disposed && source === props.source && key() === id)
-        setMessage(result);
+      if (current()) setMessage(result);
     } catch {
-      if (!disposed) setFailed(true);
+      if (current()) setFailed(true);
     } finally {
       if (!disposed) setPending(false);
     }

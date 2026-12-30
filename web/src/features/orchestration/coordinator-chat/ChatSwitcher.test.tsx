@@ -10,6 +10,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
+import type { WorkerSession } from "../WorkerPanel";
 import { openTurn } from "./chatNavigation";
 import { locateMessage } from "./chatRequest";
 import { record, reply } from "./fixtures";
@@ -198,4 +199,89 @@ it("keeps the pending bell destination when a different Home loads first", async
   await screen.findByText("Right history");
   finish({ kind: "located", chatId: base });
   await screen.findByText("Left history");
+});
+
+it("keeps decisions in their chat and targets Space checks at each task owner", async () => {
+  const scope = { bootId: "boot", spaceId: "switch", activationEpoch: 4 };
+  const tasks = [1, 2].map((id) => ({
+    id,
+    title: "Verify",
+    createdAt: id,
+    revision: 3,
+    links: ["#12"],
+    status: "needs_you",
+    decision: {
+      revision: 2,
+      question: `Export ${id}?`,
+      choices: [],
+      confirm: false,
+      questions: [
+        {
+          id: "a",
+          revision: 2,
+          question: "Format?",
+          choices: ["PDF"],
+          answer: { selected: ["PDF"] },
+        },
+        {
+          id: "b",
+          revision: 2,
+          question: `Name ${id}?`,
+          choices: [],
+          allowText: true,
+        },
+      ],
+    },
+  }));
+  const session = {
+    key: JSON.stringify(["boot", "switch", 4]),
+    scope,
+    props: { ...scope, openChatTask: vi.fn() },
+    catalog: () => ({ tasks }),
+    runs: () => [],
+  } as unknown as WorkerSession;
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) => {
+    if (action.kind === "snapshot")
+      return {
+        ...read(chatId ?? base),
+        wake: {
+          waits: [],
+          pullRepo: "github.com/o/r",
+          canReadPull: true,
+          canWait: true,
+        },
+      };
+    return { kind: "changed", change: reply().snapshot.change };
+  });
+  render(() => <CoordinatorChat {...scope} session={session} />);
+  await screen.findByText("Name 1?");
+  expect(screen.queryByText("Name 2?")).toBeNull();
+  expect(
+    screen.getAllByLabelText("Space work: 2 open · 2 decisions · 0 waits"),
+  ).toHaveLength(1);
+  await select(2);
+  expect(await screen.findByText("Name 2?")).toBeTruthy();
+  expect(screen.queryByText("Name 1?")).toBeNull();
+  expect(screen.getAllByText("1 question left")).toHaveLength(1);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Checks and waits/ }),
+  );
+  for (const task of [1, 2]) {
+    const button = await screen.findByRole("button", {
+      name: new RegExp(`Check pull request #12 once .* for task #${task}`),
+    });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(api.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          chatId: task === 1 ? base : side,
+          action: expect.objectContaining({
+            kind: "waitTask",
+            task,
+            link: "#12",
+          }),
+        }),
+      ),
+    );
+  }
 });

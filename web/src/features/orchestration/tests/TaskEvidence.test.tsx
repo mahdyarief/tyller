@@ -8,13 +8,11 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chatRequest } from "../coordinator-chat/chatRequest";
-import { originalMessage } from "../coordinator-chat/TaskEvidenceMessage";
 import TaskActivity from "../TaskActivity";
 import type { WorkerSession } from "../WorkerPanel";
 
-vi.mock("../coordinator-chat/chatRequest", () => ({ chatRequest: vi.fn() }));
-const request = vi.mocked(chatRequest);
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat: request } }));
 beforeEach(() => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query.includes("reduced-motion"),
@@ -27,6 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const destination = { spaceId: "s", activationEpoch: 1 };
+const archived = { ...destination, chatId: "archived" };
 const origin = { entry: 8, seq: 77, turn: "first" };
 const message = {
   ...origin,
@@ -71,6 +70,7 @@ it("opens only the original message on request with its two existing images", as
   show();
   const button = await link();
   expect(request).toHaveBeenCalledTimes(1);
+  request.mockResolvedValueOnce({ kind: "located", chatId: archived.chatId });
   request.mockResolvedValueOnce({
     kind: "page",
     page: { records: [{ ...message, seq: 76, turn: "other" }, message] },
@@ -79,18 +79,21 @@ it("opens only the original message on request with its two existing images", as
   button.focus();
   fireEvent.click(button);
   expect(await screen.findByText(/Original post/)).toBeTruthy();
-  expect(request).toHaveBeenNthCalledWith(2, destination, {
-    kind: "page",
-    before: 78,
+  expect(request).toHaveBeenNthCalledWith(2, {
+    ...destination,
+    action: { kind: "locateMessage", seq: 77, turn: "first" },
+  });
+  expect(request).toHaveBeenNthCalledWith(3, {
+    ...archived,
+    action: { kind: "page", before: 78 },
   });
   await waitFor(() =>
     expect(screen.getAllByText("Image unavailable")).toHaveLength(2),
   );
   for (const id of ["one", "two"])
-    expect(request).toHaveBeenCalledWith(destination, {
-      kind: "readImage",
-      turn: "first",
-      id,
+    expect(request).toHaveBeenCalledWith({
+      ...archived,
+      action: { kind: "readImage", turn: "first", id },
     });
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(document.activeElement).toBe(button));
@@ -102,17 +105,19 @@ it.each([
   [{ ...message, seq: 76 }],
 ])("declines a missing or mismatched source %#", async (...rows) => {
   show();
+  request.mockResolvedValueOnce({ kind: "located", chatId: archived.chatId });
   request.mockResolvedValueOnce({
     kind: "page",
     page: { records: rows },
   } as never);
   fireEvent.click(await link());
   expect(await screen.findByRole("alert")).toBeTruthy();
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(3);
   expect(screen.queryByText(/Original post/)).toBeNull();
 });
 it("discards an outstanding response after a Space switch", async () => {
   const move = show();
+  request.mockResolvedValueOnce({ kind: "located", chatId: archived.chatId });
   let finish!: (reply: never) => void;
   request.mockImplementationOnce(
     () =>
@@ -121,47 +126,65 @@ it("discards an outstanding response after a Space switch", async () => {
       }),
   );
   fireEvent.click(await link());
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
   move({ ...destination, spaceId: "other" });
   flush();
   finish({ kind: "page", page: { records: [message] } } as never);
   await waitFor(() => expect(screen.queryByText("Short excerpt")).toBeNull());
   expect(screen.queryByText(/Original post/)).toBeNull();
-  expect(
-    request.mock.calls.some(([, action]) => action.kind === "readImage"),
-  ).toBe(false);
+  expect(request.mock.calls.some(([r]) => r.action.kind === "readImage")).toBe(
+    false,
+  );
 });
 
-it("uses the original chat after a handoff for the page and every attachment", async () => {
-  const originScope = { ...destination, chatId: "archived" };
-  const selected = { ...destination, chatId: "next" };
-  const locate = vi.fn(async () => originScope);
+it("opens an answer attachment from its archived chat without changing the active destination", async () => {
   const key = "answer/1/15";
+  show(origin, "answer", key);
+  request.mockResolvedValueOnce({ kind: "located", chatId: archived.chatId });
   request.mockResolvedValueOnce({
     kind: "page",
     page: { records: [{ ...message, request: key }] },
-  } as never);
-  const result = await originalMessage(selected, origin, key, 2, locate);
-  expect(locate).toHaveBeenCalledWith(selected, { turn: "first", seq: 77 });
-  expect(request).toHaveBeenCalledWith(originScope, {
-    kind: "page",
-    before: 78,
   });
-  expect(result).toMatchObject({
-    scope: originScope,
-    turn: "first",
-    ids: ["one", "two"],
-  });
+  request.mockRejectedValue(new Error("unavailable"));
+  fireEvent.click(await link());
+  await screen.findByText(/Original post/);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(5));
+  expect(
+    request.mock.calls.slice(2).map(([r]) => [r.chatId, r.action.kind]),
+  ).toEqual([
+    ["archived", "page"],
+    ["archived", "readImage"],
+    ["archived", "readImage"],
+  ]);
 });
+
 it.each([{ spaceId: "other" }, { activationEpoch: 3 }])(
-  "rejects a different Space or epoch before reading a page %#",
+  "drops a late locator after the target changes %#",
   async (patch) => {
-    await expect(
-      originalMessage(destination, origin, "comment/1/img", 2, async () => ({
-        ...destination,
-        ...patch,
-      })),
-    ).rejects.toThrow();
-    expect(request).not.toHaveBeenCalled();
+    const move = show();
+    let resolve!: (reply: unknown) => void;
+    request.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    fireEvent.click(await link());
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    move({ ...destination, ...patch });
+    flush();
+    resolve({ kind: "located", chatId: "archived" });
+    await waitFor(() => expect(screen.queryByText("Short excerpt")).toBeNull());
+    expect(request.mock.calls.some(([r]) => r.action.kind === "page")).toBe(
+      false,
+    );
   },
 );
+
+it("never falls back to the current page when the host cannot locate the original", async () => {
+  show();
+  request.mockRejectedValueOnce(new Error("stale_context"));
+  fireEvent.click(await link());
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+});

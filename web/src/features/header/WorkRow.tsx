@@ -41,7 +41,7 @@ export function WorkRow(props: {
   const needs = () => row().group === "needs";
   const inline = () => {
     const q = row().question;
-    return q && !("remaining" in q && q.remaining) ? q : undefined;
+    return q?.remaining ? undefined : q;
   };
   const tone = () => {
     if (row().kind === "error") return "text-destructive";

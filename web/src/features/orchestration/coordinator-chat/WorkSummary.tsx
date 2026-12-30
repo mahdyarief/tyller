@@ -7,9 +7,7 @@ import type { WorkerSession } from "../WorkerPanel";
 import { sessionKey, type TaskItem } from "../workerSessionModel";
 
 function remaining(task: TaskItem) {
-  const decision = task.decision as
-    | (TaskItem["decision"] & { questions?: { answer?: unknown }[] })
-    | undefined;
+  const decision = task.decision;
   if (task.status !== "needs_you" || !decision || decision.answer) return 0;
   return decision.questions?.filter((q) => !q.answer).length ?? 1;
 }

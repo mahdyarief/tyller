@@ -33,9 +33,27 @@ export function useChatWindow(
     () => scope.spaceId,
     (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
   );
-  const request = (action: ChatAction) => chatRequest(scope, action);
   const [access, setAccess] = createSignal<ChatAccess_Serialize>();
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
+  function owner(task: number) {
+    const chats = snapshot()?.chats;
+    return chats?.tasks[String(task)] ?? chats?.fallback;
+  }
+  function belongs(task: number) {
+    return owner(task) === snapshot()?.chats?.current;
+  }
+  // Checks and reminders list the whole Space even when a different chat is selected.
+  function request(action: ChatAction) {
+    switch (action.kind) {
+      case "waitTask":
+      case "cancelWait":
+      case "readPull":
+      case "remind":
+        return chatRequest({ ...scope, chatId: owner(action.task) }, action);
+      default:
+        return chatRequest(scope, action);
+    }
+  }
   const [wake, setWake] = createSignal<WakeStatus_Serialize>();
   const [manager, setManager] = createSignal(false);
   const [history, setHistory] = createSignal<ChatPage_Serialize>({
@@ -212,24 +230,12 @@ export function useChatWindow(
     }
   }
 
-  // Board actions keep their Space scope. Only the chat decision list follows the selected route.
-  const catalog = createMemo(() => {
-    const value = props.session?.catalog?.();
-    const chats = snapshot()?.chats;
-    if (!value || !chats || chats.items.length === 1) return value;
-    return {
-      ...value,
-      tasks: value.tasks?.filter(
-        (t) => (chats.tasks[String(t.id)] ?? chats.fallback) === chats.current,
-      ),
-    };
-  });
-  const questionSession = (): WorkerSession | undefined => {
-    const session = props.session;
-    return session && { ...session, catalog };
-  };
+  const chatTasks = createMemo(() =>
+    props.session?.catalog?.()?.tasks?.filter((t) => belongs(t.id)),
+  );
   return {
-    questionSession,
+    chatTasks,
+    belongs,
     request,
     connection,
     access,

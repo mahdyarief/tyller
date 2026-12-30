@@ -1,6 +1,7 @@
 import type {
   TaskActivity_Serialize as Activity,
   TaskEntry_Serialize as Entry,
+  TaskMessageSource as MessageSource,
 } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import {
@@ -17,10 +18,7 @@ import { chatRequest } from "./coordinator-chat/chatRequest";
 import TaskComposer, {
   type TaskMessage,
 } from "./coordinator-chat/TaskComposer";
-import {
-  type MessageSource,
-  TaskEvidenceMessage,
-} from "./coordinator-chat/TaskEvidenceMessage";
+import { TaskEvidenceMessage } from "./coordinator-chat/TaskEvidenceMessage";
 import { LinkChip } from "./LinkChip";
 import { formatTaskTime } from "./TaskRowModel";
 import { statusLabel } from "./TaskStatus";
@@ -182,9 +180,7 @@ export default function TaskActivity(props: {
   focus?: number;
   now?: number | (() => number);
 }) {
-  const [activity, setActivity] = createSignal<
-    Activity & { sources?: MessageSource[] }
-  >();
+  const [activity, setActivity] = createSignal<Activity>();
   const [failed, setFailed] = createSignal(false);
   const [all, setAll] = createSignal(false);
   let serial = 0;

@@ -19,11 +19,10 @@ export type GroupProps = {
 };
 
 export function groupKey({ scope, task }: GroupProps) {
-  const chat = "chatId" in scope ? scope.chatId : undefined;
   return JSON.stringify([
     scope.spaceId,
     scope.activationEpoch,
-    chat,
+    scope.chatId,
     task.id,
     task.createdAt,
   ]);

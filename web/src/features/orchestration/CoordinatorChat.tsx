@@ -93,7 +93,7 @@ function Conversation(props: CoordinatorChatProps & {
   const busy = () => working() || media.sending();
   let pending = false;
   const {request,connection,access,snapshot,history,entries,wake,manager,ready,failed,active,disposed,
-    questionSession,maps,progress,refresh,older,search,latest,displayed,paging,viewed,composer,setComposer,log,setLog} =
+    chatTasks,belongs,maps,progress,refresh,older,search,latest,displayed,paging,viewed,composer,setComposer,log,setLog} =
       useChatWindow(props,scope,remote,media,setNotice);
   const replies = answerReplies(scope, remote, { log, rows: displayed, search, notify: setNotice,
     locked: () => busy() || retry(), focus: () => composer()?.focus() });
@@ -176,8 +176,8 @@ function Conversation(props: CoordinatorChatProps & {
     ...scope,
     get chatId() { return snapshot()?.chats?.current ?? scope.chatId; },
   };
-  const questions = ownerQuestions(questionScope, questionSession, displayed, log,
-    () => !active() || !writable() || !snapshot()?.canAssign);
+  const questions = ownerQuestions(questionScope, () => props.session, displayed, log,
+    () => !active() || !writable() || !snapshot()?.canAssign, belongs);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   const around = () => ({
     session: props.session,
@@ -213,7 +213,7 @@ function Conversation(props: CoordinatorChatProps & {
             memory={() => memory.open("index")}
             setup={active() && canSend() && needsSetup(access()) ? () => setSetup(true) : undefined}
             advanced={() => <ChatAdvanced snapshot={snapshot()} wake={wake()} active={active()} manager={manager()} busy={busy()}
-              canSend={canSend()} tasks={questionSession()?.catalog?.()?.tasks} request={request} refresh={refresh} />}
+              canSend={canSend()} tasks={chatTasks()} request={request} refresh={refresh} />}
           />
         </Show>
       </header>
