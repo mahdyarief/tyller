@@ -10,6 +10,7 @@ import { AttemptContext } from "./AttemptContext";
 import { ClampedText } from "./ClampedText";
 import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
+import { AnswerDrafts } from "./coordinator-chat/AnswerDrafts";
 import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import { MoreMenu } from "./MoreMenu";
 import { PasteText } from "./PasteText";
@@ -294,6 +295,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </div>
+      <AnswerDrafts scope={session.scope} task={task()} />
       <Show when={waiting(task())}>
         <OwnerQuestion
           inline

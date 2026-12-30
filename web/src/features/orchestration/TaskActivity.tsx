@@ -1,16 +1,44 @@
-import type { TaskActivity_Serialize as Activity, TaskEntry_Serialize as Entry } from "@/core/bindings";
+import type {
+  TaskActivity_Serialize as Activity,
+  TaskEntry_Serialize as Entry,
+} from "@/core/bindings";
 import { Button } from "@/ui/button";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { ClampedText } from "./ClampedText";
 import { ChatProse } from "./coordinator-chat/ChatMarkdown";
 import { chatRequest } from "./coordinator-chat/chatRequest";
-import TaskComposer from "./coordinator-chat/TaskComposer";
+import TaskComposer, {
+  type TaskMessage,
+} from "./coordinator-chat/TaskComposer";
 import { LinkChip } from "./LinkChip";
 import { formatTaskTime } from "./TaskRowModel";
 import { statusLabel } from "./TaskStatus";
 import { readLink } from "./taskLinks";
 import type { WorkerSession } from "./WorkerPanel";
 import type { TaskItem } from "./workerSessionModel";
+
+function commentSender(scope: WorkerSession["scope"], task: number) {
+  const destination = { ...scope };
+  return async (message: TaskMessage) => {
+    const reply = await chatRequest(destination, {
+      kind: "commentTask",
+      task,
+      ...message,
+    });
+    if (
+      reply.kind !== "accepted" ||
+      reply.request !== `comment/${task}/${message.request}`
+    )
+      throw Error();
+  };
+}
 
 /** Why a comment has no reply under it. */
 const OPEN: Record<string, string> = {
@@ -23,7 +51,9 @@ const OPEN: Record<string, string> = {
 const NEWEST = 10;
 const WHO = { agent: "Coordinator", person: "You", tyller: "Tyller" };
 const REPORTS: Record<string, string> = {
-  done: "reported done", failed: "reported a failure", question: "asked a question",
+  done: "reported done",
+  failed: "reported a failure",
+  question: "asked a question",
 };
 
 /** Who did what, in one line. */
@@ -31,55 +61,102 @@ export function entryLine(entry: Entry): [who: string, what: string] {
   const who = WHO[entry.by];
   const worker = entry.worker ?? "A worker";
   switch (entry.kind) {
-    case "created": return [who, "added this task"];
+    case "created":
+      return [who, "added this task"];
     // A note that names a worker is what that worker was told.
-    case "note": return [who, entry.worker ? `wrote to ${entry.worker}` : "updated the note"];
-    case "criteria": return [who, entry.text ? "set what done means" : "removed what done means"];
-    case "worker": return [worker, entry.outcome === "failed" ? "could not start" : "started"];
-    case "report": return [worker, REPORTS[entry.outcome ?? ""] ?? "reported"];
-    case "question": return [who, "asked you"];
-    case "answer": return [who, entry.outcome ? "asked for changes" : "answered"];
-    case "comment": return [who, "commented"];
-    case "reply": return [who, "replied"];
-    case "links": return [who, "added links"];
+    case "note":
+      return [
+        who,
+        entry.worker ? `wrote to ${entry.worker}` : "updated the note",
+      ];
+    case "criteria":
+      return [
+        who,
+        entry.text ? "set what done means" : "removed what done means",
+      ];
+    case "worker":
+      return [
+        worker,
+        entry.outcome === "failed" ? "could not start" : "started",
+      ];
+    case "report":
+      return [worker, REPORTS[entry.outcome ?? ""] ?? "reported"];
+    case "question":
+      return [who, "asked you"];
+    case "answer":
+      return [who, entry.outcome ? "asked for changes" : "answered"];
+    case "comment":
+      return [who, "commented"];
+    case "reply":
+      return [who, "replied"];
+    case "links":
+      return [who, "added links"];
     case "status": {
-      if (entry.outcome === "checked") return [who, "checked the result and closed it"];
-      if (entry.outcome === "accepted") return [who, "accepted the result and closed it"];
+      if (entry.outcome === "checked")
+        return [who, "checked the result and closed it"];
+      if (entry.outcome === "accepted")
+        return [who, "accepted the result and closed it"];
       return [who, `moved it to ${statusLabel(entry.status ?? "planned")}`];
     }
   }
 }
 
-function Row(props: { entry: Entry; now: number; /** The entry before says the same. */ repeats: boolean }) {
+function Row(props: {
+  entry: Entry;
+  now: number /** The entry before says the same. */;
+  repeats: boolean;
+}) {
   const line = () => entryLine(props.entry);
   return (
     <li data-entry={props.entry.kind} class="task-entry min-w-0">
       <p class="flex min-w-0 items-baseline gap-1.5">
         <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <strong class="font-medium text-koma-fg">{line()[0]}</strong> {line()[1]}
+          <strong class="font-medium text-koma-fg">{line()[0]}</strong>{" "}
+          {line()[1]}
         </span>
-        <time class="shrink-0 text-[11px] tabular-nums" title={new Date(props.entry.at).toLocaleString()}>
+        <time
+          class="shrink-0 text-[11px] tabular-nums"
+          title={new Date(props.entry.at).toLocaleString()}
+        >
           {formatTaskTime(props.entry.at, props.now, false)}
         </time>
       </p>
       <Show when={!props.repeats && props.entry.text}>
         {(text) => (
-          <Show when={props.entry.kind === "links"} fallback={
-            <Show when={props.entry.kind === "reply"} fallback={<ClampedText class="text-koma-fg/80" text={text()} />}>
-              <div class="max-h-48 overflow-y-auto text-koma-fg/80"><ChatProse text={text()} /></div>
-            </Show>
-          }>
+          <Show
+            when={props.entry.kind === "links"}
+            fallback={
+              <Show
+                when={props.entry.kind === "reply"}
+                fallback={<ClampedText class="text-koma-fg/80" text={text()} />}
+              >
+                <div class="max-h-48 overflow-y-auto text-koma-fg/80">
+                  <ChatProse text={text()} />
+                </div>
+              </Show>
+            }
+          >
             <p class="flex flex-wrap gap-1 pt-0.5">
-              <For each={text().split("\n")}>{(link) => <LinkChip link={readLink(link)} />}</For>
+              <For each={text().split("\n")}>
+                {(link) => <LinkChip link={readLink(link)} />}
+              </For>
             </p>
           </Show>
         )}
       </Show>
       <Show when={props.entry.images}>
-        {(count) => <p>{count() === 1 ? "1 image" : `${count()} images`}, in the chat</p>}
+        {(count) => (
+          <p>{count() === 1 ? "1 image" : `${count()} images`}, in the chat</p>
+        )}
       </Show>
-      <Show when={props.entry.kind === "comment" && props.entry.outcome !== "answered"}>
-        <p role="status">{OPEN[props.entry.outcome ?? ""] ?? "Waiting for the Coordinator…"}</p>
+      <Show
+        when={
+          props.entry.kind === "comment" && props.entry.outcome !== "answered"
+        }
+      >
+        <p role="status">
+          {OPEN[props.entry.outcome ?? ""] ?? "Waiting for the Coordinator…"}
+        </p>
       </Show>
     </li>
   );
@@ -102,7 +179,10 @@ export default function TaskActivity(props: {
   async function load(task = props.task.id) {
     const id = ++serial;
     try {
-      const reply = await chatRequest(props.session.scope, { kind: "taskActivity", task });
+      const reply = await chatRequest(props.session.scope, {
+        kind: "taskActivity",
+        task,
+      });
       if (id !== serial) return;
       if (reply.kind !== "activity") throw Error();
       setActivity(reply.activity);
@@ -112,43 +192,85 @@ export default function TaskActivity(props: {
     }
   }
   // One value, so that other changes of the task read nothing.
-  createEffect(createMemo(() => `${props.task.id}/${props.task.activity}`), (key) => { void load(Number(key.split("/")[0])); });
-  onCleanup(() => { serial++; });
-  const now = () => (typeof props.now === "function" ? props.now() : props.now) ?? Date.now();
+  createEffect(
+    createMemo(() => `${props.task.id}/${props.task.activity}`),
+    (key) => {
+      void load(Number(key.split("/")[0]));
+    },
+  );
+  onCleanup(() => {
+    serial++;
+  });
+  const now = () =>
+    (typeof props.now === "function" ? props.now() : props.now) ?? Date.now();
   const entries = () => activity()?.entries ?? [];
   // A change of the state carries the note along.
-  const repeats = (entry: Entry) => entry.kind === "status" && !!entry.text &&
-    entries().filter((other) => other.id < entry.id && other.text).at(-1)?.text === entry.text;
+  const repeats = (entry: Entry) =>
+    entry.kind === "status" &&
+    !!entry.text &&
+    entries()
+      .filter((other) => other.id < entry.id && other.text)
+      .at(-1)?.text === entry.text;
   const hidden = () => (all() ? 0 : Math.max(0, entries().length - NEWEST));
   return (
     <section aria-label="Activity" class="min-w-0 text-xs text-koma-dim">
       <Show when={entries().length > NEWEST}>
-        <Button size="xs" variant="ghost" class="-ml-2" aria-expanded={all() ? "true" : "false"} onClick={() => setAll(!all())}>
+        <Button
+          size="xs"
+          variant="ghost"
+          class="-ml-2"
+          aria-expanded={all() ? "true" : "false"}
+          onClick={() => setAll(!all())}
+        >
           {all() ? "Show less" : `Show ${hidden()} earlier`}
         </Button>
       </Show>
       <Show when={activity()?.earlier && !hidden()}>
-        <p>{entries().length ? "Earlier activity was not kept." : "No activity was recorded yet."}</p>
+        <p>
+          {entries().length
+            ? "Earlier activity was not kept."
+            : "No activity was recorded yet."}
+        </p>
       </Show>
       <ol class="task-activity">
         <For each={entries().slice(hidden())} keyed={(entry) => entry.id}>
-          {(entry) => <Row entry={entry()} now={now()} repeats={repeats(entry())} />}
+          {(entry) => (
+            <Row entry={entry()} now={now()} repeats={repeats(entry())} />
+          )}
         </For>
       </ol>
       <Show when={failed()}>
         <p role="alert">
           Could not load the activity.{" "}
-          <Button size="xs" variant="link" class="px-0" onClick={() => void load()}>Try again</Button>
+          <Button
+            size="xs"
+            variant="link"
+            class="px-0"
+            onClick={() => void load()}
+          >
+            Try again
+          </Button>
         </p>
       </Show>
       <Show when={props.comment && props.focus}>
         <div class="max-w-md pt-2">
-          <TaskComposer scope={props.session.scope} about={`comment/${props.task.id}`} label={`Comment on ${props.task.title}`}
-            placeholder="Comment…" place={props.session.props.rules} limit={6144} focus={props.focus}
-            refused={(e) => String(e).includes("task_closed") ? "This task is closed. Reopen it to comment." : undefined}
-            send={async ({ request, text, images, generation, choiceRevision }) => {
-              await chatRequest(props.session.scope, { kind: "commentTask", task: props.task.id, request, text, images, generation, choiceRevision });
-            }} />
+          <TaskComposer
+            scope={props.session.scope}
+            about={`comment/${props.task.id}`}
+            label={`Comment on ${props.task.title}`}
+            placeholder="Comment…"
+            place={props.session.props.rules}
+            limit={6144}
+            focus={props.focus}
+            refused={(e) =>
+              String(e).includes("task_closed")
+                ? "This task is closed. Reopen it to comment."
+                : undefined
+            }
+            version={props.task.revision}
+            createdAt={props.task.createdAt}
+            send={commentSender(props.session.scope, props.task.id)}
+          />
         </div>
       </Show>
     </section>

@@ -4,8 +4,8 @@ import {
   remoteContextKey,
   subscribeRemoteContext,
 } from "@/core/remoteWorkspace";
-import { createSignal } from "solid-js";
-import { composerDraft } from "../draft";
+import { createSignal, untrack } from "solid-js";
+import { composerDraft, privateInput } from "../draft";
 import { insert, without } from "./markers";
 import { nativeImage, type Scope, upload } from "./transfer";
 
@@ -49,6 +49,7 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
   let entries: Attachment[] = [];
   const [items, publish] = createSignal(entries);
   function replace(next: Attachment[]) {
+    if (next.length !== entries.length) text.forgetRequest();
     entries = next;
     publish(next);
   }
@@ -61,21 +62,31 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
   let mounts = 0;
   let detach: (() => void) | undefined;
 
+  let expired = false;
+  let pending = false;
+  let uncertain = false;
   function keep() {
     clearTimeout(expires);
-    if (!entries.length) {
+    const sendingText =
+      !about && (pending || uncertain) && untrack(text.canRetain);
+    if (expired || (!entries.length && !sendingText)) {
       detach?.();
       detach = undefined;
       if (retained.get(key) === model) retained.delete(key);
     } else {
       retained.set(key, model);
-      if (remote) detach ??= subscribeRemoteContext(clear);
-      if (!mounts) expires = setTimeout(clear, 86400000);
+      if (remote) detach ??= subscribeRemoteContext(expire);
+      if (!mounts) expires = setTimeout(expire, 86400000);
     }
+  }
+  function expire() {
+    expired = true;
+    clear();
   }
   function clear() {
     replace([]);
     setError("");
+    uncertain = false;
     setRetry(undefined);
     keep();
   }
@@ -181,9 +192,17 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
       };
     },
     retry,
-    setRetry,
+    setRetry(action: Send) {
+      uncertain = !privateInput.test(action.text);
+      setRetry(action);
+      keep();
+    },
     sending,
-    setSending,
+    setSending(value: boolean) {
+      pending = value;
+      setSending(value);
+      keep();
+    },
     items,
     add,
     remove,

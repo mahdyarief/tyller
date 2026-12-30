@@ -45,7 +45,10 @@ it.each([
   flush();
   fireEvent.click(screen.getByText("Send"));
   await screen.findByText(reason);
-  expect(request.mock.calls[1][0].action).toMatchObject({ kind: "sendMessage", choiceRevision: 17 });
+  expect(request.mock.calls[1][0].action).toMatchObject({
+    kind: "sendMessage",
+    choiceRevision: 17,
+  });
   expect(input.readOnly).toBe(false);
   expect(input.value).toBe("example");
   expect(screen.queryByText(/Delivery uncertain/)).toBeNull();
@@ -80,4 +83,29 @@ it("does not persist likely credentials while typing", () => {
   expect(localStorage.length).toBe(1);
   composer.edit("hello sk-synthetic");
   expect(localStorage.length).toBe(0);
+});
+
+it("keeps an uncertain chat send across navigation and retries the original request once", async () => {
+  const sent: ChatRequest["action"][] = [];
+  request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind !== "sendMessage") return reply();
+    sent.push(action);
+    if (sent.length === 1) throw Error("offline");
+    return { kind: "accepted", request: action.request, turn: "one" };
+  });
+  const view = mount();
+  fireEvent.input(await screen.findByRole("textbox"), {
+    target: { value: "once" },
+  });
+  flush();
+  fireEvent.click(screen.getByText("Send"));
+  await screen.findByText(/Delivery uncertain/);
+  view.unmount();
+  mount();
+  const input = await screen.findByRole<HTMLTextAreaElement>("textbox");
+  expect(input.value).toBe("once");
+  expect(sent).toHaveLength(1);
+  fireEvent.click(screen.getByText("Retry message"));
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(sent).toEqual([sent[0], sent[0]]);
 });

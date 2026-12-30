@@ -395,10 +395,19 @@ it.each([
   expect(screen.queryByText("Technical details") !== null).toBe(state === "failed");
 });
 
+function acceptNextMessage() {
+  api.request.mockImplementationOnce(async ({ action }: ChatRequest) => {
+    if (action.kind !== "sendMessage") throw Error("Expected sendMessage");
+    return { kind: "accepted", turn: "queued", request: action.request };
+  });
+}
+
 it("fills a focused draft and protects IME, Shift+Enter and phone newlines", async () => {
-  api.request.mockResolvedValue(reply({ page: { records: [], nextBefore: null } }));
+  api.request.mockResolvedValue(
+    reply({ page: { records: [], nextBefore: null } }),
+  );
   mount();
-  const box = await screen.findByRole("textbox") as HTMLTextAreaElement;
+  const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
   fireEvent.click(screen.getByText("Summarize recent changes"));
   flush();
   expect(box.value).toBe("Summarize recent changes");
@@ -408,21 +417,30 @@ it("fills a focused draft and protects IME, Shift+Enter and phone newlines", asy
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   fireEvent.keyDown(box, { key: "Enter" });
   vi.unstubAllGlobals();
-  expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
+  expect(
+    api.request.mock.calls.every(([r]) => r.action.kind === "snapshot"),
+  ).toBe(true);
+  acceptNextMessage();
   fireEvent.keyDown(box, { key: "Enter" });
   expect(api.request.mock.calls.at(-1)?.[0].action.kind).toBe("sendMessage");
+  await waitFor(() => expect(box.value).toBe(""));
 });
 
 it("queues a draft separately from stopping the current reply", async () => {
   api.request.mockResolvedValue(reply({ activeTurn: "t", state: "running" }));
   mount();
-  const box = await screen.findByRole("textbox");
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox");
   expect(screen.queryByText("Send")).toBeNull();
   fireEvent.input(box, { target: { value: "Next" } });
   flush();
   expect(screen.getByText("Stop reply")).toBeTruthy();
+  acceptNextMessage();
   fireEvent.click(screen.getByText("Queue message"));
-  expect(api.request.mock.calls.at(-1)?.[0].action).toMatchObject({ kind: "sendMessage", text: "Next" });
+  expect(api.request.mock.calls.at(-1)?.[0].action).toMatchObject({
+    kind: "sendMessage",
+    text: "Next",
+  });
+  await waitFor(() => expect(box.value).toBe(""));
 });
 
 it("requires explicit Manage consent on an unconfigured Space", async () => {
