@@ -3550,6 +3550,25 @@ export type PullStatus_Serialize = {
 	at: number,
 };
 
+/**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
+export type QuestionAnswer = QuestionAnswer_Serialize | QuestionAnswer_Deserialize;
+
+/**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
+export type QuestionAnswer_Deserialize = {
+	id: string,
+	revision: number,
+	selected: string[],
+	text?: string | null,
+};
+
+/**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
+export type QuestionAnswer_Serialize = {
+	id: string,
+	revision: number,
+	selected: string[],
+	text?: string | null,
+};
+
 export type QueueDiagnostics = {
 	sentBytes: number,
 	acknowledgedBytes: number,
@@ -4596,6 +4615,7 @@ export type TaskActivity_Deserialize = {
 	entries: TaskEntry_Deserialize[],
 	/**  What came before was not recorded, or is not kept any more. */
 	earlier: boolean,
+	sources?: TaskMessageSource[],
 };
 
 /**  The history of one task, the oldest entry first. */
@@ -4604,6 +4624,7 @@ export type TaskActivity_Serialize = {
 	entries: TaskEntry_Serialize[],
 	/**  What came before was not recorded, or is not kept any more. */
 	earlier: boolean,
+	sources?: TaskMessageSource[],
 };
 
 export type TaskActor = TaskActor_Serialize | TaskActor_Deserialize;
@@ -4619,6 +4640,7 @@ export type TaskAnswer_Deserialize = {
 	revision: number,
 	text: string,
 	close: boolean,
+	part?: QuestionAnswer_Deserialize | null,
 	/**  Only the explicit start button sends the plan question's revision. */
 	approvePlanRevision?: number | null,
 	images?: string[],
@@ -4630,6 +4652,7 @@ export type TaskAnswer_Serialize = {
 	revision: number,
 	text: string,
 	close: boolean,
+	part?: QuestionAnswer_Serialize | null,
 	/**  Only the explicit start button sends the plan question's revision. */
 	approvePlanRevision?: number | null,
 	images?: string[],
@@ -4765,6 +4788,13 @@ export type TaskEntry_Serialize = {
 	outcome?: string,
 	key?: string,
 	images?: number,
+};
+
+/**  An address in the Space journal, never a copy of the image or its contents. */
+export type TaskMessageSource = {
+	entry: number,
+	turn: string,
+	seq: number,
 };
 
 export type TaskRecord = TaskRecord_Serialize | TaskRecord_Deserialize;
@@ -5381,6 +5411,8 @@ export type WorkQuestion = WorkQuestion_Serialize | WorkQuestion_Deserialize;
 
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion_Deserialize = {
+	/**  Open the task for a group. The bell does not need a copy of its rows. */
+	remaining?: number | null,
 	createdAt?: number | null,
 	/**  Only the host's current plan question has this context. */
 	approval?: WorkPlan_Deserialize | null,
@@ -5395,6 +5427,8 @@ export type WorkQuestion_Deserialize = {
 
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion_Serialize = {
+	/**  Open the task for a group. The bell does not need a copy of its rows. */
+	remaining?: number,
 	createdAt?: number,
 	/**  Only the host's current plan question has this context. */
 	approval?: WorkPlan_Serialize,
