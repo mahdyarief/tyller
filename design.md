@@ -67,7 +67,13 @@ In [QuestionChoices](web/src/features/orchestration/QuestionChoices.tsx) and [Co
 
 For example, “Include archived rows?” followed by “This changes which records appear in the export” makes the scope clear. “Approve” alone leaves the effect unclear. Opening the options must never grant approval. In the conversation, summarize routine technical updates and keep their details accessible. Keep unresolved questions visible.
 
-**Pending response target for integration review.** Suppose the person sends “Wait for QA” to “Ship?” on revision 3. While the request is pending, keep Back and competing answers unavailable. If “Archive instead?” arrives on revision 4 during the snapshot read, stop the old submission. Keep its draft and attachments out of the new question. A failure on the unchanged question should restore the draft, focus and an explicit retry.
+**Keep the decision on its original task.** “Start with this plan” requires an explicit choice. “Change the plan” opens “Requested changes”. Pasting the approval label into that field cannot approve the plan. “Other” opens “Your answer”. Keep Back and competing choices unavailable while “Sending answer…” is announced, from the access check through the response. A refusal on the same question returns focus to the answer with its text and valid attachments intact.
+
+If someone sends “Wait for QA” to “Ship?” on revision 3 and “Archive instead?” arrives on revision 4 during the access check, cancel the earlier send. The new question opens without the old text or images. When another device answers first or the question changes, show [Earlier answer draft](web/src/features/orchestration/coordinator-chat/AnswerDrafts.tsx) with the original task number and question revision. Offer “Copy draft” and “Discard draft” on that task. Keep both actions keyboard accessible and check their touch areas at phone widths.
+
+**Explain uncertain delivery.** [Task comments](web/src/features/orchestration/coordinator-chat/TaskComposer.tsx) announce “Sending comment…”. If the receipt is missing or does not match, show “Delivery uncertain”. Check activity before using Send again on the unchanged comment. In chat, check history before choosing “Retry message”. Never send on reopening the panel or reloading the document. A receipt clears only the submitted version, even when another editor has typed identical words since then.
+
+For eligible plain text, [retry metadata](web/src/features/orchestration/coordinator-chat/draftReceipt.ts) stays with the draft on this desktop or in the paired web tab. Reuse the original request ID only for the same message and destination. If the original context is unavailable, disable retry and offer “Discard draft”. The person can select the remaining text before discarding it. Never reconstruct a missing attachment or quote from the visible text. Keep likely credentials out of storage. Recovery across reloads depends on writable storage.
 
 ### Results and retained worktrees
 
@@ -99,6 +105,7 @@ Use the same revision and comparable sample state across the native desktop and 
 
 - [ ] Check desktop, 360 px wide and 390 × 844 in light and dark themes. Repeat with larger text, zoom and reduced motion. Verify contrast, edges, focus return and touch areas.
 - [ ] Compare one Space and multiple Spaces, zero and active decisions, long titles and long choices. At 390 × 844, normal scale, one Space and Working selected, aim for the first active card near 145 CSS px from the viewport top. Measure its top edge at initial scroll. Treat this as a target, never a reason to clip text or hide errors.
-- [ ] Test pending response, retry, denied actions, stale and missing evidence, failed checks and a completed task with a retained worktree. Open the details using only the keyboard.
+- [ ] Hold a send while changing questions, then simulate an answer on another device. Check Back, focus return, copy and discard. Reload after a lost receipt and check that only an explicit retry reuses the request.
+- [ ] Test denied actions, stale and missing evidence, failed checks and a completed task with a retained worktree. Open the details using only the keyboard.
 - [ ] Split into three cards, give several terminals the same folder and rename two identically. Reorder, switch by keyboard, maximize and restore. Compare terminal rectangles, rows and columns across activity changes. Watch for extra redraws and loss of input focus.
 - [ ] Compare normal, near-limit, full and missing quota windows, including different windows on one account. Verify account labels, the permitted switch action and the read-only state. Check both sides of the 80% and 90% thresholds and a full window at 100%.
