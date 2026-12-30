@@ -243,6 +243,12 @@ fn a_finished_turn_shows_the_first_words_of_the_request() {
     );
     assert_eq!(item.notice.provider.as_deref(), Some("codex"));
     assert_eq!(item.notice.at, 72);
+    let reply = "> Replying to the earlier message from Coordinator:\n> Done\n\nNow deploy";
+    let item = turn_item(
+        &place(),
+        &snapshot(TurnState::Completed, "reply/t/1/a", reply),
+    );
+    assert_eq!(item.unwrap().notice.title, "Now deploy");
     let own = turn_item(
         &place(),
         &snapshot(TurnState::Failed, "wake/1", "Internal text"),

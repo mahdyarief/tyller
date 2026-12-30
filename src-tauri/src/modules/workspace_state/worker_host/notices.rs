@@ -330,7 +330,7 @@ fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
                         .any(|own| id.starts_with(own))
                 }) =>
         {
-            first_words(text)
+            first_words(coordinator_bot::own_words(text))
         }
         _ => None,
     });
