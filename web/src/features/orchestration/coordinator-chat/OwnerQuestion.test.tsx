@@ -36,7 +36,10 @@ const answers = (reply: () => Promise<unknown>) =>
         : reply()) as never,
   );
 const accept = () =>
-  answers(() => Promise.resolve({ kind: "accepted", request: "a", turn: "b" }));
+  send.mockImplementation(async (_, action) => {
+    if (action.kind !== "answerTask") return snapshot;
+    return { kind: "accepted", request: `answer/${action.task}/3`, turn: "b" };
+  });
 const sent = () =>
   send.mock.calls.filter(([, action]) => action.kind !== "snapshot");
 const session = (tasks: TaskItem[], openChatTask?: (task: number) => void) =>
@@ -176,8 +179,8 @@ it("never recommends closing by its place and asks a missing fact directly", asy
   expect(open.queryByText("Other")).toBeNull();
   expect(open.queryByText("Back")).toBeNull();
 });
-it("starts the recommended next step and stops only on the last choice", () => {
-  send.mockResolvedValue({ kind: "accepted", request: "a", turn: "b" });
+it("starts the recommended next step and stops only on the last choice", async () => {
+  answers(() => Promise.resolve({ kind: "changed", change: {} }));
   const next = {
     ...task,
     decision: {
@@ -207,6 +210,7 @@ it("starts the recommended next step and stops only on the last choice", () => {
       scope,
       expect.objectContaining({ text, close }),
     );
+    await view.findByText(`You · ${label}`);
     view.unmount();
   }
 });

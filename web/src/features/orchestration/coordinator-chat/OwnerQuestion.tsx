@@ -3,16 +3,28 @@ import { Disclosure } from "@/ui/disclosure";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { OptionList } from "@/ui/option-list";
-import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  Loading,
+  lazy,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import type { RulesPlace } from "../rules";
 import { PlanText } from "../TaskFlow";
 import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
+import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
 import type { TaskMessage } from "./TaskComposer";
+import { delivery } from "./taskDelivery";
 
 const TaskComposer = lazy(() => import("./TaskComposer"));
+const SELECT_PLAN = "Use the plan buttons to approve or request changes.";
 const GONE = "Question changed or already answered. Check Tasks.";
 const gone = (e: unknown) =>
   /changed|already answered|stale_context/.test(String(e)) ? GONE : undefined;
@@ -27,6 +39,18 @@ export function showQuestion(question?: HTMLElement | null) {
   question?.focus({ preventScroll: true });
 }
 
+function target(scope: Scope, task: TaskItem) {
+  return JSON.stringify([
+    scope.spaceId,
+    scope.activationEpoch,
+    task.id,
+    task.createdAt,
+    task.revision,
+    task.decision,
+    task.plan,
+  ]);
+}
+
 export function OwnerQuestion(props: {
   task: TaskItem;
   scope: Scope;
@@ -35,8 +59,8 @@ export function OwnerQuestion(props: {
   place?: RulesPlace;
 }) {
   return (
-    <Show keyed when={props.task.decision?.revision}>
-      {(_revision: number) => <Answer {...props} />}
+    <Show keyed when={waiting(props.task) && target(props.scope, props.task)}>
+      {(_target: string) => <Answer {...props} />}
     </Show>
   );
 }
@@ -91,7 +115,24 @@ function Answer(props: {
   const [field, open] = createSignal<"" | "changes" | "other">("");
   let choices: HTMLDivElement | undefined;
   let section: HTMLElement | undefined;
-  const [busy, sending] = createSignal(false);
+  const { scope, task, revision, about, identity } = untrack(() => ({
+    scope: { ...props.scope },
+    task: props.task.id,
+    revision: props.task.revision,
+    about: `answer/${props.task.id}/${props.task.decision?.revision}`,
+    identity: target(props.scope, props.task),
+  }));
+  const transaction = delivery(scope, about);
+  let alive = true;
+  onCleanup(() => {
+    alive = false;
+  });
+  const current = () =>
+    alive &&
+    transaction.current() &&
+    waiting(props.task) &&
+    identity === target(props.scope, props.task);
+  const busy = transaction.busy;
   const [error, fail] = createSignal("");
   const [sent, accepted] = createSignal("");
   const decision = () => props.task.decision;
@@ -112,14 +153,23 @@ function Answer(props: {
     if (d?.confirm) return choice === d.choices[0];
     return !!d?.next && choice === d.choices.at(-1);
   };
+  // The host currently recognizes approval by the exact words of this
+  // choice. A draft or feedback must never masquerade as a picked option.
+  const plan = () =>
+    props.task.plan?.approved === false &&
+    decision()?.choices[0] === "Start with this plan" &&
+    decision()?.choices[1] === "Change the plan";
   const typing = () => !!field() || !ordered().length;
   const disabled = () => props.disabled || busy();
-  let pending = false;
+
   async function answer(text: string, close: boolean, message?: TaskMessage) {
-    const result = await chatRequest(props.scope, {
+    if (!current() || props.disabled) throw Error("stale_context");
+    if (message && plan() && text === decision()?.choices[0])
+      throw Error(SELECT_PLAN);
+    const result = await chatRequest(scope, {
       kind: "answerTask",
-      task: props.task.id,
-      revision: props.task.revision,
+      task,
+      revision,
       text: close ? "" : text,
       close,
       ...(message?.images
@@ -127,35 +177,50 @@ function Answer(props: {
         : {}),
     });
     // The host also settles some choices alone, without a turn.
-    if (result.kind !== "changed" && (close || result.kind !== "accepted"))
+    if (
+      result.kind !== "changed" &&
+      (close || result.kind !== "accepted" || result.request !== about)
+    )
       throw Error();
+    if (!current()) return;
     // In the task list the next open question follows, else the first one.
     const asked = [
       ...(section
         ?.closest('[role="list"]')
         ?.querySelectorAll<HTMLElement>("[data-owner-question]") ?? []),
     ];
-    const next = asked[asked.indexOf(section!) + 1] ?? asked[0];
+    const next = section && (asked[asked.indexOf(section) + 1] ?? asked[0]);
     accepted(text);
     if (next !== section) showQuestion(next);
   }
   function pick(index: number) {
+    if (!current() || disabled() || transaction.locked() || typing()) return;
     const choice = ordered()[index];
     if (choice === undefined) open("other");
-    else if (decision()?.confirm && !closes(choice)) open("changes");
+    else if (
+      (decision()?.confirm && !closes(choice)) ||
+      (plan() && choice === decision()?.choices[1])
+    )
+      open("changes");
     else void send(choice, closes(choice));
   }
   async function send(value: string, close = false) {
-    if (pending || disabled()) return;
-    pending = true;
-    sending(true);
+    if (disabled() || !current() || !transaction.begin()) return;
+    const selected = document.activeElement;
     fail("");
     try {
       await answer(value, close);
     } catch (e) {
-      pending = false;
-      sending(false);
+      if (!current()) return;
       fail(gone(e) ?? "Check Tasks and try again.");
+      queueMicrotask(() => {
+        if (!current()) return;
+        if (selected instanceof HTMLElement && choices?.contains(selected))
+          selected.focus();
+        else showQuestion(section);
+      });
+    } finally {
+      transaction.end();
     }
   }
   return (
@@ -199,8 +264,9 @@ function Answer(props: {
         <Show when={typing()}>
           <Loading>
             <TaskComposer
-              scope={props.scope}
-              about={`answer/${props.task.id}/${decision()?.revision}`}
+              scope={scope}
+              about={about}
+              createdAt={props.task.createdAt}
               label={
                 field() === "changes" ? "Requested changes" : "Your answer"
               }
@@ -211,9 +277,13 @@ function Answer(props: {
               }
               place={props.place}
               limit={2048}
-              disabled={disabled()}
+              disabled={props.disabled}
               focus={!!field()}
-              refused={gone}
+              refused={(e) =>
+                e instanceof Error && e.message === SELECT_PLAN
+                  ? SELECT_PLAN
+                  : gone(e)
+              }
               send={(message) => answer(message.text, false, message)}
             />
           </Loading>
@@ -221,7 +291,9 @@ function Answer(props: {
             <Button
               class="self-start max-sm:min-h-11"
               variant="ghost"
+              disabled={disabled()}
               onClick={() => {
+                if (disabled() || transaction.locked()) return;
                 open("");
                 queueMicrotask(() => choices?.querySelector("button")?.focus());
               }}
@@ -387,9 +459,14 @@ export function ownerQuestions(
   }
   function Earlier() {
     return (
-      <For each={missing()} keyed={(t) => t.id}>
-        {card}
-      </For>
+      <>
+        <For each={tasks()} keyed={(t) => t.id}>
+          {(task) => <AnswerDrafts scope={scope} task={task()} />}
+        </For>
+        <For each={missing()} keyed={(t) => t.id}>
+          {card}
+        </For>
+      </>
     );
   }
   return { Jump, At, Earlier };
