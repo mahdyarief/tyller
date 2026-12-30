@@ -269,6 +269,7 @@ pub(crate) async fn dispatch(
                 ))
             })?;
         access::check(&app, &context, &request.action)?;
+        let scope = context.clone();
         let mut reply = match request.action {
             ChatAction::TaskActivity { task } => ChatReply::Activity {
                 activity: super::worker_host::task_activity(&app, &context, task)?,
@@ -287,6 +288,12 @@ pub(crate) async fn dispatch(
         } = &mut reply
         {
             access.apply_rights(preference, rights);
+        }
+        if let ChatReply::Snapshot {
+            wake: Some(wake), ..
+        } = &mut reply
+        {
+            runner::wake::describe(&app, &scope, wake)?;
         }
         Ok(reply)
     })

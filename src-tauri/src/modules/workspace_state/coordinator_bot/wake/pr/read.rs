@@ -41,7 +41,8 @@ impl Reader for AppHandle {
         reading.accept(self, w, &c, true)?;
         let host: Arc<dyn Host> = Arc::new(self.clone());
         scheduler::register(&slot, w, &host, false);
-        let (space, change) = (w.space.clone(), w.refresh()?);
+        let (space, mut change) = (w.space.clone(), w.refresh()?);
+        change.asks = Some(drive::activity_time());
         drop(guard);
         host.notify(&space, &change);
         Ok(ChatReply::Changed { change })
@@ -95,13 +96,6 @@ impl Reading {
         self.batch.save(w, self.at, manual)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "The wait scheduler connects this adapter at integration"
-        )
-    )]
     pub(in super::super) fn apply(
         &self,
         app: &impl Reader,
@@ -128,6 +122,16 @@ impl Batch {
             return Err(STALE.into());
         }
         let mut next = w.wake.clone();
+        let lines = self.record(&mut next, at, manual);
+        next.save(w)?;
+        w.wake = next;
+        for line in lines {
+            w.notice(line)?;
+        }
+        Ok(())
+    }
+
+    fn record(&self, next: &mut super::super::State, at: u64, manual: bool) -> Vec<String> {
         next.pulls.retain_current(self);
         let task = self.request.task;
         let mut lines = vec![];
@@ -142,40 +146,55 @@ impl Batch {
             );
             if manual && row.seen.is_some() {
                 next.reminders.looked(task);
-                if row.seen.as_ref().is_some_and(Seen::over) {
-                    next.reminders
-                        .finish(task, &format!("Pull request #{}", row.number));
-                }
                 lines.extend(line);
             }
         }
-        next.save(w)?;
-        w.wake = next;
-        for line in lines {
-            w.notice(line)?;
-        }
-        Ok(())
+        lines
     }
 
-    /// Only after the ordinary caller has been admitted a second time.
-    /// Never acquire a writer from inside a workspace or worker lock.
+    /// The gate has already admitted the caller twice. A terminal may do
+    /// this before chat opens. Serialize with the first opener without
+    /// restoring jobs, creating a turn or acquiring the workers lock.
     pub(crate) fn publish(&self, app: &AppHandle) {
-        let key = &self.request.scope;
-        let Some(slot) = SPACES
-            .lock()
-            .ok()
-            .and_then(|all| all.get(&key.space).cloned())
-        else {
-            return;
-        };
-        let Ok(mut guard) = slot.lock() else { return };
-        let Some(w) = guard.as_mut() else { return };
-        if self.save(w, now(), false).is_err() {
-            return;
+        if self.publish_to(app).is_err() {
+            log::warn!("Could not save the task pull request check");
         }
-        let Ok(change) = w.refresh() else { return };
-        let space = w.space.clone();
+    }
+
+    pub(in super::super) fn publish_to(&self, host: &dyn Host) -> Result<(), String> {
+        let key = &self.request.scope;
+        let space = SpaceKey {
+            id: key.space.clone(),
+            root: key.root.clone(),
+        };
+        let c = Context {
+            caller: Caller::Desktop(scheduler::window(&space)),
+            workspace: key.workspace.clone(),
+            activation: key.activation,
+            space,
+        };
+        let slot = SPACES
+            .lock()
+            .map_err(|_| BLOCKED)?
+            .entry(key.space.clone())
+            .or_default()
+            .clone();
+        let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+        if !host.current(&c, &ChatAction::Snapshot {}) || !self.current() {
+            return Err(STALE.into());
+        }
+        let Some(w) = guard.as_mut() else {
+            let mut next = super::super::State::load(&c)?;
+            self.record(&mut next, now(), false);
+            std::fs::create_dir_all(journal::directory(&c.workspace, &c.space)?)
+                .map_err(|_| BLOCKED)?;
+            return next.save_at(&c.workspace, &c.space);
+        };
+        self.save(w, now(), false)?;
+        let mut change = w.refresh()?;
+        change.asks = Some(drive::activity_time());
         drop(guard);
-        app.notify(&space, &change);
+        host.notify(&c.space, &change);
+        Ok(())
     }
 }

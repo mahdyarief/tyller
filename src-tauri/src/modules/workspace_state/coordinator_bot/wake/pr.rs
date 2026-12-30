@@ -8,7 +8,7 @@ use crate::modules::workspace_state::worker_host::Workers;
 use std::collections::BTreeMap;
 
 mod read;
-use read::{Reader, Reading};
+pub(super) use read::{Reader, Reading};
 #[cfg(test)]
 pub(super) use read::{Reader as Fixture, Reading as ResultRead};
 const MAX: usize = 50;
@@ -234,6 +234,7 @@ impl Seen {
 }
 
 impl Writer {
+    #[cfg(test)]
     /// Keeps an answer of GitHub. The rights can have changed while it was
     /// read, so they are checked again.
     pub(super) fn note_pull(
@@ -253,16 +254,10 @@ impl Writer {
             return Err(BLOCKED.into());
         }
         let mut next = self.wake.clone();
-        let ended = seen
-            .over()
-            .then(|| format!("Pull request #{}", seen.number));
         let line = next
             .pulls
             .note(task, link, None, seen.number, Some(seen), at);
         next.reminders.looked(task);
-        if let Some(reason) = ended {
-            next.reminders.finish(task, &reason);
-        }
         next.save(self)?;
         self.wake = next;
         line.map_or(Ok(()), |line| self.notice(line))
@@ -289,13 +284,6 @@ pub(super) fn check(
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "The scheduler owns the ReadPull entry point until integration"
-    )
-)]
 pub(super) fn refresh(app: &impl Reader, c: Context, ask: PullAsk) -> Result<ChatReply, String> {
     let revision = app.task(&c, &ask)?.0;
     let reading = check(app, &c, &ask, revision)?;

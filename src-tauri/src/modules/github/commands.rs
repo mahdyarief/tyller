@@ -53,16 +53,6 @@ fn granted_roots(app: &AppHandle, label: &str, write: bool) -> Result<Option<Vec
     Ok(Some(access.granted_space_roots(&scope)))
 }
 
-/// A pull request that a task links to, only of the repository of its folder.
-/// It blocks, and the caller has checked who may ask.
-pub(crate) fn read_pull(app: &AppHandle, folder: &str, link: &str) -> Result<(u32, GithubItem)> {
-    let github = GITHUB.get_or_init(Github::default);
-    let registry = app.state::<WorkspaceRegistry>();
-    let repo = github.discover(&registry, folder, &WorkspaceEnv::Local, None)?;
-    let number = pull_number(&repo, link).ok_or(GithubProblem::NotFound)?;
-    Ok((number, github.item(&repo, number, None)?))
-}
-
 pub(super) fn pull_number(repo: &GithubRepo, link: &str) -> Option<u32> {
     let own = format!("https://{}/{}/{}/pull/", repo.host, repo.owner, repo.name);
     let number = match link.get(..own.len()) {

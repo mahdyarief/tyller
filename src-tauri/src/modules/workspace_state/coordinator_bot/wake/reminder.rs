@@ -125,11 +125,6 @@ impl Reminders {
         true
     }
 
-    /// Ends a reminder that was only about this.
-    pub(super) fn finish(&mut self, task: u32, reason: &str) {
-        self.tasks.retain(|&id, r| id != task || r.reason != reason);
-    }
-
     /// The reminders the owner has been told about, for the bell.
     pub(in super::super) fn told(&self) -> Vec<Told> {
         let told = |(&task, r): (&u32, &Reminder)| {

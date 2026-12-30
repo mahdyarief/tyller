@@ -1,0 +1,16 @@
+{
+  "waits": [
+    {
+      "task": 1, "revision": 1, "due": 600, "trigger": "pull", "request": "one",
+      "link": "#12", "state": "retrying", "attempts": 1, "next": 660, "at": null
+    }
+  ],
+  "pulls": [],
+  "pullReads": [
+    {
+      "task": 1, "link": "#12", "repo": "github.com/o/r", "number": 12,
+      "attemptedAt": 600, "stale": true, "lastSuccess": null
+    }
+  ],
+  "canWait": true
+}

@@ -12,6 +12,8 @@ pub(super) fn wait_time() -> u64 {
 }
 mod comments;
 pub(in super::super) use comments::bound;
+mod checks;
+pub(in super::super) use checks::describe;
 mod check_back;
 mod look;
 mod tidy;
@@ -172,8 +174,11 @@ impl State {
         Ok(state)
     }
     pub(super) fn save(&self, w: &Writer) -> Result<(), String> {
+        self.save_at(&w.workspace, &w.space)
+    }
+    fn save_at(&self, workspace: &std::path::Path, space: &SpaceKey) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| BLOCKED)?;
-        fs::file::write_atomic(&path(&w.workspace, &w.space)?, &bytes).map_err(|_| BLOCKED.into())
+        fs::file::write_atomic(&path(workspace, space)?, &bytes).map_err(|_| BLOCKED.into())
     }
     /// The open reviews, each with why no automatic one follows.
     fn reviews(&self) -> FollowStatus {
@@ -198,7 +203,7 @@ impl State {
             can_wait: Some(waits::allowed(host, c, engine)),
             can_read_pull: None,
             pull_repo: None,
-            pull_reads: None,
+            pull_reads: Some(waits::reads(&self.pulls)),
             follow: Some(self.reviews()),
             look: Some(self.look.status(host, engine)),
             tidy: Some(self.tidy.enabled()),
@@ -475,3 +480,8 @@ impl Writer {
     }
 }
 mod transition;
+
+pub(in super::super) fn capability(app: &AppHandle, folder: &str) -> (Option<String>, bool) {
+    let registry = app.state::<crate::modules::workspace::WorkspaceRegistry>();
+    crate::modules::github::checks::capability(&registry, folder)
+}

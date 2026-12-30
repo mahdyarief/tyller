@@ -1,4 +1,4 @@
-//! GitHub is asked only by a person, and the same answer is told once.
+//! Shared PR reads and admission by the Space writer.
 use super::*;
 use crate::modules::github::{GithubCheckState as Checks, GithubState as State};
 use pr::Seen;
@@ -63,8 +63,8 @@ fn a_failure_is_told_once_per_commit_and_starts_no_turn() {
 }
 
 #[test]
-fn a_merge_ends_its_own_reminder_and_leaves_another_one() {
-    for (reason, left) in [("Pull request #12", 0), ("Ask the designer", 1)] {
+fn a_merge_keeps_human_reminders_regardless_of_their_text() {
+    for reason in ["Pull request #12", "Ask the designer"] {
         let (_dir, c, mut w, h) = setup(false);
         task(&h, 1, 0);
         let at = now();
@@ -77,8 +77,8 @@ fn a_merge_ends_its_own_reminder_and_leaves_another_one() {
         w.set_reminder(&*h, &c, remind, at).unwrap();
         w.note_pull(&*h, &c, ask(), seen("a", State::Merged, None), at)
             .unwrap();
-        assert_eq!(w.wake.reminders.status().len(), left, "{reason}");
-        assert_eq!(w.remind(&*h, at + 60).unwrap(), left == 1);
+        assert_eq!(w.wake.reminders.status().len(), 1, "{reason}");
+        assert!(w.remind(&*h, at + 60).unwrap());
     }
 }
 
@@ -308,3 +308,29 @@ fn an_unknown_repository_cannot_move_a_success_to_a_foreign_url() {
         .iter()
         .any(|r| r.link == ask.link && r.stale && r.last_success.is_none()));
 }
+
+#[test]
+fn explicit_refresh_does_not_consume_a_matching_human_reminder() {
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    let at = now();
+    w.set_reminder(
+        &*h,
+        &c,
+        Reminding {
+            task: 5,
+            revision: 1,
+            due: at + 60,
+            reason: "Pull request #12".into(),
+        },
+        at,
+    )
+    .unwrap();
+    let app = reader(w, h);
+    app.source.states.lock().unwrap().insert(12, State::Merged);
+    pr::refresh(&app, c, ask()).unwrap();
+    let mut w = app.slot.lock().unwrap();
+    assert_eq!(w.wake.reminders.status().len(), 1);
+    assert!(w.remind(&*app.host, at + 60).unwrap());
+}
+mod integration;

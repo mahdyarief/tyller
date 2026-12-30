@@ -14,7 +14,7 @@ mod bot;
 pub(super) use activity::{comment_ended, comment_task, task_activity};
 #[cfg(unix)]
 pub(super) use bot::refresh_proposal;
-pub(super) use bot::{answer_task, ask_lost, bot_read, has_link, track_request, Prepare};
+pub(super) use bot::{answer_task, ask_lost, bot_read, track_request, Prepare};
 pub(super) mod next_move;
 #[cfg(unix)]
 pub(super) use delegation::{bot_write, check_asked_model, finish_call, flow::after_part};

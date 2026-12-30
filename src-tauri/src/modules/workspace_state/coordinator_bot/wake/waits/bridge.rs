@@ -10,8 +10,14 @@ pub(in super::super::super::super) fn dispatch(
     args: Value,
 ) -> Result<Value, String> {
     let edit = parse(&args)?;
+    let (repo, available) = if matches!(edit, Edit::List {}) {
+        super::super::capability(app, &key.space.root)
+    } else {
+        (None, false)
+    };
     let repository = match &edit {
         Edit::Set(ask) if ask.trigger == WaitTrigger::Pull => {
+            validate_pull(app, &key.space.root, ask)?;
             Some(repository(app, &key.space.root)?)
         }
         _ => None,
@@ -52,14 +58,19 @@ pub(in super::super::super::super) fn dispatch(
         Edit::Cancel(cancel) => ChatAction::CancelWait(cancel),
         Edit::List {} => {
             let can_wait = allowed(&*host, &c, w.selection.engine);
+            let can_read = available && checks::readable(app, &c);
+            let mut history = reads(&w.wake.pulls);
+            let mut pulls = w.wake.pulls.status();
+            checks::restrict(repo.as_deref(), Some(&mut history), Some(&mut pulls));
             return grant::authorized(app, identity, tool, |s, _| {
                 if s.path != w.workspace {
                     return Err(STALE.into());
                 }
                 Ok(json!({
+                    "pullRepo":repo,"canReadPull":can_read,"pullReads":history,
                     "now":at,"canWait":can_wait,"taskChanged":true,"githubEvents":false,
                     "localReminder":true,"results":"task and Coordinator chat in this Space",
-                    "waits":w.wake.waits.status(),"pulls":w.wake.pulls.status()
+                    "waits":w.wake.waits.status(),"pulls":pulls
                 }))
             });
         }

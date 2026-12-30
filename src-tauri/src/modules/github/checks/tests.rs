@@ -200,3 +200,11 @@ fn missing_data_oversized_batches_and_timeout_never_pass() {
     batch.started -= LIMIT;
     assert!(batch.permit().is_err());
 }
+
+pub(crate) fn joined(scope: &Scope, number: u32, count: usize) -> bool {
+    POOL.active
+        .lock()
+        .unwrap()
+        .get(&(scope.clone(), number))
+        .is_some_and(|weak| weak.strong_count() == count)
+}

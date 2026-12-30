@@ -164,6 +164,7 @@ pub(in super::super::super) fn wait_pull(
     c: Context,
     ask: WaitTask,
 ) -> Result<ChatReply, String> {
+    waits::validate_pull(app, &c.space.root, &ask)?;
     let origin = waits::Origin {
         via_mcp: false,
         repository: Some(waits::repository(app, &c.space.root)?),
@@ -187,29 +188,7 @@ pub(in super::super::super) fn read_pull(
     c: Context,
     ask: PullAsk,
 ) -> Result<ChatReply, String> {
-    if !app.current(&c, &ChatAction::ReadPull(ask.clone()))
-        || !worker_host::has_link(app, &c.space.id, ask.task, &ask.link)
-    {
-        return Err(STALE.into());
-    }
-    let seen = read_link(app, &c, &ask)?;
-    change(app, c, |w, host, c| w.note_pull(host, c, ask, seen, now()))
-}
-
-pub(super) fn read_link(app: &AppHandle, c: &Context, ask: &PullAsk) -> Result<pr::Seen, String> {
-    let action = ChatAction::ReadPull(ask.clone());
-    if !app.current(c, &action) {
-        return Err(STALE.into());
-    }
-    let (number, item) = crate::modules::github::commands::read_pull(app, &c.space.root, &ask.link)
-        .map_err(|_| "github_unavailable")?;
-    let pull = item.pull.ok_or("github_unavailable")?;
-    Ok(pr::Seen {
-        number,
-        state: item.state,
-        head: pull.head_sha,
-        checks: pull.checks.map(|checks| checks.state),
-    })
+    pr::refresh(app, c, ask)
 }
 
 fn look_due(id: &str, due: u64) -> Result<(), String> {

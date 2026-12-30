@@ -861,6 +861,11 @@ export type BuiltinAgent_Serialize = {
 	install?: string,
 };
 
+export type CancelWait = {
+	request: string,
+	task: number,
+};
+
 export type Card = {
 	tabs: number[],
 	activeTabId: number,
@@ -914,6 +919,10 @@ export type ChatAction_Deserialize = ({ kind: "memoryRead"; generation: number; 
 } & LookRequest | {
 	kind: "remind",
 } & Reminding | {
+	kind: "waitTask",
+} & WaitTask_Deserialize | {
+	kind: "cancelWait",
+} & CancelWait | {
 	kind: "readPull",
 } & PullAsk | {
 	kind: "instructTask",
@@ -930,6 +939,10 @@ export type ChatAction_Serialize = ({ kind: "memoryRead"; generation: number; do
 } & LookRequest | {
 	kind: "remind",
 } & Reminding | {
+	kind: "waitTask",
+} & WaitTask_Serialize | {
+	kind: "cancelWait",
+} & CancelWait | {
 	kind: "readPull",
 } & PullAsk | {
 	kind: "instructTask",
@@ -3486,6 +3499,28 @@ export type PullAsk = {
 	link: string,
 };
 
+export type PullRead = PullRead_Serialize | PullRead_Deserialize;
+
+export type PullRead_Deserialize = {
+	task: number,
+	link: string,
+	repo?: string | null,
+	number: number,
+	attemptedAt: number,
+	stale: boolean,
+	lastSuccess?: number | null,
+};
+
+export type PullRead_Serialize = {
+	task: number,
+	link: string,
+	repo: string | null,
+	number: number,
+	attemptedAt: number,
+	stale: boolean,
+	lastSuccess: number | null,
+};
+
 /**  A pull request as GitHub showed it at `at`, in Unix seconds. */
 export type PullStatus = PullStatus_Serialize | PullStatus_Deserialize;
 
@@ -5094,11 +5129,59 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 /**  Server-issued per-document attachment id (frozen contract: `ViewId`). */
 export type ViewId = string;
 
+export type WaitState = "waiting" | "retrying" | "event" | "elapsed" | "checked" | "failed" | "cancelled";
+
+/**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
+export type WaitStatus = WaitStatus_Serialize | WaitStatus_Deserialize;
+
+/**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
+export type WaitStatus_Deserialize = {
+	state: WaitState,
+	attempts: number,
+	next?: number | null,
+	at?: number | null,
+} & WaitTask_Deserialize;
+
+/**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
+export type WaitStatus_Serialize = {
+	state: WaitState,
+	attempts: number,
+	next: number | null,
+	at: number | null,
+} & WaitTask_Serialize;
+
+export type WaitTask = WaitTask_Serialize | WaitTask_Deserialize;
+
+export type WaitTask_Deserialize = {
+	request: string,
+	task: number,
+	revision: number,
+	due: number,
+	trigger: WaitTrigger,
+	link?: string | null,
+};
+
+export type WaitTask_Serialize = {
+	request: string,
+	task: number,
+	revision: number,
+	due: number,
+	trigger: WaitTrigger,
+	link?: string | null,
+};
+
+export type WaitTrigger = "taskChanged" | "pull";
+
 export type WaitingReason = "permission" | "input" | "idle" | "elicitation" | "attention" | "error";
 
 export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
 
 export type WakeStatus_Deserialize = {
+	waits?: WaitStatus_Deserialize[] | null,
+	canWait?: boolean | null,
+	canReadPull?: boolean | null,
+	pullRepo?: string | null,
+	pullReads?: PullRead_Deserialize[] | null,
 	follow?: FollowStatus_Deserialize | null,
 	look?: LookStatus_Deserialize | null,
 	reminders?: ReminderStatus_Deserialize[] | null,
@@ -5115,6 +5198,11 @@ export type WakeStatus_Deserialize = {
 };
 
 export type WakeStatus_Serialize = {
+	waits?: WaitStatus_Serialize[] | null,
+	canWait?: boolean | null,
+	canReadPull?: boolean | null,
+	pullRepo?: string | null,
+	pullReads?: PullRead_Serialize[] | null,
 	follow?: FollowStatus_Serialize | null,
 	look?: LookStatus_Serialize | null,
 	reminders?: ReminderStatus_Serialize[] | null,

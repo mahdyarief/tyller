@@ -136,6 +136,32 @@ pub(in super::super) fn repository(app: &AppHandle, root: &str) -> Result<String
 }
 
 impl Ticket {
+    pub(in super::super) fn read(
+        &self,
+        app: &impl pr::Reader,
+        remote: impl Fn() -> Result<String, String>,
+    ) -> Result<pr::Reading, String> {
+        self.verify(&remote()?)?;
+        let result = pr::check(app, &self.c, &self.ask, self.wait.revision);
+        self.verify(&remote()?)?;
+        result
+    }
+
+    pub(in super::super) fn receive(
+        self,
+        app: &impl pr::Reader,
+        host: &dyn Host,
+        w: &mut Writer,
+        reading: Result<pr::Reading, String>,
+        at: u64,
+    ) -> Result<bool, String> {
+        w.accept_wait(host, self, at, |w, c| {
+            let reading = reading?;
+            reading.apply(app, w, c)?;
+            Ok(reading.available())
+        })
+    }
+
     pub(in super::super) fn verify(&self, current: &str) -> Result<(), String> {
         if self.repository.as_deref() == Some(current) {
             Ok(())
@@ -143,13 +169,6 @@ impl Ticket {
             Err(STALE.into())
         }
     }
-}
-
-fn check(app: &AppHandle, ticket: &Ticket) -> Result<pr::Seen, String> {
-    ticket.verify(&repository(app, &ticket.c.space.root)?)?;
-    let result = scheduler::read_link(app, &ticket.c, &ticket.ask);
-    ticket.verify(&repository(app, &ticket.c.space.root)?)?;
-    result
 }
 
 fn tick(id: &str) -> Result<bool, String> {
@@ -171,17 +190,12 @@ fn tick(id: &str) -> Result<bool, String> {
         changed |= due != w.wake.waits.due();
         if let Some(ticket) = ticket {
             drop(guard);
-            let reading = check(app, &ticket);
-            let ask = ticket.ask.clone();
+            let reading = ticket.read(app, || repository(app, &ticket.c.space.root));
             guard = slot.lock().map_err(|_| BLOCKED)?;
             let Some(w) = guard.as_mut() else {
                 return Ok(false);
             };
-            changed |= w.accept_wait(&*host, ticket, now(), |w, c| {
-                let seen = reading?;
-                w.note_pull(&*host, c, ask, seen, now())?;
-                Ok(true)
-            })?;
+            changed |= ticket.receive(app, &*host, w, reading, now())?;
         }
     }
     let w = guard.as_mut().ok_or(STALE)?;

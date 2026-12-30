@@ -298,3 +298,31 @@ impl Writer {
         Ok(true)
     }
 }
+
+pub(super) fn validate_pull(app: &AppHandle, folder: &str, ask: &WaitTask) -> Result<(), String> {
+    let link = ask.link.as_deref().ok_or(STALE)?;
+    let (repo, ready) = super::capability(app, folder);
+    let repo = repo.filter(|_| ready).ok_or("github_unavailable")?;
+    let number = crate::modules::github::checks::number(link).ok_or(STALE)?;
+    if link.starts_with('#') || link.eq_ignore_ascii_case(&format!("https://{repo}/pull/{number}"))
+    {
+        return Ok(());
+    }
+    Err(STALE.into())
+}
+
+pub(super) fn reads(pulls: &pr::Pulls) -> Vec<PullRead> {
+    pulls
+        .reads()
+        .into_iter()
+        .map(|read| PullRead {
+            task: read.task,
+            link: read.link,
+            repo: read.repo,
+            number: read.number,
+            attempted_at: read.attempted_at,
+            stale: read.stale,
+            last_success: read.last_success,
+        })
+        .collect()
+}
