@@ -5,6 +5,7 @@ import { chatRequest } from "./chatRequest";
 export function chatSelection(place: Place) {
   const [id, setId] = createSignal<string>();
   const [error, setError] = createSignal("");
+  const [locating, setLocating] = createSignal(false);
   let serial = 0;
   function select(next: string, automatic = false) {
     // Initial Home can finish loading before the clicked turn is located.
@@ -14,6 +15,7 @@ export function chatSelection(place: Place) {
       return;
     }
     serial++;
+    setLocating(false);
     setError("");
     setId(next);
   }
@@ -30,10 +32,13 @@ export function chatSelection(place: Place) {
       return;
     publishTurn(undefined);
     if (!row.revision) return;
+    setLocating(true);
+    setError("");
     const key = ++serial;
     void chatRequest(row, { kind: "locateTurn", seq: row.revision })
       .then((reply) => {
         if (key !== serial) return;
+        if (row.until < Date.now()) throw Error();
         if (reply.kind !== "located" || !reply.chatId) throw Error();
         select(reply.chatId);
       })
@@ -44,5 +49,5 @@ export function chatSelection(place: Place) {
           );
       });
   });
-  return { id, select, error };
+  return { id, select, error, locating };
 }

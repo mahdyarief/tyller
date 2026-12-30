@@ -13,7 +13,7 @@ export function isCoordinator(tab?: { kind: string; url?: string | null }) {
 
 export type Place = { spaceId: string; activationEpoch: number };
 export const [visibleChat, showChat] = createSignal<
-  Place & { id: string; revision: number }
+  Place & { id: string; revision: number; locating?: boolean }
 >();
 type Destination = Place & { revision: number; until: number };
 export const [pendingTurn, publishTurn] = createSignal<Destination>();

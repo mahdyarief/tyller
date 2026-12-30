@@ -464,3 +464,28 @@ it("forgets cross-window clicks superseded before focus finishes", async () => {
   expect(native.emitTo.mock.calls[0][2].row.task).toBe(1);
   main.dispose();
 });
+
+it("withholds Home from focus for both desktop and paired views during a bell lookup", () => {
+  const app = {
+    board: () => undefined,
+    agentsContext: () => ({ spaceId: "focus", activationEpoch: 1 }),
+    active: () => ({ kind: "preview", url: coordinatorUrl }),
+    panelCovers: () => false,
+    panelKind: () => undefined,
+  } as unknown as App;
+  showChat({
+    spaceId: "focus",
+    activationEpoch: 1,
+    id: "base",
+    revision: 17,
+    locating: true,
+  });
+  flush();
+  expect(workView(app)?.chat).toBe(false);
+  expect(workView(app)?.visibleChat).toBeUndefined();
+  showChat({ spaceId: "focus", activationEpoch: 1, id: "next", revision: 17 });
+  flush();
+  expect(workView(app)?.visibleChat?.id).toBe("next");
+  showChat(undefined);
+  flush();
+});

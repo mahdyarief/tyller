@@ -25,6 +25,7 @@ type Send = Extract<ChatAction, { kind: "sendMessage" }>;
 export function useConversation(
   props: CoordinatorChatProps & {
     chatId?: string;
+    locating?: boolean;
     select: (id: string, automatic?: boolean) => void;
   },
 ) {
@@ -228,7 +229,11 @@ export function useConversation(
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(
     createMemo(
-      () => canSend() && snapshot()?.available && (props.focused ?? 1),
+      () =>
+        !props.locating &&
+        canSend() &&
+        snapshot()?.available &&
+        (props.focused ?? 1),
     ),
     (focus) => {
       if (focus)

@@ -10,7 +10,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
-import { openTurn } from "../coordinatorTab";
+import { openTurn, visibleChat } from "../coordinatorTab";
 import type { WorkerSession } from "../WorkerPanel";
 import { locateMessage } from "./chatRequest";
 import { record, reply } from "./fixtures";
@@ -483,4 +483,22 @@ it("retires an uncertain history action when the host reports no remaining cuts"
   mount();
   await screen.findByText("Left history");
   expect(screen.queryByText("Continue")).toBeNull();
+});
+
+it("withholds automatic reads until the selected reply loads, even after a failed lookup", async () => {
+  let fail!: () => void;
+  const held = new Promise<never>((_, reject) => {
+    fail = () => reject(Error());
+  });
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) =>
+    action.kind === "locateTurn" ? held : read(chatId ?? base),
+  );
+  openTurn({ spaceId: "switch", activationEpoch: 4, revision: 12 });
+  mount();
+  await screen.findByText("Left history");
+  expect(visibleChat()?.locating).toBe(true);
+  fail();
+  fireEvent.click(await screen.findByText("Stay here"));
+  await waitFor(() => expect(visibleChat()?.id).toBe(base));
+  expect(visibleChat()?.locating).toBeFalsy();
 });

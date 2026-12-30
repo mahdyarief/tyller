@@ -10,6 +10,7 @@ import { questionRevision, workNotices } from "@/features/agents/workNotices";
 import {
   isCoordinator,
   openTurn,
+  pendingTurn,
   visibleChat,
 } from "@/features/orchestration/coordinatorTab";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -22,6 +23,12 @@ import {
 } from "solid-js";
 import type { AppPlaces } from "./appPlaces";
 import type { AppTabs } from "./appTabs";
+
+// The destination Space can mount Home before the deferred click is delivered.
+const [arriving, setArriving] = createSignal<{
+  spaceId: string;
+  activationEpoch: number;
+}>();
 
 /** A Board may show decisions from multiple Spaces, but never a whole task list. */
 export function workView(app: AppPlaces): WorkFocus_Deserialize | undefined {
@@ -38,7 +45,13 @@ export function workView(app: AppPlaces): WorkFocus_Deserialize | undefined {
   const spaceId = app.agentsContext()?.spaceId;
   if (!spaceId) return;
   const seen = visibleChat();
+  const target = arriving() ?? pendingTurn();
   const chat =
+    !seen?.locating &&
+    !(
+      target?.spaceId === spaceId &&
+      target.activationEpoch === seen?.activationEpoch
+    ) &&
     seen?.spaceId === spaceId &&
     seen.activationEpoch === app.agentsContext()?.activationEpoch &&
     isCoordinator(app.active() ?? undefined) &&
@@ -95,7 +108,17 @@ function visibleDecisions(app: AppPlaces): WorkDecisionFocus_Deserialize[] {
 
 /** Keep only the clicked destination. A read receipt can change during the switch. */
 function targetOf(row: WorkNotice) {
-  const { id, spaceId, activationEpoch, task, revision, at, kind, group } = row;
+  const {
+    id,
+    spaceId,
+    activationEpoch,
+    task,
+    revision,
+    at,
+    kind,
+    group,
+    chatId,
+  } = row;
   return {
     id,
     spaceId,
@@ -105,6 +128,7 @@ function targetOf(row: WorkNotice) {
     at,
     kind,
     group,
+    chatId,
     question: questionRevision(row),
   };
 }
@@ -114,6 +138,7 @@ type NoticeTarget = ReturnType<typeof targetOf>;
 function sameNotice(row: NoticeTarget, next: WorkNotice) {
   return (
     row.id === next.id &&
+    row.chatId === next.chatId &&
     row.spaceId === next.spaceId &&
     row.activationEpoch === next.activationEpoch &&
     row.task === next.task &&
@@ -143,6 +168,8 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
   function cancel() {
     clearTimers();
     reached = false;
+    const previous = untrack(wanted)?.row;
+    setArriving((row) => (row === previous ? undefined : row));
     want(undefined);
   }
   // A notification id survives new questions and even new activations.
@@ -188,6 +215,7 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
         .catch(reportError);
       return;
     }
+    if (row.task == null) setArriving(row);
     want({ row, key: target.key, from });
     expiry = setTimeout(cancel, 10_000);
     if (from === spaceId) return;
@@ -257,7 +285,7 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
   };
   onCleanup(() => {
     disposed = true;
-    clearTimers();
+    cancel();
     if (workNotices.open !== open) return;
     workNotices.open = undefined;
     workNotices.spaceOf = undefined;

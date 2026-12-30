@@ -53,17 +53,27 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   );
 }
 function ChatSelection(props: CoordinatorChatProps) {
-  const { id, select, error } = chatSelection(props);
+  const { id, select, error, locating } = chatSelection(props);
   return (
     <>
       <Show when={error()}>
-        <p role="alert">{error()}</p>
+        <p role="alert">
+          {error()}{" "}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => select(id() ?? "base")}
+          >
+            Stay here
+          </Button>
+        </p>
       </Show>
       <Show keyed when={id() ?? "initial"}>
         {(key: string) => (
           <Conversation
             {...props}
             select={select}
+            locating={locating()}
             chatId={key === "initial" ? undefined : key}
           />
         )}
@@ -75,6 +85,7 @@ function ChatSelection(props: CoordinatorChatProps) {
 function Conversation(
   props: CoordinatorChatProps & {
     chatId?: string;
+    locating?: boolean;
     select: (id: string, automatic?: boolean) => void;
   },
 ) {

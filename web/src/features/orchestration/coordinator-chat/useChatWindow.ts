@@ -25,6 +25,7 @@ type Snapshot = ChatSnapshot_Serialize;
 export function useChatWindow(
   props: {
     session?: WorkerSession;
+    locating?: boolean;
     select: (id: string, automatic?: boolean) => void;
   },
   scope: Scope,
@@ -108,10 +109,13 @@ export function useChatWindow(
   const active = () =>
     media.inContext() && !!connection() && ready() && !failed();
   createEffect(
-    () => active() && snapshot(),
-    (view) => {
-      if (!view) return;
+    () =>
+      active() ? { view: snapshot(), locating: props.locating } : undefined,
+    (state) => {
+      if (!state?.view) return;
+      const { view, locating } = state;
       const seen = {
+        ...(locating && { locating }),
         spaceId: scope.spaceId,
         activationEpoch: scope.activationEpoch,
         id: view.chats?.current ?? "base",
