@@ -111,8 +111,10 @@ export function createTaskReviews(session: WorkerSession) {
       if (waiting) refresh(reply() ? 1000 : 0);
     },
   );
+  let acting = false;
   async function act(task: number, action: ChatAction) {
-    if (asking() !== undefined) return;
+    if (acting || disposed || !connection()) return;
+    acting = true;
     setAsking(task);
     setRefused(undefined);
     try {
@@ -120,6 +122,7 @@ export function createTaskReviews(session: WorkerSession) {
     } catch {
       setRefused(task);
     } finally {
+      acting = false;
       setAsking(undefined);
       refresh(0);
     }

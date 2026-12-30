@@ -282,7 +282,7 @@ function Conversation(props: CoordinatorChatProps) {
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questions = ownerQuestions(scope, () => props.session, displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
-  const around = () => ({ session: props.session, wake: wake(), canAct: canSend(), request, refresh, ready: snapshot() });
+  const around = () => ({ session: props.session, wake: wake(), canAct: active() && canSend(), request, refresh, ready: snapshot() });
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));

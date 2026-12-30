@@ -82,7 +82,7 @@ export const activeWait = (item: WaitStatus) =>
   item.state === "waiting" || item.state === "retrying";
 export const openTask = (task: CheckTask) =>
   task.status !== "done" && task.status !== "canceled";
-export const hasChecks = (wake?: Checks) =>
+export const hasChecks = (wake?: Checks | null) =>
   wake?.canWait != null ||
   wake?.canReadPull != null ||
   !!wake?.waits?.length ||
@@ -92,7 +92,7 @@ export function repository(value?: string | null) {
   if (value && /^[a-z0-9.-]+\/[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(value))
     return value.toLowerCase();
 }
-export function canRead(row: PullRow, wake?: Checks) {
+export function canRead(row: PullRow, wake?: Checks | null) {
   if (!hasChecks(wake)) return true; // Original manual read, validated by the host.
   return wake?.canReadPull === true && !row.foreign;
 }
@@ -101,7 +101,7 @@ export function canRead(row: PullRow, wake?: Checks) {
 export function pullRows(
   tasks: readonly CheckTask[],
   seen: readonly PullStatus[],
-  wake?: Checks,
+  wake?: Checks | null,
 ): PullRow[] {
   const here = repository(wake?.pullRepo);
   const rows: PullRow[] = [];

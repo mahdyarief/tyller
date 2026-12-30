@@ -35,8 +35,17 @@ export function ChatTitle(props: Around & { ready?: object }) {
       <Show when={props.ready}>
         <div class="relative z-1 order-last -mt-1 pointer-coarse:mt-1 flex min-w-0 basis-full gap-4 empty:hidden">
           <TaskWait session={props.session} wake={props.wake} />
-          <TaskPullRequest tasks={tasks(props)} seen={props.wake?.pulls ?? []} reminders={reminders(props)}
-            canAct={props.canAct} request={props.request} refresh={props.refresh} />
+          <TaskPullRequest
+            tasks={tasks(props)}
+            seen={props.wake?.pulls ?? []}
+            reminders={reminders(props)}
+            wake={props.wake}
+            context={props.session?.key}
+            space={props.session?.props.name}
+            canAct={props.canAct}
+            request={props.request}
+            refresh={props.refresh}
+          />
           <RunningWorkers session={props.session} />
         </div>
       </Show>

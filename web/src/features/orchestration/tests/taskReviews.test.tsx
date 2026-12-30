@@ -349,7 +349,6 @@ it("shows a snoozed task quietly and ends the snooze from More", async () => {
   }
 });
 
-
 it("ignores a merged PR and an unlinked reading before a still open PR", async () => {
   pending = [];
   const seen = { task: 2, state: "open", checks: "passed", head: "abc", at: 1 };
@@ -359,9 +358,14 @@ it("ignores a merged PR and an unlinked reading before a still open PR", async (
     { ...seen, link: "#12", number: 12 },
   ];
   mount({ links: ["#12", "#13"] });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Refresh pull request #12" }),
-  );
+  const refresh = await screen.findByRole("button", {
+    name: "Refresh pull request #12",
+  });
+  fireEvent.click(refresh);
+  fireEvent.click(refresh);
+  expect(
+    api.request.mock.calls.filter(([, action]) => action.kind === "readPull"),
+  ).toHaveLength(1);
   expect(api.request).toHaveBeenCalledWith(expect.anything(), {
     kind: "readPull",
     task: 2,
