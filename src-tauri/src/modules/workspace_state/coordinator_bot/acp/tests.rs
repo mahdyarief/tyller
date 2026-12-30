@@ -1,6 +1,9 @@
 use super::*;
 use std::process::Stdio;
 
+const ENGINE: ChatEngine = ChatEngine::OpenCode;
+const KILO_DEFAULT: &str = "kilo/kilo-auto/free";
+
 const WAIT: Duration = Duration::from_secs(3);
 pub(super) const FIXTURE: &str = r#"
 import json,os,sys
@@ -143,7 +146,7 @@ fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
 #[test]
 fn catalog_never_prompts_and_only_offers_public_models() {
     let dir = tempfile::tempdir().unwrap();
-    let rows = discover(command(&dir, "catalog")).unwrap();
+    let rows = probe(ENGINE, command(&dir, "catalog"), None, false).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, "opencode/example");
     assert!(!registry::models::valid(ChatEngine::Claude, &rows[0].id));
@@ -498,7 +501,7 @@ fn missing_image_capability_fails_before_session() {
 fn selected_model_probe_and_refusal_do_not_send_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let model = Some("opencode/example".to_owned());
-    let rows = discover_selected(ENGINE, command(&dir, "probe"), model.clone()).unwrap();
+    let rows = probe(ENGINE, command(&dir, "probe"), model.clone(), false).unwrap();
     assert_eq!(rows[0].efforts, ["low", "high"]);
     assert_eq!(rows[0].default_effort.as_deref(), Some("low"));
     let mut p = super::super::engine::Prompt::from("hello");

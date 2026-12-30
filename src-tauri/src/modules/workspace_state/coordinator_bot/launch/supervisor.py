@@ -83,7 +83,7 @@ def listen(name, handler):
 def arguments():
     args = sys.argv[1:]
     if acp:
-        if args != ['acp']:
+        if args[-1:] != ['acp']:
             sys.exit(2)
         return args
     if ENGINE == 'claude':
@@ -120,7 +120,10 @@ def command(confined, probe):
                     'DISABLE_AUTOUPDATER', 'DISABLE_ERROR_REPORTING'):
             env[key] = '1'
     args = ['--version'] if probe else arguments()
+    # The host names the rules by their place in the sandbox.
+    rules = root / 'rules'
     if not confined:
+        args = [arg.replace('/etc/tyller/', f'{rules}/') for arg in args]
         env.update(HOME=str(provider.parent), PATH=str(root), TMPDIR=str(root / 'tmp'))
         if not probe:
             (provider / login).symlink_to(pathlib.Path(PROFILE) / login)
@@ -145,12 +148,15 @@ def command(confined, probe):
                       (BINARY, '/bin/' + ENGINE), (provider if acp else PROFILE, '/private'),
                       (root / 'bridge', '/bridge'), (root / 'transport', '/transport')):
         cmd.extend(['--ro-bind', str(src), dest])
+    if rules.is_dir():  # The guard lets the engine read /etc, not a new root folder.
+        cmd.extend(['--ro-bind', str(rules), '/etc/tyller'])
     if ENGINE == 'codex':
         helper = pathlib.Path(BINARY).with_name('codex-code-mode-host')
         cmd.extend(['--ro-bind', str(helper), '/bin/codex-code-mode-host'])
     if acp:
         config = root / 'opencode.json'
-        config.write_text(json.dumps({
+        added = rules / 'config.json'
+        config.write_text(json.dumps((json.loads(added.read_text()) if added.exists() else {}) | {
             'permissions': [
                 {'action': '*', 'resource': '*', 'effect': 'deny'},
                 {'action': 'tyller_*', 'resource': '*', 'effect': 'allow'},

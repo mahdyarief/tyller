@@ -107,8 +107,7 @@ impl Host for AppHandle {
         }
         let mut input = engine::Prompt::from(job.input.as_str());
         if let Some(value) = &job.effort {
-            // Codex and ACP validate against the live turn handshake.
-            if matches!(job.engine, ChatEngine::Claude | ChatEngine::OpenClaude) {
+            if entry.checks_effort {
                 registry::models::validate_effort(
                     &job.context,
                     job.engine,

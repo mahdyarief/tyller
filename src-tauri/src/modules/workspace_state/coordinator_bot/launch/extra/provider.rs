@@ -1,11 +1,14 @@
 //! Read only the host's OpenClaude settings. A Space must never select the
 //! destination by planting a legacy .openclaude-profile.json in its cwd.
-use super::super::super::{registry::models, ChatModel};
+use super::super::super::{
+    registry::{self, models},
+    ChatModel,
+};
 use super::*;
 use serde_json::Value;
 use std::{io::Read, net::IpAddr, os::unix::fs::OpenOptionsExt};
 
-pub(super) struct Route {
+pub(in super::super) struct Route {
     base: tauri::Url,
     name: String,
     pub(super) model: String,
@@ -134,7 +137,7 @@ impl Route {
         })
     }
 
-    pub(super) fn stage(&self, root: &Path) -> io::Result<()> {
+    pub(in super::super) fn stage(&self, root: &Path) -> io::Result<()> {
         use std::io::Write;
         // Keep network authority out of the CLI environment file.
         fs::write(
@@ -225,7 +228,7 @@ fn config_dir() -> Option<PathBuf> {
 }
 
 // Every send uses a fresh route. Only the non-secret UI projection is cached.
-pub(super) fn active(home: &Path) -> Result<Option<Route>, ()> {
+pub(in super::super) fn active(home: &Path) -> Result<Option<Route>, ()> {
     load(home, config_dir())
 }
 
@@ -289,6 +292,8 @@ pub(super) fn summary(home: &Path) -> View {
     let mut slot = CACHE.lock().map_err(|_| ())?;
     cached(home, config_dir(), &mut slot)
 }
+
+pub(in super::super::super) static ROUTE: registry::Route = registry::Route { label, model };
 
 pub(in super::super::super) fn model() -> Result<Option<ChatModel>, ()> {
     Ok(

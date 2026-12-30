@@ -265,16 +265,7 @@ impl ImageSupport {
     }
 
     pub(super) fn resolve(engine: ChatEngine, model: Option<&str>, rows: &[ChatModel]) -> Self {
-        if !matches!(
-            engine,
-            ChatEngine::Codex
-                | ChatEngine::Claude
-                | ChatEngine::OpenClaude
-                | ChatEngine::Kilo
-                | ChatEngine::Antigravity
-                | ChatEngine::CommandCode
-                | ChatEngine::OpenCode
-        ) {
+        if !engine.entry().is_some_and(|e| e.images) {
             return Self::Unsupported;
         }
         rows.iter()

@@ -248,10 +248,9 @@ impl Writer {
                 };
                 let label = entry.label.to_owned();
                 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-                let label = if id == ChatEngine::OpenClaude && catalog.contains(&id) {
-                    launch::extra::provider::label(policy.as_ref().is_some_and(|p| p.full))
-                } else {
-                    label
+                let label = match entry.route.filter(|_| catalog.contains(&id)) {
+                    Some(route) => (route.label)(policy.as_ref().is_some_and(|p| p.full)),
+                    None => label,
                 };
                 ChatAgent {
                     id,

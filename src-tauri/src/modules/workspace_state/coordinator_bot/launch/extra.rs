@@ -20,6 +20,8 @@ pub(in super::super) static OPENCLAUDE: Spec = Spec {
     version: "0.39.3-by-rayss (OpenClaude)",
     digest: "a1fe8ecc240253eb4169f5ae12b3a46a422d78a3fb236fe3dc1dbd9cedf152c0",
     helper: false,
+    bare: false,
+    mounts: Some(&OPEN),
     audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
@@ -29,12 +31,16 @@ pub(in super::super) static KILO: Spec = Spec {
     version: "7.11.3",
     digest: "23e078201700e502e50d4662fcdb56ffb495dd0b6a378d8db561573542cdad0b",
     helper: false,
+    bare: false,
+    mounts: Some(&KILO_MOUNTS),
     audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
 static KILO_MOUNTS: Mounts = Mounts {
     package: None,
     login: None,
+    copied: true,
+    packed: false,
     changed: AtomicBool::new(false),
 };
 pub(in super::super) static ANTIGRAVITY: Spec = Spec {
@@ -42,12 +48,16 @@ pub(in super::super) static ANTIGRAVITY: Spec = Spec {
     version: "1.6.4",
     digest: "043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9",
     helper: false,
+    bare: false,
+    mounts: Some(&ANTIGRAVITY_MOUNTS),
     audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
 static ANTIGRAVITY_MOUNTS: Mounts = Mounts {
     package: None,
     login: Some(".gemini/antigravity-cli/antigravity-oauth-token"),
+    copied: false,
+    packed: false,
     changed: AtomicBool::new(false),
 };
 pub(in super::super) static COMMANDCODE: Spec = Spec {
@@ -55,43 +65,47 @@ pub(in super::super) static COMMANDCODE: Spec = Spec {
     version: "1.100.3",
     digest: "d6e3b49e52c457fad95969f71c002e87f39c354647a9648cedf43f99eca555c4",
     helper: false,
+    bare: false,
+    mounts: Some(&COMMANDCODE_MOUNTS),
     audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
 static COMMANDCODE_MOUNTS: Mounts = Mounts {
     package: Some(".local/lib/node_modules/command-code"),
     login: Some(".commandcode/auth.json"),
+    copied: false,
+    packed: false,
     changed: AtomicBool::new(false),
 };
 pub(super) struct Mounts {
     package: Option<&'static str>,
     login: Option<&'static str>,
+    /// Its program is group-writable: only a verified private copy runs.
+    pub(super) copied: bool,
+    /// The same for its package.
+    packed: bool,
     changed: AtomicBool,
 }
 static OPEN: Mounts = Mounts {
     package: Some(".local/lib/node_modules/@rayss-dev/openclaude"),
     login: Some(".openclaude/.credentials.json"),
+    copied: false,
+    packed: true,
     changed: AtomicBool::new(false),
 };
 
 pub(super) fn mounts(engine: ChatEngine) -> Option<&'static Mounts> {
-    match engine {
-        ChatEngine::Kilo => Some(&KILO_MOUNTS),
-        ChatEngine::Antigravity => Some(&ANTIGRAVITY_MOUNTS),
-        ChatEngine::CommandCode => Some(&COMMANDCODE_MOUNTS),
-        ChatEngine::OpenClaude => Some(&OPEN),
-        _ => None,
-    }
+    engine.entry()?.profile?.mounts
 }
 
 // npm installs this executable group-writable. Only a verified private
 // snapshot is ever mounted into the sandbox, even for a version probe.
 pub(super) fn private_binary(p: &Profile, root: &Path) -> io::Result<PathBuf> {
-    let path = root.join("kilo");
+    let path = root.join("program");
     fs::copy(&p.binary, &path)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o500))?;
     if !Profile::matches(&path, &p.digest) {
-        if let Some(m) = mounts(p.engine) {
+        if let Some(m) = p.spec.mounts {
             m.mark_changed()
         }
         return Err(io::ErrorKind::InvalidData.into());
@@ -131,9 +145,9 @@ impl Mounts {
         self.changed.store(true, Ordering::Relaxed);
     }
     pub(super) fn verify(&self, p: &Profile) -> bool {
-        // OpenClaude is verified on the private copy inside stage().
+        // A packed one is verified on the private copy inside stage().
         let ok = match self.package {
-            Some(path) if p.engine == ChatEngine::OpenClaude => {
+            Some(path) if self.packed => {
                 let package = p.profile.join(path);
                 package.canonicalize().is_ok_and(|path| path == package)
                     && package.is_dir()
@@ -145,7 +159,7 @@ impl Mounts {
             Some(pkg) => {
                 fingerprint(&p.binary, &p.profile.join(pkg)).is_ok_and(|hash| hash == p.digest)
             }
-            None if p.engine == ChatEngine::Kilo => {
+            None if self.copied => {
                 p.binary
                     .symlink_metadata()
                     .is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0)
@@ -161,7 +175,7 @@ impl Mounts {
     pub(super) fn script(&self, profile: &Profile) -> io::Result<String> {
         let home = &profile.profile;
         let mut package = self.package.map(|p| home.join(p)).unwrap_or_default();
-        if profile.engine == ChatEngine::OpenClaude {
+        if self.packed {
             package = package::get(profile, &package).inspect_err(|_| self.mark_changed())?;
         }
         let base = include_str!("supervisor.py");
@@ -190,7 +204,8 @@ pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
             return ChatReason::InstallChanged;
         }
         if let Some(profile) = Profile::installed(engine) {
-            if engine == ChatEngine::OpenClaude && provider::summary(&profile.profile).is_err() {
+            let route = engine.entry().and_then(|e| e.route);
+            if route.is_some_and(|r| (r.model)().is_err()) {
                 return ChatReason::SettingsUnavailable;
             }
             if profile.binary.is_file() && !m.login_ok(&profile.profile) {

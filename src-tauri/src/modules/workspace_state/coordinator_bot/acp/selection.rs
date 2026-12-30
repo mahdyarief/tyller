@@ -6,8 +6,6 @@ pub(super) fn model_config(result: &Value) -> Result<&Value, String> {
         .ok_or_else(|| STALE.into())
 }
 
-pub(super) const KILO_DEFAULT: &str = "kilo/kilo-auto/free";
-
 #[cfg(test)]
 pub(super) fn catalog(
     engine: ChatEngine,
@@ -26,23 +24,19 @@ fn catalog_for(
     let inputs = if full {
         Default::default()
     } else {
-        commandcode::Inputs::load(engine, cwd)
+        commandcode::Inputs::load(cwd)
     };
     let options = config["options"].as_array().ok_or(STALE)?;
     // Every isolated launch gets a fresh host-only catalogue, including queued turns.
-    let free = if !full && engine == ChatEngine::Kilo {
+    let gateway = traits(engine).gateway.as_ref();
+    let free = if let Some(gateway) = gateway.filter(|_| !full) {
         let root = std::path::Path::new(cwd).parent().ok_or(STALE)?;
-        let bytes = std::fs::read(root.join("kilo-free.json")).map_err(|_| STALE)?;
+        let bytes = std::fs::read(root.join(gateway.free)).map_err(|_| STALE)?;
         serde_json::from_slice::<std::collections::HashSet<String>>(&bytes).map_err(|_| STALE)?
     } else {
         Default::default()
     };
-    let limit = if matches!(engine, ChatEngine::Kilo | ChatEngine::CommandCode) {
-        options.len()
-    } else {
-        100
-    };
-    for option in options.iter().take(limit) {
+    for option in options {
         if rows.len() == 150 {
             break;
         }
@@ -52,7 +46,7 @@ fn catalog_for(
         else {
             continue;
         };
-        if !full && engine == ChatEngine::Kilo && !free.contains(id) {
+        if !full && gateway.is_some() && !free.contains(id) {
             continue;
         }
         if !rows.iter().any(|m: &ChatModel| m.id == id) {
@@ -61,10 +55,9 @@ fn catalog_for(
                 efforts: vec![],
                 default_effort: None,
                 images: inputs.support(id, option),
-                default_model: if engine == ChatEngine::Kilo {
-                    id == KILO_DEFAULT
-                } else {
-                    config["currentValue"] == id
+                default_model: match gateway {
+                    Some(gateway) => id == gateway.default_model,
+                    None => config["currentValue"] == id,
                 },
                 id: id.into(),
                 label: id
@@ -98,12 +91,9 @@ impl Session {
         let id = self
             .model
             .as_deref()
-            .or_else(|| {
-                if self.engine == ChatEngine::Kilo {
-                    Some(KILO_DEFAULT)
-                } else {
-                    config["currentValue"].as_str()
-                }
+            .or_else(|| match &traits(self.engine).gateway {
+                Some(gateway) => Some(gateway.default_model),
+                None => config["currentValue"].as_str(),
             })
             .ok_or(STALE)?;
         if !self.models.iter().any(|m| m.id == id) {

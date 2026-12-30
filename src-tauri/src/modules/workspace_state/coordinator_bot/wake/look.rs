@@ -77,10 +77,7 @@ pub(super) struct Ticket {
 /// Only these adapters start with an empty tool list and end the turn on any
 /// tool use. ACP agents choose their own tools, so they cannot promise it.
 fn isolated(engine: ChatEngine) -> bool {
-    matches!(
-        engine,
-        ChatEngine::Codex | ChatEngine::Claude | ChatEngine::OpenClaude
-    )
+    engine.entry().is_some_and(|e| e.isolated)
 }
 
 fn clean(text: &str, max: usize, lines: bool) -> Option<String> {

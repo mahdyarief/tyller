@@ -5,6 +5,16 @@ use std::{collections::VecDeque, time::Duration};
 pub(in super::super) const ENTRY: Entry = Entry {
     id: ChatEngine::new("test-agent"),
     label: "Fixture",
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    program: "test-agent",
+    #[cfg(unix)]
+    instructions: Some(&instructions::Slot::File("--rules-file")),
+    isolated: false,
+    checks_effort: false,
+    images: false,
+    model_id: models::safe,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    route: None,
     available: || true,
     catalog: |_| Ok(((PathBuf::from("fixture"), "1"), models)),
     adapter: |r| {
@@ -34,7 +44,11 @@ pub(in super::super) const ENTRY: Entry = Entry {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     profile: None,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    discover: |_| models(ChatEngine::new("test-agent")),
+    discover: |engine, _, _, _| models(engine),
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    full: acp::full,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    acp: None,
     #[cfg(unix)]
     failure: |_| "engine_failed".into(),
 };

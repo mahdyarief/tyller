@@ -78,6 +78,16 @@ assert cmd[-2:]==['acp','--pure'] and '--proc' in cmd
 config=json.loads(cmd[cmd.index('KILO_CONFIG_CONTENT')+1])
 assert config==dict(permission={'*':'deny','tyller_*':'allow'},enabled_providers=['kilo'])
 assert endpoints=={b'ai-gateway.kilo.ai:443'}
+with tempfile.TemporaryDirectory() as d, patch('http.client.HTTPSConnection'):
+    root=pathlib.Path(d)
+    (root/'rules').mkdir()
+    # The host's part may add an agent, never loosen what this profile sets.
+    (root/'rules/config.json').write_text(json.dumps(dict(agent=dict(tyller=dict(mode='primary')),permission={'*':'allow'})))
+    cmd,_=command(True,False)
+    config=json.loads(cmd[cmd.index('KILO_CONFIG_CONTENT')+1])
+    assert config==dict(agent=dict(tyller=dict(mode='primary')),permission={'*':'deny','tyller_*':'allow'},enabled_providers=['kilo'])
+    i=cmd.index('/etc/tyller')
+    assert cmd[i-2:i]==['--ro-bind',str(root/'rules')]
 import tempfile
 with tempfile.TemporaryDirectory() as d:
     root=pathlib.Path(d)
@@ -101,7 +111,9 @@ with tempfile.TemporaryDirectory() as d:
     cmd,_=command(True,False)
     assert cmd[-2:]==['/bin/pkg/dist/index.mjs','acp']
     (root/'rules').mkdir()
+    sys.argv=['supervisor','--mod','/etc/tyller/rules.mjs','acp']
     with_rules,_=command(True,False)
+    sys.argv=['supervisor','acp']
     assert with_rules[-4:]==['/bin/pkg/dist/index.mjs','--mod','/etc/tyller/rules.mjs','acp']
     i=with_rules.index('/etc/tyller')
     assert with_rules[i-2:i]==['--ro-bind',str(root/'rules')]
@@ -145,6 +157,8 @@ fn missing_login_and_changed_install_fail_closed_for_each_layout() {
     ] {
         let layout = mounts(engine).unwrap();
         let local = Mounts {
+            copied: false,
+            packed: false,
             package: layout.package,
             login: layout.login,
             changed: AtomicBool::new(false),

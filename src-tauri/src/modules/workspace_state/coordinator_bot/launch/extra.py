@@ -158,12 +158,12 @@ def command(confined, probe):
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         env[key] = proxy
     env['NO_PROXY'] = '127.0.0.1,localhost'
+    rules = root / 'rules'
     if ENGINE == 'commandcode':
-        if not probe and args != ['acp']:
+        if not probe and args[-1:] != ['acp']:
             sys.exit(2)
         env['NODE_USE_ENV_PROXY'] = '1'
-        rules = [] if probe or not (root / 'rules').is_dir() else ['--mod', '/etc/tyller/rules.mjs']
-        args = ['/bin/pkg/dist/index.mjs', *rules, '--version' if probe else 'acp']
+        args = ['/bin/pkg/dist/index.mjs', *(['--version'] if probe else args)]
     elif ENGINE == 'antigravity':
         if not probe and args != ['acp']:
             sys.exit(2)
@@ -176,7 +176,8 @@ def command(confined, probe):
             sys.exit(2)
         if not probe:
             (root / 'kilo-free.json').write_text(json.dumps(kilo_catalog()))
-        env['KILO_CONFIG_CONTENT'] = json.dumps({
+        added = rules / 'config.json'
+        env['KILO_CONFIG_CONTENT'] = json.dumps((json.loads(added.read_text()) if added.exists() else {}) | {
             'permission': {'*': 'deny', 'tyller_*': 'allow'},
             'enabled_providers': ['kilo'],
         })
@@ -208,6 +209,8 @@ def command(confined, probe):
                       (BINARY, binary), (provider, '/private'),
                       (root / 'bridge', '/bridge'), (root / 'transport', '/transport')):
         cmd.extend(['--ro-bind', str(src), dest])
+    if rules.is_dir():  # The guard lets the engine read /etc, not a new root folder.
+        cmd.extend(['--ro-bind', str(rules), '/etc/tyller'])
     if ENGINE == 'kilo':
         cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'])
     if ENGINE == 'antigravity':
@@ -232,8 +235,6 @@ def command(confined, probe):
         user = root / 'config.json'
         user.write_text(json.dumps({'imageVisionEnabled': False, 'tasteLearning': False}))
         cmd.extend(['--ro-bind', str(user), '/home/test/.commandcode/config.json'])
-        if rules:  # The guard lets the engine read /etc, not a new root folder.
-            cmd.extend(['--ro-bind', str(root / 'rules'), '/etc/tyller'])
         if not probe:
             (root / 'commandcode-images.json').write_text(json.dumps(commandcode_inputs(PACKAGE)))
         config.write_text(json.dumps({'tasteLearning': False, 'permissions': {

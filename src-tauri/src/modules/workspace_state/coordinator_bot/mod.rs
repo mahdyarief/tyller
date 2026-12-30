@@ -22,6 +22,12 @@ mod effort;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod full;
 pub(crate) mod image_ipc;
+#[cfg(unix)]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code, reason = "Only Linux has ACP engines and Full access")
+)]
+mod instructions;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
 mod memory;

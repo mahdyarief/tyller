@@ -19,7 +19,7 @@ const ERROR: &str = "engine_unavailable";
 // Audit the launch flags together with the pinned code-mode helper.
 fn verified_supervisor(script: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(script))
-        == "c5c4e569383d26e2a4932f0e0f86d4556a59507c6b2a73ce0818a577d9a6802b"
+        == "cc683210d9d28f799ce1c5af2d4827dbd859a204a0739e37655b85cc67978afe"
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +40,9 @@ pub(super) struct Spec {
     version: &'static str,
     digest: &'static str,
     helper: bool,
+    /// The verified build may also run without the sandbox.
+    bare: bool,
+    mounts: Option<&'static extra::Mounts>,
     audit: fn() -> bool,
     cache: OnceLock<Probe>,
 }
@@ -49,6 +52,8 @@ pub(super) static CODEX: Spec = Spec {
     version: "codex-cli 0.180.0",
     digest: "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
     helper: true,
+    bare: true,
+    mounts: None,
     audit: || verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
@@ -57,6 +62,8 @@ pub(super) static CLAUDE: Spec = Spec {
     version: "2.1.358 (Claude Code)",
     digest: "b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5",
     helper: false,
+    bare: true,
+    mounts: None,
     audit: || verified_flags(claude::process::FLAGS),
     cache: OnceLock::new(),
 };
@@ -66,6 +73,8 @@ pub(super) static OPENCODE: Spec = Spec {
     version: "opencode v2.6.7",
     digest: "e92f7128630d206bd32ae5a8e9adfed106b1c97082ffdc591e742ae6a396d34f",
     helper: false,
+    bare: false,
+    mounts: None,
     audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
@@ -76,6 +85,7 @@ pub(super) fn acp(engine: ChatEngine) -> impl codex::IsolatedLauncher {
 
 struct Profile {
     engine: ChatEngine,
+    spec: &'static Spec,
     binary: PathBuf,
     profile: PathBuf,
     version: &'static str,
@@ -95,7 +105,7 @@ fn resolve(engine: ChatEngine, native: PathBuf) -> PathBuf {
     else {
         return native;
     };
-    if engine == ChatEngine::Codex && path.ends_with("bin/codex.js") {
+    if path.ends_with("bin/codex.js") {
         if let Some(package) = path.parent().and_then(std::path::Path::parent) {
             return package.join(
                 "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
@@ -114,12 +124,13 @@ impl Profile {
         let home = dirs::home_dir()?;
         Some(Self {
             engine,
-            binary: if extra::mounts(engine).is_some() {
+            spec,
+            binary: if spec.mounts.is_some() {
                 home.join(spec.program)
             } else {
                 resolve(engine, home.join(spec.program))
             },
-            profile: if extra::mounts(engine).is_some() {
+            profile: if spec.mounts.is_some() {
                 home
             } else {
                 home.join(format!(".{}", engine.id()))
@@ -132,10 +143,10 @@ impl Profile {
     }
 
     fn verify(&self) -> bool {
-        if let Some(m) = extra::mounts(self.engine) {
+        if let Some(m) = self.spec.mounts {
             return m.verify(self);
         }
-        if self.engine == ChatEngine::Codex {
+        if self.spec.helper {
             let Ok(binary) = self.binary.canonicalize() else {
                 return false;
             };
@@ -186,7 +197,7 @@ impl Profile {
             "#!/usr/bin/python3 -I\nENGINE, BINARY, PROFILE, VERSION, MODE = {}\n",
             serde_json::to_string(&(
                 self.engine.id(),
-                if self.engine == ChatEngine::Kilo {
+                if self.spec.mounts.is_some_and(|m| m.copied) {
                     extra::private_binary(self, root)?
                 } else {
                     self.binary.canonicalize()?
@@ -199,7 +210,7 @@ impl Profile {
         let path = executable(
             "supervisor",
             (header
-                + &match extra::mounts(self.engine) {
+                + &match self.spec.mounts {
                     Some(m) => m.script(self)?,
                     None => include_str!("supervisor.py").into(),
                 })
@@ -225,9 +236,7 @@ impl Profile {
             .ok()?;
         match result.code()? {
             0 => Some(Mode::Confined),
-            10 if extra::mounts(self.engine).is_none() && self.engine != ChatEngine::OpenCode => {
-                Some(Mode::Cli)
-            }
+            10 if self.spec.bare => Some(Mode::Cli),
             _ => None,
         }
     }
@@ -273,7 +282,7 @@ fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
     let cache = &spec.cache;
     crate::modules::lsp::resolve_binary_in("/usr/bin/python3", None)?;
     let profile = Profile::installed(engine)?;
-    if let Some(m) = extra::mounts(engine) {
+    if let Some(m) = spec.mounts {
         if !m.ready(&profile.profile) {
             return None;
         }
@@ -319,10 +328,7 @@ pub(super) fn discover_selected(
         .map_err(|_| ERROR)?;
     let mut cmd = Command::new(program);
     cmd.current_dir(dir.path().join("work")).env_clear();
-    if let Some(id) = model {
-        return super::acp::discover_selected(engine, cmd, Some(id.into()));
-    }
-    (engine.entry().ok_or(ERROR)?.discover)(cmd)
+    (engine.entry().ok_or(ERROR)?.discover)(engine, cmd, model.map(str::to_string), false)
 }
 
 pub(super) fn cli_only(engine: ChatEngine) -> bool {

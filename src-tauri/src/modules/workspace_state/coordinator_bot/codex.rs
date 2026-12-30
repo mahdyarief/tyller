@@ -74,3 +74,15 @@ impl Adapter for Codex {
         }
     }
 }
+
+/// The rules go into `developerInstructions` of `thread/start`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(super) fn full(mut l: super::full::Launch) -> Result<Box<dyn Stream>, String> {
+    l.cmd.arg("app-server");
+    let chat_only = l.bridge.is_none();
+    let mut io = process::Transport::owned(l.cmd)?;
+    io.bridge = Some((l.bridge, l.dir));
+    Ok(Box::new(protocol::Session::open(
+        io, chat_only, l.model, l.context, l.input,
+    )?))
+}

@@ -1,16 +1,20 @@
-use super::super::{ChatEngine, ImageSupport};
+//! CommandCode has no field for developer instructions. Its mods can extend the
+//! system prompt.
+#[cfg(test)]
+use super::super::ChatEngine;
+use super::super::{instructions::Slot, ImageSupport};
 use serde_json::Value;
 use std::{collections::HashMap, path::Path};
+
+pub(in super::super) static SLOT: Slot = Slot::Module("--mod", include_str!("commandcode.mjs"));
+pub(in super::super) static TRAITS: super::Traits = super::PLAIN;
 
 #[derive(Default)]
 pub(super) struct Inputs(HashMap<String, bool>);
 
 impl Inputs {
-    pub(super) fn load(engine: ChatEngine, cwd: &str) -> Self {
-        if engine != ChatEngine::CommandCode {
-            return Self::default();
-        }
-        // The pinned supervisor writes this outside the mounted workspace.
+    pub(super) fn load(cwd: &str) -> Self {
+        // Only this engine's supervisor writes it, outside the mounted workspace.
         let rows = Path::new(cwd)
             .parent()
             .and_then(|root| std::fs::read(root.join("commandcode-images.json")).ok())

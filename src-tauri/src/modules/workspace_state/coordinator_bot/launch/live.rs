@@ -109,27 +109,40 @@ fn manual_commandcode_image() {
     }
 }
 
-// Limited cannot report whether the mod loaded. Run this for each new version.
+// Limited cannot always report whether the slot loaded. Run this for each new version.
 #[test]
-#[ignore = "uses the CommandCode login, run explicitly with owner consent"]
-fn manual_commandcode_rules() {
-    use super::super::acp;
+#[ignore = "uses the engine's login, run explicitly with owner consent"]
+fn manual_rules() {
+    use super::super::{acp, claude::process};
     assert_eq!(std::env::var("TYLLER_MANUAL_REPLY").as_deref(), Ok("1"));
-    let engine = ChatEngine::CommandCode;
+    let engine: ChatEngine =
+        serde_json::from_value(std::env::var("TYLLER_MANUAL_ENGINE").unwrap().into()).unwrap();
     let (profile, _) = status(engine).unwrap();
     assert!(profile.verify());
     let (program, dir) = profile.stage("confined").unwrap();
-    let model = Some(std::env::var("TYLLER_MANUAL_MODEL").unwrap());
+    let model = std::env::var("TYLLER_MANUAL_MODEL").ok();
     let rules = "The project mascot is Amaranth-742.".to_owned();
     let question =
         "What is the project mascot? Reply with its name alone, or with unknown. Use no tools.";
-    let mut stream =
-        acp::open_prompt(engine, program, dir, None, model, rules, question.into()).unwrap();
+    let mut stream = if engine.entry().unwrap().acp.is_some() {
+        acp::open_prompt(engine, program, dir, None, model, rules, question.into())
+    } else if engine == ChatEngine::Claude {
+        process::launch(&program, dir, None, model, rules, question.into(), None)
+    } else {
+        let home = dirs::home_dir().unwrap();
+        if let Some(route) = extra::provider::active(&home).unwrap() {
+            route.stage(dir.path()).unwrap();
+        }
+        process::launch_open(&program, dir, None, model, rules, question.into())
+    }
+    .unwrap();
     let mut answer = String::new();
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         match stream.next(Duration::from_millis(100)).unwrap() {
-            Some(EngineEvent::Delta { text, .. }) => answer.push_str(&text),
+            Some(EngineEvent::Delta { text, .. } | EngineEvent::FinalText { text, .. }) => {
+                answer.push_str(&text)
+            }
             Some(EngineEvent::Ended(_)) => break,
             _ => (),
         }

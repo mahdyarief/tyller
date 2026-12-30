@@ -17,40 +17,43 @@ struct Cached {
 static CACHE: LazyLock<Vec<Mutex<Option<Cached>>>> =
     LazyLock::new(|| entries().map(|_| Mutex::new(None)).collect());
 
-fn safe(id: &str) -> bool {
+pub(super) fn safe(id: &str) -> bool {
     crate::modules::agent_adapters::valid_model(id)
         && id.as_bytes()[0].is_ascii_alphanumeric()
         && !id.contains("..")
         && !id.contains(['/', ':'])
 }
 
+/// Syntax only. The ACP adapter intersects these IDs with the gateway's free set.
+pub(super) fn kilo_id(id: &str) -> bool {
+    id.len() <= 64
+        && id
+            .strip_prefix("kilo/")
+            .and_then(|name| name.split_once('/'))
+            .is_some_and(|(provider, model)| {
+                safe(provider) && safe(model.strip_suffix(":free").unwrap_or(model))
+            })
+}
+pub(super) fn routed_id(id: &str) -> bool {
+    id.len() <= 64 && id.split(['/', ':']).all(safe)
+}
+/// The bundled catalogue uses both bare names and provider/model.
+pub(super) fn commandcode_id(id: &str) -> bool {
+    let name = id.strip_suffix(":free").unwrap_or(id);
+    id.len() <= 64
+        && name.split_once('/').map_or_else(
+            || safe(name),
+            |(provider, model)| safe(provider) && safe(model),
+        )
+}
+pub(super) fn opencode_id(id: &str) -> bool {
+    id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe)
+}
+
 pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
-    // Syntax only. The ACP adapter intersects these IDs with the gateway's free set.
-    if engine == ChatEngine::Kilo {
-        return id.len() <= 64
-            && id
-                .strip_prefix("kilo/")
-                .and_then(|name| name.split_once('/'))
-                .is_some_and(|(provider, model)| {
-                    safe(provider) && safe(model.strip_suffix(":free").unwrap_or(model))
-                });
-    }
-    if engine == ChatEngine::OpenClaude {
-        return id.len() <= 64 && id.split(['/', ':']).all(safe);
-    }
-    if engine == ChatEngine::CommandCode {
-        // The bundled catalogue uses both bare names and provider/model.
-        let name = id.strip_suffix(":free").unwrap_or(id);
-        return id.len() <= 64
-            && name.split_once('/').map_or_else(
-                || safe(name),
-                |(provider, model)| safe(provider) && safe(model),
-            );
-    }
-    if engine == ChatEngine::OpenCode {
-        return id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe);
-    }
-    safe(id)
+    (engine
+        .entry()
+        .map_or(safe as fn(&str) -> bool, |e| e.model_id))(id)
 }
 
 pub(super) type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
@@ -86,8 +89,8 @@ pub(in super::super) fn list(
     let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
     let (key, probe) = discover(c, engine)?;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if engine == ChatEngine::OpenClaude {
-        if let Some(rows) = active_provider(key.1 == "full", launch::extra::provider::model())? {
+    if let Some(route) = engine.entry().and_then(|e| e.route) {
+        if let Some(rows) = active_provider(key.1 == "full", (route.model)())? {
             *slot = None;
             return Ok(rows);
         }
@@ -144,8 +147,8 @@ pub(in super::super) fn image_support(
 }
 fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if engine == ChatEngine::OpenClaude {
-        match active_provider(access::full(c), launch::extra::provider::model()) {
+    if let Some(route) = engine.entry().and_then(|e| e.route) {
+        match active_provider(access::full(c), (route.model)()) {
             Ok(Some(rows)) => return filter(c, engine, rows).unwrap_or_default(),
             Err(_) => return vec![],
             Ok(None) => {}

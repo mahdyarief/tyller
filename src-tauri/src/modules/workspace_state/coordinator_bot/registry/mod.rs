@@ -66,9 +66,36 @@ impl<'de> Deserialize<'de> for ChatEngine {
     }
 }
 
+/// The engine, its prepared command, one model to look at and Full access.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+type ModelProbe =
+    fn(ChatEngine, std::process::Command, Option<String>, bool) -> Result<Vec<ChatModel>, String>;
+
+/// A CLI that sends every turn to the provider its owner chose there.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(super) struct Route {
+    /// The engine's name with that provider. The argument is Full access.
+    pub label: fn(bool) -> String,
+    pub model: fn() -> Result<Option<ChatModel>, ()>,
+}
+
 pub(super) struct Entry {
     pub id: ChatEngine,
     pub label: &'static str,
+    /// Its command, looked up on the PATH in Full.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub program: &'static str,
+    /// How it takes Tyller's rules. None: in the owner's message.
+    #[cfg(unix)]
+    pub instructions: Option<&'static instructions::Slot>,
+    /// It can start with an empty tool list and end the turn on any tool use.
+    pub isolated: bool,
+    /// The host checks an effort before the turn. The rest check it in their handshake.
+    pub checks_effort: bool,
+    pub images: bool,
+    pub model_id: fn(&str) -> bool,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub route: Option<&'static Route>,
     pub available: fn() -> bool,
     catalog: fn(ChatEngine) -> Result<(models::Key, models::Discover), String>,
     pub adapter: fn(engine::Request) -> Result<Box<dyn engine::Stream>, String>,
@@ -80,17 +107,33 @@ pub(super) struct Entry {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     pub profile: Option<&'static launch::Spec>,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    pub discover: fn(std::process::Command) -> Result<Vec<ChatModel>, String>,
+    pub discover: ModelProbe,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub full: fn(full::Launch) -> Result<Box<dyn engine::Stream>, String>,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub acp: Option<&'static acp::Traits>,
     #[cfg(unix)]
     pub failure: fn(&serde_json::Value) -> String,
 }
 
 pub(super) const DEFAULT: ChatEngine = ChatEngine::Codex;
 macro_rules! acp_entry {
-    ($name:ident, $label:literal, $id:literal, $spec:ident) => {
+    ($name:ident, $label:literal, $id:literal, $program:literal, $module:ident, $model:ident, $spec:expr) => {
         Entry {
             id: ChatEngine::$name,
             label: $label,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            program: $program,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            instructions: Some(&acp::$module::SLOT),
+            #[cfg(all(unix, not(all(target_os = "linux", target_arch = "x86_64"))))]
+            instructions: None,
+            isolated: false,
+            checks_effort: false,
+            images: true,
+            model_id: models::$model,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            route: None,
             catalog: models::native,
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             available: || launch::extra::available(ChatEngine::$name),
@@ -105,9 +148,13 @@ macro_rules! acp_entry {
             stream: true,
             destination: $id,
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-            profile: Some(&launch::extra::$spec),
+            profile: Some(&$spec),
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-            discover: |cmd| acp::discover_for(ChatEngine::$name, cmd),
+            discover: acp::probe,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            full: acp::full,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            acp: Some(&acp::$module::TRAITS),
             #[cfg(unix)]
             failure: acp_failure,
         }
@@ -117,6 +164,16 @@ static ENTRIES: &[Entry] = &[
     Entry {
         id: ChatEngine::Codex,
         label: "Codex",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        program: "codex",
+        #[cfg(unix)]
+        instructions: Some(&instructions::Slot::Field),
+        isolated: true,
+        checks_effort: false,
+        images: true,
+        model_id: models::safe,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        route: None,
         catalog: models::native,
         available: || codex::Codex.available(),
         adapter: |r| engine::native(&codex::Codex, r),
@@ -127,13 +184,27 @@ static ENTRIES: &[Entry] = &[
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         profile: Some(&launch::CODEX),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        discover: models::codex,
+        discover: |_, cmd, _, _| models::codex(cmd),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        full: codex::full,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        acp: None,
         #[cfg(unix)]
         failure: codex_failure,
     },
     Entry {
         id: ChatEngine::Claude,
         label: "Claude Code",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        program: "claude",
+        #[cfg(unix)]
+        instructions: Some(&claude::process::SLOT),
+        isolated: true,
+        checks_effort: true,
+        images: true,
+        model_id: models::safe,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        route: None,
         catalog: models::native,
         available: || claude::Claude.available(),
         adapter: |r| engine::native(&claude::Claude, r),
@@ -144,39 +215,63 @@ static ENTRIES: &[Entry] = &[
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         profile: Some(&launch::CLAUDE),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        discover: models::claude,
+        discover: |_, cmd, _, _| models::claude(cmd),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        full: claude::process::full,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        acp: None,
         #[cfg(unix)]
         failure: claude_failure,
     },
-    Entry {
-        id: ChatEngine::OpenCode,
-        label: "OpenCode",
-        catalog: models::native,
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        available: acp::available,
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        available: || false,
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        adapter: acp::start,
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        adapter: |_| Err("engine_unavailable".into()),
-        resume: false,
-        tools: true,
-        stream: true,
-        destination: "opencode",
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        profile: Some(&launch::OPENCODE),
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        discover: acp::discover,
-        #[cfg(unix)]
-        failure: acp_failure,
-    },
-    acp_entry!(Kilo, "Kilo Code", "kilo", KILO),
-    acp_entry!(Antigravity, "Antigravity (agy)", "antigravity", ANTIGRAVITY),
-    acp_entry!(CommandCode, "CommandCode", "commandcode", COMMANDCODE),
+    acp_entry!(
+        OpenCode,
+        "OpenCode",
+        "opencode",
+        "opencode",
+        opencode,
+        opencode_id,
+        launch::OPENCODE
+    ),
+    acp_entry!(
+        Kilo,
+        "Kilo Code",
+        "kilo",
+        "kilo",
+        kilo,
+        kilo_id,
+        launch::extra::KILO
+    ),
+    acp_entry!(
+        Antigravity,
+        "Antigravity (agy)",
+        "antigravity",
+        "agy",
+        antigravity,
+        safe,
+        launch::extra::ANTIGRAVITY
+    ),
+    acp_entry!(
+        CommandCode,
+        "CommandCode",
+        "commandcode",
+        "commandcode",
+        commandcode,
+        commandcode_id,
+        launch::extra::COMMANDCODE
+    ),
     Entry {
         id: ChatEngine::OpenClaude,
         label: "OpenClaude",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        program: "openclaude",
+        #[cfg(unix)]
+        instructions: Some(&claude::process::SLOT),
+        isolated: true,
+        checks_effort: true,
+        images: true,
+        model_id: models::routed_id,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        route: Some(&launch::extra::provider::ROUTE),
         catalog: models::native,
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         available: || launch::extra::available(ChatEngine::OpenClaude),
@@ -193,7 +288,11 @@ static ENTRIES: &[Entry] = &[
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         profile: Some(&launch::extra::OPENCLAUDE),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        discover: models::openclaude,
+        discover: |_, cmd, _, _| models::openclaude(cmd),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        full: claude::process::full,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        acp: None,
         #[cfg(unix)]
         failure: claude_failure,
     },
