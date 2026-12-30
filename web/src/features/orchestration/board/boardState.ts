@@ -54,11 +54,18 @@ export type BoardView = {
 export type ListView = { limit: number; top: number };
 
 /** These say what became of the worker. The person has nothing to decide. */
-const TOLD: readonly Attention[] = ["review", "failed", "exited", "stopped", "quiet"];
+const TOLD: readonly Attention[] = [
+  "review",
+  "failed",
+  "exited",
+  "stopped",
+  "quiet",
+];
 
 export function columnOf(task: BoardTask): ColumnId {
   if (task.status === "done" || task.status === "canceled") return "done";
   if (task.attention && !TOLD.includes(task.attention)) return "needs_you";
+  if (!task.attention && task.status === "needs_you") return "needs_you";
   return task.status === "planned" ? "backlog" : "working";
 }
 
@@ -72,10 +79,7 @@ const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
   stop: ["Stop requested", AMBER],
   brief: ["Waiting for input", AMBER],
   asked: ["Needs you", AMBER],
-  review: [
-    REVIEW,
-    "bg-violet-500/20 text-violet-900 dark:text-violet-200",
-  ],
+  review: [REVIEW, "bg-violet-500/20 text-violet-900 dark:text-violet-200"],
   failed: ["Failed", "bg-red-700 font-semibold text-white"],
   exited: ["Exited", "bg-orange-500/20 text-orange-900 dark:text-orange-200"],
   stopped: ["Stopped", PLAIN],
@@ -83,7 +87,9 @@ const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
 };
 
 /** Says Running only while a worker runs. */
-export function cardLabel(task: BoardTask): readonly [label: string, tone: string] {
+export function cardLabel(
+  task: BoardTask,
+): readonly [label: string, tone: string] {
   if (task.attention && columnOf(task) !== "done")
     return ATTENTION[task.attention] || ATTENTION.asked;
   if (task.status === "in_progress" && task.run?.active)
@@ -144,14 +150,13 @@ export function scopeText(
   const loading = count(({ reply, problem }) => !reply && !problem);
   const unread = count(({ reply, problem }) => !reply && problem === "failed");
   const denied = count(({ problem }) => problem === "denied");
-  const readAt = Math.max(0, ...boards.map((board) => board.readAt ?? 0));
   return [
-    `Covers ${covered} of ${boards.length} ${boards.length === 1 ? "Space" : "Spaces"}`,
+    (covered !== 1 || boards.length !== 1) &&
+      `Covers ${covered} of ${boards.length} ${boards.length === 1 ? "Space" : "Spaces"}`,
     loading && `${loading} still loading`,
     unread && `${unread} not read`,
     denied && `${denied} not visible to this device`,
     off.length && (paired ? `${off.length} off` : `Off: ${off.join(", ")}`),
-    readAt && `Last refresh ${new Date(readAt).toLocaleTimeString()}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -215,7 +220,9 @@ export function projectBoard(boards: readonly Shown[]) {
         space,
         task,
         parent:
-          task.parentTask === undefined ? undefined : titles.get(task.parentTask),
+          task.parentTask === undefined
+            ? undefined
+            : titles.get(task.parentTask),
         parts: parts.get(task.id),
       });
   }
@@ -232,7 +239,7 @@ export const suggestTasks = (boards: readonly Shown[], now: number) =>
   rankSuggestions(
     boards.flatMap(({ space, reply }) =>
       (reply?.tasks ?? []).map((task) => {
-        const attention = attentionOf(task, task.attention === "review");
+        const attention = task.attention ?? attentionOf(task, false);
         return {
           space: space.spaceId,
           task,
@@ -244,3 +251,16 @@ export const suggestTasks = (boards: readonly Shown[], now: number) =>
     ),
     now,
   );
+
+export const PAGE = 50;
+
+/** Filter before picking the best few, so the next eligible suggestion can surface. */
+export function unseenSuggestions(
+  ranked: ReturnType<typeof suggestTasks>,
+  visible: readonly BoardCard[],
+) {
+  const ids = new Set(
+    visible.map(({ space, task }) => `${space.spaceId}:${task.id}`),
+  );
+  return ranked.filter(({ space, task }) => !ids.has(`${space}:${task.id}`));
+}
