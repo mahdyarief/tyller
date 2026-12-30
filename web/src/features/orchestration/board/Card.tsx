@@ -1,11 +1,10 @@
 import { cn } from "@/core/utils";
-import { AgentGlyph } from "@/features/tabs/TabPresentation";
+import { AgentGlyph } from "@/features/tabs";
 import { Button } from "@/ui/button";
 import { createMemo, createUniqueId, Show } from "solid-js";
 import { agentName } from "../AgentSelect";
 import { TaskEvidence } from "../TaskEvidence";
 import { TaskSteps, TurnWait } from "../TaskFlow";
-import { TONES } from "../TaskLines";
 import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
 import { noteOf } from "../waitingLabel";
@@ -103,7 +102,7 @@ export default function Card(props: {
               <span class="text-[0.9375rem]/5 font-semibold">{question()}</span>
             </Show>
             <Show when={context().length}>
-              <span class="text-[0.8125rem]/5 font-normal text-koma-fg/85">
+              <span class="text-[0.8125rem]/5 font-normal text-koma-fg">
                 {context().join(" · ")}
               </span>
             </Show>
@@ -180,7 +179,9 @@ export default function Card(props: {
           {(text) => (
             <p
               class={
-                task().attention === "failed" ? TONES.failed : "line-clamp-2"
+                task().attention === "failed"
+                  ? "text-destructive"
+                  : "line-clamp-2"
               }
             >
               {text()}

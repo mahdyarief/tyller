@@ -63,7 +63,7 @@ export function QuotaRow(props: {
   const left = () => reset(props.resetsAt, props.now);
   return (
     <li
-      class="col-span-4 grid grid-cols-subgrid items-center tabular-nums"
+      class="usage-colors col-span-4 grid grid-cols-subgrid items-center tabular-nums"
       title={[
         props.label,
         `${formatPercent(used())}% used`,

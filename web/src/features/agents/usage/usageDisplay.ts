@@ -153,8 +153,7 @@ export function formatWindow(minutes: number) {
   return `${minutes}-minute`;
 }
 
-const limitTone =
-  "text-destructive dark:text-[color-mix(in_srgb,var(--destructive)_80%,var(--foreground))]";
+const limitTone = "text-destructive";
 const warningTone = "text-amber-800 dark:text-amber-400";
 
 /** Marks a quota that is nearly used up. */

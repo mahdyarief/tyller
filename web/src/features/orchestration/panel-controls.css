@@ -192,12 +192,12 @@
 
 .task-pill:is([data-label="Running"], [data-label="Starting"]) {
   background: color-mix(in srgb, var(--sidebar-ring) 15%, transparent);
-  color: color-mix(in srgb, var(--sidebar-ring) 45%, var(--foreground));
+  color: var(--status-focus);
 }
 
 .task-pill:is([data-label="Failed"], [data-label="Ended"]) {
-  background: color-mix(in srgb, var(--destructive) 15%, transparent);
-  color: color-mix(in srgb, var(--destructive) 40%, var(--foreground));
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
+  color: var(--status-failure);
 }
 
 .task-pill:is([data-label="Question"], [data-label="Needs you"], [data-label="Needs check"], [data-label="Waiting for approval"], [data-label="Waiting for input"]) {
@@ -220,7 +220,7 @@
 
 .task-pill[data-label="Done"] {
   background: color-mix(in srgb, var(--color-emerald-500) 15%, transparent);
-  color: color-mix(in srgb, var(--color-emerald-500) 45%, var(--foreground));
+  color: var(--status-emerald);
 }
 
 .task-pill:is([data-label="Canceled"], [data-label="Cancelled"], [data-label="Stopped"], [data-label="Planned"]) {
@@ -328,4 +328,14 @@
     height: auto;
     min-height: 44px;
   }
+}
+
+/* Keep the choice number and recommendation opaque over the pressed row. */
+:is(.owner-question, .agents-task-card) [data-number] {
+  --muted-foreground: var(--status-text);
+  color: var(--status-text);
+}
+
+:is(.owner-question, .agents-task-card) [data-number] span {
+  color: inherit;
 }

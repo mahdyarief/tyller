@@ -12,7 +12,7 @@ const REVIEW = {
   failed: "Review failed",
   unchecked: "Review incomplete",
 };
-const SUCCESS = "font-medium text-emerald-800 dark:text-emerald-300";
+const SUCCESS = "font-medium text-(--status-emerald)";
 const FAILURE = "font-medium text-destructive";
 
 // Live Board rows may supply a verdict without a summary. Combined checks

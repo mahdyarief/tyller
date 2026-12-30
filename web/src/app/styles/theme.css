@@ -184,3 +184,55 @@
   --terminal-ansi-bright-cyan: #7bdbe0;
   --terminal-ansi-bright-white: #f7f7f7;
 }
+
+/* Resolve against the original theme before assigning local control tokens. */
+:root {
+  --status-ink: #000000;
+  --status-text: color-mix(in srgb, var(--foreground) 52%, var(--status-ink));
+  --status-context: color-mix(in srgb, var(--muted-foreground) 54%, var(--status-ink));
+  --status-phase: color-mix(in srgb, var(--terminal-ansi-blue) 62%, var(--status-ink));
+  --status-decision: color-mix(in srgb, var(--terminal-ansi-yellow) 49%, var(--status-ink));
+  --status-failure-light: color-mix(in srgb, var(--destructive) 70%, var(--status-ink));
+  --status-failure-dark: color-mix(in srgb, var(--destructive) 46%, var(--status-ink));
+  --status-failure: var(--status-failure-light);
+  --status-emerald: color-mix(in srgb, var(--terminal-ansi-green) 56%, var(--status-ink));
+  --status-focus: color-mix(in srgb, var(--sidebar-ring) 60%, var(--status-ink));
+  --status-action: color-mix(in srgb, var(--primary) 58%, var(--status-ink));
+}
+
+.dark {
+  --status-ink: #ffffff;
+  --status-failure: var(--status-failure-dark);
+}
+
+:is(.task-board, .agents-task-card, .owner-question, .usage-colors,
+    [data-task-phases], [data-task-evidence], [data-task-plan], .task-summary) {
+  --foreground: var(--status-text);
+  --card-foreground: var(--status-text);
+  --popover-foreground: var(--status-text);
+  --muted-foreground: var(--status-context);
+  --destructive: var(--status-failure);
+  --ring: var(--status-focus);
+  --sidebar-ring: var(--status-focus);
+  --primary: var(--status-action);
+  --primary-foreground: var(--background);
+}
+
+:is(.task-board, .agents-task-card, .owner-question, .usage-colors) [data-slot="button"][data-variant="default"]:hover {
+  background-color: var(--status-action);
+  text-decoration: underline;
+}
+
+:is(.task-board, .agents-task-card, .usage-colors) [data-variant="destructive"] {
+  background-color: color-mix(in srgb, var(--status-failure) 8%, transparent);
+}
+
+:is(.task-board, .agents-task-card, .usage-colors) [data-variant="destructive"]:hover {
+  border-color: var(--status-failure);
+}
+
+:is(.task-board, .agents-task-card, .owner-question, .usage-colors, .task-summary)
+  :focus-visible:not([data-board-open]) {
+  outline: 2px solid var(--status-focus);
+  outline-offset: 1px;
+}

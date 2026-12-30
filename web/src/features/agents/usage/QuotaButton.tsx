@@ -1,4 +1,4 @@
-import { AgentGlyph } from "@/features/tabs/TabPresentation";
+import { AgentGlyph } from "@/features/tabs";
 import { createMemo, For, Show } from "solid-js";
 import {
   formatDateTime,
@@ -71,7 +71,7 @@ export function QuotaButton(props: {
       aria-label={label()}
       title={label()}
       onClick={props.toggle}
-      class="inline-flex h-5 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-koma-border bg-koma-bg px-1.5 text-[11px] tabular-nums text-koma-fg hover:bg-koma-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent"
+      class="usage-colors inline-flex h-5 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-koma-border bg-koma-bg px-1.5 text-[11px] tabular-nums text-koma-fg hover:bg-koma-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent"
     >
       <Show when={entries().length} fallback="Usage">
         <span class="hidden text-koma-dim lg:inline">Used</span>
