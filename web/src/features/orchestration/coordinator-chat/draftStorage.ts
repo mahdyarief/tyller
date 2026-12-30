@@ -1,0 +1,134 @@
+import { defaultStorage } from "@/core/defaultStorage";
+import { remoteContextKey } from "@/core/remoteWorkspace";
+import { createSignal } from "solid-js";
+import type { Scope } from "./attachments/transfer";
+
+const prefix = "tyller.coordinator.draft:";
+function key({ spaceId, activationEpoch }: Scope, about?: string) {
+  const parts = [spaceId, activationEpoch];
+  if (about) parts.push(about);
+  return prefix + JSON.stringify(parts);
+}
+
+export function taskDraft(about: string, createdAt?: number) {
+  return createdAt === undefined ? about : `${about}@${createdAt}`;
+}
+
+type Version = { request?: string; uncertain?: boolean };
+function storage(remote: boolean) {
+  // Keep the existing plain-text storage format. Two edits, even back to
+  // identical words, have different identities in this document.
+  const versions = new Map<string, Version>();
+  const fallback = new Map<string, string>();
+  const [answers, setAnswers] = createSignal(new Set<string>());
+  const keys = new Set<string>();
+  let indexed = false;
+  function store() {
+    return remote ? window.sessionStorage : defaultStorage();
+  }
+  function read(name: string) {
+    if (fallback.has(name)) return fallback.get(name) ?? "";
+    try {
+      return store()?.getItem(name) ?? "";
+    } catch {
+      return "";
+    }
+  }
+  function track(name: string, present: boolean) {
+    if (!name.includes(',"answer/') || keys.has(name) === present) return;
+    if (present) keys.add(name);
+    else keys.delete(name);
+    setAnswers(new Set(keys));
+  }
+  function write(name: string, text: string) {
+    const version: Version = {};
+    if (text) versions.set(name, version);
+    else versions.delete(name);
+    try {
+      const target = store();
+      if (!target) throw Error();
+      if (text) target.setItem(name, text);
+      else target.removeItem(name);
+      fallback.delete(name);
+    } catch {
+      // Never let quota or a blocked Storage getter break the editor.
+      fallback.set(name, text);
+    }
+    track(name, !!text);
+    return version;
+  }
+  function slot(scope: Scope, about?: string) {
+    const scoped = key(scope, about);
+    // Existing drafts predate the optional task creation stamp.
+    const legacy = about?.replace(/@\d+$/, "");
+    let name = scoped;
+    if (legacy !== about && !read(scoped) && read(key(scope, legacy)))
+      name = key(scope, legacy);
+    const context = remoteContextKey();
+    const initial = read(name);
+    let version = versions.get(name) ?? {};
+    if (initial) versions.set(name, version);
+    let saved = initial;
+    const current = () =>
+      context === remoteContextKey() &&
+      versions.get(name) === version &&
+      saved === read(name);
+    return {
+      initial,
+      current,
+      version: () => version,
+      save(text: string) {
+        if (context !== remoteContextKey()) return;
+        saved = text;
+        version = write(name, text);
+      },
+      remove() {
+        if (current()) write(name, "");
+      },
+    };
+  }
+  function earlier(
+    scope: Scope,
+    task: number,
+    createdAt?: number,
+    active?: number,
+  ) {
+    if (!indexed) {
+      try {
+        const target = store();
+        for (let i = 0; target && i < target.length; i++) {
+          const name = target.key(i);
+          if (name?.startsWith(prefix) && name.includes(',"answer/'))
+            keys.add(name);
+        }
+        indexed = true;
+      } catch {
+        /* In-memory drafts still work. */
+      }
+    }
+    answers();
+    const start = key(scope, `answer/${task}/`).slice(0, -2);
+    const revisions = new Set<number>();
+    for (const name of keys) {
+      if (!name.startsWith(start)) continue;
+      const [revision, stamp] = name.slice(start.length, -2).split("@");
+      if (stamp && Number(stamp) !== createdAt) continue;
+      const rev = Number(revision);
+      if (Number.isSafeInteger(rev) && rev !== active && read(name))
+        revisions.add(rev);
+    }
+    return [...revisions];
+  }
+  return { slot, earlier };
+}
+const desktop = storage(false);
+let browser: ReturnType<typeof storage> | undefined;
+let pairing = "";
+export function drafts(remote: boolean) {
+  if (!remote) return desktop;
+  if (!browser || pairing !== remoteContextKey()) {
+    pairing = remoteContextKey();
+    browser = storage(true);
+  }
+  return browser;
+}

@@ -1,7 +1,8 @@
-import { defaultStorage } from "@/core/defaultStorage";
 import { errorMessage } from "@/core/errorMessage";
 import { createSignal } from "solid-js";
+import { newRequestId } from "../approveGroup";
 import { without } from "./attachments/markers";
+import { drafts } from "./draftStorage";
 
 // Keep likely credentials out of storage even before host validation.
 export const privateInput =
@@ -9,56 +10,69 @@ export const privateInput =
 
 // A host restart changes the boot ID. Keep unsent text with the Space on
 // this client only. A paired browser must never share a draft across tabs.
-export function composerDraft(spaceId: string, epoch: number, remote: boolean, images = () => 0, about?: string) {
-  const key = `tyller.coordinator.draft:${JSON.stringify(about ? [spaceId, epoch, about] : [spaceId, epoch])}`;
-  let store: Storage | null = null;
-  let initial = "";
-  try {
-    store = remote ? window.sessionStorage : defaultStorage();
-    initial = store?.getItem(key) ?? "";
-    if (privateInput.test(initial)) store?.removeItem(key);
-  } catch {
-    // Storage can be disabled by the browser.
-  }
-  const [draft, setDraft] = createSignal(initial);
+export function composerDraft(
+  spaceId: string,
+  epoch: number,
+  remote: boolean,
+  images = () => 0,
+  about?: string,
+) {
+  const slot = drafts(remote).slot({ spaceId, activationEpoch: epoch }, about);
+  const sensitive = privateInput.test(slot.initial);
+  if (sensitive) slot.remove();
+  const [draft, setDraft] = createSignal(sensitive ? "" : slot.initial);
   let privateDraft = false;
-  function save(text: string) {
-    try {
-      if (text && new TextEncoder().encode(text).length <= 32768)
-        store?.setItem(key, text);
-      else store?.removeItem(key);
-    } catch {
-      // Keep the in-memory editor usable even when storage is full.
-    }
-  }
   return {
     draft,
+    canRetain: () => !privateDraft && !privateInput.test(draft()),
+    version: slot.version,
+    request: () => (slot.version().request ??= newRequestId()),
+    forgetRequest: () => {
+      slot.version().request = undefined;
+    },
     edit(text: string) {
       setDraft(text);
       if (!text) privateDraft = false;
-      if (!privateDraft) save(privateInput.test(text) ? "" : images() ? without(text, images()) : text);
+      if (privateDraft) return slot.save("");
+      const plain = images() ? without(text, images()) : text;
+      const safe =
+        !privateInput.test(text) &&
+        !privateInput.test(plain) &&
+        new TextEncoder().encode(plain).length <= 32768;
+      slot.save(safe ? plain : "");
     },
     // Do not restore a potentially delivered request as a new unsent draft.
     submitted() {
-      save("");
+      slot.remove();
     },
     rejected(text: string) {
+      slot.remove();
       privateDraft = true;
       setDraft(text);
     },
-    accepted() {
+    accepted(version = slot.version()) {
+      if (version !== slot.version()) return false;
+      slot.remove();
       privateDraft = false;
       setDraft("");
+      return true;
     },
   };
 }
 
+export function rejectionCode(error: unknown) {
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    error.code !== "forbidden"
+  )
+    return error.code;
+  return errorMessage(error);
+}
+
 export function rejectionReason(error: unknown) {
-  const code =
-    error && typeof error === "object" && "code" in error
-      ? error.code === "forbidden" ? errorMessage(error) : error.code
-      : errorMessage(error);
-  switch (code) {
+  switch (rejectionCode(error)) {
     case "turn_busy":
       return "Wait for the reply or stop it first.";
     case "images_unsupported":
@@ -75,7 +89,7 @@ export function rejectionReason(error: unknown) {
     case "invalid_request":
       return "Message not sent. Check the message and try again.";
     case "model_unavailable":
-      return "Message not sent. Choose another model or the CLI default."
+      return "Message not sent. Choose another model or the CLI default.";
     case "stale_context":
       return "Message not sent. Check the current Space, agent and model.";
     case "terminal_input_required":
