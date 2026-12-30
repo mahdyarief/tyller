@@ -12,8 +12,7 @@
     "scripts/app-lab/tasks-flow.mjs": 5063,
     "src-tauri/src/app_run.rs": 5106,
     "src-tauri/src/modules/remote_access/workspace_command.rs": 5536,
-    "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5141,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 6230
+    "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5141
   },
   "commands": {
     "web/src/app/App.tsx": 1,
@@ -117,7 +116,6 @@
     "web/src/features/markdown/renderMarkdown.ts": 4,
     "web/src/features/orchestration/ApprovalBar.tsx": 1,
     "web/src/features/orchestration/ApprovalMode.tsx": 1,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 1,
     "web/src/features/orchestration/SessionsPage.tsx": 1,
     "web/src/features/orchestration/TasksPage.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/AgentPicker.tsx": 6,
@@ -131,7 +129,7 @@
     "web/src/features/orchestration/coordinator-chat/Search.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/Thinking.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/attachments/transfer.ts": 1,
-    "web/src/features/orchestration/coordinator-chat/draft.ts": 2,
+    "web/src/features/orchestration/coordinator-chat/draft.ts": 1,
     "web/src/features/orchestration/coordinator-chat/history.ts": 2,
     "web/src/features/orchestration/coordinator-chat/installRecovery.ts": 1,
     "web/src/features/orchestration/tests/ApprovalBar.test.tsx": 8,

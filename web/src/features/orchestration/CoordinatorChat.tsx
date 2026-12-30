@@ -90,6 +90,10 @@ function Conversation(
   },
 ) {
   const state = useConversation(props);
+  const sendLabel = () => {
+    if (state.retry()) return "Retry message";
+    return state.view.snapshot()?.activeTurn ? "Queue message" : "Send";
+  };
   const {
     scope,
     remote,
@@ -450,13 +454,7 @@ function Conversation(
                   <MessageButton
                     disabled={!enabled()}
                     run={() => void mutate(false)}
-                    label={
-                      retry()
-                        ? "Retry message"
-                        : current().activeTurn
-                          ? "Queue message"
-                          : "Send"
-                    }
+                    label={sendLabel()}
                   />
                 </Show>
               </div>

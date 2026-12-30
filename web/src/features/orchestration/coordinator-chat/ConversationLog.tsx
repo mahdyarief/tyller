@@ -2,8 +2,9 @@ import type { ChatSnapshot_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import { createMemo, For, Show } from "solid-js";
 import type { CoordinatorChatProps } from "../CoordinatorChat";
-import { HistoryRow, recovery } from "./HistoryRow";
+import { HistoryRow } from "./HistoryRow";
 import { fallbackStatus } from "./history";
+import { recovery } from "./ReplyProgress";
 import type { useConversation } from "./useConversation";
 import { Welcome } from "./Welcome";
 export function ConversationLog(
