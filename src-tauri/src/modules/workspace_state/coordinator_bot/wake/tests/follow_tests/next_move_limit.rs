@@ -119,10 +119,12 @@ fn a_space_switched_on_again_is_looked_after_without_opening_its_chat() {
         assert!(Instant::now() < end, "nothing looks at the tasks");
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(scheduler::waits(&space).unwrap().0, 2);
+    // The scheduler thread has the real clock.
+    let (activation, due) = scheduler::waits(&space).unwrap();
+    assert_eq!(activation, 2);
     k.w = slot.lock().unwrap().take().unwrap();
     SPACES.lock().unwrap().remove(&space);
     assert_eq!(k.w.change.activation_epoch, 2);
-    k.look(21);
+    k.look(due.unwrap() - k.at);
     assert_eq!(k.checks(), [id]);
 }

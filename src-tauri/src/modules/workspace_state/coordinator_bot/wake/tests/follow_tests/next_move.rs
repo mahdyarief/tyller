@@ -1,6 +1,6 @@
 //! Every open task has something that moves it, also when nobody writes again.
 use super::super::super::board::Board;
-use super::super::super::budget::AHEAD;
+use super::super::super::budget::CLOCK;
 use super::*;
 use crate::modules::workspace_state::task_list::{
     self, person_create, Change, SetBy, Status, TaskList, WorkerEvent, WorkerView,
@@ -10,9 +10,18 @@ const MIN: u64 = 60;
 const HOUR: u64 = 3600;
 const DAY: u64 = 86400;
 
+/// With one test thread the next test runs on this one, so it gets the real clock back.
+struct Clock;
+impl Drop for Clock {
+    fn drop(&mut self) {
+        CLOCK.set(None);
+    }
+}
+
 /// One Space over time. Only `at` moves the clock.
 pub(super) struct Kit {
     _dir: tempfile::TempDir,
+    _clock: Clock,
     pub c: Context,
     pub w: Writer,
     pub h: Arc<Fake>,
@@ -21,9 +30,10 @@ pub(super) struct Kit {
 
 impl Kit {
     pub fn new(on: bool) -> Self {
-        AHEAD.set(0);
+        CLOCK.set(None);
         let (dir, c, mut w, h) = setup(on);
         let at = now();
+        CLOCK.set(Some(at));
         let board = Board {
             list: TaskList::new(),
             workers: HashMap::new(),
@@ -41,7 +51,14 @@ impl Kit {
         .unwrap();
         w.wake.save(&w).unwrap();
         let _dir = dir;
-        Self { _dir, c, w, h, at }
+        Self {
+            _dir,
+            _clock: Clock,
+            c,
+            w,
+            h,
+            at,
+        }
     }
     /// A task as the Coordinator makes it.
     pub fn task(&self, status: Status, note: &str) -> u32 {
@@ -92,7 +109,7 @@ impl Kit {
     pub fn look(&mut self, after: u64) {
         self.at += after;
         let at = self.at;
-        AHEAD.set(AHEAD.get() + at.saturating_sub(now()));
+        CLOCK.set(Some(at));
         self.h.on_board(|b| b.at = at);
         self.w.hear_promises().unwrap();
         self.w.watch_waits(&*self.h, at).unwrap();

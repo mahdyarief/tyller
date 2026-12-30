@@ -7,18 +7,19 @@ const HOURLY: &str = "Hourly limit reached";
 
 #[cfg(test)]
 thread_local! {
-    /// How far the clock of this test runs ahead.
-    pub(super) static AHEAD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The time of a test that moves its own clock, else the real one.
+    pub(super) static CLOCK: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 pub(super) fn now() -> u64 {
-    let time = std::time::SystemTime::now()
+    #[cfg(test)]
+    if let Some(time) = CLOCK.get() {
+        return time;
+    }
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs();
-    #[cfg(test)]
-    let time = time + AHEAD.get();
-    time
+        .as_secs()
 }
 
 /// Why something waits and when it goes on, in words for the person.
