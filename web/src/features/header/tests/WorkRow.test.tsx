@@ -9,6 +9,7 @@ import {
   waitFor,
   within,
 } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
@@ -299,4 +300,36 @@ it("opens a whole question group from one notification without a legacy answer e
   fireEvent.click(screen.getByRole("button", { name: /2 questions left/ }));
   expect(opened).toHaveBeenCalledExactlyOnceWith(saved);
   expect(native.coordinatorChat).not.toHaveBeenCalled();
+});
+
+it("retires the old dismiss button if a new result takes its slot mid-press", async () => {
+  const [work, setWork] = createSignal<WorkNotice[]>([
+    { ...reply, chatId: "base", revision: 17 },
+  ]);
+  render(() => (
+    <NotificationBell
+      summary={summary({ work: work() })}
+      entities={[]}
+      onActivate={vi.fn()}
+    />
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "Agent notifications" }));
+  const old = await screen.findByRole("button", {
+    name: "Dismiss notification",
+  });
+  fireEvent.pointerDown(old);
+  setWork([{ ...reply, chatId: "side", revision: 26 }]);
+  flush();
+  expect(old.isConnected).toBe(false);
+  fireEvent.pointerUp(old);
+  expect(
+    native.agentAcknowledge.mock.calls.some(([a]) => a.kind === "dismiss-work"),
+  ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  expect(native.agentAcknowledge).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      kind: "dismiss-work",
+      version: expect.objectContaining({ revision: 26, chatId: "side" }),
+    }),
+  );
 });

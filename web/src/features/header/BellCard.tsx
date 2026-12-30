@@ -12,7 +12,7 @@ import {
   relativeNotificationTime,
 } from "@/features/agents/lib/notify";
 import { sessionStatus } from "@/features/agents/monitor/activity";
-import { workNotices } from "@/features/agents/workNotices";
+import { workKey, workNotices } from "@/features/agents/workNotices";
 import { AgentMark } from "@/features/header/AgentMark";
 import { WorkRow } from "@/features/header/WorkRow";
 import { Icon } from "@/ui/icon";
@@ -338,7 +338,7 @@ export function BellCard(props: {
                 </div>
               )}
             </For>
-            <For each={work("needs")} keyed={(row) => row.id}>
+            <For each={work("needs")} keyed={workKey}>
               {renderWork}
             </For>
             <For each={waiting()} keyed={(entity) => entity.session?.ptyId}>
@@ -352,7 +352,7 @@ export function BellCard(props: {
         <Show when={news().length || work("new").length}>
           <section aria-label="New" class="pb-1">
             <h2 class={sectionTitle}>New</h2>
-            <For each={work("new")} keyed={(row) => row.id}>
+            <For each={work("new")} keyed={workKey}>
               {renderWork}
             </For>
             <For each={news()} keyed={(line) => line.id}>
