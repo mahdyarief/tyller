@@ -140,7 +140,7 @@ function Row(props: GroupProps & { row: QuestionRow }) {
           <Input
             aria-label={`Your answer to ${row.question}`}
             placeholder="Write your answer"
-            class="min-h-11 text-sm"
+            class="min-h-11"
             value={state.draft().text}
             disabled={state.disabled()}
             onKeyDown={(e) => {

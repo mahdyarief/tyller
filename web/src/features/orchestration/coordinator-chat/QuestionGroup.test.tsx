@@ -166,7 +166,10 @@ it("only the current single choice is sent, and stale or denied results never au
   send.mockRejectedValue("not granted");
   fireEvent.click(view.getByRole("button", { name: "Other" }));
   flush();
-  fireEvent.input(view.getByRole("textbox"), { target: { value: "Print" } });
+  const answer = view.getByRole("textbox");
+  expect(answer.classList).toContain("text-xs");
+  expect(answer.classList).toContain("min-h-11");
+  fireEvent.input(answer, { target: { value: "Print" } });
   flush();
   fireEvent.click(view.getByRole("button", { name: /Send answer/ }));
   await view.findByText(/need permission/);
