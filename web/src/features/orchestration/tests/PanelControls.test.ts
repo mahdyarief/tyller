@@ -100,5 +100,8 @@ it("reserves scrollable history and separates the editor from its actions", () =
   expect(css).toMatch(
     /@container \(width < 15rem\)[\s\S]*?\.coordinator-composer\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/,
   );
+  expect(css).toMatch(
+    /\.chat-decisions\s*\{\s*max-height: max\(44px, 42%\);\s*overflow-y: auto/,
+  );
   expect(css).toMatch(/\.composer-actions\s*\{[^}]*flex-wrap: wrap/);
 });

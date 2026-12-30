@@ -149,7 +149,7 @@ function Conversation(
       onDragOver={blockFileNavigation}
       onDrop={blockFileNavigation}
       aria-label="Space chat"
-      class="space-chat flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg"
+      class="space-chat flex flex-col gap-2 bg-koma-bg text-xs text-koma-fg"
     >
       <header class="chat-header shrink-0 border-b border-koma-border pb-2">
         <ChatTitle {...around()} />
@@ -276,7 +276,7 @@ function Conversation(
               current={current()}
               openPicker={() => picker?.click()}
             />
-            <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
+            <div class="chat-decisions empty:hidden">
               <Show when={props.session?.key}>
                 {(key) => (
                   <DecisionSlot
@@ -358,7 +358,7 @@ function Conversation(
             <section
               aria-label="Message composer"
               onDrop={intakeFiles.drop}
-              class="mx-auto grid w-full max-w-3xl shrink-0 coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25"
+              class="coordinator-composer grid gap-1 rounded-xl border border-koma-border bg-koma-active shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25"
             >
               <Show when={canSend()}>
                 <replies.Strip />
@@ -414,7 +414,7 @@ function Conversation(
                   />
                 )}
               </Show>
-              <div class="composer-actions order-last ml-auto items-center gap-1">
+              <div class="composer-actions">
                 <QueueHint
                   busy={busy()}
                   queue={

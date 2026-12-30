@@ -329,7 +329,7 @@ export function EngineSelector(props: {
           choose={(id) => void select({ agentId: id, modelId: null }, true)}
         />
       </Show>
-      <div class="flex min-w-0 items-center gap-1 max-sm:gap-0">
+      <div class="agent-choice">
         <Show
           keyed
           when={editable() && stamp()}
