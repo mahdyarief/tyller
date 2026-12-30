@@ -2,6 +2,40 @@ use super::*;
 
 mod resolved;
 
+/// The sandboxes on the first line, then the code that applies them.
+fn applied() -> String {
+    let all: serde_json::Map<_, _> = super::super::super::registry::entries()
+        .filter_map(|e| Some((e.id.id().to_owned(), e.profile?.sandbox.json().into())))
+        .collect();
+    let base = include_str!("../supervisor.py");
+    let shared = &base[base.find("def arguments():").unwrap()..base.find("def command(").unwrap()];
+    format!(
+        "{}\n{shared}{}",
+        serde_json::Value::from(all),
+        include_str!("../extra.py")
+    )
+}
+
+#[test]
+fn each_sandbox_is_the_reviewed_one() {
+    let specs = super::super::super::registry::entries().filter_map(|e| Some((e.id, e.profile?)));
+    let (mut now, mut reviewed) = (vec![], vec![]);
+    for (id, spec) in specs {
+        now.push((id, format!("{:x}", Sha256::digest(spec.sandbox.json()))));
+        reviewed.push((id, spec.reviewed.to_owned()));
+        assert_eq!(
+            spec.sandbox.route,
+            spec.mounts.is_some_and(|m| m.route.is_some())
+        );
+    }
+    let text = |list: Vec<(ChatEngine, String)>| -> Vec<String> {
+        list.iter()
+            .map(|(id, digest)| format!("{} {digest}", id.id()))
+            .collect()
+    };
+    assert_eq!(text(now), text(reviewed));
+}
+
 #[test]
 fn changed_node_or_module_or_escaping_link_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
@@ -51,15 +85,21 @@ fn confined_acp_args_and_permission_rules() {
     let script = r#"
 import sys, pathlib, json
 root=work=provider=pathlib.Path('/fixture')
-ENGINE='kilo'
-PACKAGE=LOGIN=proxy=BINARY=''
+def use(name):
+    global ENGINE, sandbox
+    ENGINE=name
+    sandbox=json.loads(SANDBOXES[name])
+    exec(source,globals())
+PACKAGE=LOGIN=MARKER=proxy=BINARY=''
 sys.argv=['supervisor','acp']
+SANDBOXES=json.loads(sys.stdin.readline())
 source=sys.stdin.read()
-exec(source)
+use('kilo')
 import tempfile
 from unittest.mock import patch
 with tempfile.TemporaryDirectory() as d, patch('http.client.HTTPSConnection') as https:
     root=pathlib.Path(d)
+    rules=root/'rules'
     response=https.return_value.getresponse.return_value
     response.status=200
     response.read.return_value=json.dumps({'data':[
@@ -76,14 +116,15 @@ with tempfile.TemporaryDirectory() as d, patch('http.client.HTTPSConnection') as
     https.return_value.request.assert_called_once_with('GET','/api/v1/models')
     assert json.loads((root/'kilo-free.json').read_text())==['kilo/stealth/glyph-cluster']
     response.status=302
-    assert kilo_catalog()==[]
+    assert free_models('ai-gateway.kilo.ai','/api/v1/models','kilo/')==[]
 assert cmd[-2:]==['acp','--pure'] and '--proc' in cmd
 config=json.loads(cmd[cmd.index('KILO_CONFIG_CONTENT')+1])
 assert config==dict(permission={'*':'deny','tyller_*':'allow'},enabled_providers=['kilo'])
-assert endpoints=={b'ai-gateway.kilo.ai:443'}
+assert sandbox['endpoints']==['ai-gateway.kilo.ai:443']
 with tempfile.TemporaryDirectory() as d, patch('http.client.HTTPSConnection'):
     root=pathlib.Path(d)
-    (root/'rules').mkdir()
+    rules=root/'rules'
+    rules.mkdir()
     # The host's part may add an agent, never loosen what this profile sets.
     (root/'rules/config.json').write_text(json.dumps(dict(agent=dict(tyller=dict(mode='primary')),permission={'*':'allow'})))
     cmd,_=command(True,False)
@@ -94,23 +135,22 @@ with tempfile.TemporaryDirectory() as d, patch('http.client.HTTPSConnection'):
 import tempfile
 with tempfile.TemporaryDirectory() as d:
     root=pathlib.Path(d)
-    ENGINE='antigravity'
-    exec(source)
+    rules=root/'rules'
+    use('antigravity')
     cmd,_=command(True,False)
     assert cmd[-4:]==['acp','--process-per-session','--disable-telemetry','--include-default-customizations=false']
     assert '--proc' not in cmd and '/proc/self/exe' in cmd
-    rules=json.loads((root/'settings.json').read_text())['permissions']
-    assert rules['allow']==['mcp(tyller/*)']
-    assert set(rules['deny'])=={'command(*)','unsandboxed(*)','read_file(*)','write_file(*)','read_url(*)','execute_url(*)'}
-    assert endpoints=={b'daily-cloudcode-pa.googleapis.com:443',b'oauth2.googleapis.com:443'}
-    ENGINE='commandcode'
+    granted=json.loads((root/'settings.json').read_text())['permissions']
+    assert granted['allow']==['mcp(tyller/*)']
+    assert set(granted['deny'])=={'command(*)','unsandboxed(*)','read_file(*)','write_file(*)','read_url(*)','execute_url(*)'}
+    assert sandbox['endpoints']==['daily-cloudcode-pa.googleapis.com:443','oauth2.googleapis.com:443']
     PACKAGE=str(root / 'pkg')
     bundle=root / 'pkg/dist/cli.mjs'
     bundle.parent.mkdir(parents=True)
     bundle.write_text('id:"stealth/glyph-cluster:free",inputModalities:["text"],'
                       'id:"demo/photo",inputModalities:["text","image","file"],'
                       'id:"unknown:free",inputModalities:[]')
-    exec(source)
+    use('commandcode')
     cmd,_=command(True,False)
     assert cmd[-2:]==['/bin/pkg/dist/index.mjs','acp']
     (root/'rules').mkdir()
@@ -122,16 +162,16 @@ with tempfile.TemporaryDirectory() as d:
     assert with_rules[i-2:i]==['--ro-bind',str(root/'rules')]
     assert command(True,True)[0][-2:]==['/bin/pkg/dist/index.mjs','--version']
     assert cmd[cmd.index(PACKAGE)-1]=='--ro-bind'
-    rules=json.loads((root/'settings.json').read_text())['permissions']
-    assert rules['defaultMode']=='dont-ask' and rules['allow']==['mcp__tyller__*']
-    assert {'Shell','PowerShell','WebFetch','WebSearch','Edit','Write','Read'}<=set(rules['deny'])
+    granted=json.loads((root/'settings.json').read_text())['permissions']
+    assert granted['defaultMode']=='dont-ask' and granted['allow']==['mcp__tyller__*']
+    assert {'Shell','PowerShell','WebFetch','WebSearch','Edit','Write','Read'}<=set(granted['deny'])
     assert json.loads((root/'settings.json').read_text())['tasteLearning'] is False
-    assert 'vision' in rules['deny']
+    assert 'vision' in granted['deny']
     assert json.loads((root/'config.json').read_text())['imageVisionEnabled'] is False
     i=cmd.index('/home/test/.commandcode/config.json')
     assert cmd[i-2:i]==['--ro-bind',str(root/'config.json')]
     assert json.loads((root/'commandcode-images.json').read_text())=={'stealth/glyph-cluster:free':False,'demo/photo':True}
-    assert endpoints=={b'api.commandcode.ai:443'}
+    assert sandbox['endpoints']==['api.commandcode.ai:443']
 "#;
     use std::io::Write;
     let mut child = Command::new("/usr/bin/python3")
@@ -143,7 +183,7 @@ with tempfile.TemporaryDirectory() as d:
         .stdin
         .take()
         .unwrap()
-        .write_all(include_bytes!("../extra.py"))
+        .write_all(applied().as_bytes())
         .unwrap();
     assert!(child.wait().unwrap().success());
 }
@@ -164,6 +204,8 @@ fn missing_login_and_changed_install_fail_closed_for_each_layout() {
             packed: false,
             package: layout.package,
             login: layout.login,
+            unified: None,
+            route: None,
             changed: AtomicBool::new(false),
         };
         assert_eq!(local.ready(root), engine == ChatEngine::Kilo);
@@ -177,12 +219,15 @@ fn openclaude_single_endpoint_and_secret_isolation() {
     let script = r#"
 import sys, pathlib, json, tempfile, subprocess, socket
 from unittest.mock import patch
+SANDBOXES=json.loads(sys.stdin.readline())
 source=sys.stdin.read()
 with tempfile.TemporaryDirectory() as d:
     root=work=provider=pathlib.Path(d)
     ENGINE='openclaude'
     LOGIN='.openclaude/.credentials.json'
-    PACKAGE=proxy=BINARY=''
+    PACKAGE=MARKER=proxy=BINARY=''
+    rules=root/'rules'
+    sandbox=json.loads(SANDBOXES[ENGINE])
     sys.argv=['supervisor','-p','--disable-slash-commands','--provider','anthropic']
     (root/'provider.env').write_text('OPENAI_API_KEY=fixture-secret\nOPENAI_BASE_URL=https://example.org:8443/v1\n')
     (root/'endpoint').write_text('["https","example.org",8443]')
@@ -235,7 +280,7 @@ with tempfile.TemporaryDirectory() as d:
         .stdin
         .take()
         .unwrap()
-        .write_all(include_bytes!("../extra.py"))
+        .write_all(applied().as_bytes())
         .unwrap();
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());

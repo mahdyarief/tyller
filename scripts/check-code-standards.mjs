@@ -179,7 +179,7 @@ function measureBrands(files) {
   // The last three hold only tests.
   const own = new RegExp(
     `^${BOT}(registry/|codex|claude/|acp/(?!mod|selection|activity|client|effort)|` +
-      "launch/extra/provider|launch/live|launch/fallback|runner/integration)",
+      "launch/sandbox|launch/extra/provider|launch/live|launch/fallback|runner/integration)",
   );
   const counts = {};
   if (!pattern) return counts;

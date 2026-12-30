@@ -1,17 +1,11 @@
 # Shares the fixed relay, CONNECT filter and process lifetime with supervisor.py.
 # Only Rust-generated mount names are accepted. Never import a shell environment.
-endpoints = {
-    'antigravity': {b'daily-cloudcode-pa.googleapis.com:443', b'oauth2.googleapis.com:443'},
-    'commandcode': {b'api.commandcode.ai:443'},
-    'kilo': {b'ai-gateway.kilo.ai:443'},
-    'openclaude': {b'api.anthropic.com:443', b'platform.claude.com:443', b'claude.ai:443'},
-}[ENGINE]
 
 
-def commandcode_inputs(package):
+def image_inputs(source):
     # Only the pinned distribution's literal catalog, never execute its JS.
     import re
-    path = pathlib.Path(package) / 'dist' / 'cli.mjs'
+    path = pathlib.Path(PACKAGE) / source
     if path.resolve() != path or not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
         return {}
     rows = re.findall(
@@ -52,7 +46,7 @@ def connect_private(addresses):
 # Validate again at the network boundary. Even a changed env file cannot
 # add an endpoint to this relay. HTTP goes directly to the namespace relay.
 route = root / 'provider.env'
-if ENGINE == 'openclaude' and route.exists():
+if sandbox['route'] and route.exists():
     from urllib.parse import urlsplit
     values = dict(line.split('=', 1) for line in route.read_text().splitlines())
     base = urlsplit(values['OPENAI_BASE_URL'])
@@ -124,13 +118,13 @@ def run_profile(cmd, env):
                 child.kill()
 
 
-def kilo_catalog():
+def free_models(host, path, prefix):
     # ACP only reports value and name. Fetch the public flags without credentials,
     # proxies or redirects. Only the host sees this file outside the sandbox.
     import http.client
-    peer = http.client.HTTPSConnection('ai-gateway.kilo.ai', timeout=8)
+    peer = http.client.HTTPSConnection(host, timeout=8)
     try:
-        peer.request('GET', '/api/v1/models')
+        peer.request('GET', path)
         response = peer.getresponse()
         limit = 2 * 1024 * 1024
         data = response.read(limit + 1)
@@ -140,9 +134,9 @@ def kilo_catalog():
         free = {}
         for row in rows:
             key = row['id']
-            if isinstance(key, str) and len(key) <= 59:
+            if isinstance(key, str) and len(prefix + key) <= 64:
                 free[key] = free.get(key, True) and row.get('isFree') is True
-        return ['kilo/' + key for key, allowed in free.items() if allowed]
+        return [prefix + key for key, allowed in free.items() if allowed]
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
         return []
     finally:
@@ -152,49 +146,30 @@ def kilo_catalog():
 def command(confined, probe):
     if not confined:
         sys.exit(2)
-    args = sys.argv[1:]
     binary = '/bin/' + ENGINE
     env = dict(HOME='/home/test', PATH='/bin', TMPDIR='/tmp', PWD=str(work), LANG='C.UTF-8')
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         env[key] = proxy
     env['NO_PROXY'] = '127.0.0.1,localhost'
-    rules = root / 'rules'
-    if ENGINE == 'commandcode':
-        if not probe and args[-1:] != ['acp']:
+    env.update(sandbox['env'])
+    if sandbox['config']:
+        name, text = sandbox['config']
+        env[name] = settings(text, True)
+    args = ['--version'] if probe else arguments()
+    if not probe:
+        if catalogue := sandbox['catalogue']:
+            free = free_models(catalogue['host'], catalogue['path'], catalogue['prefix'])
+            (root / catalogue['file']).write_text(json.dumps(free))
+        if sandbox['images']:
+            source, result = sandbox['images']
+            (root / result).write_text(json.dumps(image_inputs(source)))
+    routed = sandbox['route'] and not probe and route.exists()
+    if routed:
+        if args[2:4] != ['--provider', 'anthropic']:
             sys.exit(2)
-        env['NODE_USE_ENV_PROXY'] = '1'
-        args = ['/bin/pkg/dist/index.mjs', *(['--version'] if probe else args)]
-    elif ENGINE == 'antigravity':
-        if not probe and args != ['acp']:
-            sys.exit(2)
-        args = ['--version'] if probe else [
-            'acp', '--process-per-session', '--disable-telemetry',
-            '--include-default-customizations=false',
-        ]
-    elif ENGINE == 'kilo':
-        if not probe and args != ['acp']:
-            sys.exit(2)
-        if not probe:
-            (root / 'kilo-free.json').write_text(json.dumps(kilo_catalog()))
-        added = rules / 'config.json'
-        env['KILO_CONFIG_CONTENT'] = json.dumps((json.loads(added.read_text()) if added.exists() else {}) | {
-            'permission': {'*': 'deny', 'tyller_*': 'allow'},
-            'enabled_providers': ['kilo'],
-        })
-        args = ['--version'] if probe else ['acp', '--pure']
-    elif ENGINE == 'openclaude':
-        if not probe and (args[:2] != ['-p', '--disable-slash-commands'] or '--continue' in args):
-            sys.exit(2)
-        env.update(NODE_USE_ENV_PROXY='1', DISABLE_AUTOUPDATER='1',
-                   DISABLE_ERROR_REPORTING='1', OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC='1')
-        if not probe and route.exists():
-            if args[2:4] != ['--provider', 'anthropic']:
-                sys.exit(2)
-            env['NO_PROXY'] = '127.0.0.1' if base.scheme == 'http' else ''
-            args[2:4] = ['--provider', 'openai', '--provider-env-file', '/etc/provider.env']
-        args = ['/bin/pkg/dist/cli.mjs', *(['--version'] if probe else args)]
-    else:
-        sys.exit(2)
+        env['NO_PROXY'] = '127.0.0.1' if base.scheme == 'http' else ''
+        args[2:4] = ['--provider', 'openai', '--provider-env-file', '/etc/provider.env']
+    args = [*sandbox['program'], *args]
 
     cmd = ['/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--unshare-pid',
            '--unshare-net', '--new-session', '--cap-drop', 'ALL', '--die-with-parent',
@@ -211,45 +186,17 @@ def command(confined, probe):
         cmd.extend(['--ro-bind', str(src), dest])
     if rules.is_dir():  # The guard lets the engine read /etc, not a new root folder.
         cmd.extend(['--ro-bind', str(rules), '/etc/tyller'])
-    if ENGINE == 'kilo':
+    if sandbox['private_proc']:
         cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'])
-    if ENGINE == 'antigravity':
-        # Go's os.Executable needs only this link to re-exec the private ACP worker.
+    if sandbox['self_link']:
         cmd.extend(['--symlink', binary, '/proc/self/exe'])
-        config = root / 'settings.json'
-        config.write_text(json.dumps({'permissions': {
-            'deny': [f'{action}(*)' for action in (
-                'command', 'unsandboxed', 'read_file', 'write_file', 'read_url', 'execute_url')],
-            'allow': ['mcp(tyller/*)'],
-        }}))
-        cmd.extend(['--ro-bind', str(config), '/home/test/.gemini/antigravity-cli/settings.json'])
-        if LOGIN.endswith('-unified'):
-            # The CLI uses the presence of a marker to select its unified slot.
-            marker = root / 'unified'
-            marker.touch()
-            cmd.extend(['--ro-bind', str(marker), '/home/test/' + LOGIN + '-session'])
-    if ENGINE == 'commandcode':
-        config = root / 'settings.json'
-        # Image vision is a separate billable call. Keep the opt-in off in
-        # user config as well as denying the tool in permission settings.
-        user = root / 'config.json'
-        user.write_text(json.dumps({'imageVisionEnabled': False, 'tasteLearning': False}))
-        cmd.extend(['--ro-bind', str(user), '/home/test/.commandcode/config.json'])
-        if not probe:
-            (root / 'commandcode-images.json').write_text(json.dumps(commandcode_inputs(PACKAGE)))
-        config.write_text(json.dumps({'tasteLearning': False, 'permissions': {
-            'defaultMode': 'dont-ask',
-            'allow': ['mcp__tyller__*'],
-            'deny': [
-                'Shell', 'PowerShell', 'Read', 'Edit', 'Write', 'WebFetch', 'WebSearch',
-                'Agent', 'run_command', 'shell_*', 'monitor_*', 'task_*', 'agent_*',
-                'activate_skill', 'ask_user_question', 'get_diagnostics', 'vision',
-                'artifact_*', 'canvas_*', 'cron_*', 'schedule_wakeup', 'todo_write',
-                'plan_review', 'enter_plan_mode', 'exit_plan_mode', 'taste', '*_taste_file',
-            ],
-        }}))
-        cmd.extend(['--ro-bind', str(config), '/home/test/.commandcode/settings.json'])
-    if ENGINE == 'openclaude' and not probe and route.exists():
+    cmd.extend(settings_files())
+    if MARKER:
+        # The CLI uses the presence of this file to select the login.
+        marker = root / 'unified'
+        marker.touch()
+        cmd.extend(['--ro-bind', str(marker), '/home/test/' + MARKER])
+    if routed:
         cmd.extend(['--ro-bind', str(route), '/etc/provider.env'])
     if PACKAGE:
         cmd.extend(['--ro-bind', PACKAGE, '/bin/pkg'])

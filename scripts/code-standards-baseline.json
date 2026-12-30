@@ -230,9 +230,6 @@
     "web/src/web/transport/fetchEventSource.ts": 2,
     "web/src/web/transport/socketFetch.ts": 1
   },
-  "brands": {
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/extra.py": 14,
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/supervisor.py": 8
-  },
+  "brands": {},
   "naming": []
 }
