@@ -99,10 +99,12 @@ export function EngineSelector(props: {
   notReady?: boolean;
   onHold?: (hold: boolean) => void;
 }) {
+  let picker: HTMLButtonElement | undefined;
   const [review, setReview] = createSignal<{
     data: Preview;
     choice: Choice;
     stamp: string;
+    opener?: HTMLButtonElement;
   }>();
   const [history, setHistory] = createSignal(true);
   const [memory, setMemory] = createSignal(true);
@@ -201,7 +203,7 @@ export function EngineSelector(props: {
       (agent) => agent.available && agent.id !== active().agentId,
     );
   };
-  async function select(choice: Choice, fresh = false) {
+  async function select(choice: Choice, fresh = false, opener = picker) {
     if (
       blocked() ||
       !agents().some((a) => a.id === choice.agentId && a.available)
@@ -268,6 +270,7 @@ export function EngineSelector(props: {
         data,
         choice,
         stamp: before,
+        opener,
       });
     } catch (error) {
       if (String(error).includes("continue_required")) {
@@ -343,7 +346,10 @@ export function EngineSelector(props: {
           {(_stamp) => (
             <AgentPicker
               fullAccess={props.fullAccess}
-              triggerRef={props.triggerRef}
+              triggerRef={(button) => {
+                picker = button;
+                props.triggerRef?.(button);
+              }}
               agents={agents()}
               active={active()}
               next={props.access?.pending ?? null}
@@ -389,7 +395,9 @@ export function EngineSelector(props: {
           <Show when={editable()} fallback="Ask a Space manager to review it.">
             <Button
               disabled={blocked() || busy() || props.notReady}
-              onClick={() => void select(active())}
+              onClick={(event) =>
+                void select(active(), false, event.currentTarget)
+              }
             >
               Review context
             </Button>
@@ -407,10 +415,11 @@ export function EngineSelector(props: {
           </Button>
         </Show>
       </Show>
-      <Show when={review()}>
+      <Show keyed when={review()}>
         {(p) => (
           <Dialog
-            title={`${renewing() ? "Review context for" : "Switch to"} ${choiceLabel(agents(), p().choice)}`}
+            returnFocus={p.opener}
+            title={`${renewing() ? "Review context for" : "Switch to"} ${choiceLabel(agents(), p.choice)}`}
             onDismiss={() => {
               if (!saving()) setReview(undefined);
             }}
@@ -446,11 +455,11 @@ export function EngineSelector(props: {
                 <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {(history()
                     ? memory()
-                      ? p().data.full
-                      : p().data.without_notes
+                      ? p.data.full
+                      : p.data.without_notes
                     : memory()
-                      ? p().data.empty
-                      : p().data.empty_without_memory) ||
+                      ? p.data.empty
+                      : p.data.empty_without_memory) ||
                     "No previous context."}
                 </pre>
               </Disclosure>

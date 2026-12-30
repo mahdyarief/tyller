@@ -317,3 +317,36 @@ it("offers another model after a Kilo provider failure", () => {
   });
   expect(text).toContain("unavailable right now. Choose another model");
 });
+
+it("returns focus to the agent picker after dismissing a switch", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(models("codex"))
+    .mockResolvedValueOnce(models("claude"))
+    .mockResolvedValueOnce({ kind: "preview", model: null, review: "r" });
+  render(() => (
+    <EngineSelector
+      access={coordinatorReply({ agents: ready.access.agents }).access}
+      snapshot={reply().snapshot}
+      disabled={false}
+      request={request}
+      refresh={vi.fn()}
+    />
+  ));
+  const trigger = screen.getByTitle("Codex · CLI default");
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByLabelText("Agent Codex"));
+  fireEvent.click(await screen.findByText("Claude Code"));
+  const review = await screen.findByText("Review context");
+  review.focus();
+  fireEvent.click(review);
+  await screen.findByText("Confirm switch");
+  const cancel = screen.getByText("Cancel");
+  cancel.focus();
+  fireEvent.keyDown(cancel, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement === trigger).toBe(true));
+  expect(request).toHaveBeenCalledTimes(3);
+});

@@ -109,3 +109,33 @@ it("requires management rights to replace an approval", async () => {
   expect(screen.queryByText("Review context")).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
+
+it("returns to the same review button on Cancel, Close and Escape", async () => {
+  const { request, hold } = mount();
+  const trigger = screen.getByRole("button", { name: "Review context" });
+  for (const method of ["Cancel", "Close", "Escape"]) {
+    if (method === "Escape") trigger.focus();
+    fireEvent.click(trigger);
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    cancel.focus();
+    if (method === "Escape") fireEvent.keyDown(cancel, { key: "Escape" });
+    else fireEvent.click(screen.getByRole("button", { name: method }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === trigger).toBe(true));
+    expect(hold).toHaveBeenLastCalledWith(true);
+  }
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it("leaves focus in the new chat when the reviewing panel disappears", async () => {
+  mount();
+  fireEvent.click(screen.getByText("Review context"));
+  const close = await screen.findByRole("button", { name: "Close" });
+  close.focus();
+  cleanup();
+  render(() => <input aria-label="New chat" />);
+  const field = screen.getByLabelText("New chat");
+  field.focus();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(document.activeElement).toBe(field);
+});
