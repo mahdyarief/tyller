@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   acknowledge: vi.fn().mockResolvedValue(null),
   notify: vi.fn().mockResolvedValue("requested"),
-  toast: vi.fn(),
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
   sound: vi.fn(),
 }));
 vi.mock("@/core/commands", () => ({
@@ -23,6 +23,8 @@ const row = (id: string, at: number, over: Partial<WorkNotice> = {}) =>
     at,
     spaceId: "a",
     spaceName: "Alpha",
+    activationEpoch: 1,
+    revision: 2,
     task: 1,
     title: "Fix it",
     label: "Done",
@@ -31,6 +33,13 @@ const row = (id: string, at: number, over: Partial<WorkNotice> = {}) =>
     read: false,
     ...over,
   }) as WorkNotice;
+
+const visible = {
+  spaceId: "a",
+  chat: false,
+  tasks: true,
+  decisions: [{ spaceId: "a", activationEpoch: 1, task: 1, revision: 2 }],
+};
 
 let focused = true;
 beforeEach(() => {
@@ -68,7 +77,7 @@ it("never interrupts for a result, on screen or away", () => {
 
 it("leaves out the view on screen and settles what finished there", () => {
   const tell = createWorkAlerts(vi.fn(), () => true);
-  const view = { spaceId: "a", chat: false, tasks: true };
+  const view = visible;
   tell([], view);
   tell([row("t", 2), row("q", 2, { kind: "attention", group: "needs" })], view);
   expect(mocks.toast).not.toHaveBeenCalled();
@@ -88,4 +97,65 @@ it("notifies through the browser when the page is hidden and may do so", () => {
   tell([row("c", 3, { group: "needs" })], undefined);
   expect(mocks.notify).toHaveBeenCalledTimes(1);
   expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("retires a peer's answered question and alerts once for a replacement revision", () => {
+  const tell = createWorkAlerts(vi.fn(), () => false);
+  const ask = (revision: number) =>
+    row("a", 10, {
+      kind: "attention",
+      group: "needs",
+      activationEpoch: 1,
+      question: {
+        revision,
+        question: "Continue?",
+        choices: [],
+        confirm: false,
+      },
+    });
+  tell([], undefined);
+  tell([ask(1)], undefined);
+  tell([ask(2)], undefined);
+  tell([ask(2)], undefined);
+  expect(mocks.toast).toHaveBeenCalledTimes(2);
+  tell([], undefined);
+  expect(mocks.toast.dismiss).toHaveBeenCalledWith("a");
+  expect(mocks.acknowledge).not.toHaveBeenCalled();
+  expect(mocks.sound).not.toHaveBeenCalled();
+});
+
+it("respects mute and focus without replaying an old decision", () => {
+  const tell = createWorkAlerts(vi.fn(), () => false);
+  const ask = (at: number) =>
+    row("a", at, { kind: "attention", group: "needs" });
+  tell([], undefined);
+  tell([ask(1)], undefined, false);
+  tell([ask(1)], undefined);
+  tell([ask(2)], visible);
+  focused = false;
+  tell([ask(3)], visible);
+  focused = true;
+  tell([ask(3)], undefined);
+  expect(mocks.notify).toHaveBeenCalledTimes(1);
+  expect(mocks.toast).not.toHaveBeenCalled();
+  expect(mocks.acknowledge).not.toHaveBeenCalled();
+});
+
+it("does not use list focus as proof for other decisions or a worker terminal", () => {
+  const tell = createWorkAlerts(vi.fn(), () => false);
+  const ask = (id: string, more: Partial<WorkNotice>) =>
+    row(id, 1, { group: "needs", kind: "attention", ...more });
+  tell([], visible);
+  tell(
+    [
+      ask("shown", {}),
+      ask("other", { task: 2 }),
+      ask("terminal", { leafId: 7 }),
+      ask("activated", { activationEpoch: 2 }),
+      ask("changed", { revision: 3 }),
+    ],
+    visible,
+  );
+  expect(mocks.toast.mock.calls[0][1].description).toBe("Fix it · and 3 more");
+  expect(mocks.acknowledge).not.toHaveBeenCalled();
 });

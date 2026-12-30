@@ -986,3 +986,93 @@ it("retires combined evidence only on the card whose checks disappeared", async 
   expect(evidence(await card("Beta check"))).toBe("Combined · Not checked");
   expect(screen.queryByText(/Previous/)).toBeNull();
 });
+
+it("reports only the current page of fresh decisions and clears it on close", async () => {
+  const onVisible = vi.fn<NonNullable<BoardView["onVisible"]>>();
+  const ids = () => onVisible.mock.lastCall?.[0].map((card) => card.task.id);
+  replies.a = () =>
+    boardReply(
+      [1, 2].map((id) => task(id, `Ask ${id}`, { status: "needs_you" })),
+    );
+  const { unmount } = open({
+    spaces: [alpha],
+    view: {
+      onVisible,
+      column: "working",
+      lists: { needs_you: { limit: 1, top: 0 } },
+    },
+  });
+  await card("Ask 1");
+  // On desktop all four columns are presented.
+  expect(ids()).toEqual([1]);
+  fireEvent.click(await card("Show 1 more"));
+  await card("Ask 2");
+  expect(ids()).toEqual([1, 2]);
+  connect(undefined);
+  expect(ids()).toEqual([]);
+  replies.a = () =>
+    boardReply([task(2, "Still asking", { status: "needs_you", revision: 2 })]);
+  connect("two");
+  await card("Still asking");
+  expect(ids()).toEqual([2]);
+  expect(onVisible.mock.lastCall?.[0][0].task.revision).toBe(2);
+  unmount();
+  expect(ids()).toEqual([]);
+});
+
+it("tracks scrolled decisions and ignores late intersections after a filter change", async () => {
+  const observers: {
+    report: (visible: boolean) => void;
+    disconnect: ReturnType<typeof vi.fn>;
+  }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      disconnect = vi.fn();
+      constructor(
+        private callback: (
+          entries: Partial<IntersectionObserverEntry>[],
+        ) => void,
+      ) {}
+      observe(target: Element) {
+        observers.push({
+          disconnect: this.disconnect,
+          report: (visible) => {
+            this.callback([
+              {
+                target,
+                isIntersecting: visible,
+                intersectionRatio: Number(visible),
+              },
+            ]);
+            flush();
+          },
+        });
+      }
+    },
+  );
+  try {
+    const onVisible = vi.fn<NonNullable<BoardView["onVisible"]>>();
+    const shown = () =>
+      onVisible.mock.lastCall?.[0].map((card) => card.space.spaceId);
+    replies.b = () => boardReply([task(2, "Other", { status: "needs_you" })]);
+    const { unmount } = open({ spaceId: "a", view: { onVisible } });
+    await card("Ask me");
+    const first = observers.at(-1);
+    first?.report(true);
+    expect(shown()).toEqual(["a"]);
+    first?.report(false);
+    expect(shown()).toEqual([]);
+    await press(/^Beta/);
+    await card("Other");
+    expect(first?.disconnect).toHaveBeenCalled();
+    observers.at(-1)?.report(true);
+    first?.report(true);
+    expect(shown()).toEqual(["b"]);
+    unmount();
+    observers.at(-1)?.report(true);
+    expect(shown()).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -3,15 +3,18 @@ import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import {
   createEffect,
+  createMemo,
   createSignal,
   type Element,
   For,
+  onCleanup,
   Show,
   untrack,
 } from "solid-js";
 import type { OlderCards } from "./boardOlder";
 import {
   type BoardCard,
+  type BoardView,
   type COLUMNS,
   type ListView,
   PAGE,
@@ -25,6 +28,8 @@ export default function BoardColumn(props: {
   older?: OlderCards;
   /** The one a phone shows. */
   current: boolean;
+  obscured?: boolean;
+  onVisible?: BoardView["onVisible"];
   showSpace: boolean;
   opening?: string;
   outdated?: (key: string) => boolean;
@@ -50,7 +55,60 @@ export default function BoardColumn(props: {
       top = 0;
     },
   );
+  // Use the same page and column as the list below. A count in a hidden
+  // phone tab, a stale reply or a card below the scrollport is not a view.
+  const page = () => props.cards.slice(0, limit());
   const attention = () => props.column.id === "needs_you";
+  const report = untrack(() => attention() && props.onVisible);
+  if (report) {
+    const [visible, setVisible] = createSignal<ReadonlySet<string>>(new Set());
+    const cards = createMemo(() =>
+      props.obscured
+        ? []
+        : page().filter((card) => !props.outdated?.(card.space.key)),
+    );
+    const observed = typeof IntersectionObserver !== "undefined";
+    // Refresh the reported revisions without restarting observation when
+    // the same keyed rows stay mounted.
+    const keys = createMemo(() => cards().map((card) => card.key), {
+      equals: (a, b) =>
+        a.length === b.length && a.every((key, i) => key === b[i]),
+    });
+    if (observed)
+      createEffect(keys, (keys) => {
+        const seen = new Set<string>();
+        setVisible(new Set<string>());
+        if (!keys.length) return;
+        let active = true;
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (!active) return;
+            for (const entry of entries) {
+              const key = entry.target.getAttribute("data-board-card");
+              if (!key) continue;
+              if (entry.isIntersecting && entry.intersectionRatio >= 0.01)
+                seen.add(key);
+              else seen.delete(key);
+            }
+            setVisible(new Set(seen));
+          },
+          { threshold: 0.01 },
+        );
+        for (const card of list.querySelectorAll("[data-board-card]"))
+          observer.observe(card);
+        return () => {
+          active = false;
+          observer.disconnect();
+        };
+      });
+    createEffect(
+      () => cards().filter((card) => !observed || visible().has(card.key)),
+      (shown) => {
+        report(shown);
+      },
+    );
+    onCleanup(() => report([]));
+  }
   const showMore = () => {
     view.limit = limit() + PAGE;
     setLimit(view.limit);
@@ -98,10 +156,7 @@ export default function BoardColumn(props: {
           }
         >
           <ul class="grid grid-cols-1 gap-2 p-0.5">
-            <For
-              each={props.cards.slice(0, limit())}
-              keyed={(card) => card.key}
-            >
+            <For each={page()} keyed={(card) => card.key}>
               {(card) => (
                 <Card
                   card={card()}

@@ -210,3 +210,48 @@ it("keeps the panel inside a 360 px phone", async () => {
   expect(panel.className).toContain("w-[min(22rem,calc(100vw-16px))]");
   expect(screen.getByText(/A long title/).className).toContain("truncate");
 });
+
+it("answers matching task numbers in two Spaces without navigating", async () => {
+  const opened = vi.fn();
+  workNotices.open = opened;
+  const question = {
+    question: "Proceed?",
+    choices: ["Proceed"],
+    revision: 4,
+    confirm: false,
+  };
+  await open({
+    work: [
+      row({ revision: 5, question }),
+      row({
+        id: "task:b:1",
+        spaceId: "b",
+        spaceName: "Beta",
+        activationEpoch: 6,
+        revision: 7,
+        question: { ...question, revision: 8 },
+      }),
+    ],
+  });
+  for (const answer of screen.getAllByRole("button", { name: "Answer" })) {
+    fireEvent.click(answer);
+    const container = answer.closest<HTMLElement>("[data-work]");
+    if (!container) throw new Error("Missing work row");
+    fireEvent.click(
+      await within(container).findByRole("button", { name: "Proceed" }),
+    );
+  }
+  await waitFor(() => expect(native.coordinatorChat).toHaveBeenCalledTimes(2));
+  expect(
+    native.coordinatorChat.mock.calls.map(([request]) => [
+      request.spaceId,
+      request.activationEpoch,
+      request.action.task,
+      request.action.revision,
+    ]),
+  ).toEqual([
+    ["a", 4, 1, 5],
+    ["b", 6, 1, 7],
+  ]);
+  expect(opened).not.toHaveBeenCalled();
+});

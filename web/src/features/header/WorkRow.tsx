@@ -42,8 +42,9 @@ export function WorkRow(props: {
           type="button"
           class="flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 text-left"
           onClick={() => {
+            const target = row();
             props.onOpen();
-            workNotices.open?.(row());
+            workNotices.open?.(target);
           }}
         >
           <span

@@ -7,6 +7,7 @@ import { DEFAULT_AGENT_SETTINGS, saveAgentSettings } from "@/features/agents";
 import { hostBuiltins, hostDefaults } from "@/features/agents/tests/hostAgents";
 import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
 import { coordinatorReply } from "@/features/orchestration/tests/fixtures/coordinator";
+import { toast, toastEntries } from "@/ui/toast";
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -1103,4 +1104,145 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
   expect(
     spaces.getByRole("button", { name: /^Other.*need/, pressed: false }),
   ).toBeTruthy();
+});
+
+it("alerts only for decisions outside the selected Board filter and phone column", async () => {
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const control = { enabled: true, revision: 1, activationEpoch: 1 };
+  const summary = {
+    activeCount: 0,
+    badge: 0,
+    waitingCount: 0,
+    mutedAgents: [],
+    history: [],
+    work: [],
+  };
+  publish({
+    workspace: {
+      activeId: "a",
+      stamp,
+      spaces: [space("a", "Alpha", control), space("b", "Beta", control)],
+    },
+    "space:a": { activeTabId: null, tabs: [], tabMru: [] },
+    "agents:summary": summary,
+    settings: {
+      ...hostDefaults,
+      welcomeSeen: true,
+      agentNotificationSound: false,
+    },
+  });
+  const question = {
+    revision: 1,
+    question: "Keep it?",
+    choices: [],
+    confirm: false,
+  };
+  helpers.worker = (request) => {
+    const tasks = [
+      {
+        id: 1,
+        title: request.spaceId,
+        status: "needs_you",
+        decision: question,
+        revision: 1,
+      },
+    ];
+    if (request.action.kind === "board")
+      return { ...control, generation: 1, tasks };
+    return { runs: [], tasks };
+  };
+  const view = await mount();
+  const row = (id: string, at: number) => ({
+    id: `task:${id}:1`,
+    spaceId: id,
+    spaceName: id,
+    activationEpoch: 1,
+    task: 1,
+    revision: 1,
+    group: "needs",
+    kind: "attention",
+    question,
+    title: id,
+    label: "Choose",
+    at,
+    read: false,
+  });
+  const announce = (...work: ReturnType<typeof row>[]) => {
+    publish({ ...store(), "agents:summary": { ...summary, work } });
+    return toastEntries()
+      .filter(
+        (e) => !e.closing && String(e.notification.id).startsWith("task:"),
+      )
+      .map((e) => [e.notification.id, e.notification.description]);
+  };
+  try {
+    fireEvent.click(view.getByRole("button", { name: "Board" }));
+    await screen.findByRole("button", { name: "Review options for b" });
+    const select = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Filter by Space/ }));
+      const group = await screen.findByRole("group", { name: "Spaces" });
+      fireEvent.click(within(group).getByRole("button", { name }));
+      flush();
+    };
+    await select(/^Beta/);
+    expect(
+      screen.queryByRole("button", { name: "Review options for a" }),
+    ).toBeNull();
+    expect(announce(row("a", 1), row("b", 1))).toEqual([["task:a:1", "a"]]);
+    expect(announce()).toEqual([]);
+    await select(/^All Spaces/);
+    expect(announce(row("a", 2), row("b", 2))).toEqual([]);
+    fireEvent.click(screen.getByRole("radio", { name: "Working 0" }));
+    flush();
+    expect(announce(row("a", 3), row("b", 3))).toEqual([
+      ["task:a:1", "a · and 1 more"],
+    ]);
+    expect(
+      screen
+        .getByRole("radio", { name: "Working 0" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Needs you 2" }));
+    flush();
+    expect(announce(row("a", 3), row("b", 3))).toEqual([]);
+    expect(announce(row("a", 4), row("b", 4))).toEqual([]);
+    // The question has changed in the bell, but the Board still has revision 1.
+    expect(
+      announce({ ...row("a", 4), question: { ...question, revision: 2 } }),
+    ).toEqual([["task:a:1", "a"]]);
+    expect(announce()).toEqual([]);
+    fireEvent.click(screen.getByRole("radio", { name: "Working 0" }));
+    flush();
+    expect(announce(row("a", 5))).toEqual([["task:a:1", "a"]]);
+    const entry = toastEntries().find((e) => e.notification.id === "task:a:1");
+    entry?.notification.action?.onClick?.(new MouseEvent("click"));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull();
+      expect(
+        document.querySelector('[data-panel-frame] [data-task-id="1"]'),
+      ).toBeTruthy();
+    });
+    const second = { ...row("a", 6), task: 2, id: "task:a:2" };
+    expect(announce(row("a", 6), second)).toEqual([["task:a:2", "a"]]);
+    expect(announce()).toEqual([]);
+    publish({
+      ...store(),
+      settings: {
+        ...hostDefaults,
+        welcomeSeen: true,
+        agentNotifications: false,
+      },
+    });
+    expect(announce(row("b", 7))).toEqual([]);
+  } finally {
+    toast.dismiss("task:a:1");
+    toast.dismiss("task:b:1");
+    toast.dismiss("task:a:2");
+    focus.mockRestore();
+  }
 });

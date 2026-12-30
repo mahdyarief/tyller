@@ -14,17 +14,61 @@ vi.mock("@/app/close", () => ({ reportError: vi.fn() }));
 type App = Parameters<typeof createAppWorkNotices>[0];
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
 
-function setup() {
+const notice = (spaceId: string, task: number | null, revision = 2) =>
+  ({
+    id: spaceId + (task ?? "chat"),
+    spaceId,
+    task,
+    activationEpoch: 1,
+    revision,
+    at: 50,
+    kind: "attention",
+    group: "needs",
+    label: "Question",
+    spaceName: spaceId,
+    title: "Choose",
+    read: false,
+  }) as WorkNotice;
+
+function setup(remote = false) {
   const [current, setCurrent] = createSignal("a");
   const act = vi.fn();
   const openChat = vi.fn();
   const openChatTask = vi.fn();
+  const [epoch, setEpoch] = createSignal(1);
+  const [boot, setBoot] = createSignal("boot");
+  const [rows, setRows] = createSignal<WorkNotice[]>([]);
+  const [ready, setReady] = createSignal(true);
+  const [allowed, setAllowed] = createSignal(true);
+  const context = ({ id }: { id: string }) => ({
+    key: JSON.stringify([boot(), id, epoch()]),
+    enabled: allowed(),
+    spaceId: id,
+    activationEpoch: epoch(),
+  });
+  const switchRemoteSpace = vi.fn();
   const app = {
-    agentsContext: () => ({ spaceId: current() }),
+    agentsContext: () => context({ id: current() }),
+    spaceContext: context,
+    remote,
+    switchRemoteSpace,
+    board: () => undefined,
+    panelKind: () => undefined,
+    active: () => undefined,
+    panelCovers: () => false,
+    summary: {
+      get value() {
+        return { work: rows() };
+      },
+    },
     meta: () => ({ id: current() }),
-    space: () => ({ tabs: [] }),
+    space: () => (ready() ? { tabs: [] } : undefined),
     workspace: () => ({
       spaces: [
         { id: "a", name: "Alpha" },
@@ -41,7 +85,10 @@ function setup() {
     return stop;
   });
   const open = (spaceId: string, task: number | null) => {
-    workNotices.open?.({ spaceId, task } as WorkNotice);
+    const row = notice(spaceId, task);
+    setRows([row]);
+    flush();
+    workNotices.open?.(row);
     flush();
     vi.advanceTimersByTime(1);
     flush();
@@ -51,13 +98,30 @@ function setup() {
     flush();
     vi.advanceTimersByTime(1);
   };
-  return { act, dispose, open, openChat, openChatTask, show };
+  return {
+    act,
+    dispose,
+    open,
+    openChat,
+    openChatTask,
+    show,
+    setAllowed,
+    setCurrent,
+    setEpoch,
+    setBoot,
+    setRows,
+    setReady,
+    switchRemoteSpace,
+  };
 }
 
 it("opens a task or the chat, first switching to its Space", () => {
   const app = setup();
   app.open("a", 3);
-  expect(app.openChatTask).toHaveBeenCalledWith(3);
+  expect(app.openChatTask).toHaveBeenCalledWith(
+    3,
+    JSON.stringify(["boot", "a", 1]),
+  );
   expect(app.act).not.toHaveBeenCalled();
   app.open("b", null);
   expect(app.act).toHaveBeenCalledWith({ kind: "switchSpace", spaceId: "b" });
@@ -84,21 +148,206 @@ it("says which tasks or chat are on screen", () => {
     workView({
       agentsContext: () => ({ spaceId: "a" }),
       board: () => undefined,
+      meta: () => ({ id: "a" }),
+      visibleDecisions: () => [],
       panelKind: () => undefined,
+      openRun: () => undefined,
+      panelRows: () => undefined,
       active: () => ({ kind: "preview", url: coordinatorUrl }),
-      drawerMode: () => false,
+      panelCovers: () => false,
       ...over,
     } as unknown as App);
   expect(view({})).toEqual({ spaceId: "a", chat: true, tasks: false });
-  expect(view({ panelKind: () => "agents", drawerMode: () => true })).toEqual({
+  expect(view({ panelKind: () => "agents", panelCovers: () => true })).toEqual({
     spaceId: "a",
     chat: false,
     tasks: true,
+    decisions: [],
   });
-  expect(view({ board: () => ({ spaceId: "b" }) })).toEqual({
-    spaceId: "b",
-    chat: false,
-    tasks: true,
-  });
+  // WorkFocus.tasks would acknowledge even tasks that have never been rendered.
+  const empty = { spaceId: "a", chat: false, tasks: false, decisions: [] };
+  expect(view({ board: () => ({ spaceId: "b" }) })).toEqual(empty);
+  expect(view({ board: () => ({}) })).toEqual(empty);
+  expect(
+    view({
+      panelKind: () => "agents",
+      openRun: () => ({ taskId: 1, key: "a" }),
+    })?.tasks,
+  ).toBe(false);
   expect(view({ agentsContext: () => undefined })).toBeUndefined();
+});
+
+for (const task of [1, null]) {
+  const destination = task ? "task #1" : "chat";
+  it.each([
+    "back",
+    "reactivate",
+    "restart",
+    "revoke",
+    "replace",
+    "remove",
+    "dispose",
+  ])(
+    `cancels ${destination} if the destination changes before opening (%s)`,
+    (change) => {
+      const app = setup();
+      app.open("b", task);
+      app.setCurrent("b");
+      flush();
+      if (change === "back") app.setCurrent("a");
+      if (change === "reactivate") app.setEpoch(2);
+      if (change === "restart") app.setBoot("new");
+      if (change === "revoke") app.setAllowed(false);
+      if (change === "replace") app.setRows([notice("b", task, 3)]);
+      if (change === "remove") app.setRows([]);
+      if (change === "dispose") app.dispose();
+      flush();
+      vi.advanceTimersByTime(1);
+      if (change !== "dispose") {
+        app.show("b");
+        app.dispose();
+      }
+      expect(app.openChatTask).not.toHaveBeenCalled();
+      expect(app.openChat).not.toHaveBeenCalled();
+    },
+  );
+
+  it(`waits for B and opens only B's ${destination} once despite read updates`, () => {
+    const app = setup(true);
+    app.open("b", task);
+    expect(app.switchRemoteSpace).toHaveBeenCalledWith("b");
+    app.setReady(false);
+    app.show("b");
+    expect(app.openChatTask).not.toHaveBeenCalled();
+    expect(app.openChat).not.toHaveBeenCalled();
+    app.setReady(true);
+    flush();
+    app.setRows([{ ...notice("b", task), read: true }]);
+    flush();
+    vi.advanceTimersByTime(1);
+    app.show("a");
+    app.show("b");
+    if (task)
+      expect(app.openChatTask.mock.calls).toEqual([
+        [1, JSON.stringify(["boot", "b", 1])],
+      ]);
+    else expect(app.openChat.mock.calls).toEqual([[]]);
+    app.dispose();
+  });
+}
+
+it("rejects stale toast clicks and activation changes before arrival", () => {
+  const app = setup();
+  app.setRows([notice("b", 1, 3)]);
+  flush();
+  workNotices.open?.(notice("b", 1));
+  expect(app.act).not.toHaveBeenCalled();
+  app.open("b", 1);
+  app.setEpoch(2);
+  app.show("b");
+  expect(app.openChatTask).not.toHaveBeenCalled();
+  app.dispose();
+});
+
+it("drops the pending navigation after bringing another window forward", () => {
+  const app = setup();
+  app.open("b", 1);
+  app.open("c", 1);
+  app.show("c");
+  expect(native.openSpaceWindow).toHaveBeenCalledWith("c");
+  expect(app.openChatTask).not.toHaveBeenCalled();
+  app.dispose();
+});
+
+it("does not follow a question revision mutated after the click", () => {
+  const app = setup();
+  const question = {
+    revision: 1,
+    question: "Keep it?",
+    choices: [],
+    confirm: false,
+  };
+  const row = { ...notice("b", 1), question };
+  app.setRows([row]);
+  flush();
+  workNotices.open?.(row);
+  app.setCurrent("b");
+  flush();
+  question.revision = 2;
+  vi.advanceTimersByTime(1);
+  expect(app.openChatTask).not.toHaveBeenCalled();
+  app.dispose();
+});
+
+it("keeps only the newest click and clears the bell on teardown", () => {
+  const app = setup();
+  const first = notice("b", 1);
+  const second = notice("b", 2);
+  app.setRows([first, second]);
+  flush();
+  workNotices.open?.(first);
+  app.setCurrent("b");
+  flush();
+  workNotices.open?.(second);
+  flush();
+  vi.advanceTimersByTime(1);
+  expect(app.openChatTask.mock.calls).toEqual([
+    [2, JSON.stringify(["boot", "b", 1])],
+  ]);
+  app.dispose();
+  expect(workNotices.open).toBeUndefined();
+  expect(workNotices.spaceOf).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("cancels when the person leaves B before its tabs load", () => {
+  const app = setup();
+  app.open("b", 1);
+  app.setReady(false);
+  app.show("b");
+  app.show("a");
+  app.setReady(true);
+  app.show("b");
+  expect(app.openChatTask).not.toHaveBeenCalled();
+  app.dispose();
+});
+
+it("exports stable focus identities across Spaces without content or old answers", () => {
+  const decision = { revision: 11, question: "private", choices: [] };
+  const card = (
+    spaceId: string,
+    activationEpoch: number,
+    revision: number,
+  ) => ({
+    space: { spaceId, activationEpoch, name: "Private" },
+    task: { id: 7, revision, title: "Private", decision },
+  });
+  const b = card("b", 8, 3);
+  const app = {
+    board: () => ({ spaceId: "b" }),
+    meta: () => ({ id: "a" }),
+    visibleDecisions: () => [
+      {
+        ...b,
+        task: { ...b.task, decision: { ...decision, answer: "Private" } },
+      },
+      card("a", 4, 12),
+      card("c", 1, NaN),
+    ],
+  } as unknown as App;
+  expect(workView(app)).toEqual({
+    spaceId: "a",
+    chat: false,
+    tasks: false,
+    decisions: [
+      {
+        spaceId: "a",
+        activationEpoch: 4,
+        task: 7,
+        revision: 12,
+        questionRevision: 11,
+      },
+      { spaceId: "b", activationEpoch: 8, task: 7, revision: 3 },
+    ],
+  });
 });

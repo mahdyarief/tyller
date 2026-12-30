@@ -45,6 +45,8 @@ export type BoardCard = {
 
 /** What the board shows again when the person comes back to it. */
 export type BoardView = {
+  /** Current, unobscured Needs you cards. Cleared on close, never persisted. */
+  onVisible?: (cards: readonly BoardCard[]) => void;
   filter?: string;
   column?: ColumnId;
   /** Left by opening a card. */
