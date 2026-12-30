@@ -6,7 +6,7 @@ import {
   type WorkNotice,
 } from "@/core/commands";
 import { createWorkAlerts } from "@/features/agents/workAlerts";
-import { workNotices } from "@/features/agents/workNotices";
+import { questionRevision, workNotices } from "@/features/agents/workNotices";
 import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import {
   createEffect,
@@ -94,7 +94,7 @@ function targetOf(row: WorkNotice) {
     at,
     kind,
     group,
-    question: row.question?.revision,
+    question: questionRevision(row),
   };
 }
 
@@ -107,7 +107,7 @@ function sameNotice(row: NoticeTarget, next: WorkNotice) {
     row.activationEpoch === next.activationEpoch &&
     row.task === next.task &&
     row.revision === next.revision &&
-    row.question === next.question?.revision &&
+    row.question === questionRevision(next) &&
     row.at === next.at &&
     row.kind === next.kind &&
     row.group === next.group

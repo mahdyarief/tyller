@@ -98,13 +98,9 @@ fn apply(app: &AppHandle, space: &str, reads: notices::Reads, since: u64) {
         now: now_ms(),
         since,
     };
-    let (changed, news) = match reads {
-        notices::Reads::Busy => return,
-        notices::Reads::Gone => (
-            registry.notifications.as_mut().unwrap().forget_work(space),
-            Vec::new(),
-        ),
-        notices::Reads::Found(reads) => take(&mut registry, reads, settings.enabled, &clock),
+    let Some((changed, news)) = apply_read(&mut registry, space, reads, settings.enabled, &clock)
+    else {
+        return;
     };
     let effect = registry.announce(&news, settings);
     if changed {
@@ -116,6 +112,23 @@ fn apply(app: &AppHandle, space: &str, reads: notices::Reads, since: u64) {
     }
     if let Some((label, effect)) = effect {
         agent_notification::deliver(app, &label, effect);
+    }
+}
+
+fn apply_read(
+    registry: &mut Registry,
+    space: &str,
+    reads: notices::Reads,
+    enabled: bool,
+    clock: &WorkClock,
+) -> Option<(bool, Vec<WorkNotice>)> {
+    match reads {
+        notices::Reads::Busy => None,
+        notices::Reads::Gone => Some((
+            registry.notifications.as_mut()?.forget_work(space),
+            Vec::new(),
+        )),
+        notices::Reads::Found(reads) => Some(take(registry, reads, enabled, clock)),
     }
 }
 
@@ -152,7 +165,7 @@ impl WorkFocus {
                         && d.activation_epoch == row.activation_epoch
                         && d.task == task
                         && d.revision == row.revision
-                        && d.question_revision == row.question.as_ref().map(|q| q.revision)
+                        && d.question_revision == row.question_revision()
                 })
     }
 }

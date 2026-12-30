@@ -138,6 +138,7 @@ fn row(place: &Place, task: Option<u32>, title: String, at: u64) -> WorkNotice {
         group: NotificationGroup::New,
         agent: None,
         provider: None,
+        restored_question_revision: None,
         question: None,
         leaf_id: None,
         at,

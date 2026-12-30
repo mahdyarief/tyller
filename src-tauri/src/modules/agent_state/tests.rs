@@ -423,6 +423,7 @@ fn work_read(space: &str, label: &str) -> tyller_state::agents::policy::work::Wo
         group: NotificationGroup::Needs,
         agent: None,
         provider: None,
+        restored_question_revision: None,
         question: None,
         leaf_id: None,
         at: 10,

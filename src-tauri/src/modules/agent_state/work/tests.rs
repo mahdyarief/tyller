@@ -56,6 +56,7 @@ fn snapshot(space: &str, tasks: &[u32]) -> WorkRead {
                 leaf_id: None,
                 at: 10,
                 read: false,
+                restored_question_revision: None,
                 question: Some(WorkQuestion {
                     approval: None,
                     created_at: Some(1),
@@ -230,4 +231,45 @@ fn decision_focus_leaves_routine_results_quiet_and_keeps_the_chat_independent() 
     row.task = None;
     row.id = WorkNotice::key("a", None);
     assert_eq!(read(&mut r, chat).len(), 1);
+}
+
+#[test]
+fn busy_reads_keep_restored_rows_navigable_without_choices_until_the_task_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("agent-notifications.json");
+    let mut r = Registry::default();
+    let mut original = snapshot("a", &[1, 2]);
+    original.items[0]
+        .notice
+        .question
+        .as_mut()
+        .unwrap()
+        .created_at = None;
+    read(&mut r, original);
+    let bell = r.notifications.as_mut().unwrap();
+    bell.mark_work_read(|row| row.task == Some(2));
+    agent_notification::save(&path, bell).unwrap();
+    for now in [21, 22] {
+        r.notifications = Some(agent_notification::load(&path, now, &Default::default()).unwrap());
+        assert!(apply_read(&mut r, "a", notices::Reads::Busy, true, &CLOCK).is_none());
+        let restored = r.notifications.as_ref().unwrap();
+        assert_eq!(restored.work().len(), 2);
+        for row in restored.work() {
+            assert_eq!(row.space_id, "a");
+            assert_eq!(row.activation_epoch, 3);
+            assert_eq!(row.question_revision(), Some(4));
+            assert_eq!(row.read, row.task == Some(2));
+            assert!(row.question.is_none());
+        }
+        agent_notification::save(&path, restored).unwrap();
+    }
+    let live = notices::Reads::Found(vec![snapshot("a", &[1])]);
+    let (changed, news) = apply_read(&mut r, "a", live, true, &CLOCK).unwrap();
+    assert!(changed && news.is_empty());
+    let rows = r.notifications.as_ref().unwrap().work();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].task, Some(1));
+    assert_eq!(rows[0].question.as_ref().unwrap().revision, 4);
+    assert_eq!(rows[0].restored_question_revision, None);
+    assert!(!rows[0].read);
 }

@@ -22,6 +22,7 @@ fn notice(task: Option<u32>, kind: NotificationKind, label: &str, at: u64) -> Wo
         group: NotificationGroup::New,
         agent: None,
         provider: Some("claude".into()),
+        restored_question_revision: None,
         question: None,
         leaf_id: None,
         at,
@@ -288,4 +289,91 @@ fn only_a_live_work_read_can_offer_the_plan() {
     assert!(restored.work()[0].question.is_none());
     assert!(tell(&mut restored, vec![item]).is_empty());
     assert_eq!(restored.work()[0].question, bell.work()[0].question);
+}
+
+#[test]
+fn restored_questions_wait_for_a_task_read_without_replaying_the_alert() {
+    for legacy in [true, false] {
+        let mut item = asks(1);
+        let mut question = serde_json::json!({
+            "revision":2,"question":"Should the work start with this plan?",
+            "choices":["Start with this plan","Change the plan"],"confirm":false
+        });
+        if !legacy {
+            question["createdAt"] = 8.into();
+        }
+        item.notice.question = Some(serde_json::from_value(question).unwrap());
+        let mut bell = NotificationState::default();
+        tell(&mut bell, vec![item.clone()]);
+        if legacy {
+            bell.mark_work_read(|_| true);
+        }
+        let mut expected = serde_json::json!(bell.work()[0]);
+        expected["question"] = serde_json::Value::Null;
+        expected["restoredQuestionRevision"] = 2.into();
+        let mut saved = serde_json::to_value(&bell).unwrap();
+        if legacy {
+            saved["work_seen"]["s"]["task:s:1"] = item.sign.clone().into();
+        }
+        for _ in 0..2 {
+            bell = serde_json::from_value(saved).unwrap();
+            bell.restore(2_000, &BTreeMap::new());
+            // An unrelated chat read cannot grant permission to answer from history.
+            let chat = WorkRead {
+                part: WorkPart::Chat,
+                ..read(vec![])
+            };
+            bell.read_work(chat, |_| false, true, &CLOCK);
+            let model = WindowAgents::default();
+            let view = model.summary(&bell, None, |_| true, |_| true);
+            assert!(view.work[0].question.is_none());
+            assert_eq!(serde_json::json!(view.work[0]), expected);
+            assert!(model
+                .summary(&bell, None, |_| true, |_| false)
+                .work
+                .is_empty());
+            saved = serde_json::to_value(&bell).unwrap();
+        }
+        let q = item.notice.question.as_mut().unwrap();
+        q.created_at = Some(8);
+        if legacy {
+            q.approval = Some(
+                serde_json::from_value(serde_json::json!({
+                    "goal":"Export","parts":[],"verify":"Open file","doneMeans":null
+                }))
+                .unwrap(),
+            );
+        }
+        let (changed, news) = bell.read_work(read(vec![item.clone()]), |_| false, true, &CLOCK);
+        assert!(changed && news.is_empty());
+        assert_eq!(bell.work()[0].read, legacy);
+        assert_eq!(bell.work()[0].question, item.notice.question);
+        item.notice.question.as_mut().unwrap().revision += 1;
+        assert_eq!(tell(&mut bell, vec![item.clone()]).len(), 1);
+        assert!(tell(&mut bell, vec![item]).is_empty());
+    }
+}
+
+#[test]
+fn restored_plan_recovers_only_its_revision_from_the_previous_saved_stamp() {
+    let mut item = asks(1);
+    item.notice.question = Some(
+        serde_json::from_value(serde_json::json!({
+            "revision":2,"question":"Start?","choices":[],"confirm":false
+        }))
+        .unwrap(),
+    );
+    let mut bell = NotificationState::default();
+    tell(&mut bell, vec![item.clone()]);
+    let mut saved = serde_json::to_value(&bell).unwrap();
+    // A previous release already omitted the plan from the persisted row.
+    saved["work"][0]["question"] = serde_json::Value::Null;
+    let mut restored: NotificationState = serde_json::from_value(saved).unwrap();
+    restored.restore(2_000, &BTreeMap::new());
+    assert_eq!(
+        serde_json::json!(restored.work()[0])["restoredQuestionRevision"],
+        2
+    );
+    assert!(restored.work()[0].question.is_none());
+    assert!(tell(&mut restored, vec![item]).is_empty());
 }

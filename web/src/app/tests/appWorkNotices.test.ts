@@ -351,3 +351,35 @@ it("exports stable focus identities across Spaces without content or old answers
     ],
   });
 });
+
+it.each(["waiting", "same", "replacement"])(
+  "keeps a restored row navigable only for its own question (%s)",
+  (mode) => {
+    const app = setup();
+    const saved = { ...notice("b", 1), restoredQuestionRevision: 2 };
+    app.setRows([saved]);
+    flush();
+    workNotices.open?.(saved);
+    flush();
+    expect(app.act).toHaveBeenCalledWith({ kind: "switchSpace", spaceId: "b" });
+    if (mode !== "waiting")
+      app.setRows([
+        {
+          ...notice("b", 1),
+          question: {
+            revision: mode === "same" ? 2 : 3,
+            question: "Which?",
+            choices: [],
+            confirm: false,
+          },
+        },
+      ]);
+    app.show("b");
+    if (mode === "replacement") expect(app.openChatTask).not.toHaveBeenCalled();
+    else
+      expect(app.openChatTask.mock.calls).toEqual([
+        [1, JSON.stringify(["boot", "b", 1])],
+      ]);
+    app.dispose();
+  },
+);

@@ -71,6 +71,10 @@ pub struct WorkNotice {
     pub agent: Option<String>,
     pub provider: Option<String>,
     pub question: Option<WorkQuestion>,
+    /// Keeps the same alert and navigation target until a task read supplies the question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub restored_question_revision: Option<u64>,
     /// The terminal that asks, when the task itself does not.
     pub leaf_id: Option<u32>,
     pub at: u64,
@@ -88,7 +92,7 @@ pub(super) fn saved_rows<S: serde::Serializer>(
     for row in rows {
         if row.question.as_ref().is_some_and(|q| q.approval.is_some()) {
             let mut saved = row.clone();
-            saved.question = None;
+            saved.restored_question_revision = saved.question.take().map(|q| q.revision);
             out.serialize_element(&saved)?;
         } else {
             out.serialize_element(row)?;
@@ -110,27 +114,32 @@ impl WorkNotice {
         self.label = label.to_owned();
     }
 
+    pub fn question_revision(&self) -> Option<u64> {
+        self.question
+            .as_ref()
+            .map(|q| q.revision)
+            .or(self.restored_question_revision)
+    }
+
+    fn stamp_prefix(&self) -> String {
+        format!("task:{}:{}:", self.activation_epoch, self.revision)
+    }
+
     /// A new activation or revision can repeat the same label and run. Upgrade a
     /// saved legacy sign without replaying an unchanged or dismissed request.
     fn stamp(&self, sign: String, before: Option<&String>, prior: Option<&Self>) -> (String, bool) {
         if self.task.is_none() || self.group != NotificationGroup::Needs {
             return (sign, false);
         }
-        let question = self.question.as_ref().map(|q| q.revision);
+        let question = self.question_revision();
         let legacy = before == Some(&sign)
             && prior.is_none_or(|old| {
                 old.activation_epoch == self.activation_epoch
                     && old.revision == self.revision
-                    && old.question.as_ref().map(|q| q.revision) == question
+                    && old.question_revision() == question
             });
         let question = question.map(|n| n.to_string()).unwrap_or_default();
-        (
-            format!(
-                "task:{}:{}:{question}:{sign}",
-                self.activation_epoch, self.revision
-            ),
-            legacy,
-        )
+        (format!("{}{question}:{sign}", self.stamp_prefix()), legacy)
     }
 
     fn in_part(&self, space: &str, part: WorkPart) -> bool {
@@ -409,6 +418,22 @@ impl NotificationState {
     /// After a start: what needs the person stays, what finished long ago or was
     /// read does not. Terminals have new numbers, so their own rows go.
     pub(super) fn restore_work(&mut self, now: u64) -> bool {
+        // Cached choices may predate the approval marker. Only a task read
+        // can make the row answerable, even if the first read is delayed.
+        for row in &mut self.work {
+            row.restored_question_revision = row.question_revision().or_else(|| {
+                // Older plan rows kept the question revision only in the alert stamp.
+                self.work_seen
+                    .get(&row.space_id)?
+                    .get(&row.id)?
+                    .strip_prefix(&row.stamp_prefix())?
+                    .split_once(':')?
+                    .0
+                    .parse()
+                    .ok()
+            });
+            row.question = None;
+        }
         self.drop_work(|row| {
             row.leaf_id.is_some()
                 || row.group == NotificationGroup::New

@@ -4,6 +4,7 @@ import {
   type WorkNotice,
 } from "@/core/commands";
 import { osNotify } from "@/features/agents/lib/notify";
+import { questionRevision } from "@/features/agents/workNotices";
 import { toast } from "@/ui/toast";
 
 function onScreen(row: WorkNotice, view?: WorkFocus_Deserialize) {
@@ -17,7 +18,7 @@ function onScreen(row: WorkNotice, view?: WorkFocus_Deserialize) {
         item.activationEpoch === row.activationEpoch &&
         item.task === row.task &&
         item.revision === row.revision &&
-        (item.questionRevision ?? undefined) === row.question?.revision,
+        (item.questionRevision ?? undefined) === questionRevision(row),
     ) === true
   );
 }
@@ -33,7 +34,7 @@ export function createWorkAlerts(
 ) {
   // A replacement question can arrive in the same millisecond under the same id.
   const version = (row: WorkNotice) =>
-    `${row.activationEpoch}:${row.revision}:${row.at}:${row.question?.revision ?? ""}`;
+    `${row.activationEpoch}:${row.revision}:${row.at}:${questionRevision(row) ?? ""}`;
   let told: Map<string, string> | undefined;
   return (
     rows: readonly WorkNotice[],
@@ -60,6 +61,7 @@ export function createWorkAlerts(
     const news = rows.filter(
       (row) =>
         row.group === "needs" &&
+        row.restoredQuestionRevision == null &&
         !row.read &&
         before.get(row.id) !== version(row) &&
         (!focused || !onScreen(row, view)),

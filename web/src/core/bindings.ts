@@ -5189,6 +5189,8 @@ export type WorkNotice_Deserialize = {
 	agent?: string | null,
 	provider?: string | null,
 	question?: WorkQuestion_Deserialize | null,
+	/**  Keeps the same alert and navigation target until a task read supplies the question. */
+	restoredQuestionRevision?: number | null,
 	/**  The terminal that asks, when the task itself does not. */
 	leafId?: number | null,
 	at: number,
@@ -5212,6 +5214,8 @@ export type WorkNotice_Serialize = {
 	agent: string | null,
 	provider: string | null,
 	question: WorkQuestion_Serialize | null,
+	/**  Keeps the same alert and navigation target until a task read supplies the question. */
+	restoredQuestionRevision?: number,
 	/**  The terminal that asks, when the task itself does not. */
 	leafId: number | null,
 	at: number,

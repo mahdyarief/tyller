@@ -255,3 +255,14 @@ it("answers matching task numbers in two Spaces without navigating", async () =>
   ]);
   expect(opened).not.toHaveBeenCalled();
 });
+
+it("opens a restored question's task without offering a cached answer", async () => {
+  const saved = row({ restoredQuestionRevision: 2 });
+  const opened = vi.fn();
+  workNotices.open = opened;
+  await open({ work: [saved] });
+  expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Fix the login/ }));
+  expect(opened).toHaveBeenCalledExactlyOnceWith(saved);
+  expect(native.coordinatorChat).not.toHaveBeenCalled();
+});

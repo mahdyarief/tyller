@@ -184,3 +184,23 @@ it("uses the desktop focus contract on the web and announces a revised blocker",
   tell([{ ...requests[0], revision: 6 }, requests[1]], fixture.focus);
   expect(mocks.toast).toHaveBeenCalledOnce();
 });
+
+it("does not replay a restored question on reconnect or refresh, but tells its replacement", () => {
+  const tell = createWorkAlerts(vi.fn(), () => false);
+  const pending = row("a", 10, { kind: "attention", group: "needs" });
+  const saved = { ...pending, restoredQuestionRevision: 2 };
+  const live = (revision: number) => ({
+    ...pending,
+    question: { revision, question: "Which?", choices: [], confirm: false },
+  });
+  tell([], undefined);
+  tell([saved], undefined);
+  tell([live(2)], undefined);
+  tell([saved], undefined);
+  tell([live(2)], undefined);
+  expect(mocks.toast).not.toHaveBeenCalled();
+  expect(mocks.notify).not.toHaveBeenCalled();
+  tell([live(3)], undefined);
+  tell([live(3)], undefined);
+  expect(mocks.toast).toHaveBeenCalledOnce();
+});
