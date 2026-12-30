@@ -14,7 +14,8 @@ function detail(item: Item, home: string) {
   const hints = [];
   if (item.archived) return "Archived";
   if (item.id === home) hints.push("Home");
-  if (item.state === "running") hints.push("Working");
+  if (item.state === "running")
+    hints.push(item.running?.length === 2 ? "2 working" : "Working");
   if (item.state === "awaitingApproval") hints.push("Needs approval");
   if (item.state === "uncertain") hints.push("Interrupted");
   if (item.state === "failed") hints.push("Failed");
@@ -45,18 +46,25 @@ export function ChatSwitcher(props: {
     );
   const name = (id: string) =>
     `Chat ${props.chats.items.findIndex((item) => item.id === id) + 1}`;
+  const origin = (turn: string) =>
+    name(turn.includes(".") ? turn.split(".")[0] : "base");
   function change(close: () => void, id: string) {
     close();
     props.select(id);
   }
   async function edit(close: () => void, action: ChatAction) {
-    if (sending || !props.manage) return;
+    if (
+      sending ||
+      (action.kind === "stop" ? !props.chats.stopGeneration : !props.manage)
+    )
+      return;
     sending = true;
     setPending(true);
     setError("");
     try {
       const result = await props.request(action);
       if (!live) return;
+      if (action.kind === "stop" && result.kind === "changed") return;
       if (result.kind !== "located" || !result.chatId) throw Error();
       change(close, result.chatId);
     } catch (e) {
@@ -108,8 +116,8 @@ export function ChatSwitcher(props: {
           </strong>
           <Show when={moving()}>
             <p class="px-2 text-koma-dim">
-              Choose where open tasks, worker replies and waits continue. This
-              chat stays available to read.
+              Move unfinished work and queued messages. Active replies finish
+              first. Earlier messages stay here.
             </p>
           </Show>
           <div class="max-h-[40dvh] overflow-auto">
@@ -148,6 +156,36 @@ export function ChatSwitcher(props: {
                 </Show>
               )}
             </For>
+            <Show when={!moving() && props.chats.stopGeneration}>
+              <For
+                each={[
+                  ...(current()?.running ?? []),
+                  ...(current()?.pending ?? []),
+                ]}
+              >
+                {(turn, index) => {
+                  const running = () => current()?.running?.length ?? 0;
+                  return (
+                    <Button
+                      variant="ghost"
+                      class={row}
+                      disabled={pending()}
+                      onClick={() =>
+                        void edit(close, {
+                          kind: "stop",
+                          generation: props.chats.stopGeneration ?? 0,
+                          turn,
+                        })
+                      }
+                    >
+                      {index() < running()
+                        ? `Stop reply from ${origin(turn)}`
+                        : `Cancel queued message ${index() - running() + 1}`}
+                    </Button>
+                  );
+                }}
+              </For>
+            </Show>
           </div>
           <Show when={props.manage && !current()?.archived}>
             <Show

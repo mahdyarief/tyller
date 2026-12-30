@@ -9,7 +9,18 @@ import { toast } from "@/ui/toast";
 
 function onScreen(row: WorkNotice, view?: WorkFocus_Deserialize) {
   if (!view || row.leafId != null) return false;
-  if (row.task == null) return view.chat && row.spaceId === view.spaceId;
+  if (row.task == null) {
+    const chat = view.visibleChat;
+    return (
+      view.chat &&
+      row.spaceId === view.spaceId &&
+      (chat
+        ? (row.chatId ?? "base") === chat.id &&
+          row.activationEpoch === chat.activationEpoch &&
+          row.revision <= chat.revision
+        : !row.chatId || row.chatId === "base")
+    );
+  }
   if (row.group === "new") return view.tasks && row.spaceId === view.spaceId;
   return (
     view.decisions?.some(

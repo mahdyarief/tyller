@@ -10,6 +10,7 @@ export function latestActivity(
   const saved = snapshot.change;
   if (snapshot.chats && !snapshot.activeTurn) return saved;
   return hint?.activationEpoch === saved.activationEpoch &&
+    (!hint.turn || hint.turn === snapshot.activeTurn) &&
     hint.generation === saved.generation &&
     hint.revision === saved.revision &&
     (hint.activityAt ?? 0) >= (saved.activityAt ?? 0)

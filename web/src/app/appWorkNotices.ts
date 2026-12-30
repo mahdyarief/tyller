@@ -10,7 +10,9 @@ import { questionRevision, workNotices } from "@/features/agents/workNotices";
 import {
   isCoordinator,
   openTurn,
+  visibleChat,
 } from "@/features/orchestration/coordinatorTab";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import {
   createEffect,
   createMemo,
@@ -35,11 +37,17 @@ export function workView(app: AppPlaces): WorkFocus_Deserialize | undefined {
   }
   const spaceId = app.agentsContext()?.spaceId;
   if (!spaceId) return;
-  const chat = isCoordinator(app.active() ?? undefined) && !app.panelCovers();
+  const seen = visibleChat();
+  const chat =
+    seen?.spaceId === spaceId &&
+    seen.activationEpoch === app.agentsContext()?.activationEpoch &&
+    isCoordinator(app.active() ?? undefined) &&
+    !app.panelCovers();
   const panel = app.panelKind() === "agents";
   return {
     spaceId,
     chat,
+    ...(chat && { visibleChat: seen }),
     tasks: panel && !app.openRun(),
     ...(panel && { decisions: visibleDecisions(app) }),
   };
@@ -124,6 +132,7 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
   const [wanted, want] = createSignal<Target>();
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let deferred: ReturnType<typeof setTimeout> | undefined;
+  let click = 0;
   let reached = false;
   let disposed = false;
   function clearTimers() {
@@ -144,22 +153,39 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
     const context = app.spaceContext(target);
     if (!context?.enabled || context.activationEpoch !== row.activationEpoch)
       return;
+    const label = target.view ?? "main";
     const otherWindow =
-      !remote &&
-      target.view?.startsWith("space-") &&
-      target.view !== app.windowLabel;
+      !remote && label !== (app.windowLabel ?? "main") && label;
     return { key: context.key, otherWindow };
   }
   const open = (notice: WorkNotice) => {
     if (disposed) return;
     cancel();
+    const serial = ++click;
     const row = targetOf(notice);
     const target = destination(row);
     if (!target) return;
     const { spaceId } = row;
     const from = meta()?.id;
     if (target.otherWindow) {
-      void commands.openSpaceWindow(spaceId).catch(reportError);
+      const label = target.otherWindow;
+      let focus: Promise<unknown> = Promise.resolve();
+      if (label !== "main")
+        focus = app.windowLabel?.startsWith("space-")
+          ? commands.focusSpaceWindow(spaceId)
+          : commands.openSpaceWindow(spaceId);
+      void focus
+        .then(() => {
+          const next = destination(row);
+          if (
+            !disposed &&
+            click === serial &&
+            next?.key === target.key &&
+            next.otherWindow === label
+          )
+            return emitTo(label, "work:open", { row, key: target.key });
+        })
+        .catch(reportError);
       return;
     }
     want({ row, key: target.key, from });
@@ -210,6 +236,19 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
       });
     },
   );
+  if (app.native) {
+    const off = listen<Target>("work:open", ({ payload }) => {
+      if (!payload?.row || disposed || !valid(payload)) return;
+      const current = summary?.value?.work?.find((next) =>
+        sameNotice(payload.row, next),
+      );
+      if (current) {
+        window.focus();
+        open(current);
+      }
+    });
+    onCleanup(() => void off.then((stop) => stop()).catch(reportError));
+  }
   workNotices.open = open;
   workNotices.spaceOf = (tabId) => {
     const view = workspace();

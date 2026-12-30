@@ -1,13 +1,21 @@
 import { createAppWorkNotices, workView } from "@/app/appWorkNotices";
 import type { WorkNotice } from "@/core/commands";
 import { workNotices } from "@/features/agents/workNotices";
-import { coordinatorUrl } from "@/features/orchestration/coordinatorTab";
+import {
+  coordinatorUrl,
+  pendingTurn,
+  showChat,
+} from "@/features/orchestration/coordinatorTab";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
   openSpaceWindow: vi.fn().mockResolvedValue(null),
+  focusSpaceWindow: vi.fn().mockResolvedValue(null),
+  emitTo: vi.fn().mockResolvedValue(null),
+  listen: vi.fn().mockResolvedValue(() => {}),
 }));
+vi.mock("@tauri-apps/api/event", () => native);
 vi.mock("@/core/commands", () => ({ commands: native }));
 vi.mock("@/app/close", () => ({ reportError: vi.fn() }));
 
@@ -36,7 +44,7 @@ const notice = (spaceId: string, task: number | null, revision = 2) =>
     read: false,
   }) as WorkNotice;
 
-function setup(remote = false) {
+function setup(remote = false, windowLabel = "main") {
   const [current, setCurrent] = createSignal("a");
   const act = vi.fn();
   const openChat = vi.fn();
@@ -57,6 +65,8 @@ function setup(remote = false) {
     agentsContext: () => context({ id: current() }),
     spaceContext: context,
     remote,
+    native: !remote,
+    windowLabel,
     switchRemoteSpace,
     board: () => undefined,
     panelKind: () => undefined,
@@ -146,7 +156,7 @@ it("forgets a row whose Space did not come up in time", () => {
 it("says which tasks or chat are on screen", () => {
   const view = (over: object) =>
     workView({
-      agentsContext: () => ({ spaceId: "a" }),
+      agentsContext: () => ({ spaceId: "a", activationEpoch: 1 }),
       board: () => undefined,
       meta: () => ({ id: "a" }),
       visibleDecisions: () => [],
@@ -157,7 +167,17 @@ it("says which tasks or chat are on screen", () => {
       panelCovers: () => false,
       ...over,
     } as unknown as App);
-  expect(view({})).toEqual({ spaceId: "a", chat: true, tasks: false });
+  expect(view({})?.chat).toBe(false);
+  showChat({ spaceId: "a", activationEpoch: 1, id: "other", revision: 8 });
+  flush();
+  expect(view({})).toMatchObject({
+    spaceId: "a",
+    chat: true,
+    tasks: false,
+    visibleChat: { id: "other" },
+  });
+  showChat(undefined);
+  flush();
   expect(view({ panelKind: () => "agents", panelCovers: () => true })).toEqual({
     spaceId: "a",
     chat: false,
@@ -383,3 +403,64 @@ it.each(["waiting", "same", "replacement"])(
     app.dispose();
   },
 );
+
+it("passes only the current destination to its desktop window and rejects replaced rows", async () => {
+  const focus = vi.spyOn(window, "focus").mockImplementation(() => {});
+  const main = setup();
+  main.open("c", null);
+  await Promise.resolve();
+  const [label, event, target] = native.emitTo.mock.calls.at(-1) ?? [];
+  expect([label, event]).toEqual(["space-c", "work:open"]);
+  expect(target.row.title).toBeUndefined();
+  const child = setup(false, "space-c");
+  child.show("c");
+  const receive = native.listen.mock.calls.at(-1)?.[1];
+  child.setRows([notice("c", null, 3)]);
+  flush();
+  receive({ payload: target });
+  flush();
+  vi.advanceTimersByTime(1);
+  expect(child.openChat).not.toHaveBeenCalled();
+  child.setRows([notice("c", null)]);
+  flush();
+  receive({ payload: target });
+  flush();
+  vi.advanceTimersByTime(1);
+  flush();
+  expect(child.openChat).toHaveBeenCalledOnce();
+  expect(pendingTurn()).toMatchObject({
+    spaceId: "c",
+    activationEpoch: 1,
+    revision: 2,
+  });
+  expect(focus).toHaveBeenCalledOnce();
+  child.open("a", 7);
+  await Promise.resolve();
+  expect(native.emitTo).toHaveBeenCalledWith(
+    "main",
+    event,
+    expect.objectContaining({ row: expect.objectContaining({ task: 7 }) }),
+  );
+  child.dispose();
+  main.dispose();
+});
+
+it("routes a paired click locally even when desktop has a separate Space window", () => {
+  const app = setup(true);
+  app.open("c", null);
+  app.show("c");
+  expect(app.openChat).toHaveBeenCalledOnce();
+  expect(pendingTurn()).toMatchObject({ spaceId: "c", revision: 2 });
+  expect(native.emitTo).not.toHaveBeenCalled();
+  app.dispose();
+});
+
+it("forgets cross-window clicks superseded before focus finishes", async () => {
+  const main = setup();
+  main.open("c", null);
+  main.open("c", 1);
+  await Promise.resolve();
+  expect(native.emitTo).toHaveBeenCalledOnce();
+  expect(native.emitTo.mock.calls[0][2].row.task).toBe(1);
+  main.dispose();
+});

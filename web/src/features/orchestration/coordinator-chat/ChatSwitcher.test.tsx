@@ -384,3 +384,39 @@ it("keeps an archived unsent draft copyable behind a disclosure without sending 
     api.request.mock.calls.some(([r]) => r.action.kind === "sendMessage"),
   ).toBe(false);
 });
+
+it("keeps both live Stop targets and cancels only the selected queue entry", async () => {
+  const current = read(side);
+  const lists = chats(side);
+  lists.stopGeneration = 2;
+  lists.items[1] = {
+    ...lists.items[1],
+    state: "running",
+    running: [`${side}.two`, "one"],
+    pending: ["third", "fourth"],
+    queued: 2,
+  };
+  current.snapshot.chats = lists;
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) => {
+    if (chatId !== side) return read(base);
+    if (action.kind === "stop")
+      return { kind: "changed", change: current.snapshot.change };
+    return current;
+  });
+  render(() => <CoordinatorChat spaceId="switch" activationEpoch={4} />);
+  // Wait for Home, then open the busy destination.
+  await screen.findByText("Left history");
+  await select(2);
+  await menu();
+  expect(screen.getByText("Stop reply from Chat 1")).toBeTruthy();
+  expect(screen.getByText("Stop reply from Chat 2")).toBeTruthy();
+  fireEvent.click(screen.getByText("Cancel queued message 2"));
+  await waitFor(() =>
+    expect(api.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatId: side,
+        action: { kind: "stop", generation: 2, turn: "fourth" },
+      }),
+    ),
+  );
+});

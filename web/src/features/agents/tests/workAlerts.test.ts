@@ -57,7 +57,11 @@ it("tells only what is new since the page opened, once", async () => {
   const tell = createWorkAlerts(vi.fn(), () => true);
   tell([row("old", 1)], undefined);
   expect(mocks.toast).not.toHaveBeenCalled();
-  const asks = row("new", 2, { kind: "attention", group: "needs", label: "Needs your answer" });
+  const asks = row("new", 2, {
+    kind: "attention",
+    group: "needs",
+    label: "Needs your answer",
+  });
   tell([row("old", 1), asks], undefined);
   tell([row("old", 1), asks], undefined);
   expect(mocks.toast).toHaveBeenCalledTimes(1);
@@ -82,18 +86,20 @@ it("leaves out the view on screen and settles what finished there", () => {
   tell([], view);
   tell([row("t", 2), row("q", 2, { kind: "attention", group: "needs" })], view);
   expect(mocks.toast).not.toHaveBeenCalled();
-  expect(mocks.acknowledge.mock.calls).toEqual([[{ kind: "dismiss", id: "t" }]]);
+  expect(mocks.acknowledge.mock.calls).toEqual([
+    [{ kind: "dismiss", id: "t" }],
+  ]);
 });
 
 it("notifies through the browser when the page is hidden and may do so", () => {
   focused = false;
   const tell = createWorkAlerts(vi.fn(), () => false);
   tell([], undefined);
-  tell([row("a", 2), row("b", 2, { group: "needs", label: "Failed" })], undefined);
-  expect(mocks.notify).toHaveBeenCalledWith(
-    "Failed · Alpha",
-    "Fix it",
+  tell(
+    [row("a", 2), row("b", 2, { group: "needs", label: "Failed" })],
+    undefined,
   );
+  expect(mocks.notify).toHaveBeenCalledWith("Failed · Alpha", "Fix it");
   vi.stubGlobal("Notification", { permission: "default" });
   tell([row("c", 3, { group: "needs" })], undefined);
   expect(mocks.notify).toHaveBeenCalledTimes(1);
@@ -203,4 +209,22 @@ it("does not replay a restored question on reconnect or refresh, but tells its r
   tell([live(3)], undefined);
   tell([live(3)], undefined);
   expect(mocks.toast).toHaveBeenCalledOnce();
+});
+
+it("acknowledges only a result delivered to the visible chat", () => {
+  const tell = createWorkAlerts(vi.fn(), () => false);
+  const result = (id: string) => row(id, 10, { task: null, chatId: id });
+  const current = {
+    spaceId: "a",
+    tasks: false,
+    chat: true,
+    visibleChat: { id: "left", activationEpoch: 1, revision: 2 },
+  };
+  tell([result("left"), result("right")], current);
+  expect(mocks.acknowledge).toHaveBeenCalledExactlyOnceWith({
+    kind: "dismiss",
+    id: "left",
+  });
+  tell([result("right"), { ...result("left"), revision: 3 }], current);
+  expect(mocks.acknowledge).toHaveBeenCalledTimes(1);
 });

@@ -9,6 +9,7 @@ import type {
 import { keyedTopic } from "@/core/keyedTopic";
 import * as state from "@/core/state";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { showChat } from "../coordinatorTab";
 import type { WorkerSession } from "../WorkerPanel";
 import { latestActivity, watchChat } from "./Activity";
 import type { ImageDraft } from "./attachments/draft";
@@ -95,6 +96,21 @@ export function useChatWindow(
   });
   const active = () =>
     media.inContext() && !!connection() && ready() && !failed();
+  createEffect(
+    () => active() && snapshot(),
+    (view) => {
+      if (!view) return;
+      const seen = {
+        spaceId: scope.spaceId,
+        activationEpoch: scope.activationEpoch,
+        id: view.chats?.current ?? "base",
+        revision: view.change.revision,
+      };
+      showChat(seen);
+      return () =>
+        showChat((previous) => (previous === seen ? undefined : previous));
+    },
+  );
   const change = () => topic()?.value;
   const progress = () => latestActivity(snapshot(), change());
   function refresh() {
