@@ -30,18 +30,18 @@ function workerLabel(row: Row) {
 }
 
 /** Labels of the values rows can be filtered by, oldest first. */
-export function choicesOf(rows: Row[]) {
+export function choicesOf(rows: Row[], clients: UsageSnapshot["clients"]) {
   const providers = new Map<string, string>();
   const models = new Map<string, string>();
   const sessions = new Map<string, string>();
   const workers = new Map<string, string>();
   for (const row of [...rows].sort((a, b) => a.at - b.at)) {
-    providers.set(row.provider, providerName(row.provider));
+    providers.set(row.provider, providerName(row.provider, clients));
     if (row.model) models.set(row.model, row.model);
     if (row.worker != null) workers.set(row.worker, workerLabel(row));
     if (!sessions.has(row.session)) {
       const who =
-        row.worker == null ? providerName(row.provider) : workerLabel(row);
+        row.worker == null ? providerName(row.provider, clients) : workerLabel(row);
       // The time stays whole when a long name wraps.
       const start = startFormat.format(row.at).replace(/\s(?=\S+$)/, "\u00a0");
       sessions.set(row.session, `${who} · ${start}`);
@@ -196,14 +196,7 @@ export function SessionRow(props: { name: string; session: Session }) {
     <li>
       <Disclosure onToggle={(e) => setOpen(e.currentTarget.open)} summaryClass="rounded-sm after:hidden! hover:bg-koma-hover" summary={<><span class="flex items-start gap-2">
             <span class="flex h-4 items-center">
-              <AgentGlyph
-                agent={
-                  props.session.provider === "agy"
-                    ? "antigravity"
-                    : props.session.provider
-                }
-                size={14}
-              />
+              <AgentGlyph agent={props.session.provider} size={14} />
             </span>
             <span class="min-w-0 flex-1 wrap-anywhere">{props.name}</span>
             <span class="max-w-28 truncate text-koma-dim">

@@ -29,7 +29,7 @@ fn accounts(tag: &str, used: &[(&str, u64)]) -> (PathBuf, impl Fn(&str) -> Deps)
             path_env: Some(bin.clone().into()),
             codex_timeout: Duration::from_secs(8),
             account: Some(format!("{}-{name}", home.display())),
-            codex_home: Some(home.join(name)),
+            folder: Some(home.join(name)),
             ..config(&home, "http://127.0.0.1:1/unused")
         }
     };
@@ -135,7 +135,7 @@ fn two_claude_accounts_are_read_from_their_own_folders() {
         Deps {
             path_env: Some(bin.clone().into()),
             account: Some(format!("{}-{name}", home.display())),
-            config_dir: Some(dir),
+            folder: Some(dir),
             ..config(&home, &server.url)
         }
     };

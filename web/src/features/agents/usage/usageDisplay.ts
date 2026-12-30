@@ -33,6 +33,7 @@ export type Account = Reading & {
 
 export type Client = Reading & {
   provider: string;
+  name?: string | null;
   installed: boolean;
   version: string | null;
   auth: string;
@@ -173,13 +174,9 @@ export function authLabel(
   return "";
 }
 
-export function providerName(provider: string) {
-  const id = provider.trim().toLowerCase();
-  if (id === "claude") return "Claude";
-  if (id === "codex") return "Codex";
-  if (id === "agy") return "agy";
-  if (id === "commandcode") return "CommandCode";
-  return provider;
+/** The name the host declares for an agent, or its id. */
+export function providerName(provider: string, clients: Client[] = []) {
+  return clients.find((client) => client.provider === provider)?.name ?? provider;
 }
 
 /** "7-day · Gemini" for "Gemini weekly": the period is said once. */

@@ -1,4 +1,4 @@
-//! Trusted-PATH CLI inventory for Claude Code and Codex.
+//! Trusted-PATH CLI inventory of the agents.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-const PROVIDERS: [&str; 4] = ["claude", "codex", "agy", "commandcode"];
+use super::agents;
+
 const VERSION_TIMEOUT: Duration = Duration::from_millis(1500);
 const AUTH_TIMEOUT: Duration = Duration::from_millis(2000);
 const MAX_VERSION_BYTES: usize = 512;
@@ -89,7 +90,8 @@ fn clients_at(
     };
     let mut probes = Vec::new();
     let mut output = Vec::new();
-    for provider in PROVIDERS {
+    for agent in agents::all() {
+        let provider = agent.provider;
         let path = find_tool(provider, &dirs, home.as_deref());
         let key = format!("{scope}\0{provider}");
         let entry = guard.entry(key.clone()).or_insert(Entry {
@@ -198,9 +200,8 @@ impl Drop for ProbeFlight {
 }
 
 fn fallback() -> Vec<Value> {
-    PROVIDERS
-        .iter()
-        .map(|provider| client(provider, None, None, None))
+    agents::all()
+        .map(|agent| client(agent.provider, None, None, None))
         .collect()
 }
 
@@ -228,6 +229,7 @@ fn client_with_pending(
 ) -> Value {
     json!({
         "provider": provider,
+        "name": agents::get(provider).map(|agent| agent.name),
         "installed": installed,
         "version": version,
         "auth": auth,
@@ -348,41 +350,16 @@ fn probe_version(path: &Path, dirs: &[PathBuf]) -> Option<String> {
 }
 
 fn probe_auth_status(provider: &str, path: &Path, dirs: &[PathBuf]) -> &'static str {
-    match provider {
-        "claude" => match run_bounded(
-            path,
-            dirs,
-            &["auth", "status", "--json"],
-            AUTH_TIMEOUT,
-            MAX_AUTH_BYTES,
-        ) {
-            Some((stdout, _)) => parse_claude_auth(&stdout),
-            None => "Unknown",
-        },
-        "codex" => match run_bounded(
-            path,
-            dirs,
-            &["login", "status"],
-            AUTH_TIMEOUT,
-            MAX_AUTH_BYTES,
-        ) {
-            Some((stdout, stderr)) => {
-                let auth = parse_codex_auth(&stdout);
-                if auth == "Unknown" {
-                    parse_codex_auth(&stderr)
-                } else {
-                    auth
-                }
-            }
-            None => "Unknown",
-        },
-        _ => "Unknown",
-    }
+    let Some(auth) = agents::get(provider).and_then(|agent| agent.auth.as_ref()) else {
+        return "Unknown";
+    };
+    run_bounded(path, dirs, auth.args, AUTH_TIMEOUT, MAX_AUTH_BYTES)
+        .map_or("Unknown", |(stdout, stderr)| (auth.parse)(&stdout, &stderr))
 }
 
 /// Only the `loggedIn` boolean from `claude auth status --json`; any other
 /// output, field or shape stays Unknown and is never surfaced.
-fn parse_claude_auth(text: &str) -> &'static str {
+pub(super) fn parse_claude_auth(text: &str) -> &'static str {
     for line in text.lines().rev() {
         let line = line.trim();
         if !line.starts_with('{') {
@@ -403,7 +380,7 @@ fn parse_claude_auth(text: &str) -> &'static str {
 
 /// Recognize only the exact known `codex login status` positive and negative
 /// lines; raw output is never returned or logged.
-fn parse_codex_auth(text: &str) -> &'static str {
+pub(super) fn parse_codex_auth(text: &str) -> &'static str {
     let line = text
         .lines()
         .map(str::trim)

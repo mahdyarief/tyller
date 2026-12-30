@@ -1,3 +1,4 @@
+use super::super::agents::CODEX_FOLDER;
 use super::super::inventory;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
@@ -29,7 +30,7 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
         "USERPROFILE",
         "APPDATA",
         "LOCALAPPDATA",
-        "CODEX_HOME",
+        CODEX_FOLDER,
         "XDG_CONFIG_HOME",
     ] {
         if let Some(value) = std::env::var_os(key) {
@@ -41,8 +42,8 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
     if let Some(home) = &deps.home {
         command.env("HOME", home);
     }
-    if let Some(home) = &deps.codex_home {
-        command.env("CODEX_HOME", home);
+    if let Some(folder) = &deps.folder {
+        command.env(CODEX_FOLDER, folder);
     }
     for (key, value) in &deps.proxy_env {
         command.env(key, value);
@@ -141,7 +142,7 @@ fn codex_plan(value: &Value) -> Option<String> {
     plan_name(value.get("planType")?.as_str()?)
 }
 
-pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
+pub(in crate::modules::agent_usage) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
     let dirs = deps.dirs();
     let Some(path) = inventory::find_tool("codex", &dirs, deps.home.as_deref()) else {
         return failure(CODEX_FAILED, now);

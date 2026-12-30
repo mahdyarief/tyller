@@ -13,9 +13,10 @@ import type { UsageSource } from "./usageSource";
 type Clients = UsageSnapshot["clients"];
 
 export function quotaEntries(clients: Clients, now: number, stale: boolean) {
-  return ["agy", "claude", "codex", "commandcode"].flatMap((provider) => {
-    const client = clients.find((c) => c.provider === provider);
-    if (!client?.installed) return [];
+  const byName = [...clients].sort((a, b) => a.provider.localeCompare(b.provider));
+  return byName.flatMap((client) => {
+    const { provider } = client;
+    if (!client.installed) return [];
     // Once another account is chosen, that is the one that matters next.
     const account = client.accounts?.find((a) => a.selected);
     if (!account && client.auth.toLowerCase() === "notauthenticated") return [];
@@ -44,7 +45,7 @@ export function quotaEntries(clients: Clients, now: number, stale: boolean) {
     ]
       .filter(Boolean)
       .join(" ");
-    const name = [providerName(provider), account?.label].filter(Boolean).join(" ");
+    const name = [providerName(provider, clients), account?.label].filter(Boolean).join(" ");
     const title = `${name}, ${window}, ${formatPercent(used)}% used, ${reset}${old ? ", old reading" : ""}`;
     return [{ provider, model, used, old, title, percent: quota.usedPercent }];
   });
@@ -79,12 +80,7 @@ export function QuotaButton(props: {
             <span
               class={`${entry === highest() ? "inline-flex" : "hidden md:inline-flex"} items-center gap-1`}
             >
-              <AgentGlyph
-                agent={
-                  entry.provider === "agy" ? "antigravity" : entry.provider
-                }
-                size={13}
-              />
+              <AgentGlyph agent={entry.provider} size={13} />
               <span
                 class={
                   usedTone(entry.used) || "text-koma-dim"

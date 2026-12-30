@@ -6,7 +6,7 @@ import { Radio } from "@/ui/radio";
 import { ComputerTerminal01Icon, Delete02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { Age, type ChangeAccount, StateWord, Windows } from "./ClientCard";
-import { type Account, providerName, type Reading } from "./usageDisplay";
+import type { Account, Reading } from "./usageDisplay";
 
 export function AccountForm(props: {
   agent: string;
@@ -165,7 +165,7 @@ export function AccountRow(props: {
             class="flex flex-col gap-2 border border-koma-border p-2"
           >
             <p>
-              Forget the {providerName(props.agent)} account “{props.label}”? Only this entry
+              Forget the {props.agent} account “{props.label}”? Only this entry
               goes. Its folder and login stay on this computer, and this list cannot bring
               them back.
             </p>

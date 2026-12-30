@@ -46,7 +46,7 @@ fn agy_env(deps: &Deps) -> Vec<(&str, &str)> {
     env
 }
 
-pub(super) fn fetch_agy(deps: &Deps, now: u64) -> Stored {
+pub(in crate::modules::agent_usage) fn fetch_agy(deps: &Deps, now: u64) -> Stored {
     let dirs = deps.dirs();
     let Some(path) = inventory::find_tool("agy", &dirs, deps.home.as_deref()) else {
         return failure(AGY_FAILED, now);

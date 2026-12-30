@@ -22,37 +22,32 @@ pub(in crate::modules::agent_usage) enum AccountState {
 
 /// Only a reading that succeeded can say that an account is used up.
 pub(super) fn state_of(
-    provider: &str,
+    agent: &Agent,
     note: Option<&str>,
     quotas: &[Value],
     now: u64,
 ) -> AccountState {
-    match note {
-        None if quotas.is_empty() => AccountState::Unknown,
-        None if exhausted(provider, quotas, now) => AccountState::Exhausted,
-        None => AccountState::Ok,
-        Some(CLAUDE_SIGNED_OUT | CODEX_SIGNED_OUT | COMMANDCODE_SIGNED_OUT) => {
-            AccountState::SignedOut
-        }
-        Some(CLAUDE_EXPIRED | CODEX_EXPIRED | COMMANDCODE_REFUSED) => AccountState::Stale,
-        Some(CLAUDE_RATE_LIMITED | CODEX_RATE_LIMITED | COMMANDCODE_RATE_LIMITED) => {
-            AccountState::Throttled
-        }
-        Some(_) => AccountState::Unknown,
-    }
+    let Some(note) = note else {
+        return match quotas {
+            [] => AccountState::Unknown,
+            _ if exhausted(agent, quotas, now) => AccountState::Exhausted,
+            _ => AccountState::Ok,
+        };
+    };
+    let said = agent.states.iter().find(|(said, _)| *said == note);
+    said.map_or(AccountState::Unknown, |(_, state)| *state)
 }
 
-/// A labelled window of Claude or agy covers some models only, so the account
+/// A window of some models only says nothing of the others, so the account
 /// has room until every window is full.
-fn exhausted(provider: &str, quotas: &[Value], now: u64) -> bool {
+fn exhausted(agent: &Agent, quotas: &[Value], now: u64) -> bool {
     let full = |quota: &&Value| {
         quota["usedPercent"]
             .as_f64()
             .is_some_and(|used| used >= 100.0)
             && quota["resetsAt"].as_u64().is_none_or(|at| at > now)
     };
-    let some_models =
-        |quota: &&Value| matches!(provider, "claude" | "agy") && quota["label"].is_string();
+    let some_models = |quota: &&Value| agent.model_windows && quota["label"].is_string();
     quotas.iter().filter(|q| !some_models(q)).any(|q| full(&q)) || quotas.iter().all(|q| full(&q))
 }
 

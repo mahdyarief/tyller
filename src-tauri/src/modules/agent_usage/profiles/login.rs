@@ -45,7 +45,7 @@ pub(crate) fn login(dir: &Path, reference: &str) -> Result<Login, String> {
 pub(crate) fn login_in(dir: &Path, home: &Path, reference: &str) -> Result<Login, String> {
     let profiles = Profiles::load(dir)?;
     let profile = profiles.get(reference)?.clone();
-    let agent = agent(&profile.provider).ok_or(UNKNOWN)?;
+    let (_, agent) = accounts(&profile.provider).ok_or(UNKNOWN)?;
     let own = own_folder::path(dir, &profile.reference);
     let shared = own_folder::default_of(agent, home);
     own_folder::prepare(&own, &shared, agent)?;
@@ -77,18 +77,19 @@ pub(crate) fn next_login_in(
 ) -> Result<Option<Login>, String> {
     let program = launch.argv.first().map(Path::new);
     let program = program.and_then(|p| p.file_stem()?.to_str()).unwrap_or("");
-    let Some(agent) = agent(program).or_else(|| agent(provider)) else {
+    let Some((Agent { provider, .. }, agent)) = accounts(program).or_else(|| accounts(provider))
+    else {
         return Ok(None);
     };
-    let Some(profile) = Profiles::load(dir)?.next(agent.provider).cloned() else {
+    let Some(profile) = Profiles::load(dir)?.next(provider).cloned() else {
         return Ok(None);
     };
     let instead = "Choose the default login in Usage, or change the agent's settings.";
-    if program != agent.provider {
+    if program != *provider {
         return Err(format!(
             "The account \"{}\" needs the program \"{}\" itself, and this agent starts \
              another one. {instead}",
-            profile.label, agent.provider
+            profile.label, provider
         ));
     }
     let own = |name: &str| name == agent.home_var || agent.logins.contains(&name);
@@ -104,21 +105,22 @@ pub(crate) fn next_login_in(
         return Err(format!(
             "The settings of {} on this computer set {name}, so it would not use the account \
              \"{}\". Choose the default login in Usage, or remove that setting.",
-            agent.provider, profile.label
+            provider, profile.label
         ));
     }
     login_in(dir, home, &profile.reference).map(Some)
 }
 
-/// Claude Code also takes a login from its settings, which accounts share.
+/// An agent can also take a login from its settings, which accounts share.
 /// Only the name of the setting is told, never its value.
-fn login_in_settings(agent: &Agent, shared: &Path) -> Option<&'static str> {
+fn login_in_settings(agent: &Accounts, shared: &Path) -> Option<&'static str> {
     let text = std::fs::read_to_string(shared.join(agent.hooks_file)).ok()?;
     let settings: serde_json::Value = serde_json::from_str(&text).ok()?;
-    if settings.get("apiKeyHelper").is_some() {
-        return Some("apiKeyHelper");
-    }
-    let env = settings.get("env")?;
-    let set = |name: &&&str| env.get(**name).is_some();
-    agent.logins.iter().find(set).copied()
+    let own = agent.login_settings.iter();
+    let mut own = own.filter(|name| settings.get(**name).is_some());
+    let env = settings.get("env");
+    let set = |name: &&&str| env.is_some_and(|env| env.get(**name).is_some());
+    own.next()
+        .or_else(|| agent.logins.iter().find(set))
+        .copied()
 }

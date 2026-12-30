@@ -30,6 +30,7 @@ function snapshot(accounts: Account[] | undefined, more: Partial<UsageSnapshot> 
     clients: [
       {
         provider: "codex",
+        name: "Codex",
         installed: true,
         version: "1",
         auth: "Authenticated",

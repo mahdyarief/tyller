@@ -21,27 +21,36 @@ fn window(used: f64, resets_at: Option<u64>, label: Option<&str>) -> Value {
 
 #[test]
 fn every_note_has_the_state_it_proves_and_nothing_more() {
-    let of = |note| state_of("claude", Some(note), &[window(100.0, None, None)], NOW);
-    for note in [CLAUDE_SIGNED_OUT, CODEX_SIGNED_OUT, COMMANDCODE_SIGNED_OUT] {
+    let full = [window(100.0, None, None)];
+    let of = |(provider, note)| state_of(agents::get(provider).unwrap(), Some(note), &full, NOW);
+    for note in [
+        ("claude", CLAUDE_SIGNED_OUT),
+        ("codex", CODEX_SIGNED_OUT),
+        ("commandcode", COMMANDCODE_SIGNED_OUT),
+    ] {
         assert_eq!(of(note), AccountState::SignedOut);
     }
-    for note in [CLAUDE_EXPIRED, CODEX_EXPIRED, COMMANDCODE_REFUSED] {
+    for note in [
+        ("claude", CLAUDE_EXPIRED),
+        ("codex", CODEX_EXPIRED),
+        ("commandcode", COMMANDCODE_REFUSED),
+    ] {
         assert_eq!(of(note), AccountState::Stale);
     }
     for note in [
-        CLAUDE_RATE_LIMITED,
-        CODEX_RATE_LIMITED,
-        COMMANDCODE_RATE_LIMITED,
+        ("claude", CLAUDE_RATE_LIMITED),
+        ("codex", CODEX_RATE_LIMITED),
+        ("commandcode", COMMANDCODE_RATE_LIMITED),
     ] {
         assert_eq!(of(note), AccountState::Throttled);
     }
     // A failed reading never says that the account is used up.
     for note in [
-        CLAUDE_FORBIDDEN,
-        CLAUDE_GARBAGE,
-        CODEX_FAILED,
-        AGY_FAILED,
-        "x",
+        ("claude", CLAUDE_FORBIDDEN),
+        ("claude", CLAUDE_GARBAGE),
+        ("codex", CODEX_FAILED),
+        ("agy", AGY_FAILED),
+        ("agy", "x"),
     ] {
         assert_eq!(of(note), AccountState::Unknown);
     }
@@ -49,7 +58,8 @@ fn every_note_has_the_state_it_proves_and_nothing_more() {
 
 #[test]
 fn an_account_is_used_up_only_by_a_window_that_covers_all_of_it() {
-    let of = |provider, quotas: &[Value]| state_of(provider, None, quotas, NOW);
+    let of =
+        |provider, quotas: &[Value]| state_of(agents::get(provider).unwrap(), None, quotas, NOW);
     assert_eq!(of("codex", &[]), AccountState::Unknown);
     assert_eq!(of("codex", &[window(99.9, None, None)]), AccountState::Ok);
     let full = window(100.0, Some(NOW + 1), None);

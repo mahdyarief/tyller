@@ -74,13 +74,9 @@ impl Talk {
         self.ended.account.as_ref()
     }
     #[cfg(test)]
-    pub(in crate::modules::workspace_state) fn run_with(&mut self, reference: &str, label: &str) {
+    pub(in crate::modules::workspace_state) fn run_with(&mut self, account: Profile) {
         self.ended = Ended::fake(false);
-        self.ended.account = Some(Profile {
-            reference: reference.into(),
-            provider: "codex".into(),
-            label: label.into(),
-        });
+        self.ended.account = Some(account);
     }
     #[cfg(test)]
     pub(in crate::modules::workspace_state) fn end(&mut self) {
