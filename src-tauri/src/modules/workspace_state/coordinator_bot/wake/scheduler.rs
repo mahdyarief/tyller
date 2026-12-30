@@ -13,6 +13,7 @@ struct Watch {
     restart: bool,
     timer: Option<Timer>,
     reminder: Option<Timer>,
+    wait: Option<Timer>,
 }
 static WATCH: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(Default::default);
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
@@ -76,7 +77,11 @@ pub(super) fn waits(id: &str) -> Option<(u64, Option<u64>)> {
 
 type Watched = (Slot, Arc<dyn Host>);
 
-fn watched(id: &str) -> Result<Option<Watched>, String> {
+pub(super) fn app() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
+pub(super) fn watched(id: &str) -> Result<Option<Watched>, String> {
     let all = WATCH.lock().map_err(|_| BLOCKED)?;
     let Some(watch) = all.get(id) else {
         return Ok(None);
@@ -153,20 +158,27 @@ pub(in super::super::super) fn read_pull(
     c: Context,
     ask: PullAsk,
 ) -> Result<ChatReply, String> {
+    if !worker_host::has_link(app, &c.space.id, ask.task, &ask.link) {
+        return Err(STALE.into());
+    }
+    let seen = read_link(app, &c, &ask)?;
+    change(app, c, |w, host, c| w.note_pull(host, c, ask, seen, now()))
+}
+
+pub(super) fn read_link(app: &AppHandle, c: &Context, ask: &PullAsk) -> Result<pr::Seen, String> {
     let action = ChatAction::ReadPull(ask.clone());
-    if !app.current(&c, &action) || !worker_host::has_link(app, &c.space.id, ask.task, &ask.link) {
+    if !app.current(c, &action) {
         return Err(STALE.into());
     }
     let (number, item) = crate::modules::github::commands::read_pull(app, &c.space.root, &ask.link)
         .map_err(|_| "github_unavailable")?;
     let pull = item.pull.ok_or("github_unavailable")?;
-    let seen = pr::Seen {
+    Ok(pr::Seen {
         number,
         state: item.state,
         head: pull.head_sha,
         checks: pull.checks.map(|checks| checks.state),
-    };
-    change(app, c, |w, host, c| w.note_pull(host, c, ask, seen, now()))
+    })
 }
 
 fn look_due(id: &str, due: u64) -> Result<(), String> {
@@ -215,7 +227,15 @@ pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: b
                 restart,
                 timer: None,
                 reminder: None,
+                wait: None,
             });
+        let wait = w.wake.waits.due().map(|t| (t, 0));
+        if watch.wait.as_ref().map(|t| t.key) != wait {
+            watch.wait = wait.map(|key| Timer {
+                key,
+                task: waits::timer(w.space.id.clone(), key.0),
+            });
+        }
         let key = w.wake.look.timer();
         if watch.timer.as_ref().map(|t| t.key) != key {
             watch.timer = key.map(|key| timer(w.space.id.clone(), key));
@@ -306,7 +326,7 @@ impl Writer {
     }
 }
 
-fn process(id: &str) -> Result<(), String> {
+pub(super) fn process(id: &str) -> Result<(), String> {
     let (slot, host, restart) = {
         let mut all = WATCH.lock().map_err(|_| BLOCKED)?;
         let Some(watch) = all.get_mut(id) else {
@@ -326,6 +346,20 @@ fn process(id: &str) -> Result<(), String> {
         return Ok(());
     };
     if w.blocked || crate::modules::workspace_state::session_ending() {
+        return Ok(());
+    }
+    if !w.draining
+        && w.collect_waits(&*host, now()).unwrap_or_else(|_| {
+            log::warn!("Task wait delivery deferred");
+            false
+        })
+    {
+        register(&slot, w, &host, restart);
+        w.wait_reply(true)?;
+        let (space, change) = (w.space.clone(), w.change.clone());
+        drop(guard);
+        host.notify(&space, &change);
+        signal(id);
         return Ok(());
     }
     // An unfinished reply holds back turns, never a promise.

@@ -223,6 +223,8 @@ impl Writer {
             }
             ChatAction::Look(_)
             | ChatAction::TaskActivity { .. }
+            | ChatAction::WaitTask(_)
+            | ChatAction::CancelWait(_)
             | ChatAction::Remind(_)
             | ChatAction::ReadPull(_)
             | ChatAction::AnswerTask(_) => self.change.generation,
@@ -304,6 +306,13 @@ impl Writer {
         match action {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
+            }
+            ChatAction::WaitTask(_) | ChatAction::CancelWait(_) => {
+                let changed =
+                    self.edit_wait(host, &c, action, wake::wait_time(), false, |state, w| {
+                        state.save(w)
+                    })?;
+                return self.wait_reply(changed);
             }
             ChatAction::AnswerTask(ask) => return self.answer_task(host, c, ask),
             ChatAction::CommentTask(ask) => return self.comment_task(host, c, ask),

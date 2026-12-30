@@ -84,6 +84,8 @@ fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
         | ChatAction::ConfigureWake { .. }
         | ChatAction::AssignWake { .. }
         | ChatAction::Look(_)
+        | ChatAction::WaitTask(_)
+        | ChatAction::CancelWait(_)
         | ChatAction::Remind(_)
         | ChatAction::ReadPull(_)
         | ChatAction::Policy { .. } => pref.is_some_and(|p| p.enabled),
@@ -111,6 +113,8 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             }
             ChatAction::ContinueWorker { .. }
             | ChatAction::InstructTask(_)
+            | ChatAction::WaitTask(_)
+            | ChatAction::CancelWait(_)
             | ChatAction::Remind(_)
             | ChatAction::ReadPull(_)
             | ChatAction::AssignWake { .. }
@@ -160,6 +164,8 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
         }
         ChatAction::TaskActivity { task } => *task > 0,
         ChatAction::ReadPull(ask) => ask.task > 0 && ask.link.len() <= 512,
+        ChatAction::WaitTask(ask) => ask.valid(),
+        ChatAction::CancelWait(ask) => ask.valid(),
         ChatAction::Remind(ask) => ask.task > 0 && ask.reason.len() <= 1024,
         ChatAction::MemoryRead { document, .. } => valid_id(document),
         ChatAction::MemorySave {

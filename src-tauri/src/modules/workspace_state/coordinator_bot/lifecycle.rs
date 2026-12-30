@@ -27,6 +27,14 @@ pub(super) fn begin(
     Ok(())
 }
 
+#[cfg(unix)]
+pub(super) fn caller(app: &AppHandle, key: &TurnKey) -> Option<Caller> {
+    let running = app.state::<Running>();
+    let map = running.0.lock().ok()?;
+    let (current, caller, _) = map.get(&key.space)?;
+    (current == key).then(|| caller.clone())
+}
+
 pub(super) fn end(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
     app.state::<Running>()
         .0
