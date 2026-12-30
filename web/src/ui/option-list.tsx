@@ -41,11 +41,17 @@ export function OptionList(props: {
             onClick={() => props.onPick(index)}
           >
             <span class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <span class="min-w-0 flex-auto wrap-anywhere">{option().label}</span>
+              <span class="min-w-0 flex-auto wrap-anywhere">
+                {option().label}
+              </span>
               <Show when={option().recommended}>
                 {" "}
-                <span class={cn("min-w-0 text-xs font-medium text-foreground/80 @max-[21rem]/options:basis-full",
-                    option().label.length > 36 && "basis-full")}>
+                <span
+                  class={cn(
+                    "min-w-0 text-xs font-medium text-foreground/80 @max-[21rem]/options:basis-full",
+                    option().label.length > 36 && "basis-full",
+                  )}
+                >
                   Recommended
                 </span>
               </Show>

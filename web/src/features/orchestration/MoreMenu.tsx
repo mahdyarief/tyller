@@ -18,7 +18,10 @@ export function MoreMenu(props: {
       align="end"
       trigger={({ id, triggerId, open, toggle, onKeyDown }) => (
         <>
-          <MenuOpenWatcher open={open} onChange={(value) => props.onOpenChange?.(value)} />
+          <MenuOpenWatcher
+            open={open}
+            onChange={(value) => props.onOpenChange?.(value)}
+          />
           {/* Above the touch area of the action under it. */}
           <Button
             id={triggerId}
