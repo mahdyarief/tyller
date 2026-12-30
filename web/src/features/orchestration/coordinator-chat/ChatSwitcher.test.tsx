@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+import type { ChatRequest, SpaceChats_Serialize } from "@/core/bindings";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CoordinatorChat } from "../CoordinatorChat";
+import { openTurn } from "./chatNavigation";
+import { locateMessage } from "./chatRequest";
+import { record, reply } from "./fixtures";
+
+const api = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock("@/core/bindings", () => ({
+  commands: { coordinatorChat: api.request },
+}));
+vi.mock("@/core/state", () => ({
+  useTopic: () => ({}),
+  useStateStreamToken: () => () => "session",
+}));
+
+const base = "base",
+  side = "f".repeat(32);
+const chats = (current: string): SpaceChats_Serialize => ({
+  current,
+  home: base,
+  fallback: base,
+  revision: 7,
+  tasks: { 2: side },
+  items: [base, side].map((id) => ({
+    id,
+    target: null,
+    archived: false,
+    queued: 0,
+    state: null,
+  })),
+});
+function read(id: string) {
+  return reply({
+    chats: chats(id),
+    page: {
+      records: [record(1, id === base ? "Left history" : "Right history")],
+      nextBefore: null,
+    },
+  });
+}
+function mount() {
+  return render(() => <CoordinatorChat spaceId="switch" activationEpoch={4} />);
+}
+function type(value: string) {
+  fireEvent.input(screen.getByRole("textbox"), { target: { value } });
+  flush();
+}
+async function menu() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Conversations ·/ }),
+  );
+  await screen.findByText("Conversations");
+}
+async function select(n: number) {
+  await menu();
+  fireEvent.click(await screen.findByText(`Chat ${n}`));
+  await screen.findByText(n === 2 ? "Right history" : "Left history");
+}
+beforeEach(() => {
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) => {
+    if (action.kind === "sendMessage")
+      return { kind: "accepted", request: action.request, turn: "ok" };
+    if (
+      action.kind === "createChat" ||
+      action.kind === "handoffChat" ||
+      action.kind === "locateTurn" ||
+      action.kind === "locateMessage"
+    )
+      return { kind: "located", chatId: side };
+    return read(chatId ?? base);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  localStorage.clear();
+});
+it("keeps drafts and send receipts with their selected conversation", async () => {
+  mount();
+  await screen.findByText("Left history");
+  type("first draft");
+  await select(2);
+  expect(screen.queryByText("Left history")).toBeNull();
+  expect(screen.queryByDisplayValue("first draft")).toBeNull();
+  type("second draft");
+  await select(1);
+  expect(screen.getByDisplayValue("first draft")).toBeTruthy();
+  await select(2);
+  expect(screen.getByDisplayValue("second draft")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(api.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceId: "switch",
+        chatId: side,
+        action: expect.objectContaining({
+          kind: "sendMessage",
+          text: "second draft",
+        }),
+      }),
+    ),
+  );
+  await select(1);
+  expect(screen.getByDisplayValue("first draft")).toBeTruthy();
+});
+it("requires the destination before archiving and includes the observed revision", async () => {
+  mount();
+  await menu();
+  fireEvent.click(await screen.findByText("Hand off and archive…"));
+  fireEvent.click(await screen.findByText("Cancel"));
+  expect(
+    api.request.mock.calls.some(([r]) => r.action.kind === "handoffChat"),
+  ).toBe(false);
+  fireEvent.click(await screen.findByText("Hand off and archive…"));
+  fireEvent.click(await screen.findByText("Move to Chat 2"));
+  await screen.findByText("Right history");
+  expect(
+    api.request.mock.calls
+      .filter(([r]) => r.action.kind === "handoffChat")
+      .map(([r]) => r.action),
+  ).toEqual([{ kind: "handoffChat", target: side, revision: 7 }]);
+});
+it("creates a chat then forgets the selection when activation changes", async () => {
+  const [epoch, setEpoch] = createSignal(4);
+  render(() => <CoordinatorChat spaceId="switch" activationEpoch={epoch()} />);
+  await menu();
+  fireEvent.click(screen.getByText("New chat"));
+  await screen.findByText("Right history");
+  setEpoch(5);
+  flush();
+  await waitFor(() =>
+    expect(api.request.mock.calls.at(-1)?.[0]).toEqual({
+      spaceId: "switch",
+      activationEpoch: 5,
+      action: { kind: "snapshot" },
+    }),
+  );
+  expect(screen.queryByText("Right history")).toBeNull();
+});
+it("pins evidence to the host resolution and rejects an unsupported host", async () => {
+  const scope = { spaceId: "switch", activationEpoch: 4 };
+  const target = { turn: "test", seq: 4 };
+  expect(await locateMessage(scope, target)).toEqual({
+    ...scope,
+    chatId: side,
+  });
+  api.request.mockResolvedValue(reply());
+  await expect(locateMessage(scope, target)).rejects.toThrow();
+  mount();
+  await screen.findByText("Hello");
+  expect(screen.queryByRole("button", { name: /Conversations ·/ })).toBeNull();
+});
+
+it("routes a bell click by exact turn sequence and ignores another activation", async () => {
+  mount();
+  await screen.findByText("Left history");
+  openTurn({ spaceId: "switch", activationEpoch: 5, revision: 29 });
+  flush();
+  expect(
+    api.request.mock.calls.some(([r]) => r.action.kind === "locateTurn"),
+  ).toBe(false);
+  openTurn({ spaceId: "switch", activationEpoch: 4, revision: 31 });
+  flush();
+  await screen.findByText("Right history");
+  expect(api.request).toHaveBeenCalledWith({
+    spaceId: "switch",
+    activationEpoch: 4,
+    action: { kind: "locateTurn", seq: 31 },
+  });
+});

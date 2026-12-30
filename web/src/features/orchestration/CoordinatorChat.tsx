@@ -1,33 +1,27 @@
-import type { ChatAccess_Serialize, ChatAction, ChatChanged, ChatPage_Serialize, ChatSnapshot_Serialize, WakeStatus_Serialize } from "@/core/bindings";
-import { keyedTopic } from "@/core/keyedTopic";
+import type { ChatAction } from "@/core/bindings";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
-import * as state from "@/core/state";
 import { Button } from "@/ui/button";
 import { ImageFilePicker } from "@/ui/image-file-picker";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { DecisionSlot } from "./ApprovalBar";
 import { errorText } from "./approveGroup";
-import {
-  latestActivity,
-  QueueHint,
-  watchChat,
-} from "./coordinator-chat/Activity";
+import { QueueHint } from "./coordinator-chat/Activity";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { intake } from "./coordinator-chat/attachments/intake";
 import { ImageStrip } from "./coordinator-chat/attachments/Photo";
+import { ChatAdvanced } from "./coordinator-chat/ChatAdvanced";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
+import { ChatSwitcher } from "./coordinator-chat/ChatSwitcher";
 import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { ConnectionStatus } from "./coordinator-chat/ConnectionStatus";
+import { chatSelection } from "./coordinator-chat/chatNavigation";
 import { acceptedTurn, chatRequest } from "./coordinator-chat/chatRequest";
 import { isClear, localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
-import { createdMaps } from "./coordinator-chat/createdMaps";
-import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { draftContext, rejectionReason } from "./coordinator-chat/draft";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { ChatTitle, FollowUps } from "./coordinator-chat/FollowUps";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
-import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
-import { latestMessages } from "./coordinator-chat/JumpToLatest";
+import { fallbackStatus } from "./coordinator-chat/history";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { type NextStepActions, newestReply } from "./coordinator-chat/NextStep";
 import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
@@ -36,9 +30,8 @@ import { PolicyPanel } from "./coordinator-chat/Policy";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
 import { answerReplies } from "./coordinator-chat/Reply";
 import { recalledDraft } from "./coordinator-chat/recall";
-import { historySearch } from "./coordinator-chat/Search";
 import { StorageWarning } from "./coordinator-chat/StorageWarning";
-import { WakeSettings } from "./coordinator-chat/Wake";
+import { useChatWindow } from "./coordinator-chat/useChatWindow";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { needsSetup, WorkerPermission } from "./coordinator-chat/WorkerPermission";
 import { maySend } from "./taskReviews";
@@ -53,35 +46,44 @@ export interface CoordinatorChatProps {
   spaceId: string;
   activationEpoch: number;
 }
-type Snapshot = ChatSnapshot_Serialize;
 type Send = Extract<ChatAction, { kind: "sendMessage" }>;
 export function CoordinatorChat(props: CoordinatorChatProps) {
   const key = draftContext(props);
   return (
     <Show keyed when={key()}>
-      {(_key: string) => <Conversation {...props} />}
+      {(_key: string) => <ChatSelection {...props} />}
     </Show>
   );
 }
-function Conversation(props: CoordinatorChatProps) {
-  const scope = untrack(() => ({ spaceId: props.spaceId, activationEpoch: props.activationEpoch }));
-  const remote = isRemoteWorkspace();
-  const connection = state.useStateStreamToken();
-  const topic = keyedTopic(
-    () => scope.spaceId,
-    (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
+function ChatSelection(props: CoordinatorChatProps) {
+  const { id, select, error } = chatSelection(props);
+  return (
+    <>
+      <Show when={error()}><p role="alert">{error()}</p></Show>
+      <Show keyed when={id() ?? "initial"}>
+        {(key: string) => (
+          <Conversation
+            {...props}
+            select={select}
+            chatId={key === "initial" ? undefined : key}
+          />
+        )}
+      </Show>
+    </>
   );
-  const request = (action: ChatAction) => chatRequest(scope, action);
-  const [access, setAccess] = createSignal<ChatAccess_Serialize>();
-  const [snapshot, setSnapshot] = createSignal<Snapshot>();
-  const [wake, setWake] = createSignal<WakeStatus_Serialize>();
-  const [manager, setManager] = createSignal(false);
-  const [history, setHistory] = createSignal<ChatPage_Serialize>({ records: [], nextBefore: null });
-  const entries = createMemo(() => rows(history().records));
+}
+
+function Conversation(props: CoordinatorChatProps & {
+  chatId?: string;
+  select: (id: string, automatic?: boolean) => void;
+}) {
+  const scope = untrack(() => ({
+    spaceId: props.spaceId,
+    activationEpoch: props.activationEpoch,
+    chatId: props.chatId,
+  }));
+  const remote = isRemoteWorkspace();
   const [setup, setSetup] = createSignal(false);
-  const [ready, setReady] = createSignal(false);
-  const [failed, setFailed] = createSignal(false);
-  const [paging, setPaging] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const { media, recall, draft, edit: setDraft, submitted, rejected, accepted, discard } = recalledDraft(scope, remote);
   onCleanup(media.mount());
@@ -89,120 +91,12 @@ function Conversation(props: CoordinatorChatProps) {
   const [hold, setHold] = createSignal(false);
   const [working, setBusy] = createSignal(false);
   const busy = () => working() || media.sending();
-  const maps = createdMaps(() => props.session, () => !disposed && !!connection());
-  let pending = false, disposed = false;
-  let fetching = false, again = false;
-  let serial = 0;
-  let cursor: string | undefined;
-  let log: HTMLDivElement | undefined;
-  const search = historySearch(request, () => log);
-  let composer: HTMLTextAreaElement | undefined;
-  const latest = latestMessages(() => log, search, () => composer);
-  const viewed = () => search.page() ?? history();
-  const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
-  const replies = answerReplies(scope, remote, { log: () => log, rows: displayed, search, notify: setNotice,
-    locked: () => busy() || retry(), focus: () => composer?.focus() });
-  onCleanup(() => { disposed = true; serial++; });
-  const active = () =>
-    media.inContext() && !!connection() && ready() && !failed();
-  const change = () => topic()?.value;
-  const progress = () => latestActivity(snapshot(), change());
-  function refresh() {
-    if (disposed || !connection()) return;
-    if (fetching) {
-      again = true;
-      return;
-    }
-    void load();
-  }
-  async function load() {
-    fetching = true;
-    const id = ++serial;
-    try {
-      const result = await fetchWindow(request, snapshot(), cursor);
-      if (id !== serial) return;
-      const previous = snapshot();
-      const next = result.snapshot;
-      if (next.change.activationEpoch !== scope.activationEpoch) throw Error();
-      const hint = change();
-      const reset = !ready() || previous?.change.generation !== next.change.generation || (cursor && !result.delta);
-      if (!reset && next.change.revision < (previous?.change.revision ?? 0)) throw Error();
-      if (again && hint?.activationEpoch === scope.activationEpoch && next.change.revision < hint.revision) return;
-      cursor = result.cursor ?? undefined;
-      latest.received(previous, next);
-      setHistory((old) => reset ? next.page : mergeWindow(old, next.page));
-      setAccess(result.access ?? undefined);
-      setSnapshot(next);
-      setWake(result.wake ?? undefined);
-      setManager(result.policy_access === true);
-      maps.received(next.page.records, previous?.change.revision);
-      setReady(true);
-      setFailed(false);
-    } catch {
-      if (id === serial && !again) { search.close(); setFailed(true); }
-    } finally {
-      if (id === serial) {
-        fetching = false;
-        if (again) {
-          again = false;
-          refresh();
-        }
-      }
-    }
-  }
-  createEffect(connection, () => {
-    serial++;
-    fetching = false;
-    again = false;
-    search.close();
-    cursor = undefined;
-    maps.clear();
-    setReady(false);
-    if (remote) {
-      setSnapshot(undefined);
-      setHistory({ records: [], nextBefore: null });
-    }
-    refresh();
-  });
-  watchChat(scope.activationEpoch, change, snapshot, refresh);
-  // Space access can change without a chat record.
-  createEffect(() => [props.session?.catalog?.()?.mcp, props.session?.catalog?.()?.access] as const, ([mcp, mode], old) => {
-    if (old && (mcp !== old[0] || mode !== old[1])) refresh();
-  });
-  // A remote stream can miss the final change. Recheck only a stalled turn,
-  // resetting the timer on streamed progress and stopping on disconnect.
-  createEffect(
-    () => active() && snapshot()?.activeTurn && snapshot()?.change.revision,
-    (revision) => {
-      if (typeof revision !== "number") return;
-      const timer = setInterval(() => { if (!fetching) refresh(); }, 5000);
-      return () => clearInterval(timer);
-    },
-  );
-  async function older() {
-    const selected = search.page();
-    const before = viewed().nextBefore;
-    if (before === null || paging() || !active()) return;
-    const token = connection();
-    setPaging(true);
-    setNotice("");
-    try {
-      const result = await chatRequest(scope, { kind: "page", before });
-      if (selected !== search.page() || disposed || token !== connection() || !active()) return;
-      if (result.kind !== "page") throw Error();
-      const height = log?.scrollHeight ?? 0;
-      if (selected) search.select(prepend(selected, result.page, before));
-      else setHistory((old) => prepend(old, result.page, before));
-      queueMicrotask(() => {
-        if (log) log.scrollTop += log.scrollHeight - height;
-        latest.measure();
-      });
-    } catch {
-      setNotice("Could not load earlier messages. Try again.");
-    } finally {
-      setPaging(false);
-    }
-  }
+  let pending = false;
+  const {request,connection,access,snapshot,history,entries,wake,manager,ready,failed,active,disposed,
+    questionSession,maps,progress,refresh,older,search,latest,displayed,paging,viewed,composer,setComposer,log,setLog} =
+      useChatWindow(props,scope,remote,media,setNotice);
+  const replies = answerReplies(scope, remote, { log, rows: displayed, search, notify: setNotice,
+    locked: () => busy() || retry(), focus: () => composer()?.focus() });
   const generation = () => snapshot()?.change.generation;
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
@@ -212,7 +106,7 @@ function Conversation(props: CoordinatorChatProps) {
   const warning = createMemo(() => pasteWarning(replies.message(draft()).text));
   const stale = () => media.stale(generation(), access()?.choiceRevision);
   const attached = () => media.items().length > 0;
-  const intakeFiles = intake(media, remote, () => generation() ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
+  const intakeFiles = intake(media, remote, () => generation() ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed()));
   const enabled = (text = draft()) =>
     active() && !busy() && canSend() &&
     (isClear(text)
@@ -227,8 +121,8 @@ function Conversation(props: CoordinatorChatProps) {
   const newest = createMemo(() => newestReply(entries()));
   const next: NextStepActions = {
     request, refresh, generation, choice: () => access()?.choiceRevision ?? undefined,
-    tasks: () => props.session?.catalog?.()?.tasks, focus: () => composer?.focus(),
-    edit: (text) => { setDraft(draft().trim() ? `${draft()}\n\n${text}` : text); composer?.focus(); },
+    tasks: () => props.session?.catalog?.()?.tasks, focus: () => composer()?.focus(),
+    edit: (text) => { setDraft(draft().trim() ? `${draft()}\n\n${text}` : text); composer()?.focus(); },
   };
   async function mutate(stop: boolean, text = draft()) {
     const current = snapshot();
@@ -278,7 +172,12 @@ function Conversation(props: CoordinatorChatProps) {
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
     generation: () => generation() ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
-  const questions = ownerQuestions(scope, () => props.session, displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
+  const questionScope = {
+    ...scope,
+    get chatId() { return snapshot()?.chats?.current ?? scope.chatId; },
+  };
+  const questions = ownerQuestions(questionScope, questionSession, displayed, log,
+    () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   const around = () => ({
     session: props.session,
@@ -291,12 +190,16 @@ function Conversation(props: CoordinatorChatProps) {
   });
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
-    if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));
+    if (focus) queueMicrotask(() => composer()?.focus({ preventScroll: true }));
   });
   return (
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex flex-wrap shrink-0 items-center gap-x-2 gap-y-0! border-b border-koma-border pb-2">
         <ChatTitle {...around()} />
+        <Show when={active() && snapshot()?.chats}>
+          {chats => <ChatSwitcher chats={chats()} manage={!!access()?.rights.manage && !!writable()}
+            request={request} refresh={refresh} select={props.select} />}
+        </Show>
         <questions.Jump />
         <Show when={active()}><span class="contents" ref={searchTrigger}><search.Toggle /></span></Show>
         <Show when={props.toggleTasks}>
@@ -309,32 +212,8 @@ function Conversation(props: CoordinatorChatProps) {
             look={{ ...next, wake: wake(), openTasks: props.toggleTasks }}
             memory={() => memory.open("index")}
             setup={active() && canSend() && needsSetup(access()) ? () => setSetup(true) : undefined}
-            advanced={() => (
-              <>
-                <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}
-                  fallback={<p>Connect an available agent to manage advanced settings.</p>}>
-                  {(status) => (
-                    <WakeSettings
-                      status={status()}
-                      generation={generation() ?? 0}
-                      disabled={!writable() || busy()}
-                      canAssign={!!canSend() && !!snapshot()?.available}
-                      tasks={props.session?.catalog()?.tasks}
-                      request={request}
-                      refresh={refresh}
-                    />
-                  )}
-                </Show>
-                <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
-                  {(current) => (
-                    <PolicyPanel mode="settings"
-                      snapshot={current()}
-                      request={request}
-                    />
-                  )}
-                </Show>
-              </>
-            )}
+            advanced={() => <ChatAdvanced snapshot={snapshot()} wake={wake()} active={active()} manager={manager()} busy={busy()}
+              canSend={canSend()} tasks={questionSession()?.catalog?.()?.tasks} request={request} refresh={refresh} />}
           />
         </Show>
       </header>
@@ -354,11 +233,27 @@ function Conversation(props: CoordinatorChatProps) {
                 approval prompts are disabled. {access()?.rights.terminalMcp ? "Only Tyller tools are connected." : "Worker tools are off."}
               </p>
             </Show>
+            <Show when={current().chats?.items.find(item => item.id === current().chats?.current)?.target}>
+              {(target) => (
+                <div class="flex flex-wrap items-center gap-2">
+                  <p role="status">Archived</p>
+                  <Button variant="ghost" class="max-sm:min-h-11" onClick={() => props.select(target())}>
+                    Open continuing chat
+                  </Button>
+                  <Show when={draft()}>
+                    <details class="w-full">
+                      <summary class="cursor-pointer py-3">Unsent draft · select text to copy</summary>
+                      <p class="whitespace-pre-wrap break-words select-text">{draft()}</p>
+                    </details>
+                  </Show>
+                </div>
+              )}
+            </Show>
             <Show when={current().storageWarning}>
               <StorageWarning local={!remote} disabled={busy() || !active()} request={request} notify={setNotice} />
             </Show>
             <div class="relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1">
-              <div ref={log} role="log" aria-label="Chat history" aria-live="off"
+              <div ref={setLog} role="log" aria-label="Chat history" aria-live="off"
                 class="h-full select-text overflow-y-auto [overflow-anchor:none]">
                 <div class={displayed().length ? "flow-root" : "h-full"}>
                   <Show when={viewed().nextBefore !== null}>
@@ -375,7 +270,7 @@ function Conversation(props: CoordinatorChatProps) {
                     keyed={(r) => r.seq}
                     fallback={
                       <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
-                        fill={(text) => { setDraft(text); composer?.focus(); }} />
+                        fill={(text) => { setDraft(text); composer()?.focus(); }} />
                     }
                   >
                     {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow canApprove={canApprove()} scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
@@ -387,7 +282,7 @@ function Conversation(props: CoordinatorChatProps) {
                         .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
                       next={row() === newest() && !current().activeTurn && !retry() && enabled("next") ? next : undefined}
                       newest={row() === answered()} reply={canSend() && !retry() ? () => replies.start(row()) : undefined} reveal={replies.reveal}
-                      compose={canSend() ? () => composer?.focus() : undefined}
+                      compose={canSend() ? () => composer()?.focus() : undefined}
                       switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
                   </For>
                   <questions.Earlier />
@@ -429,7 +324,7 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={canSend()}>
                 <replies.Strip />
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || retry()} generation={generation() ?? 0} />
-                <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
+                <MessageInput intake={intakeFiles} inputRef={setComposer}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
                   context={{ recall: (key) => recall(key) || (key === "Escape" && replies.cancel()), clear: attached() ? undefined : () => void mutate(false, "/clear"),
                     manage: !!access()?.rights.manage, place: props.session?.props.rules,

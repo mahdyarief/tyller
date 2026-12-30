@@ -90,7 +90,7 @@ export function answerReplies(
     notify: (text: string) => void;
   },
 ) {
-  const key = JSON.stringify([scope.spaceId, scope.activationEpoch, remote && remoteContextKey()]);
+  const key = JSON.stringify([scope.spaceId, scope.activationEpoch, scope.chatId ?? "base", remote && remoteContextKey()]);
   const target = () => targets()[key];
   const set = (reply?: Reply) => setTargets((all) => ({ ...all, [key]: reply }));
 

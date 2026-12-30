@@ -7,6 +7,7 @@ import {
 } from "@/core/commands";
 import { createWorkAlerts } from "@/features/agents/workAlerts";
 import { questionRevision, workNotices } from "@/features/agents/workNotices";
+import { openTurn } from "@/features/orchestration/coordinator-chat/chatNavigation";
 import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import {
   createEffect,
@@ -200,8 +201,10 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
           app.boardView.returning = true;
           app.setBoard(undefined);
         }
-        if (row.task == null) openChat();
-        else app.openChatTask(row.task, key);
+        if (row.task == null) {
+          openTurn(row);
+          openChat();
+        } else app.openChatTask(row.task, key);
       });
     },
   );

@@ -11,6 +11,7 @@ export function expand(base: Snapshot | undefined, cursor: string | undefined, r
   if (!delta) return snapshot;
   if (!base || delta.base !== cursor || base.change.generation !== snapshot.change.generation ||
     base.change.activationEpoch !== snapshot.change.activationEpoch ||
+    base.chats?.current !== snapshot.chats?.current || base.chats?.revision !== snapshot.chats?.revision ||
     base.change.revision > snapshot.change.revision) return;
   const prior = new Map(base.page.records.map(r => [r.seq, r]));
   const records = [...snapshot.page.records];
