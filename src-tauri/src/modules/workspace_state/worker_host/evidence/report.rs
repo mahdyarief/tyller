@@ -12,7 +12,23 @@ pub(in super::super) struct Report {
 }
 pub(in super::super) type PreparedReport = Option<(Report, Combined, Result<(), String>)>;
 
-pub(in super::super) fn prepare_report(
+pub(in super::super) fn guard_report<T>(
+    app: &AppHandle,
+    (pane, pty): (u32, u32),
+    op: &str,
+    args: &Value,
+    attempt: impl FnMut(&mut super::pulls::Gate, &mut PreparedReport) -> Result<T, String>,
+) -> Result<T, String> {
+    let report = prepare_report(app, pane, pty, op, args)?;
+    super::pulls::guard(
+        app,
+        report,
+        |proof, registry| Report::recheck(proof, registry, args),
+        attempt,
+    )
+}
+
+fn prepare_report(
     app: &AppHandle,
     pane: u32,
     pty: u32,
@@ -65,7 +81,7 @@ pub(in super::super) fn prepare_report(
 impl Report {
     /// A terminal may accept a part directly after a pull read. Require
     /// the same source and result as before the wait.
-    pub fn recheck(
+    fn recheck(
         prepared: &mut PreparedReport,
         registry: &workspace::WorkspaceRegistry,
         args: &Value,

@@ -14,7 +14,7 @@ pub(in super::super) use close::Verified;
 pub(in super::super) use close::{flush_refusal, prepare_done, Close};
 pub use lifecycle::Combined;
 pub(super) use lifecycle::{track, Frame};
-pub(super) use report::{prepare_report, PreparedReport, Report};
+pub(super) use report::{guard_report, PreparedReport, Report};
 use serde::{Deserialize, Serialize};
 pub(super) use start::{prepare_start, Prepared, Start};
 use std::collections::{BTreeMap, HashSet};

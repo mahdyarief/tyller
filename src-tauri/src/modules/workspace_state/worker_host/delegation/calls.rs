@@ -19,19 +19,12 @@ pub(crate) fn public_agent(
     if let Some(space) = space {
         check_asked_model(app, &space, op, args)?;
     }
-    let report = evidence::prepare_report(app, pane, pty, op, args)?;
     let mut pending: Option<PendingStart> = None;
-    let result = evidence::pulls::guard(
-        app,
-        report,
-        |proof, registry| evidence::Report::recheck(proof, registry, args),
-        |gate, report| {
-            let inputs = (report, gate);
-            service.with_session(|s| {
-                dispatch_scoped(s, app, (pane, pty), op, args, &mut pending, inputs)
-            })
-        },
-    );
+    let caller = (pane, pty);
+    let result = evidence::guard_report(app, caller, op, args, |gate, report| {
+        let inputs = (report, gate);
+        service.with_session(|s| dispatch_scoped(s, app, caller, op, args, &mut pending, inputs))
+    });
     if result.is_err() && op == "task_report" {
         tasks::flush_tasks(app.state::<Mutex<Workers>>().inner());
     }
