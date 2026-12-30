@@ -87,7 +87,13 @@ impl Writer {
     /// Only the offer of the newest reply, unchanged, on an unchanged task.
     pub(super) fn check_next(&self, c: &Context, request: &str, text: &str) -> Result<(), String> {
         let turn = request.strip_prefix(PREFIX).ok_or(STALE)?;
-        for record in self.journal.page(None)?.records.iter().rev() {
+        for record in self
+            .journal
+            .page_in(None, self.address())?
+            .records
+            .iter()
+            .rev()
+        {
             let own = record.turn.as_deref() == Some(turn);
             match &record.item {
                 ChatItem::NewConversation => break,
@@ -103,6 +109,7 @@ impl Writer {
                         && next.generation == self.change.generation
                         && next.turn == turn
                         && next.request == text
+                        && self.journal.routes()?.task(next.task) == self.address()
                         && self.task_revision(next.task) == Some(next.revision);
                     return if current { Ok(()) } else { Err(STALE.into()) };
                 }

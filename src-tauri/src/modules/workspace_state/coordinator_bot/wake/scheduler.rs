@@ -127,7 +127,7 @@ fn change(
 ) -> Result<ChatReply, String> {
     let id = c.space.id.clone();
     // The usual entry opens the journal and replaces a writer of an older Space.
-    super::super::execute(app, c.clone(), ChatAction::Snapshot {})?;
+    super::super::execute(app, c.clone(), ChatAction::Snapshot {}, None)?;
     remember(app);
     let slot = SPACES.lock().map_err(|_| BLOCKED)?.get(&id).cloned();
     let slot = slot.ok_or(STALE)?;

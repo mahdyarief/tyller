@@ -28,7 +28,7 @@ impl Reader for AppHandle {
     }
     fn commit(&self, c: Context, reading: &Reading) -> Result<ChatReply, String> {
         let id = c.space.id.clone();
-        super::super::super::execute(self, c, ChatAction::Snapshot {})?;
+        super::super::super::execute(self, c, ChatAction::Snapshot {}, None)?;
         let slot = SPACES
             .lock()
             .map_err(|_| BLOCKED)?
@@ -126,7 +126,7 @@ impl Batch {
         next.save(w)?;
         w.wake = next;
         for line in lines {
-            w.notice(line)?;
+            w.task_notice(self.request.task, line)?;
         }
         Ok(())
     }

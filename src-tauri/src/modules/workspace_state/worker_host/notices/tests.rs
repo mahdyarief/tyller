@@ -191,6 +191,7 @@ fn snapshot(state: TurnState, request: &str, text: &str) -> ChatSnapshot {
         item,
     };
     ChatSnapshot {
+        chats: None,
         image_support: None,
         change: ChatChanged {
             activation_epoch: 5,
@@ -243,6 +244,7 @@ fn a_finished_turn_shows_the_first_words_of_the_request() {
     );
     assert_eq!(item.notice.provider.as_deref(), Some("codex"));
     assert_eq!(item.notice.at, 72);
+    assert_eq!(item.notice.revision, 2);
     let reply = "> Replying to the earlier message from Coordinator:\n> Done\n\nNow deploy";
     let item = turn_item(
         &place(),

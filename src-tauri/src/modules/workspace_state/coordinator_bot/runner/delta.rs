@@ -6,6 +6,7 @@ use super::*;
 pub(super) struct Windows(VecDeque<Window>);
 
 struct Window {
+    chat: Option<String>,
     cursor: String,
     change: ChatChanged,
     sequences: Vec<u64>,
@@ -23,6 +24,7 @@ impl Windows {
         else {
             return;
         };
+        let chat = snapshot.chats.as_ref().map(|list| list.current.clone());
         let change = &snapshot.change;
         let records = &mut snapshot.page.records;
         self.0.retain(|w| {
@@ -33,7 +35,7 @@ impl Windows {
         if self
             .0
             .back()
-            .is_none_or(|w| w.change.revision != change.revision)
+            .is_none_or(|w| w.chat != chat || w.change.revision != change.revision)
         {
             let mut bytes = [0u8; 16];
             if getrandom::fill(&mut bytes).is_err() {
@@ -53,6 +55,7 @@ impl Windows {
                 _ => None,
             });
             self.0.push_back(Window {
+                chat: chat.clone(),
                 cursor: format!("{id:032x}"),
                 change: change.clone(),
                 sequences: records.iter().map(|r| r.seq).collect(),
@@ -63,7 +66,11 @@ impl Windows {
             }
         }
         *cursor = self.0.back().map(|w| w.cursor.clone());
-        let Some(base) = self.0.iter().find(|w| Some(w.cursor.as_str()) == since) else {
+        let Some(base) = self
+            .0
+            .iter()
+            .find(|w| w.chat == chat && Some(w.cursor.as_str()) == since)
+        else {
             return;
         };
         if records
@@ -157,6 +164,7 @@ mod tests {
             policy_access: None,
             engines: None,
             snapshot: Box::new(ChatSnapshot {
+                chats: None,
                 image_support: Some(ImageSupport::Unsupported),
                 change: ChatChanged {
                     activation_epoch: 1,

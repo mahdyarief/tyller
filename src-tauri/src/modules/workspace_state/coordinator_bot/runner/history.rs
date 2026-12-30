@@ -83,6 +83,7 @@ impl Writer {
         if window.input <= self.selection.floor {
             return Err(STALE.into());
         }
+        let routes = self.journal.routes()?;
         journal::history::read(
             &self.workspace,
             &self.space,
@@ -92,7 +93,9 @@ impl Writer {
             ),
             window.before,
             |turn, record| {
-                !self.selection.before_clear(turn)
+                routes.turn(turn) == self.context_chat
+                    && record.seq > self.context_floor
+                    && !self.selection.before_clear(turn)
                     && self.memory.excluded() != Some(turn)
                     && (record.seq < window.input
                         || !matches!(record.item, ChatItem::User { .. })

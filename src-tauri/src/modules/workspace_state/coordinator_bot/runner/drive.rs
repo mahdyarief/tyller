@@ -22,7 +22,7 @@ fn with_writer<T>(
 
 fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
     if !w.blocked && !w.draining && !w.awaiting_continue() {
-        if let Some(mut job) = w.queue.pop_front() {
+        if let Some(mut job) = w.next_job()? {
             if !job.authorized(host) || w.prepare(host, &mut job).is_err() {
                 if !job.continuing {
                     w.state(

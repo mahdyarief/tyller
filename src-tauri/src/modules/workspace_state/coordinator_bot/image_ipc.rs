@@ -6,6 +6,7 @@ pub(crate) const FRAME: usize = journal::media::MAX_IMAGE + 1024;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Header {
+    chat_id: Option<String>,
     space_id: String,
     activation_epoch: u64,
     generation: u64,
@@ -23,7 +24,7 @@ pub(crate) fn image_args(frame: &[u8]) -> Result<Value, String> {
         return Err("invalid_image".into());
     }
     Ok(
-        json!({"request":{"spaceId":h.space_id,"activationEpoch":h.activation_epoch,"action":{"kind":"addImage","generation":h.generation,"data":STANDARD.encode(bytes)}}}),
+        json!({"request":{"chatId":h.chat_id,"spaceId":h.space_id,"activationEpoch":h.activation_epoch,"action":{"kind":"addImage","generation":h.generation,"data":STANDARD.encode(bytes)}}}),
     )
 }
 

@@ -73,7 +73,15 @@ impl State {
 
     /// Open work that nobody does and nothing will wake, told once for each change.
     /// No timer looks for it. The next ordinary turn does.
+    #[cfg(test)]
     pub(in super::super) fn stalled(&mut self, tasks: &[Value]) -> Vec<Value> {
+        self.stalled_in(tasks, |_| true)
+    }
+    pub(in super::super) fn stalled_in(
+        &mut self,
+        tasks: &[Value],
+        visible: impl Fn(u64) -> bool,
+    ) -> Vec<Value> {
         let mut waits = self.wakes();
         waits.extend(self.holds().iter().map(|h| u64::from(h.task)));
         let mut told = HashMap::new();
@@ -88,6 +96,12 @@ impl State {
             };
             let snoozed = !task["snoozedHours"].is_null();
             if !active || snoozed || task["next"] != "coordinator" || waits.contains(&id) {
+                continue;
+            }
+            if !visible(id) {
+                if let Some(old) = self.stalled.get(&id) {
+                    told.insert(id, *old);
+                }
                 continue;
             }
             if self.stalled.get(&id) != Some(&revision) {

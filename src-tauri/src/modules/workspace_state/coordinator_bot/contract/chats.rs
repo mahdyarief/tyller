@@ -1,0 +1,62 @@
+use super::*;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceChats {
+    pub current: String,
+    pub home: String,
+    pub revision: u64,
+    pub items: Vec<SpaceChat>,
+    pub tasks: BTreeMap<String, String>,
+    /// Destination for tasks created before conversations were available.
+    pub fallback: String,
+}
+
+#[derive(Clone, Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceChat {
+    pub id: String,
+    pub archived: bool,
+    pub target: Option<String>,
+    pub queued: u32,
+    pub state: Option<TurnState>,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHit {
+    pub seq: u64,
+    pub timestamp_ms: u64,
+    pub who: String,
+    pub snippet: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum TurnState {
+    Accepted,
+    Queued,
+    Running,
+    AwaitingApproval,
+    Completed,
+    Failed,
+    Cancelled,
+    Uncertain,
+}
+
+impl TurnState {
+    pub fn allows(self, next: Self) -> bool {
+        use TurnState::*;
+        matches!(
+            (self, next),
+            (Accepted, Queued | Running | Failed | Cancelled)
+                | (Queued, Running | Failed | Cancelled)
+                | (
+                    Running,
+                    AwaitingApproval | Completed | Failed | Cancelled | Uncertain
+                )
+                | (AwaitingApproval, Running | Failed | Cancelled | Uncertain)
+        )
+    }
+}

@@ -35,6 +35,9 @@ pub enum ImageSupport {
 #[serde(rename_all = "camelCase")]
 pub struct ChatSnapshot {
     #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chats: Option<SpaceChats>,
+    #[specta(optional)]
     pub image_support: Option<ImageSupport>,
     pub change: ChatChanged,
     pub engine: ChatEngine,

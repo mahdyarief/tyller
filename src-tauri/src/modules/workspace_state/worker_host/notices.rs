@@ -306,6 +306,7 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
 /// The last turn, whether the bot leaves reports alone, and the tasks it gave up.
 async fn read_chat(app: &AppHandle, place: &Place) -> Option<(WorkRead, bool, BTreeSet<u32>)> {
     let request = ChatRequest {
+        chat_id: Some("latest".into()),
         space_id: place.id.clone(),
         activation_epoch: place.epoch,
         action: ChatAction::Snapshot {},
@@ -359,6 +360,7 @@ fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
     });
     let title = asked.unwrap_or_else(|| "Coordinator update".into());
     let mut notice = row(place, None, title, last.timestamp_ms);
+    notice.revision = last.seq;
     notice.set(kind, label);
     notice.agent = Some("Coordinator".into());
     notice.provider = Some(last.engine.id().into());

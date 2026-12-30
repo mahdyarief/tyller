@@ -15,6 +15,9 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            address: None,
+            context_chat: journal::chats::BASE.into(),
+            context_floor: 0,
             windows: delta::Windows::default(),
             memory: knowledge::State::load(c)?,
             wake: wake::State::load(c)?,

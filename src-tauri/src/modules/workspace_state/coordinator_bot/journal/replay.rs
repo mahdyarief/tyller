@@ -9,6 +9,9 @@ use TurnState::*;
 
 impl Index {
     pub(super) fn valid(&self, r: &ChatRecord) -> bool {
+        if r.source.starts_with("chat/") {
+            return self.routes.valid_marker(r);
+        }
         if let ChatItem::MemoryUpdated {
             document,
             fact,
@@ -90,8 +93,9 @@ impl Index {
         }
     }
 
-    fn apply(&mut self, r: &ChatRecord, pos: Position) {
+    fn apply(&mut self, r: &ChatRecord, mut pos: Position) {
         self.revision = r.revision;
+        self.route(r, &mut pos);
         self.index_tool(r);
         self.index_spent(r);
         self.restart.track(r, &self.choices);
@@ -352,6 +356,7 @@ impl Writer {
             }
             seq = r.seq;
             let pos = Position {
+                room: None,
                 segment,
                 offset,
                 len,
@@ -445,6 +450,7 @@ impl Writer {
                 data.clear();
             }
             let pos = Position {
+                room: None,
                 segment: self.disk.segment,
                 offset: self.disk.offset + data.len() as u64,
                 len: line.len(),

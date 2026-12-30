@@ -13,11 +13,15 @@ pub const INDEX_TURNS: usize = 200;
 pub const MEMORY_BYTES: usize = 24 * 1024;
 pub const CONTEXT_BYTES: usize = 96 * 1024;
 
+mod chats;
+pub use chats::*;
 mod identity;
 pub use identity::*;
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChatRequest {
+    #[specta(optional)]
+    pub chat_id: Option<String>,
     pub space_id: String,
     pub activation_epoch: u64,
     pub action: ChatAction,
@@ -26,6 +30,23 @@ pub struct ChatRequest {
 #[derive(Debug, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatAction {
+    CreateChat {
+        revision: u64,
+    },
+    HandoffChat {
+        revision: u64,
+        target: String,
+    },
+    MakeHome {
+        revision: u64,
+    },
+    LocateTurn {
+        seq: u64,
+    },
+    LocateMessage {
+        turn: String,
+        seq: u64,
+    },
     MemoryRead {
         generation: u64,
         document: String,
@@ -147,35 +168,6 @@ pub enum ChatAction {
         engine: ChatEngine,
         generation: u64,
     },
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub enum TurnState {
-    Accepted,
-    Queued,
-    Running,
-    AwaitingApproval,
-    Completed,
-    Failed,
-    Cancelled,
-    Uncertain,
-}
-
-impl TurnState {
-    pub fn allows(self, next: Self) -> bool {
-        use TurnState::*;
-        matches!(
-            (self, next),
-            (Accepted, Queued | Running | Failed | Cancelled)
-                | (Queued, Running | Failed | Cancelled)
-                | (
-                    Running,
-                    AwaitingApproval | Completed | Failed | Cancelled | Uncertain
-                )
-                | (AwaitingApproval, Running | Failed | Cancelled | Uncertain)
-        )
-    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
@@ -390,6 +382,10 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Located {
+        #[serde(rename = "chatId")]
+        chat_id: String,
+    },
     Activity {
         activity: TaskActivity,
     },
@@ -477,12 +473,3 @@ pub use wake::*;
 
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatHit {
-    pub seq: u64,
-    pub timestamp_ms: u64,
-    pub who: String,
-    pub snippet: String,
-}

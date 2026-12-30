@@ -118,6 +118,9 @@ pub(super) struct State {
     spent: Vec<u64>,
     paused: Option<String>,
     cursor: u64,
+    /// Ungrouped reports left when a different chat took the last slot.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    deferred: HashMap<String, Option<u64>>,
     tasks: HashMap<u64, Task>,
     /// Stalled tasks the Coordinator was told about, with their revision.
     #[serde(default)]

@@ -70,6 +70,7 @@ impl Checkpoint {
 }
 
 struct Review {
+    chat: String,
     effort: Option<String>,
     id: String,
     caller: String,
@@ -98,7 +99,7 @@ pub(super) struct Selection {
     conversation: journal::Conversation,
     delivered: u64,
     review: Option<Review>,
-    frozen: Option<(Policy, String, String, bool)>,
+    frozen: Option<(Policy, String, String, bool, String)>,
 }
 
 impl Selection {
@@ -173,10 +174,12 @@ impl Writer {
         Ok(s)
     }
 
-    fn goal(&self, floor: u64) -> Result<String, String> {
+    fn goal(&self, floor: u64, chat: &str) -> Result<String, String> {
+        let routes = self.journal.routes()?;
         Ok(self
             .journal
             .read(floor + 1)?
+            .filter(|r| routes.destination(r) == chat)
             .and_then(|r| match r.item {
                 ChatItem::User { text, .. } => Some(text),
                 _ => None,
@@ -193,18 +196,25 @@ impl Writer {
     ) -> Result<ChatReply, String> {
         let mut snapshot = self.idle_snapshot(c)?;
         let policy = policy(host, c, engine, model)?;
+        let routes = self.journal.routes()?;
+        let chat = self.address().to_owned();
+        snapshot.page = self.journal.page_in(None, &chat)?;
         let mut work = host.work(c)?;
         work.follow = self.wake.open_ends();
+        Self::task_work(&routes, &chat, &mut work);
         work.models = host.worker_models(c);
         let (digest, notes) = self.memory.snapshot(c, host)?;
         let floor = if self.memory.external(&digest) {
             snapshot.change.revision
         } else {
-            self.memory.floor().max(self.selection.floor)
+            self.memory
+                .floor()
+                .max(self.selection.floor)
+                .max(routes.floor(&chat))
         };
         self.memory.filter(&mut snapshot.page);
         self.selection.filter_conversation(&mut snapshot.page);
-        let goal = self.goal(floor)?;
+        let goal = self.goal(floor, &chat)?;
         let empty = context::empty(&policy, &notes);
         let empty_without_memory = context::empty(&policy, "");
         let make = |n| {
@@ -225,6 +235,7 @@ impl Writer {
         let review = format!("{:032x}", u128::from_be_bytes(bytes));
         let cursor = snapshot.change.revision;
         self.selection.review = Some(Review {
+            chat,
             effort: None,
             id: review.clone(),
             caller: context::principal(c)?,
@@ -258,7 +269,8 @@ impl Writer {
     ) -> Result<(), String> {
         let snapshot = self.idle_snapshot(c)?;
         let review = self.selection.review.as_ref().ok_or(STALE)?;
-        if review.digest != self.memory.snapshot(c, host)?.0
+        if review.chat != self.address()
+            || review.digest != self.memory.snapshot(c, host)?.0
             || review.id != id
             || review.engine != engine
             || review.caller != context::principal(c)?
@@ -307,6 +319,7 @@ impl Writer {
             text,
             review.digest,
             matches!(sharing, Sharing::Full | Sharing::Empty),
+            review.chat,
         ));
         self.append(
             None,

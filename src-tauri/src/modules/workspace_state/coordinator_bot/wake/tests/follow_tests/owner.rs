@@ -200,6 +200,7 @@ fn only_a_whole_instruction_from_someone_who_may_assign_is_taken() {
         (ask(5, "wake/one", "push".into()), false),
     ] {
         let request = ChatRequest {
+            chat_id: None,
             space_id: "s".into(),
             activation_epoch: 1,
             action,

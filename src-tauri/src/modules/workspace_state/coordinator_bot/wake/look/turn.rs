@@ -113,7 +113,7 @@ pub(in super::super::super::super) fn look(
 ) -> Result<ChatReply, String> {
     let (id, by) = (c.space.id.clone(), Principal::from(&c));
     // The usual entry opens the journal and replaces a writer of an older Space.
-    super::super::super::execute(app, c, ChatAction::Snapshot {})?;
+    super::super::super::execute(app, c, ChatAction::Snapshot {}, None)?;
     let slot = SPACES
         .lock()
         .map_err(|_| BLOCKED)?

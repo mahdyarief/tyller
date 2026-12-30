@@ -1,15 +1,5 @@
 use super::*;
 
-#[test]
-fn accepts_wait_actions_in_chat_and_private_bridge() {
-    let ask = json!({"task":5,"revision":1,"due":600,"trigger":"taskChanged","request":"abc"});
-    let mut action = ask.clone();
-    action["kind"] = json!("waitTask");
-    let parsed = serde_json::from_value::<ChatAction>(action);
-    assert!(parsed.is_ok(), "{parsed:?}");
-    assert!(tyller_control_protocol::bot::validate_task("task_wait", ask).is_ok());
-}
-
 use crate::modules::workspace_state::task_list::{self, TaskList};
 use WaitState::*;
 
@@ -504,3 +494,5 @@ fn deadlines_use_only_later_revisions_and_retain_legacy_history() {
     assert!(legacy.changed_by(88, activity, 1088));
     assert!(!legacy.changed_by(88, activity, 1000));
 }
+
+mod space_chats;
