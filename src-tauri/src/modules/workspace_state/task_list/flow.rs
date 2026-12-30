@@ -206,10 +206,10 @@ impl Flow {
             && self
                 .of(Phase::Execute)
                 .all(|job| job.state != JobState::Open)
-            && self
-                .of(Phase::Execute)
-                .last()
-                .is_some_and(|job| data.awaiting_integration(&job.run))
+            // An invalidated check returns to Review.
+            && self.jobs.last().is_some_and(|job| {
+                job.phase == Phase::Execute && data.awaiting_integration(&job.run)
+            })
     }
 
     fn executed(&self) -> bool {

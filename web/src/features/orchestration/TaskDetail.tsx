@@ -2,7 +2,7 @@ import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
-import { waiting } from "./coordinator-chat/OwnerQuestion";
+import { approvalPlan, waiting } from "./coordinator-chat/OwnerQuestion";
 import { PlanFold } from "./TaskFlow";
 import { TaskParts } from "./TaskParts";
 import { formatTaskTime } from "./TaskRowModel";
@@ -81,8 +81,7 @@ export function TaskFolds(
   createEffect(commenting, (asked) => {
     if (asked) setActivity(true);
   });
-  const planInQuestion = () =>
-    waiting(task()) && task().plan?.approved === false;
+  const planInQuestion = () => waiting(task()) && !!approvalPlan(task());
   const messages = () => newest()?.messages?.length ?? 0;
   const events = () => task().activity ?? 0;
   return (

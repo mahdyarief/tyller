@@ -41,6 +41,7 @@ it.each(["answer", "approval"] as const)(
     const approval = kind === "approval";
     const decision = {
       revision: 2,
+      planApproval: approval,
       question: approval ? "Should the work start with this plan?" : "When?",
       choices: approval
         ? ["Start with this plan", "Change the plan"]
@@ -114,4 +115,36 @@ it("attaches the reopened host receipt to its exact turn", () => {
   expect(
     rows([user, { ...saved, turn: "different" }])[0].tracked,
   ).toBeUndefined();
+});
+
+it("keeps a replacement question with the same labels separate from plan approval", async () => {
+  const decision = {
+    revision: 2,
+    question: "Should the work start with this plan?",
+    choices: ["Start with this plan", "Change the plan"],
+    confirm: false,
+    planApproval: false,
+  };
+  const plan = {
+    approved: false,
+    goal: "Export CSV",
+    verify: "Open file",
+    parts: [],
+  };
+  api.mockResolvedValue({
+    ...fixture.answerReceipt,
+    kind: "accepted",
+    turn: "one",
+  });
+  render(() => (
+    <OwnerQuestion task={{ ...task, decision, plan }} scope={scope} />
+  ));
+  expect(screen.queryByText("Plan approval")).toBeNull();
+  fireEvent.click(screen.getByText("Start with this plan"));
+  flush();
+  await screen.findByText(/You · Start with this plan/);
+  expect(api).toHaveBeenCalledExactlyOnceWith(scope, {
+    ...fixture.answer,
+    text: "Start with this plan",
+  });
 });

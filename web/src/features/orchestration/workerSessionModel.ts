@@ -243,6 +243,7 @@ export type TaskItem = {
   checked?: boolean;
   decision?: {
     revision: number;
+    planApproval?: boolean;
     question: string;
     choices: string[];
     recommended?: string | null;

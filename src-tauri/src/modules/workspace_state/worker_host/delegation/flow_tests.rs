@@ -80,6 +80,10 @@ fn with_the_setting_a_new_plan_is_one_question_for_the_owner() {
     };
     let (mut lists, task) = made(json!({"kind":"feature","plan":plan()}), &team);
     assert!(task.pending());
+    assert_eq!(
+        tasks::task_json(&task, None, false)["decision"]["planApproval"],
+        true
+    );
     assert_eq!(task.decision.unwrap().choices.len(), 2);
     // Also when the message was about a task that is closed.
     lists.create("s", "Old", "", 1).unwrap();
@@ -284,7 +288,7 @@ fn approval_follows_the_saved_plan_through_done() {
 
 #[test]
 fn approval_cannot_come_from_an_unrelated_question_with_the_same_labels() {
-    use super::super::super::super::task_list::approve_plan;
+    use super::super::super::super::task_list::{answer, approve_plan};
     let team = Team {
         plan_first: true,
         ..Default::default()
@@ -296,8 +300,17 @@ fn approval_cannot_come_from_an_unrelated_question_with_the_same_labels() {
     let asked = lists
         .ask_owner("s", &replacement, Default::default(), 3)
         .unwrap();
-    let saved = lists
+    assert_eq!(
+        tasks::task_json(&asked, None, false)["decision"]["planApproval"],
+        false
+    );
+    assert!(lists
         .edit("s", |list| approve_plan(list, 1, asked.revision, 4))
+        .is_err());
+    let saved = lists
+        .edit("s", |list| {
+            answer(list, 1, asked.revision, "Start with this plan", false, 4)
+        })
         .unwrap();
     assert_eq!(saved.flow.unwrap().plan.unwrap().approved, Some(false));
     assert!(update(&mut lists, &team, result())

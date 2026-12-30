@@ -118,6 +118,9 @@ pub(in super::super) fn task_json(
     }
     if let Some(d) = task.decision.as_ref().filter(|_| !person_revision) {
         value["decision"] = json!(d);
+        if let Some(flow) = task.flow.as_ref().filter(|f| f.needs_approval(false)) {
+            value["decision"]["planApproval"] = json!(flow.asks_approval(d));
+        }
     }
     if task.checked && !person_revision {
         value["checked"] = json!(true);

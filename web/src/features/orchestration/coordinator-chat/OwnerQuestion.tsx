@@ -65,9 +65,14 @@ export function OwnerQuestion(props: {
   );
 }
 
+// Older task snapshots did not distinguish an unrelated replacement question.
+export function approvalPlan(task: TaskItem) {
+  if (task.decision?.planApproval !== false && task.plan?.approved === false)
+    return task.plan;
+}
+
 function DecisionContext(props: { task: TaskItem }) {
-  const plan = () =>
-    props.task.plan?.approved === false ? props.task.plan : undefined;
+  const plan = () => approvalPlan(props.task);
   const question = () => props.task.decision?.question;
   const note = () => props.task.note?.trim();
   const goal = () => plan()?.goal.trim();
@@ -155,7 +160,7 @@ function Answer(props: {
   };
   // Only the explicit choice carries the pending plan question's revision.
   const plan = () =>
-    props.task.plan?.approved === false &&
+    !!approvalPlan(props.task) &&
     decision()?.choices[0] === "Start with this plan" &&
     decision()?.choices[1] === "Change the plan";
   const typing = () => !!field() || !ordered().length;
@@ -419,7 +424,7 @@ export function ownerQuestions(
         </strong>
         <div class="min-w-0">
           <strong>{task().decision?.question}</strong>
-          <Show when={task().plan?.approved === false && task().plan?.goal}>
+          <Show when={approvalPlan(task())?.goal}>
             {(goal) => <p class="text-koma-dim">{goal()}</p>}
           </Show>
         </div>

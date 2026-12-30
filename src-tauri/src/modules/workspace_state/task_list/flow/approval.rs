@@ -24,6 +24,10 @@ impl Flow {
         })
     }
 
+    pub fn asks_approval(&self, d: &Decision) -> bool {
+        self.approval_revision == Some(d.revision) && plan_question(d) && self.needs_approval(false)
+    }
+
     pub fn needs_approval(&self, plan_first: bool) -> bool {
         self.plan.as_ref().is_some_and(|plan| {
             plan.approved == Some(false) || plan_first && plan.approved.is_none()
@@ -84,9 +88,8 @@ pub(in super::super) fn answered(
     let plan = task
         .flow
         .as_mut()
-        .filter(|f| f.approval_revision == Some(d.revision) && plan_question(d))
-        .and_then(|f| f.plan.as_mut())
-        .filter(|p| p.approved == Some(false));
+        .filter(|f| f.asks_approval(d))
+        .and_then(|f| f.plan.as_mut());
     if let Some(revision) = ask.approve_plan_revision {
         if revision != d.revision || ask.close || ask.text != APPROVE || !ask.images.is_empty() {
             return Err(invalid.into());
