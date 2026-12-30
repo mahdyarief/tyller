@@ -67,15 +67,30 @@
   justify-content: center;
 }
 @media (width < 40rem) {
+  /* A title, a 4px gutter and the sticky New main tab button. */
+  [data-tab-strip="main"] {
+    min-width: 92px;
+    scroll-padding-inline-end: 48px;
+  }
+  [data-tab-strip="main"] > div {
+    gap: 0;
+  }
   [data-tab-strip="main"] :is([role="tablist"], [data-tab-id], button) {
     height: 44px;
   }
-  @container (min-width: 92px) {
-    [data-tab-strip="main"] button {
-      min-width: 44px;
+  [data-tab-strip="main"] button {
+    min-width: 44px;
+  }
+  [data-tab-strip="main"] [data-tab-id] {
+    max-width: calc(100cqw - 48px);
+  }
+  @container (width < 136px) {
+    [data-tab-strip="main"] [role="tab"] {
+      gap: 2px;
+      padding-inline: 2px;
     }
-    [data-tab-strip="main"] [data-tab-id] {
-      max-width: calc(100cqw - 48px);
+    [data-tab-strip="main"] [role="tab"] > span:first-child > svg:only-child {
+      display: none;
     }
   }
 }

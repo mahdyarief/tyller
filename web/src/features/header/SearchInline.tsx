@@ -2,10 +2,22 @@ import type { SearchTarget } from "@/core/searchTarget";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
-import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { Popover } from "@/ui/popover";
+import {
+  Cancel01Icon,
+  MoreHorizontalIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
+import {
+  createEffect,
+  createSignal,
+  type Element,
+  onSettled,
+  Show,
+} from "solid-js";
 
 export function SearchInline(props: {
+  tools?: (close: () => void) => Element;
   target?: SearchTarget | null;
   shortcut?: string;
   registerFocus?: (focus: (() => void) | undefined) => void;
@@ -17,14 +29,11 @@ export function SearchInline(props: {
     return props.shortcut ? `${base} (${props.shortcut})` : base;
   };
   let input: HTMLInputElement | undefined;
-  let pendingFocus = false;
-
+  let trigger: HTMLButtonElement | undefined;
   const focus = () => {
-    if (open()) input?.focus();
-    else {
-      pendingFocus = true;
-      setOpen(true);
-    }
+    if (input?.isConnected) input.focus();
+    else if (props.tools) trigger?.click();
+    else setOpen(true);
   };
 
   onSettled(() => {
@@ -47,91 +56,122 @@ export function SearchInline(props: {
     props.target?.clearQuery();
   };
 
-  return (
-    <div
-      class={[
-        "relative h-7 w-7 shrink-0 transition-[width] duration-200 ease-out",
-        // A phone has no room to give: there the field lies over the tabs.
-        open() && "md:w-48",
-      ]}
-    >
-      <Show
-        when={open()}
-        fallback={
-          <div class="absolute inset-0 flex items-center justify-end animate-in fade-in-0 duration-150">
-            <Button
-              variant="ghost"
-              size="icon"
-              class="text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={focus}
-              title={label()}
-              aria-label={label()}
-            >
-              <Icon icon={Search01Icon} size={15} strokeWidth={1.75} />
-            </Button>
-          </div>
-        }
-      >
-        <div class="absolute inset-y-0 right-0 z-20 w-48 rounded-md bg-koma-panel animate-in fade-in-0 duration-150">
-          <Icon
-            icon={Search01Icon}
-            size={13}
-            strokeWidth={1.75}
-            class="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            ref={(element) => {
-              input = element;
-              if (!pendingFocus) return;
-              pendingFocus = false;
-              queueMicrotask(() => {
-                if (element.isConnected) element.focus();
-              });
-            }}
-            value={query()}
-            placeholder={label()}
-            aria-label={label()}
-            class="bg-muted/80 pr-7 pl-7 placeholder:text-muted-foreground/70 focus-visible:ring-0"
-            onInput={(event) => {
-              const next = event.currentTarget.value;
-              setQuery(next);
-              props.target?.setQuery(next);
-            }}
-            onBlur={() => {
-              if (!query()) setOpen(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.isComposing || event.keyCode === 229) return;
-              if (event.key === "Enter") {
-                event.preventDefault();
-                if (!event.currentTarget.value) return;
-                const target = props.target;
-                if (event.shiftKey)
-                  target?.findPrevious?.(event.currentTarget.value);
-                else target?.findNext?.(event.currentTarget.value);
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                clear();
-                setOpen(false);
-                props.target?.focus();
-              }
-            }}
-          />
-          <Show when={query()}>
-            <button
-              type="button"
-              onClick={() => {
-                clear();
-                input?.focus();
-              }}
-              class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              aria-label="Clear search"
-            >
-              <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
-            </button>
-          </Show>
-        </div>
+  const field = () => (
+    <div class="app-search animate-in fade-in-0 duration-150">
+      <Icon
+        icon={Search01Icon}
+        size={13}
+        strokeWidth={1.75}
+        class="text-muted-foreground"
+      />
+      <Input
+        ref={(element) => {
+          input = element;
+          if (props.tools) return;
+          queueMicrotask(() => {
+            if (element.isConnected) element.focus();
+          });
+        }}
+        value={query()}
+        placeholder={label()}
+        aria-label={label()}
+        class="bg-muted/80 pr-7 pl-7 placeholder:text-muted-foreground/70 focus-visible:ring-0"
+        onInput={(event) => {
+          const next = event.currentTarget.value;
+          setQuery(next);
+          props.target?.setQuery(next);
+        }}
+        onBlur={() => {
+          if (!query()) setOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.isComposing || event.keyCode === 229) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (!event.currentTarget.value) return;
+            const target = props.target;
+            if (event.shiftKey)
+              target?.findPrevious?.(event.currentTarget.value);
+            else target?.findNext?.(event.currentTarget.value);
+          } else if (event.key === "Escape") {
+            clear();
+            if (props.tools) return;
+            event.preventDefault();
+            setOpen(false);
+            props.target?.focus();
+          }
+        }}
+      />
+      <Show when={query()}>
+        <button
+          type="button"
+          onClick={() => {
+            clear();
+            input?.focus();
+          }}
+          class="rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          aria-label="Clear search"
+        >
+          <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
+        </button>
       </Show>
     </div>
+  );
+
+  return (
+    <Show
+      when={props.tools}
+      fallback={
+        <div class={["search-slot", open() && "expanded"]}>
+          <Show
+            when={open()}
+            fallback={
+              <Button
+                variant="ghost"
+                size="icon"
+                class="text-muted-foreground hover:bg-accent hover:text-foreground"
+                onClick={focus}
+                title={label()}
+                aria-label={label()}
+              >
+                <Icon icon={Search01Icon} size={15} strokeWidth={1.75} />
+              </Button>
+            }
+          >
+            {field()}
+          </Show>
+        </div>
+      }
+    >
+      <Popover
+        label="Search and tools"
+        align="end"
+        initialFocus="input"
+        class="w-56 gap-1 p-1"
+        trigger={(t) => (
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="icon"
+            class="header-action"
+            aria-label="Search and tools"
+            title="Search and tools"
+            aria-haspopup="dialog"
+            aria-expanded={t.open() ? "true" : "false"}
+            aria-controls={t.open() ? t.id : undefined}
+            onClick={t.toggle}
+          >
+            <Icon icon={MoreHorizontalIcon} size={16} />
+          </Button>
+        )}
+      >
+        {(close) => (
+          <>
+            {field()}
+            {props.tools?.(close)}
+          </>
+        )}
+      </Popover>
+    </Show>
   );
 }

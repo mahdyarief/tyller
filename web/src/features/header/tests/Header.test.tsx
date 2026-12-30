@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Header } from "@/features/header/Header";
 import {
   cleanup,
@@ -229,4 +230,101 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
   expect(onActivate).toHaveBeenCalledWith(2, 3);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(bell);
+});
+
+it.each([360, 390])(
+  "keeps tools and keyboard search reachable at %i px",
+  async (width) => {
+    const settings = vi.fn();
+    const palette = vi.fn();
+    let search: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private notify: ResizeObserverCallback;
+        constructor(notify: ResizeObserverCallback) {
+          this.notify = notify;
+        }
+        observe(el: Element) {
+          if (el.hasAttribute("data-tauri-drag-region"))
+            this.notify(
+              [{ contentRect: { width } } as ResizeObserverEntry],
+              this,
+            );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    render(() => (
+      <Header
+        onToggleSidebar={vi.fn()}
+        onActivateAgent={vi.fn()}
+        onOpenSettings={settings}
+        onOpenCommandPalette={palette}
+        registerSearchFocus={(fn) => {
+          search = fn;
+        }}
+        renderTabs={() => <span>Main tabs</span>}
+        agentsButton={() => width === 360 && <span>Coordinator</span>}
+      />
+    ));
+    const button = (name: string) => screen.getByRole("button", { name });
+    const tools = await screen.findByRole("button", {
+      name: "Search and tools",
+    });
+    expect(button("Toggle sidebar")).toBeDefined();
+    expect(button("Agent notifications")).toBeDefined();
+    expect(!!screen.queryByText("Coordinator")).toBe(width === 360);
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(tools.getAttribute("aria-expanded")).toBe("false");
+    search?.();
+    const field = await screen.findByRole("textbox", { name: "Search" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(tools.getAttribute("aria-expanded")).toBe("true");
+    expect(tools.getAttribute("aria-controls")).toBe(
+      screen.getByRole("dialog").id,
+    );
+    fireEvent.input(field, { target: { value: "hello" } });
+    flush();
+    button("Clear search").click();
+    flush();
+    expect((field as HTMLInputElement).value).toBe("");
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(tools));
+    tools.click();
+    (await screen.findByRole("button", { name: "Settings" })).click();
+    flush();
+    expect(settings).toHaveBeenCalledOnce();
+    expect(palette).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    tools.click();
+    (await screen.findByRole("button", { name: "Command palette" })).click();
+    flush();
+    expect(palette).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+it("reserves a title and a separate new-tab button inside the phone bar", () => {
+  const headerCss = readFileSync(
+    `${import.meta.dirname}/../header.css`,
+    "utf8",
+  );
+  const paneCss = readFileSync(
+    `${import.meta.dirname}/../../panes/panes.css`,
+    "utf8",
+  );
+  const phone = headerCss.split("@media (width < 40rem)")[1];
+  expect(phone).toContain("height: 44px");
+  expect(phone).toMatch(
+    /\.workspace-header > button,[^{]+\{\s*min-width: 44px;\s*min-height: 44px/,
+  );
+  expect(phone).toMatch(/button::after\s*\{\s*content: none/);
+  expect(paneCss).toMatch(
+    /\[data-tab-strip="main"\]\s*\{\s*min-width: 92px;\s*scroll-padding-inline-end: 48px/,
+  );
+  expect(paneCss).toMatch(
+    /\[data-tab-strip="main"\] button\s*\{\s*min-width: 44px/,
+  );
 });
