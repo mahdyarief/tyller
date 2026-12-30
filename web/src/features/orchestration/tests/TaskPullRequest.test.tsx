@@ -7,13 +7,21 @@ afterEach(cleanup);
 const link = "https://github.com/o/r/pull/12";
 const task = { id: 5, revision: 3, status: "waiting", links: ["https://github.com/o/r/pull/9", link, "1234567"] };
 
-it("takes the newest pull request of open tasks, and of a closed one that was last seen open", () => {
+it("lists each linked pull request and only the exact open pull on a closed task", () => {
   const closed = { ...task, id: 6, status: "done" };
   const tasks = [task, closed, { ...task, id: 7, links: ["1234567"] }];
-  expect(pullRows(tasks, [])).toEqual([{ task, link, number: 12 }]);
-  const seen = { task: 6, link, number: 12, state: "open", head: "a", checks: null, at: 1 } as const;
-  expect(pullRows(tasks, [seen]).map((row) => row.task.id)).toEqual([5, 6]);
-  expect(pullRows(tasks, [{ ...seen, state: "merged" }])).toHaveLength(1);
+  expect(pullRows(tasks, []).map((row) => row.number)).toEqual([9, 12]);
+  const seen = {
+    task: 6,
+    link,
+    number: 12,
+    state: "open",
+    head: "a",
+    checks: null,
+    at: 1,
+  } as const;
+  expect(pullRows(tasks, [seen]).map((row) => row.task.id)).toEqual([5, 5, 6]);
+  expect(pullRows(tasks, [{ ...seen, state: "merged" }])).toHaveLength(2);
 });
 
 it("reads GitHub only when asked, says it does not watch, and sets a reminder", async () => {
@@ -21,7 +29,7 @@ it("reads GitHub only when asked, says it does not watch, and sets a reminder", 
   const reload = vi.fn();
   const seen = { task: 5, link, number: 12, state: "open", head: "abcdef123", checks: "failed", at: Date.now() / 1000 } as const;
   render(() => <TaskPullRequest tasks={[task]} seen={[seen]} reminders={[]} canAct request={request} refresh={reload} />);
-  fireEvent.click(screen.getByRole("button", { name: "1 pull request" }));
+  fireEvent.click(screen.getByRole("button", { name: "2 pull requests" }));
   expect(await screen.findByText(/checks: failed at abcdef1/)).toBeTruthy();
   expect(screen.getByText(/does not watch GitHub/)).toBeTruthy();
   expect(request).not.toHaveBeenCalled();
@@ -37,7 +45,7 @@ it("reads GitHub only when asked, says it does not watch, and sets a reminder", 
 
 it("lets a viewer look but not act", async () => {
   render(() => <TaskPullRequest tasks={[task]} seen={[]} reminders={[]} canAct={false} request={vi.fn()} refresh={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "1 pull request" }));
-  expect(await screen.findByText(/Not read yet/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "2 pull requests" }));
+  expect(await screen.findAllByText(/Not read yet/)).toHaveLength(2);
   expect(screen.queryByRole("button", { name: /Refresh/ })).toBeNull();
 });

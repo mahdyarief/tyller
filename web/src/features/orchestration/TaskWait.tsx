@@ -1,17 +1,18 @@
 import type { ReminderStatus } from "@/core/bindings";
-import { stateName } from "@/features/github/lib/words";
 import { Popover } from "@/ui/popover";
 import { For, Show } from "solid-js";
 import type { FollowUps } from "./coordinator-chat/FollowUps";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { StatusCount } from "./coordinator-chat/StatusCount";
 import { runTask, taskAttempts } from "./TaskRowModel";
-import { readLink } from "./taskLinks";
+import { activeWait, type Checks, pullRows, pullSummary } from "./taskChecks";
 import { reviewNote } from "./taskReviews";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
 import { noteOf } from "./waitingLabel";
 
-type Wake = Parameters<typeof FollowUps>[0]["wake"];
+type Wake =
+  | (NonNullable<Parameters<typeof FollowUps>[0]["wake"]> & Checks)
+  | undefined;
 
 /** Who checks a wait that nothing in Tyller ends, and when. */
 function next(wake: Wake, check: ReminderStatus) {
@@ -30,7 +31,17 @@ function end(task: TaskItem, wake: Wake, check?: ReminderStatus) {
   const review = wake?.follow?.pending.find((item) => item.task === task.id);
   if (review?.reviewing) return "The Coordinator checks the report now.";
   if (review) return reviewNote(review);
-  return check ? next(wake, check) : "Nothing reports this to Tyller.";
+  const waits =
+    wake?.waits?.filter((item) => item.task === task.id && activeWait(item)) ??
+    [];
+  const lines = waits.map((item) => {
+    const when = reminderTime(item.next ?? item.due);
+    if (item.trigger === "taskChanged")
+      return `Waiting for a task change or ${when}.`;
+    return `Pull request check ${when}.`;
+  });
+  if (check) lines.push(next(wake, check));
+  return lines.join(" ") || "Nothing reports this to Tyller.";
 }
 
 /** Who had the task last. A missing record never reads as finished. */
@@ -44,12 +55,9 @@ function holder(task: TaskItem, session?: WorkerSession) {
 }
 
 function pull(task: TaskItem, wake: Wake) {
-  const links = task.links?.filter((text) => readLink(text).kind === "pull") ?? [];
-  const link = links.at(-1);
-  if (!link) return "";
-  const seen = wake?.pulls?.find((item) => item.task === task.id && item.link === link);
-  const more = links.length > 1 ? ` The newest of ${links.length}.` : "";
-  return `Pull request ${readLink(link).label}: ${seen ? `${stateName[seen.state].toLowerCase()} when last read` : "not read yet"}.${more}`;
+  return pullRows([task], wake?.pulls ?? [], wake)
+    .map(pullSummary)
+    .join(" ");
 }
 
 /** The waiting tasks: for what, who had them and what comes next. It only informs. */

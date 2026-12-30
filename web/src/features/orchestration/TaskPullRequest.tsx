@@ -7,22 +7,12 @@ import { Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { StatusCount } from "./coordinator-chat/StatusCount";
-import { readLink } from "./taskLinks";
-
-type Item = { id: number; revision: number; status: string; links?: string[] };
-type Row = { task: Item; link: string; number: number };
-
-const isOpen = (seen: PullStatus) => seen.state === "open" || seen.state === "draft";
-
-/** The newest pull request of every open task, and of a closed one while it was last seen open. */
-export const pullRows = (tasks: readonly Item[], seen: readonly PullStatus[]): Row[] =>
-  tasks.flatMap((task) => {
-    const closed = task.status === "done" || task.status === "canceled";
-    if (closed && !seen.some((item) => item.task === task.id && isOpen(item))) return [];
-    const link = task.links?.filter((text) => readLink(text).kind === "pull").at(-1);
-    const number = link && readLink(link).number;
-    return link && number ? [{ task, link, number }] : [];
-  });
+import {
+  type CheckTask as Item,
+  type PullRow as Row,
+  pullRows,
+} from "./taskChecks";
+export { pullRows } from "./taskChecks";
 
 /** Reads a pull request when asked. Tyller gets no events, so it promises no watch. */
 export function TaskPullRequest(props: {
@@ -49,7 +39,7 @@ export function TaskPullRequest(props: {
     }
   }
   const about = (row: Row) => {
-    const seen = props.seen.find((item) => item.task === row.task.id && item.link === row.link);
+    const seen = row.seen;
     if (!seen) return "Not read yet";
     const checks = seen.checks ? `, checks: ${checksName[seen.checks].toLowerCase()}` : "";
     return `${stateName[seen.state]}${checks} at ${seen.head.slice(0, 7)}, read ${reminderTime(seen.at)}`;
@@ -65,7 +55,10 @@ export function TaskPullRequest(props: {
         )}>
         {() => (
           <div class="flex flex-col gap-2">
-            <For each={rows()} keyed={(row) => row.task.id}>
+            <For
+              each={rows()}
+              keyed={(row) => JSON.stringify([row.task.id, row.link])}
+            >
               {(row) => (
                 <div class="flex min-w-0 flex-col gap-1">
                   <p class="[overflow-wrap:anywhere]">
