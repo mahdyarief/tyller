@@ -212,6 +212,10 @@ impl Writer {
                 .max(self.selection.floor)
                 .max(routes.floor(&chat))
         };
+        snapshot
+            .page
+            .records
+            .retain(|r| r.turn.as_ref().is_none_or(|t| !routes.cleared.contains(t)));
         self.memory.filter(&mut snapshot.page);
         self.selection.filter_conversation(&mut snapshot.page);
         let goal = self.goal(floor, &chat)?;

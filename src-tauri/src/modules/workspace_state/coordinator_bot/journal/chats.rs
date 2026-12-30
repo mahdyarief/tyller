@@ -28,6 +28,8 @@ pub struct Routes {
     tasks: BTreeMap<u32, String>,
     // Only turns in flight at an archive boundary change destination.
     moved: HashMap<String, String>,
+    // Older hosts could clear a room while a reply awaited its owner.
+    pub cleared: std::collections::HashSet<String>,
 }
 
 impl Default for Routes {
@@ -40,6 +42,7 @@ impl Default for Routes {
             rooms: vec![(BASE.into(), Room::default())],
             tasks: BTreeMap::new(),
             moved: HashMap::new(),
+            cleared: Default::default(),
         }
     }
 }
@@ -401,6 +404,14 @@ impl Index {
     // can move. Turnless task notices still use the sequence-aware task lookup.
     pub(super) fn route(&mut self, r: &ChatRecord, pos: &mut Position) {
         let cut = self.restart.interrupted.iter().map(|b| &b.turn);
+        if let Some(id) = r.source.strip_prefix("chat/clear/") {
+            let crossed: Vec<_> = cut
+                .clone()
+                .filter(|t| self.routes.turn(t) == id)
+                .cloned()
+                .collect();
+            Arc::make_mut(&mut self.routes).cleared.extend(crossed);
+        }
         let mut pending = vec![];
         if r.source.starts_with("chat/move/") {
             pending.extend(self.routes.live.iter().map(|(t, _)| t.clone()));

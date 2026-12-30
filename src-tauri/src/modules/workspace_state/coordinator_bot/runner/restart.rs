@@ -242,7 +242,8 @@ impl Writer {
     ) -> Result<(), String> {
         let routes = self.journal.routes()?;
         let chat = routes.turn(&cut.turn);
-        if (manual.is_none() && self.selection.before_clear(&cut.turn))
+        if (manual.is_none()
+            && (self.selection.before_clear(&cut.turn) || routes.cleared.contains(&cut.turn)))
             || routes.live.iter().any(|(t, _)| routes.turn(t) == chat)
             || self.draining
             || self

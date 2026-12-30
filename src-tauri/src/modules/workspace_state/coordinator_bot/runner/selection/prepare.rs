@@ -38,6 +38,7 @@ impl Writer {
             job.extra = text.clone();
             job.include_memory = *include;
         } else {
+            let crossed = job.continuing && routes.cleared.contains(&job.key.turn);
             let previous = job.seq <= self.selection.conversation.start;
             let start = self.selection.turn_floor(job)?;
             job.include_memory = self.memory.included(start);
@@ -59,6 +60,11 @@ impl Writer {
             if !previous {
                 self.selection.filter_conversation(&mut page);
             }
+            // The explicit continuation gets its own redacted goal and receipts.
+            // Never join its pre-clear records with the newer conversation.
+            page.records.retain(|r| {
+                !crossed && r.turn.as_ref().is_none_or(|t| !routes.cleared.contains(t))
+            });
             self.memory.filter(&mut page);
             let cursor = page.records.last().map_or(0, |r| r.seq);
             page.records.retain(|r| {
@@ -79,7 +85,7 @@ impl Writer {
             Self::task_work(&routes, chat, &mut work);
             work.models = host.worker_models(&job.context);
             let goal = if job.continuing {
-                if job.seq <= floor {
+                if job.seq <= floor && !crossed {
                     return Err(STALE.into());
                 }
                 let saved = self.journal.saved(&job.key.turn)?.ok_or(STALE)?;
@@ -103,7 +109,12 @@ impl Writer {
                 floor,
                 routes.delivered(chat, self.selection.delivered),
             );
-            if !previous && job.review.is_none() && job.policy.mcp && host.bridge_available() {
+            if !previous
+                && !crossed
+                && job.review.is_none()
+                && job.policy.mcp
+                && host.bridge_available()
+            {
                 context::history_hint(&mut job.extra);
             }
             self.selection.delivered = self.selection.delivered.max(cursor);

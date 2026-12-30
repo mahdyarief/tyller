@@ -251,6 +251,12 @@ impl Writer {
             ChatAction::AnswerTask(ask) => return self.answer_task(host, c, ask),
             ChatAction::CommentTask(ask) => return self.comment_task(host, c, ask),
             ChatAction::SendMessage { ref text, .. } if selection::is_clear(text) => {
+                if !self
+                    .owner_interruptions(&*self.journal.routes()?, self.address())?
+                    .is_empty()
+                {
+                    return Err("continue_required".into());
+                }
                 return self.new_conversation(&c);
             }
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),

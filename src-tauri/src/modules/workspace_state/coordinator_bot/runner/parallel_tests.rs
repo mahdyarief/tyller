@@ -353,3 +353,93 @@ fn moved_replies_keep_distinct_owner_actions_until_each_has_finished() {
     assert!(wait_for(&f, &side, &follower, TurnState::Completed));
     assert_eq!(f.starts.load(SeqCst), 3);
 }
+
+#[test]
+fn clear_waits_for_the_owner_and_does_not_block_an_independent_chat() {
+    let f = Fixture::new();
+    let side = crash_pair(&f, false);
+    let before = snapshot(&f, &side);
+    let turn = before.chats.unwrap().interruptions.unwrap()[0].0.clone();
+    assert_eq!(
+        call(&f, &side, true, send("clear", "/clear"))
+            .err()
+            .as_deref(),
+        Some("continue_required")
+    );
+    assert_eq!(snapshot(&f, &side).change.revision, before.change.revision);
+    reopen(&f);
+    let revision = snapshot(&f, BASE).chats.unwrap().revision;
+    let ChatReply::Located { chat_id: third } =
+        call(&f, BASE, false, ChatAction::CreateChat { revision }).unwrap()
+    else {
+        panic!()
+    };
+    let independent = sent(&f, &third, true, "own", "finish");
+    assert!(wait_for(&f, &third, &independent, TurnState::Completed));
+    f.idle();
+    call(
+        &f,
+        &side,
+        false,
+        ChatAction::ContinueReply {
+            generation: 1,
+            turn: turn.clone(),
+        },
+    )
+    .unwrap();
+    assert!(wait_for(&f, &side, &turn, TurnState::Completed));
+    reopen(&f);
+    call(&f, &side, true, send("clear", "/clear")).unwrap();
+    let later = sent(&f, &side, false, "later", "finish");
+    assert!(wait_for(&f, &side, &later, TurnState::Completed));
+    assert_eq!(f.starts.load(SeqCst), 3);
+}
+
+#[test]
+fn legacy_clear_marker_releases_the_queue_without_mixing_context() {
+    let f = Fixture::new();
+    let side = crash_pair(&f, false);
+    let turn = snapshot(&f, &side).chats.unwrap().interruptions.unwrap()[0]
+        .0
+        .clone();
+    f.slot
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .route_notice(format!("chat/clear/{side}"), "New conversation".into())
+        .unwrap();
+    let later = sent(&f, &side, false, "later", "fresh sentence");
+    reopen(&f);
+    fs::write(f.dir.path().join("chats"), "").unwrap();
+    assert_eq!(
+        snapshot(&f, &side).chats.unwrap().items[1]
+            .pending
+            .as_slice(),
+        std::slice::from_ref(&later)
+    );
+    assert_eq!(f.starts.load(SeqCst), 0);
+    call(
+        &f,
+        &side,
+        false,
+        ChatAction::ContinueReply {
+            generation: 1,
+            turn: turn.clone(),
+        },
+    )
+    .unwrap();
+    assert!(wait_for(&f, &side, &later, TurnState::Completed));
+    reopen(&f);
+    let extra = |t: &str| fs::read_to_string(f.dir.path().join(t)).unwrap();
+    assert!(extra(&turn).contains("hold"));
+    assert!(!extra(&turn).contains("fresh sentence"));
+    assert!(!extra(&later).contains(&format!("Result {turn}")));
+    assert!(snapshot(&f, &side)
+        .chats
+        .unwrap()
+        .interruptions
+        .unwrap()
+        .is_empty());
+    assert_eq!(f.starts.load(SeqCst), 2);
+}

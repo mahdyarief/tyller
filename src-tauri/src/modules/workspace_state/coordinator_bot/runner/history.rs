@@ -99,6 +99,11 @@ impl Writer {
                 routes.turn(turn) == self.context_chat
                     && record.seq > self.context_floor
                     && !self.selection.before_clear(turn)
+                    && !routes.cleared.contains(turn)
+                    && !window
+                        .continued
+                        .as_ref()
+                        .is_some_and(|id| routes.cleared.contains(id))
                     && self.memory.excluded() != Some(turn)
                     && (record.seq < window.input
                         || !matches!(record.item, ChatItem::User { .. })

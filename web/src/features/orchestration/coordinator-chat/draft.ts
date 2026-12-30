@@ -105,6 +105,8 @@ export function rejectionCode(error: unknown) {
 
 export function rejectionReason(error: unknown) {
   switch (rejectionCode(error)) {
+    case "continue_required":
+      return "Check the interrupted replies and choose Continue for each one before using /clear.";
     case "turn_busy":
       return "Wait for the reply or stop it first.";
     case "images_unsupported":
