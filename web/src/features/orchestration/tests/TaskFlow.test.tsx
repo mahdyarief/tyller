@@ -44,17 +44,17 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
     continuing: () => undefined,
     confirmStop: () => undefined,
   } as unknown as WorkerSession;
-  const task: TaskItem = {
+  const [task, update] = createSignal<TaskItem>({
     id: 1,
     title: "Export",
     revision: 1,
     runs: [],
     status: "in_progress",
     ...change,
-  };
+  });
   const view = render(() => (
     <TaskItemRow
-      task={task}
+      task={task()}
       session={session}
       now={100}
       opened={opened()}
@@ -70,7 +70,7 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
     );
     flush();
   };
-  return { ...within(card), card, open };
+  return { ...within(card), card, open, update };
 }
 const line = (view: ReturnType<typeof row>) =>
   view
@@ -351,6 +351,32 @@ it.each([1, 42])(
       false,
     );
     expect(view.getByText(/Worktree retained/).closest("details")).toBe(fold);
+    view.update((current) => {
+      const checkout = current.checkout;
+      if (!checkout) throw new Error("Missing checkout");
+      return {
+        ...current,
+        revision: 2,
+        checkout: {
+          ...checkout,
+          history: [
+            {
+              reason: "Worktree removed.",
+              removed: true,
+              branchKept: true,
+              at: 2,
+              tip: "abcdef",
+            },
+          ],
+        },
+      };
+    });
+    flush();
+    expect(fold?.querySelector("summary")?.textContent).toContain(
+      "Worktree removed",
+    );
+    expect(fold?.textContent).not.toContain("was open");
+    expect(view.getByText("Done")).toBeTruthy();
   },
 );
 
@@ -388,4 +414,35 @@ it("keeps a worker inbox question visible alongside the owner's decision", () =>
   expect(view.getByText("oak: Which format?")).toBeTruthy();
   expect(view.getByRole("button", { name: "CSV" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Yes" })).toBeTruthy();
+});
+
+it("updates current evidence in an open row without duplicating the phase or losing focus", () => {
+  const old = { ...summary, passed: 12, testOutcome: "passed" as const };
+  const view = row({ status: "done", summary: old });
+  view.open();
+  const trigger = view.getByRole("button", { name: "Export", expanded: true });
+  trigger.focus();
+  expect(view.card.textContent).toContain("12/12 tests passed");
+  view.update((task) => ({ ...task, revision: 2, testOutcome: "failed" }));
+  flush();
+  expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe(
+    "Tests failed",
+  );
+  expect(view.card.textContent).not.toContain("passed");
+  expect(view.card.textContent).not.toContain("run by fir");
+  view.update((task) => ({
+    ...task,
+    revision: 3,
+    combined: true,
+    phases: at("test"),
+    status: "in_progress",
+    testCounts: { passed: 1, total: 4 },
+  }));
+  flush();
+  expect(view.card.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+  expect(view.card.querySelectorAll("[data-task-evidence]")).toHaveLength(1);
+  expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe(
+    "Combined · Failed (1/4)",
+  );
+  expect(document.activeElement).toBe(trigger);
 });

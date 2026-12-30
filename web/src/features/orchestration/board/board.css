@@ -1,8 +1,6 @@
 /* Board is a lazy dialog. Keep the palette and touch rules inside its surface. */
 .task-board {
-  --board-phase: color-mix(in srgb, var(--terminal-ansi-blue) 70%, var(--foreground));
   --board-decision: color-mix(in srgb, var(--terminal-ansi-yellow) 62%, var(--foreground));
-  --board-pass: color-mix(in srgb, var(--terminal-ansi-green) 70%, var(--foreground));
   font-family: Lato, "Noto Sans", sans-serif;
   overflow-wrap: anywhere;
 }

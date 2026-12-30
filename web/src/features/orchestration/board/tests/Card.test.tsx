@@ -10,7 +10,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import BoardColumn from "../BoardColumn";
 import type { BoardTask } from "../boardRequests";
 import { COLUMNS, columnOf } from "../boardState";
-import { cardEvidence } from "../cardEvidence";
 import { space, task } from "./fixtures";
 
 afterEach(cleanup);
@@ -35,7 +34,9 @@ function show(row: BoardTask) {
   ));
   const title = screen.getByRole("button");
   expect(title.textContent).toContain(row.title);
-  return { open, card, title, item: within(screen.getByRole("listitem")) };
+  const tile = title.closest("li");
+  if (!tile) throw new Error("Missing card");
+  return { open, card, title, item: within(tile) };
 }
 
 it("puts the current phase first without repeating Running or clipping a long title", () => {
@@ -55,7 +56,9 @@ it("puts the current phase first without repeating Running or clipping a long ti
     ),
   );
   expect(title.className).not.toMatch(/truncate|line-clamp/);
-  expect(item.getByText("Review").getAttribute("aria-current")).toBe("step");
+  expect(
+    item.getByText("Review").closest("li")?.getAttribute("aria-current"),
+  ).toBe("step");
   expect(item.queryByText("Execute")).toBeNull();
   expect(item.queryByText("Running")).toBeNull();
   expect(item.getByText(/oak · codex · gpt-5/i)).toBeTruthy();
@@ -174,7 +177,7 @@ it("separates a retained worktree from the test verdict and never infers success
 });
 
 it.each([
-  [{ testOutcome: "passed" }, "Tests passed", true, false],
+  [{ testOutcome: "passed" }, "Tests passed", false, false],
   [
     { testPolicy: "investigation", testOutcome: "untested" },
     "Untested",
@@ -200,7 +203,7 @@ it.each([
       testOutcome: "failed",
       testCounts: { passed: 2, total: 3 },
     },
-    "Tests failed (2/3 passed)",
+    "Failed (2/3)",
     false,
     true,
   ],
@@ -230,9 +233,14 @@ it.each([
 ] as const)(
   "reports only the evidence present in %j",
   (more, text, passed, failed) => {
-    expect(
-      cardEvidence(task(1, "Export", { status: "done", ...more })),
-    ).toMatchObject({ text, passed, failed });
+    const { title } = show(task(1, "Export", { status: "done", ...more }));
+    const evidence = title
+      .closest("li")
+      ?.querySelectorAll("[data-task-evidence]");
+    expect(evidence).toHaveLength(1);
+    expect(evidence?.[0].textContent).toContain(text);
+    expect(!!evidence?.[0].querySelector('[class*="emerald"]')).toBe(passed);
+    expect(!!evidence?.[0].querySelector(".text-destructive")).toBe(failed);
   },
 );
 
@@ -264,6 +272,7 @@ it("reports both a successful test run and a negative review without a success a
     }),
   );
   expect(item.getByText("Combined · Tests must pass")).toBeTruthy();
-  const verdict = item.getByText("Review failed · 3/3 tests passed");
-  expect(verdict.className).not.toContain("--board-pass");
+  const verdict = item.getByText("· 3/3 tests passed");
+  expect(item.getByText("· Review failed").className).toContain("destructive");
+  expect(verdict.className).not.toContain("emerald");
 });

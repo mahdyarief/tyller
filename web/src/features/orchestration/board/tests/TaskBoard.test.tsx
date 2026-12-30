@@ -295,11 +295,14 @@ it("shows just the current phase on a card and none on a task without phases", a
       task(2, "Old work"),
     ]);
   open();
-  await card("Fix it");
-  const marked = column("Working").getByRole("listitem");
-  expect(within(marked).getByText("Test").getAttribute("aria-current")).toBe(
-    "step",
-  );
+  const marked = (await card("Fix it")).closest("li");
+  if (!marked) throw new Error("Missing card");
+  expect(
+    within(marked)
+      .getByText("Test")
+      .closest("li")
+      ?.getAttribute("aria-current"),
+  ).toBe("step");
   expect(marked.textContent).not.toContain("Execute");
   expect(
     within(marked).getByText(/^Waits for the turn limit, goes on today /),
@@ -925,19 +928,61 @@ it("offers export without granting add or cleanup in a read-only Space", async (
   expect(screen.queryByRole("button", { name: "Add task" })).toBeNull();
 });
 
-it("marks previous evidence as out of date until a fresh reply arrives", async () => {
+it("labels the last known result until a fresh reply arrives", async () => {
   const done = (outcome: "passed" | "failed") =>
-    boardReply([task(1, "Export", { status: "done", testOutcome: outcome })]);
+    boardReply([
+      task(1, "Export", {
+        status: "done",
+        testOutcome: outcome,
+        testCounts: { passed: outcome === "passed" ? 2 : 1, total: 2 },
+      }),
+    ]);
   replies.a = () => done("passed");
   open({ spaces: [alpha] });
-  const result = await screen.findByText("Tests passed");
-  expect(result.className).toContain("--board-pass");
+  const result = await screen.findByText("2/2 tests passed");
+  expect(result.className).toContain("emerald");
   connect(undefined);
-  expect(
-    screen.getByText("Last known result · Tests passed").className,
-  ).not.toContain("--board-pass");
+  expect(result.parentElement?.textContent).toBe(
+    "Last known result · 2/2 tests passed",
+  );
+  expect(result.className).not.toContain("emerald");
   replies.a = () => done("failed");
   connect("new");
-  await screen.findByText("Tests failed");
-  expect(screen.queryByText(/Tests passed/)).toBeNull();
+  await screen.findByText("Failed (1/2)");
+  expect(screen.queryByText(/tests passed/)).toBeNull();
+});
+
+it("retires combined evidence only on the card whose checks disappeared", async () => {
+  const base = { status: "in_progress", combined: true } as const;
+  replies.a = () =>
+    boardReply([
+      task(1, "Alpha check", {
+        ...base,
+        reviewResult: "passed",
+        testCounts: { passed: 2, total: 2 },
+      }),
+    ]);
+  replies.b = () => boardReply([task(1, "Beta check", base)]);
+  open();
+  const alphaCard = await card("Alpha check");
+  const evidence = (button: HTMLElement) =>
+    button.closest("li")?.querySelector("[data-task-evidence]")?.textContent;
+  expect(evidence(alphaCard)).toBe(
+    "Combined · Review passed · 2/2 tests passed",
+  );
+  const betaCard = await card("Beta check");
+  expect(evidence(betaCard)).toBe("Combined · Not checked");
+  alphaCard.focus();
+  replies.a = () =>
+    boardReply([task(1, "Alpha check", { ...base, revision: 2 })]);
+  publish("a", { activationEpoch: 1, revision: 2 });
+  await vi.waitFor(() =>
+    expect(evidence(alphaCard)).toBe(
+      "Combined · Previous review no longer current · Previous tests no longer current",
+    ),
+  );
+  expect(document.activeElement).toBe(alphaCard);
+  await press(/^Beta/);
+  expect(evidence(await card("Beta check"))).toBe("Combined · Not checked");
+  expect(screen.queryByText(/Previous/)).toBeNull();
 });

@@ -25,6 +25,58 @@ const stateOf = (phase: TaskPhase) => {
   return phase.now ? "current" : "to come";
 };
 
+export function TaskSteps(props: { phases?: TaskPhase[]; compact?: boolean }) {
+  return (
+    <Show when={props.phases?.length}>
+      <ol
+        data-task-phases
+        aria-label="Progress"
+        class={cn(
+          "@container flex min-w-0 flex-wrap items-center gap-1 text-xs text-koma-dim",
+          props.compact && "[&>li:not([aria-current])]:sr-only",
+          props.compact &&
+            !props.phases?.some((phase) => phase.now) &&
+            "sr-only",
+        )}
+      >
+        <For each={props.phases} keyed={(phase) => phase.name}>
+          {(phase, index) => (
+            <li
+              aria-current={phase().now ? "step" : undefined}
+              class="flex shrink-0 items-center gap-1"
+            >
+              <Show when={!props.compact && index() > 0}>
+                <span
+                  aria-hidden="true"
+                  class="w-2 border-t border-koma-border @max-[18rem]:hidden"
+                />
+              </Show>
+              <span
+                class={cn(
+                  "flex items-center gap-0.5",
+                  phase().now &&
+                    "rounded bg-muted px-1.5 font-semibold text-[color:color-mix(in_srgb,var(--terminal-ansi-blue)_70%,var(--foreground))]",
+                )}
+              >
+                <Show when={phase().done}>
+                  <Icon
+                    icon={Tick02Icon}
+                    size={11}
+                    strokeWidth={2.5}
+                    class="text-primary"
+                  />
+                </Show>
+                {NAMES[phase().name]}
+                <span class="sr-only"> {stateOf(phase())}</span>
+              </span>
+            </li>
+          )}
+        </For>
+      </ol>
+    </Show>
+  );
+}
+
 export function TaskPhases(props: {
   task: TaskItem;
   compact?: boolean;
@@ -32,53 +84,7 @@ export function TaskPhases(props: {
 }) {
   return (
     <>
-      <Show when={props.task.phases?.length}>
-        <ol
-          data-task-phases
-          aria-label="Progress"
-          class={cn(
-            "@container flex min-w-0 flex-wrap items-center gap-1 text-xs text-koma-dim",
-            props.compact && "[&>li:not([aria-current])]:sr-only",
-            props.compact &&
-              !props.task.phases?.some((phase) => phase.now) &&
-              "sr-only",
-          )}
-        >
-          <For each={props.task.phases} keyed={(phase) => phase.name}>
-            {(phase, index) => (
-              <li
-                aria-current={phase().now ? "step" : undefined}
-                class="flex shrink-0 items-center gap-1"
-              >
-                <Show when={!props.compact && index() > 0}>
-                  <span
-                    aria-hidden="true"
-                    class="w-2 border-t border-koma-border @max-[18rem]:hidden"
-                  />
-                </Show>
-                <span
-                  class={cn(
-                    "flex items-center gap-0.5",
-                    phase().now &&
-                      "rounded bg-primary/10 px-1.5 font-semibold text-primary",
-                  )}
-                >
-                  <Show when={phase().done}>
-                    <Icon
-                      icon={Tick02Icon}
-                      size={11}
-                      strokeWidth={2.5}
-                      class="text-primary"
-                    />
-                  </Show>
-                  {NAMES[phase().name]}
-                  <span class="sr-only"> {stateOf(phase())}</span>
-                </span>
-              </li>
-            )}
-          </For>
-        </ol>
-      </Show>
+      <TaskSteps phases={props.task.phases} compact={props.compact} />
       <TaskEvidence task={props.task} space={props.space} />
     </>
   );

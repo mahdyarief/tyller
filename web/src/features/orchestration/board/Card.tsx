@@ -3,13 +3,13 @@ import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { createMemo, createUniqueId, Show } from "solid-js";
 import { agentName } from "../AgentSelect";
-import { TurnWait } from "../TaskFlow";
+import { TaskEvidence } from "../TaskEvidence";
+import { TaskSteps, TurnWait } from "../TaskFlow";
 import { TONES } from "../TaskLines";
 import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
 import { noteOf } from "../waitingLabel";
 import { type BoardCard, cardLabel, formatElapsed } from "./boardState";
-import { cardEvidence } from "./cardEvidence";
 
 export default function Card(props: {
   card: BoardCard;
@@ -28,8 +28,6 @@ export default function Card(props: {
   const label = () => cardLabel(task());
   const running = () =>
     task().status === "in_progress" && !task().attention && run();
-  const phase = () => task().phases?.find((item) => item.now)?.name;
-  const evidence = createMemo(() => cardEvidence(task()));
   const question = () => {
     const decision = task().decision;
     if (!props.attention || decision?.answer || decision?.closed) return;
@@ -120,13 +118,7 @@ export default function Card(props: {
         class="grid min-w-0 grid-cols-1 gap-1.5 text-xs text-koma-dim"
       >
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <Show when={phase()}>
-            {(name) => (
-              <span aria-current="step" class="font-bold text-(--board-phase)">
-                {name()[0].toUpperCase() + name().slice(1)}
-              </span>
-            )}
-          </Show>
+          <TaskSteps phases={task().phases?.filter((phase) => phase.now)} />
           <Show
             when={!props.attention && !running() && task().status !== "done"}
           >
@@ -170,25 +162,11 @@ export default function Card(props: {
           </Show>
           <span class="ml-auto tabular-nums">{time()}</span>
         </div>
-        <Show when={evidence()}>
-          {(result) => (
-            <div data-board-evidence="">
-              <Show when={result().required}>
-                <p>{result().required}</p>
-              </Show>
-              <p
-                class={cn(
-                  "font-semibold",
-                  result().failed && TONES.failed,
-                  result().passed && !props.outdated && "text-(--board-pass)",
-                )}
-              >
-                {props.outdated && "Last known result · "}
-                {result().text}
-              </p>
-            </div>
-          )}
-        </Show>
+        <TaskEvidence
+          task={task()}
+          space={props.card.space.key}
+          outdated={props.outdated}
+        />
         <TurnWait at={task().turnAt} />
         <Show when={run()?.progress && run()?.progress !== question()}>
           <p class={cn("text-koma-fg", !props.attention && "line-clamp-2")}>
