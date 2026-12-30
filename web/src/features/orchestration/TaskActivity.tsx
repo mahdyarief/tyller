@@ -15,6 +15,7 @@ import {
 import { ClampedText } from "./ClampedText";
 import { ChatProse } from "./coordinator-chat/ChatMarkdown";
 import { chatRequest } from "./coordinator-chat/chatRequest";
+import { displayAnswer } from "./coordinator-chat/groupAnswer";
 import TaskComposer, {
   type TaskMessage,
 } from "./coordinator-chat/TaskComposer";
@@ -103,24 +104,14 @@ export function entryLine(entry: Entry): [who: string, what: string] {
   }
 }
 
-/** Match QuestionRow::line exactly so a later decision cannot rewrite history. */
 function displayText(entry: Entry, task: TaskItem) {
-  if (entry.kind !== "answer" || entry.by !== "person" || entry.outcome)
-    return entry.text;
-  // Rust debug strings escape e.g. combining marks and emoji joiners.
-  // Skip escaped backslashes so a literal Unicode escape stays literal.
-  const line = entry.text?.replace(/\\\\|\\u\{([a-f0-9]{1,6})\}/g, (s, hex) => {
-    const code = Number.parseInt(hex, 16);
-    return code > 127 && code <= 0x10ffff ? String.fromCodePoint(code) : s;
-  });
-  for (const { id, question, answer } of task.decision?.questions ?? []) {
-    if (!answer) continue;
-    const value = answer.text
-      ? JSON.stringify(answer.text)
-      : `[${answer.selected.map((s) => JSON.stringify(s)).join(", ")}]`;
-    if (line === `[${id}] ${JSON.stringify(question)} ${value}`)
-      return `${question}\n${answer.text ?? `• ${answer.selected.join("\n• ")}`}`;
-  }
+  if (
+    entry.kind === "answer" &&
+    entry.by === "person" &&
+    !entry.outcome &&
+    entry.text
+  )
+    return displayAnswer(task, entry.text) ?? entry.text;
   return entry.text;
 }
 
