@@ -36,6 +36,7 @@ const EXCEPTIONS: [file: string, classes: string, reason: string][] = [
     "gap-0.5 px-3 py-2 text-left",
     "list row with two lines",
   ],
+  ["ui/option-list.tsx", "min-h-9", "answer to a question, may wrap"],
   ["ui/toggle.tsx", "h-8 min-w-8", "unused lg size; using it fails here"],
   ["web/terminal/TypingBar.tsx", "h-9", "terminal keys for a finger"],
 ];

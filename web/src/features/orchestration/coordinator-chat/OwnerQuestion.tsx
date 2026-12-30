@@ -1,6 +1,7 @@
 import { Button } from "@/ui/button";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
+import { OptionList } from "@/ui/option-list";
 import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 import type { RulesPlace } from "../rules";
 import { PlanText } from "../TaskFlow";
@@ -13,8 +14,6 @@ import type { TaskMessage } from "./TaskComposer";
 const TaskComposer = lazy(() => import("./TaskComposer"));
 const GONE = "Question changed or already answered. Check Tasks.";
 const gone = (e: unknown) => /changed|already answered|stale_context/.test(String(e)) ? GONE : undefined;
-
-const ROW = "h-auto min-h-7 w-full justify-start whitespace-normal rounded-none py-1 text-left max-sm:min-h-11";
 
 type Scope = Parameters<typeof chatRequest>[0];
 export const waiting = (t: TaskItem) =>
@@ -61,6 +60,10 @@ function Answer(props: {
     const first = all.filter((choice) => choice === best());
     return [...first, ...all.filter((choice) => choice !== best())];
   };
+  const options = () => [
+    ...ordered().map((label) => ({ label, recommended: label === best() })),
+    { label: "Other" },
+  ];
   // Read from the host's own order, before the recommended choice moves first.
   const closes = (choice: string) => {
     const d = decision();
@@ -86,6 +89,12 @@ function Answer(props: {
     const next = asked[asked.indexOf(section!) + 1] ?? asked[0];
     accepted(text);
     if (next !== section) showQuestion(next);
+  }
+  function pick(index: number) {
+    const choice = ordered()[index];
+    if (choice === undefined) open("other");
+    else if (decision()?.confirm && !closes(choice)) open("changes");
+    else void send(choice, closes(choice));
   }
   async function send(value: string, close = false) {
     if (pending || disabled()) return;
@@ -128,35 +137,13 @@ function Answer(props: {
         </Show>
         <strong class="text-sm">{decision()?.question}</strong>
         <Show when={!typing()}>
-          <div ref={choices} class="owner-choices">
-            <For each={ordered()}>
-              {(choice) => (
-                <Button
-                  class={ROW}
-                  disabled={disabled()}
-                  variant="ghost"
-                  onClick={() =>
-                    decision()?.confirm && !closes(choice)
-                      ? open("changes")
-                      : void send(choice, closes(choice))
-                  }
-                >
-                  {choice}
-                  <Show when={choice === best()}>
-                    <span class="ml-auto shrink-0 pl-3 text-[11px] text-koma-dim">Recommended</span>
-                  </Show>
-                </Button>
-              )}
-            </For>
-            <Button
-              class={ROW}
-              disabled={disabled()}
-              variant="ghost"
-              onClick={() => open("other")}
-            >
-              Other
-            </Button>
-          </div>
+          <OptionList
+            ref={(list) => { choices = list; }}
+            label="Answers"
+            options={options()}
+            disabled={disabled()}
+            onPick={pick}
+          />
         </Show>
         <Show when={typing()}>
           <Loading>

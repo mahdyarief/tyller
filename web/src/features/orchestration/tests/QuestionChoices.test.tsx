@@ -29,7 +29,7 @@ function setup() {
 it("sends only inbox text and retains the same reply identity through a disconnect", async () => {
   const { view, send } = setup();
   send.mockRejectedValueOnce(new Error("disconnected"));
-  const choice = view.getByRole("button", { name: "JSON (suggested)" });
+  const choice = view.getByRole("button", { name: "JSON Recommended" });
   fireEvent.click(choice);
   await view.findByRole("alert");
   fireEvent.click(choice);

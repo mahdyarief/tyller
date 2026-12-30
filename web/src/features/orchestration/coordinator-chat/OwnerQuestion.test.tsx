@@ -96,7 +96,7 @@ it("lists the recommended choice first and Other last, which opens a focused fie
   accept();
   const view = render(() => <OwnerQuestion scope={scope} task={task} />);
   const labels = () => view.getAllByRole("button").map((b) => b.textContent);
-  expect(labels()).toEqual(["TomorrowRecommended", "Today", "Other"]);
+  expect(labels()).toEqual(["Tomorrow Recommended", "Today", "Other"]);
   expect(view.queryByRole("textbox")).toBeNull();
   fireEvent.click(view.getByText("Other"));
   flush();
@@ -139,7 +139,7 @@ it("starts the recommended next step and stops only on the last choice", () => {
   ] as const) {
     const view = render(() => <OwnerQuestion scope={scope} task={next} />);
     expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Start with the P1 fixesRecommended",
+      "Start with the P1 fixes Recommended",
       "Test phones",
       "Close without follow-up",
       "Other",
@@ -153,7 +153,7 @@ it("keeps what each button does when the recommended choice moves first", () => 
   accept();
   const confirm = { ...task, decision: { ...task.decision, confirm: true, recommended: "Needs changes", choices: ["Yes, close it", "Needs changes"] } };
   const view = render(() => <OwnerQuestion scope={scope} task={confirm} />);
-  expect(view.getAllByRole("button")[0].textContent).toBe("Needs changesRecommended");
+  expect(view.getAllByRole("button")[0].textContent).toBe("Needs changes Recommended");
   fireEvent.click(view.getByText("Needs changes"));
   flush();
   expect(sent()).toHaveLength(0);
