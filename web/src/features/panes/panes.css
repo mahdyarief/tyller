@@ -9,8 +9,8 @@
   border-radius: var(--pane-radius);
   transition: border-color var(--dur-fast) var(--ease-soft);
 }
-[data-pane-split] [data-pane-focused] {
-  border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
+[data-active-panel="true"] [data-pane-split] [data-pane-focused] {
+  border-color: var(--sidebar-ring);
 }
 .pane-divider[aria-orientation="vertical"] {
   width: 6px;
@@ -29,6 +29,7 @@
 }
 /* A phone shows one card, and the pane around it has the frame. */
 [data-cards="phone"] {
+  --card-bar: 45px;
   margin: 0;
 }
 [data-zen] [data-cards] {
@@ -53,7 +54,30 @@
   container-type: inline-size;
 }
 .workspace-card[data-current] {
-  border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
+  border-color: var(--sidebar-ring);
+}
+.workspace-card:not([data-idle]) [data-tab-active] [role="tab"] {
+  font-weight: 700;
+}
+[data-cards="phone"] .card-header :is([role="tablist"], [data-tab-id], [data-tab-pill], button) {
+  height: 44px;
+}
+[data-cards="phone"] .card-header button {
+  min-width: 44px;
+  justify-content: center;
+}
+@media (width < 40rem) {
+  [data-tab-strip="main"] :is([role="tablist"], [data-tab-id], button) {
+    height: 44px;
+  }
+  @container (min-width: 92px) {
+    [data-tab-strip="main"] button {
+      min-width: 44px;
+    }
+    [data-tab-strip="main"] [data-tab-id] {
+      max-width: calc(100cqw - 48px);
+    }
+  }
 }
 .workspace-card[data-idle] [data-tab-pill] {
   border-top-color: var(--border);

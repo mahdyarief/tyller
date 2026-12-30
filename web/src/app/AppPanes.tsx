@@ -12,14 +12,16 @@ import {
   WorkspaceCards,
 } from "@/features/panes";
 import type { SidebarView } from "@/features/sidebar";
-import { type groupStrip, TabBar } from "@/features/tabs";
+import { cardTabNames, type groupStrip, TabBar } from "@/features/tabs";
 import { createEffect, createMemo, For, Loading, lazy, Show } from "solid-js";
 
 const DiagramPanel = lazy(() => import("@/features/diagram/DiagramPanel"));
 
 const MindMapPanel = lazy(() => import("@/features/markdown/MindMapPanel"));
 
-const WorkspaceAgents = lazy(() => import("@/features/sidebar/WorkspaceAgents"));
+const WorkspaceAgents = lazy(
+  () => import("@/features/sidebar/WorkspaceAgents"),
+);
 
 const DesktopTabsPanel = lazy(() => import("@/features/web-remote/panels"), {
   export: "DesktopTabsPanel",
@@ -114,86 +116,102 @@ export function createAppPanes(app: AppAgentActions) {
       </Show>
     </Loading>
   );
-  const renderSidebarView = (view: SidebarView) => view === "diagrams" ? (
-    renderFilePanel(DiagramPanel)
-  ) : view === "mind-maps" ? (
-    renderFilePanel(MindMapPanel)
-  ) : view === "agents" ? (
-    <Loading>
-      <WorkspaceAgents
-        spaceId={meta()?.id ?? ""}
-        name={meta()?.name ?? ""}
-        tabs={space()?.tabs ?? []}
-        entities={entities?.value}
-        remoteTabs={scopedTabs?.snapshot()?.tabs}
-        activeTab={space()?.activeTabId}
-        local={environment()?.kind === "local"}
-        workers={sidebarBoard()}
-        launch={() => {
-          setDrawer(false);
-          launchAgents();
-        }}
-        open={(id, leaf) => {
-          setDrawer(false);
-          if (remote) remoteTabs?.focusTab(id);
-          else if (leaf != null) activateAgent(id, leaf);
-        }}
-      />
-    </Loading>
-  ) : (
-    <div tabindex={-1} class="h-full min-h-0 tyller-panel-in">
-      <Show
-        when={view === "explorer" || view === "source-control"}
-        fallback={
-          <Loading>
-            <Show
-              when={view === "desktop" && remote}
-              fallback={
-                <ProblemsPanel
-                  onOpenAt={(path, line) => {
-                    setDrawer(false);
-                    void openPaletteFile(path, line).catch(reportError);
-                  }}
-                />
-              }
-            >
-              <DesktopTabsPanel
-                activeSpaceId={meta()?.id ?? "default"}
-                myLabel={windowLabel}
-                localTerminalTabs={(space()?.tabs ?? [])
-                  .filter((tab) => tab.kind === "terminal")
-                  .map((tab) => ({ id: tab.id, title: tab.title, spaceId: meta()?.id }))}
-                tabsSnapshot={scopedTabs ?? undefined}
-              />
-            </Show>
-          </Loading>
-        }
-      >
-        <PaneContent
-          content={
-            view === "explorer"
-              ? {
-                  kind: view,
-                  visible: drawer() || (!drawerMode() && !sidebar.collapsed()),
-                  pathDrop: remote
-                    ? remotePathDrop()
-                    : terminalFeature?.pathDrop,
-                  registerSearch: registerExplorerSearch,
-                }
-              : {
-                  kind: "source-control",
-                  visible: drawer() || (!drawerMode() && !sidebar.collapsed()),
-                }
-          }
-          registry={registry}
+  const renderSidebarView = (view: SidebarView) =>
+    view === "diagrams" ? (
+      renderFilePanel(DiagramPanel)
+    ) : view === "mind-maps" ? (
+      renderFilePanel(MindMapPanel)
+    ) : view === "agents" ? (
+      <Loading>
+        <WorkspaceAgents
+          spaceId={meta()?.id ?? ""}
+          name={meta()?.name ?? ""}
+          tabs={space()?.tabs ?? []}
+          entities={entities?.value}
+          remoteTabs={scopedTabs?.snapshot()?.tabs}
+          activeTab={space()?.activeTabId}
+          local={environment()?.kind === "local"}
+          workers={sidebarBoard()}
+          launch={() => {
+            setDrawer(false);
+            launchAgents();
+          }}
+          open={(id, leaf) => {
+            setDrawer(false);
+            if (remote) remoteTabs?.focusTab(id);
+            else if (leaf != null) activateAgent(id, leaf);
+          }}
         />
-      </Show>
-    </div>
-  );
+      </Loading>
+    ) : (
+      <div tabindex={-1} class="h-full min-h-0 tyller-panel-in">
+        <Show
+          when={view === "explorer" || view === "source-control"}
+          fallback={
+            <Loading>
+              <Show
+                when={view === "desktop" && remote}
+                fallback={
+                  <ProblemsPanel
+                    onOpenAt={(path, line) => {
+                      setDrawer(false);
+                      void openPaletteFile(path, line).catch(reportError);
+                    }}
+                  />
+                }
+              >
+                <DesktopTabsPanel
+                  activeSpaceId={meta()?.id ?? "default"}
+                  myLabel={windowLabel}
+                  localTerminalTabs={(space()?.tabs ?? [])
+                    .filter((tab) => tab.kind === "terminal")
+                    .map((tab) => ({
+                      id: tab.id,
+                      title: tab.title,
+                      spaceId: meta()?.id,
+                    }))}
+                  tabsSnapshot={scopedTabs ?? undefined}
+                />
+              </Show>
+            </Loading>
+          }
+        >
+          <PaneContent
+            content={
+              view === "explorer"
+                ? {
+                    kind: view,
+                    visible:
+                      drawer() || (!drawerMode() && !sidebar.collapsed()),
+                    pathDrop: remote
+                      ? remotePathDrop()
+                      : terminalFeature?.pathDrop,
+                    registerSearch: registerExplorerSearch,
+                  }
+                : {
+                    kind: "source-control",
+                    visible:
+                      drawer() || (!drawerMode() && !sidebar.collapsed()),
+                  }
+            }
+            registry={registry}
+          />
+        </Show>
+      </div>
+    );
   /** A split terminal draws its own frames, so it needs less room around it. */
   const paneInset = (tab: Tab_Serialize) =>
     tab.kind === "terminal" &&
     (tab.tree.kind === "split" && !drawerMode() ? "p-1" : "px-3 pt-2 pb-2");
+  const cardNames = createMemo(() => {
+    const view = shownView();
+    const id = shownTabId();
+    if (!view || id == null) return;
+    const group = view.tabGroups?.find((group) => group.tabs.includes(id));
+    if (!group) return;
+    const ids = new Set(group.tabs);
+    return cardTabNames(view.tabs.filter((tab) => ids.has(tab.id)));
+  });
   const tabBar = (view: {
     tabs: () => readonly Tab_Serialize[];
     active: () => number | null;
@@ -209,6 +227,9 @@ export function createAppPanes(app: AppAgentActions) {
       cards={
         !view.groups
           ? {
+              get names() {
+                return cardNames();
+              },
               get many() {
                 return cards.many();
               },
@@ -284,7 +305,9 @@ export function createAppPanes(app: AppAgentActions) {
       }}
       onNewGitGraph={() => void openGitHistory().catch(reportError)}
       shells={shells()}
-      terminalShell={native ? prefs?.value?.terminalShell : remotePrefs?.value?.terminalShell}
+      terminalShell={
+        native ? prefs?.value?.terminalShell : remotePrefs?.value?.terminalShell
+      }
       spaceEnv={meta()?.env}
       onPickShell={
         remote
@@ -303,10 +326,7 @@ export function createAppPanes(app: AppAgentActions) {
   const paneChildren = () => (
     <div class="h-full min-h-0">
       <div
-        class={[
-          "flex h-full min-h-0 flex-col",
-          drawerMode() && "tyller-pane",
-        ]}
+        class={["flex h-full min-h-0 flex-col", drawerMode() && "tyller-pane"]}
       >
         <div
           ref={(element) => {
@@ -374,13 +394,9 @@ export function createAppPanes(app: AppAgentActions) {
             drop={cardDrop()}
             focus={focusTab}
             split={
-              drawerMode()
-                ? undefined
-                : (id, edge) => void openBeside(id, edge)
+              drawerMode() ? undefined : (id, edge) => void openBeside(id, edge)
             }
-            join={
-              drawerMode() ? undefined : (id) => void joinWithNeighbour(id)
-            }
+            join={drawerMode() ? undefined : (id) => void joinWithNeighbour(id)}
             resize={resizeCards}
           >
             {(card) =>
@@ -405,9 +421,7 @@ export function createAppPanes(app: AppAgentActions) {
           cwd={cwd()}
           home={home()}
           branch={repo()?.branch}
-          prompt={
-            remote ? RemoteBlockPrompt : terminalFeature?.Prompt
-          }
+          prompt={remote ? RemoteBlockPrompt : terminalFeature?.Prompt}
           leafId={activeTerminal()?.activeLeafId}
           ptyId={paneRuntime.terminal()?.ptyId}
         />
@@ -415,12 +429,9 @@ export function createAppPanes(app: AppAgentActions) {
     </div>
   );
   const spaceId = createMemo(() => meta()?.id);
-  createEffect(
-    spaceId,
-    () => {
-      setDrawer(false);
-    },
-  );
+  createEffect(spaceId, () => {
+    setDrawer(false);
+  });
   return {
     tabBar,
     paneChildren,

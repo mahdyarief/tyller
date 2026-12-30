@@ -3,8 +3,15 @@ import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import type { TabPointerGesture } from "@/features/tabs/tabPointerGesture";
 import type { MenuAction } from "@/ui/menu-items";
 import type { MenuAnchor } from "@/ui/menu-popup";
-import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, onSettled } from "solid-js";
-import { createMainTabNames, mainTabs } from "./groupStrip";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  onSettled,
+} from "solid-js";
+import { cardTabNames, createMainTabNames, mainTabs } from "./groupStrip";
 import type { TabBarProps } from "./TabBar";
 import { tabLabel } from "./TabPresentation";
 import { tabWheelPixels } from "./tabWheel";
@@ -17,7 +24,10 @@ export type Popup = {
   actions: () => readonly MenuAction[];
 };
 
-export function createTabBarState(props: TabBarProps, endDrag: (pointerId: number) => void) {
+export function createTabBarState(
+  props: TabBarProps,
+  endDrag: (pointerId: number) => void,
+) {
   const remote = isRemoteWorkspace();
   const menuId = createUniqueId();
   const mains = createMemo(
@@ -38,7 +48,11 @@ export function createTabBarState(props: TabBarProps, endDrag: (pointerId: numbe
         )?.id ?? null)
       : props.activeId,
   );
-  const labelOf = (tab: Tab_Serialize) => names().get(tab.id) ?? tabLabel(tab);
+  const labels = createMemo(() => {
+    if (props.groups) return names();
+    return props.cards?.names ?? cardTabNames(props.tabs);
+  });
+  const labelOf = (tab: Tab_Serialize) => labels().get(tab.id) ?? tabLabel(tab);
   const addLabel = () => (props.groups ? "New main tab" : "New tab");
   let newTabButton!: HTMLButtonElement;
   let scroll!: HTMLDivElement;
@@ -96,15 +110,12 @@ export function createTabBarState(props: TabBarProps, endDrag: (pointerId: numbe
       }
     },
   );
-  createEffect(
-    activeId,
-    (id) => {
-      scroll
-        .querySelector<HTMLElement>(`[data-tab-id="${id}"]`)
-        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      noteInView();
-    },
-  );
+  createEffect(activeId, (id) => {
+    scroll
+      .querySelector<HTMLElement>(`[data-tab-id="${id}"]`)
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    noteInView();
+  });
   onSettled(() => {
     const wheel = (event: WheelEvent) => {
       const width = scroll.clientWidth;
@@ -158,6 +169,18 @@ export function createTabBarState(props: TabBarProps, endDrag: (pointerId: numbe
     if (drag) endDrag(drag.pointerId);
   });
 
+  function finishEditing() {
+    const id = editing();
+    const restore = list.contains(document.activeElement);
+    setEditing(undefined);
+    if (!restore || id === undefined) return;
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      list
+        .querySelector<HTMLElement>(`[data-tab-id="${id}"] [role="tab"]`)
+        ?.focus({ preventScroll: true });
+    });
+  }
   function activate(id: number) {
     const tabId = mainOf(id)?.activeTabId ?? id;
     if (props.onSelectTab) {
@@ -193,15 +216,31 @@ export function createTabBarState(props: TabBarProps, endDrag: (pointerId: numbe
     });
   }
   return {
-    get drag() { return drag; },
-    set drag(value: typeof drag) { drag = value; },
-    get list() { return list; },
-    set list(value: typeof list) { list = value; },
-    get previousUserSelect() { return previousUserSelect; },
-    set previousUserSelect(value: typeof previousUserSelect) { previousUserSelect = value; },
+    get drag() {
+      return drag;
+    },
+    set drag(value: typeof drag) {
+      drag = value;
+    },
+    get list() {
+      return list;
+    },
+    set list(value: typeof list) {
+      list = value;
+    },
+    get previousUserSelect() {
+      return previousUserSelect;
+    },
+    set previousUserSelect(value: typeof previousUserSelect) {
+      previousUserSelect = value;
+    },
     setDrop,
-    get scroll() { return scroll; },
-    set scroll(value: typeof scroll) { scroll = value; },
+    get scroll() {
+      return scroll;
+    },
+    set scroll(value: typeof scroll) {
+      scroll = value;
+    },
     activate,
     tabs,
     setPopup,
@@ -209,12 +248,17 @@ export function createTabBarState(props: TabBarProps, endDrag: (pointerId: numbe
     setAllLanguages,
     mainOf,
     setEditing,
+    finishEditing,
     closeTab,
     allLanguages,
     remote,
     openTab,
-    get newTabButton() { return newTabButton; },
-    set newTabButton(value: typeof newTabButton) { newTabButton = value; },
+    get newTabButton() {
+      return newTabButton;
+    },
+    set newTabButton(value: typeof newTabButton) {
+      newTabButton = value;
+    },
     drop,
     pill,
     pillReady,
