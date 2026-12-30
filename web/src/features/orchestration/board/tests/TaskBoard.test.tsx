@@ -229,6 +229,18 @@ it("opens a card of the shown Space without a switch", async () => {
   expect(switchSpace).not.toHaveBeenCalled();
 });
 
+it("shows the phases on the card and nothing on a task without them", async () => {
+  const phases = [
+    { name: "execute" as const, done: true, now: false },
+    { name: "test" as const, done: false, now: true },
+  ];
+  replies.a = () => boardReply([task(1, "Fix it", { status: "in_progress", phases }), task(2, "Old work")]);
+  open();
+  const marked = (await card("Fix it")).closest("li")!;
+  expect(within(marked).getByRole("list", { name: "Progress" }).textContent).toBe("Execute doneTest current");
+  expect(within((await card("Old work")).closest("li")!).queryByRole("list")).toBeNull();
+});
+
 async function openForm() {
   fireEvent.click(await screen.findByRole("button", { name: "Add task" }));
   flush();

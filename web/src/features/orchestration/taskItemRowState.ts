@@ -403,16 +403,16 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     observer.observe(rowRef);
     return () => observer.disconnect();
   });
-  /** Whether the open card shows more than the closed one. Each part that only an open card has is listed here. */
+  /** Whether the open card shows more than the closed one: each part that only it has. */
   const hasDetail = createMemo(() => {
-    const { doneMeans, links = [], decision, runs = [], activity = 0 } = task();
+    const { doneMeans, plan, links = [], decision, runs = [], activity = 0 } = task();
     const run = newest();
     const { current, history } = taskAttempts(runs, session.runs(), session.catalog()?.finished ?? [], true);
     return [
       cut(),
       // What the action is for is also in its tooltip and in More.
       reasons().filter((text) => text !== step()?.why && text !== nextAction()?.text).length > 1,
-      doneMeans,
+      doneMeans || plan || task().summary,
       links.length > mainLinks(links).length,
       checkoutLine() && !checkoutWarning(),
       !asking() && reportText(),

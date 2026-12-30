@@ -305,6 +305,38 @@ it("saves the sub-worker levels once and goes back on an error", async () => {
   expect(levels.textContent).toBe("Off");
 });
 
+it("asks for plan approval only when the owner turns it on, and is absent on an old host", async () => {
+  const initial: WorkerResult = {
+    runs: [],
+    canStart: true,
+    approval: "ask",
+    canSetApproval: true,
+    planFirst: false,
+  };
+  const { view, send } = await mount({
+    initial,
+    handle: (request) => {
+      if (request.kind === "list") return initial;
+      return request.kind === "setPlanFirst" ? { runs: [], planFirst: request.on } : { runs: [] };
+    },
+  });
+  const plan = view.getByRole<HTMLButtonElement>("button", { name: /^Plan approval/ });
+  expect(plan.textContent).toBe("Show and go on");
+  await choose(plan, "Approve plan first");
+  await settle();
+  expect(plan.textContent).toBe("Approve plan first");
+  expect(view.getByText(/waits for your answer before its workers start/)).toBeTruthy();
+  expect(send.mock.calls.map(([r]) => r).filter((r) => r.kind === "setPlanFirst")).toMatchObject([
+    { on: true, spaceId: "A" },
+  ]);
+  cleanup();
+  const old = await mount({ initial: { ...initial, planFirst: undefined } });
+  expect(old.view.queryByRole("button", { name: /^Plan approval/ })).toBeNull();
+  cleanup();
+  const guest = await mount({ initial: { ...initial, canSetApproval: false } });
+  expect(guest.view.getByRole<HTMLButtonElement>("button", { name: /^Plan approval/ }).disabled).toBe(true);
+});
+
 it("shows the sub-worker levels read-only without the right and absent on an old host", async () => {
   const base: WorkerResult = { runs: [], canStart: true, approval: "ask" };
   const readOnly = await mount({ initial: { ...base, subWorkerLevels: 1, canSetApproval: false } });

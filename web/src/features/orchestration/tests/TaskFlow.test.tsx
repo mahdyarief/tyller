@@ -1,0 +1,136 @@
+import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { TaskItemRow } from "../TaskItemRow";
+import type { TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
+import type { PhaseName, TaskPhase } from "../workerSessionModel";
+
+afterEach(cleanup);
+
+const NAMES: PhaseName[] = ["plan", "execute", "review", "test"];
+/** The phases with this one current; none is current once all are over. */
+const at = (now?: PhaseName, names = NAMES): TaskPhase[] => {
+  const place = now ? names.indexOf(now) : names.length;
+  return names.map((name, i) => ({ name, done: i < place, now: name === now }));
+};
+const plan = {
+  goal: "Export as CSV",
+  verify: "Open the file",
+  parts: [
+    { work: "Write the export", worker: "oak", files: "src/export.rs" },
+    { work: "Add the button", worker: "elm", files: "web/Export.tsx" },
+  ],
+};
+const summary = {
+  done: "The export works",
+  parts: ["Streams rows", "Reuses the menu"],
+  files: ["src/export.rs"],
+  passed: 11,
+  total: 12,
+  unchecked: "Files above 1 GB",
+  testedBy: "fir",
+};
+
+function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
+  const [opened, setOpened] = createSignal(false);
+  const session = {
+    worktreeRoot: () => undefined,
+    props: {},
+    scope: { spaceId: "s", activationEpoch: 1 },
+    catalog: () => catalog,
+    runs: () => catalog.runs ?? [],
+    busy: () => false,
+    continuing: () => undefined,
+    confirmStop: () => undefined,
+  } as unknown as WorkerSession;
+  const task: TaskItem = { id: 1, title: "Export", revision: 1, runs: [], status: "in_progress", ...change };
+  const view = render(() => (
+    <TaskItemRow task={task} session={session} now={100} opened={opened()} onOpen={vi.fn()} onToggleOpened={() => setOpened((value) => !value)} />
+  ));
+  flush();
+  const card = view.getByRole("article");
+  const open = () => {
+    fireEvent.click(within(card).getByRole("button", { name: "Export", expanded: false }));
+    flush();
+  };
+  return { ...within(card), card, open };
+}
+const line = (view: ReturnType<typeof row>) =>
+  view.getAllByRole("listitem").map((item) => `${item.textContent}${item.getAttribute("aria-current") ? "*" : ""}`);
+
+it.each([
+  ["plan", ["Plan current*", "Execute to come", "Review to come", "Test to come"]],
+  ["execute", ["Plan done", "Execute current*", "Review to come", "Test to come"]],
+  ["review", ["Plan done", "Execute done", "Review current*", "Test to come"]],
+  ["test", ["Plan done", "Execute done", "Review done", "Test current*"]],
+  [undefined, ["Plan done", "Execute done", "Review done", "Test done"]],
+] as const)("marks one phase and ticks those before it: %s", (now, expected) => {
+  const view = row({ phases: at(now) });
+  expect(view.getByRole("list", { name: "Progress" })).toBeTruthy();
+  expect(line(view)).toEqual(expected);
+});
+
+it("shows only the phases of a fix, and none on a question or an old task", () => {
+  expect(line(row({ phases: at("test", ["execute", "test"]) }))).toEqual(["Execute done", "Test current*"]);
+  cleanup();
+  for (const phases of [undefined, []]) {
+    expect(row({ phases }).queryByRole("list")).toBeNull();
+    cleanup();
+  }
+});
+
+it("shows the plan with its parts on the open task", () => {
+  const view = row({ phases: at("execute"), plan });
+  expect(view.queryByText("Export as CSV")).toBeNull();
+  view.open();
+  const fold = view.getByText("Plan · 2 parts").closest("details")!;
+  expect(fold.open).toBe(true);
+  for (const text of ["Export as CSV", "Add the button", "web/Export.tsx", "Open the file"])
+    expect(within(fold).getByText(text)).toBeTruthy();
+  expect(within(fold).getByText(/^elm/)).toBeTruthy();
+});
+
+it("puts a plan that waits for approval into its question", () => {
+  const view = row({
+    phases: at("plan"),
+    plan: { ...plan, approved: false },
+    doneMeans: "It opens in a spreadsheet",
+    status: "needs_you",
+    decision: { revision: 1, question: "Should the work start with this plan?", choices: ["Start with this plan", "Change the plan"], recommended: "Start with this plan", confirm: false },
+  });
+  const question = within(view.getByRole("region", { name: "Needs you" }));
+  for (const text of ["Export as CSV", "Write the export", "It opens in a spreadsheet"])
+    expect(question.getByText(text)).toBeTruthy();
+  expect(question.getByRole("button", { name: /^Start with this plan/ })).toBeTruthy();
+  view.open();
+  expect(view.queryByText("Plan · 2 parts")).toBeNull();
+});
+
+it("puts the summary on top of the finished task and folds the rest", () => {
+  const view = row(
+    { phases: at(), plan, summary, status: "done", runs: ["r"] },
+    { runs: [{ runId: "r", tabName: "fir", status: "reported", revision: 1, canTakeover: false, report: "Long report" }] },
+  );
+  expect(view.queryByRole("region", { name: "Summary" })).toBeNull();
+  view.open();
+  const shown = view.getByRole("region", { name: "Summary" });
+  const text = within(shown);
+  expect(text.getByText("The export works")).toBeTruthy();
+  expect(text.getByText("11 of 12 passed, run by fir").className).toContain("destructive");
+  expect(text.getByText("Files above 1 GB")).toBeTruthy();
+  const how = text.getByText("How it was done · 2 parts").closest("details")!;
+  expect(how.open).toBe(false);
+  expect(within(how).getByText("Reuses the menu").parentElement?.textContent).toContain("Add the button");
+  expect(text.getByText("1 file changed").closest("details")?.open).toBe(false);
+  const report = view.getByText("Long report");
+  expect(report.closest("details")?.open).toBe(false);
+  expect(shown.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("says who checked it and does not repeat the line above", () => {
+  const own = { ...summary, passed: 0, total: 0, testedBy: undefined };
+  const view = row({ phases: at(), summary: own, note: own.done, status: "done", setBy: "agent" });
+  view.open();
+  expect(view.getByText("No tests ran, checked by the Coordinator")).toBeTruthy();
+  expect(view.getAllByText("The export works")).toHaveLength(1);
+});

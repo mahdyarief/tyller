@@ -3,6 +3,7 @@ import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 import type { RulesPlace } from "../rules";
+import { PlanText } from "../TaskFlow";
 import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
 import { chatRequest } from "./chatRequest";
@@ -122,6 +123,9 @@ function Answer(props: {
           </div>
         </Show>
         <p class="text-koma-dim">{props.task.note}</p>
+        <Show when={props.task.plan?.approved === false && props.task.plan}>
+          {(plan) => <PlanText plan={plan()} doneMeans={props.task.doneMeans} />}
+        </Show>
         <strong class="text-sm">{decision()?.question}</strong>
         <Show when={!typing()}>
           <div ref={choices} class="owner-choices">

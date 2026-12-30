@@ -3,6 +3,7 @@ import { createEffect, Show } from "solid-js";
 import { ApprovalMode } from "./ApprovalMode";
 import CoordinatorAccess from "./CoordinatorAccess";
 import { CoordinatorChat } from "./CoordinatorChat";
+import { PlanApproval } from "./PlanApproval";
 import RulesRow from "./RulesRow";
 import { SubWorkerLevels } from "./SubWorkerLevels";
 import { AllowedNotice } from "./TaskRow";
@@ -43,6 +44,11 @@ export default function CoordinatorPage(props: {
             levels={session.catalog()?.subWorkerLevels}
             canChange={session.catalog()?.canSetApproval}
             onChange={session.changeSubLevels}
+          />
+          <PlanApproval
+            first={session.catalog()?.planFirst}
+            canChange={session.catalog()?.canSetApproval}
+            onChange={session.changePlanFirst}
           />
           <AllowedNotice
             allowed={session.catalog()?.allowed}

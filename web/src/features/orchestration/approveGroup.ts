@@ -277,6 +277,7 @@ export const SENT_KEYS = [
   "task",
   "placement",
   "target",
+  "phase",
 ] as const;
 
 /** Host to panel only fields (command, conversation, previous, sameTab, tools) are never sent back. */

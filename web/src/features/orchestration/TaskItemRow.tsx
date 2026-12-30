@@ -14,6 +14,7 @@ import { MoreMenu } from "./MoreMenu";
 import { PasteText } from "./PasteText";
 import { startReason } from "./StartWait";
 import { TaskFolds, TaskResult } from "./TaskDetail";
+import { SummaryText, TaskPhases } from "./TaskFlow";
 import { TaskLines } from "./TaskLines";
 import { TaskLinks } from "./TaskLinks";
 import { partsMeta } from "./TaskParts";
@@ -201,6 +202,10 @@ export function TaskItemRow(props: TaskItemRowProps) {
         live={!!props.review?.note || !!startReason(newest(), task())}
         step={rowState.step()}
       />
+      <TaskPhases phases={task().phases} />
+      <Show when={props.opened && task().summary}>
+        {(summary) => <SummaryText task={task()} summary={summary()} said={rowState.reasons()[0]} />}
+      </Show>
       <Show when={!rowState.closed() && reach()}>
         {(line) => (
           <p

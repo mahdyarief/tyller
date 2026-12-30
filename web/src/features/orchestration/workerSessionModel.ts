@@ -66,6 +66,8 @@ export type Member = {
   taskSkills?: string[];
   tools?: boolean;
   task?: number;
+  /** What it does for a task with phases. */
+  phase?: PhaseName;
 };
 
 export type Request =
@@ -121,7 +123,8 @@ export type Request =
     }
   | { kind: "endAllow" }
   | { kind: "setApproval"; mode: "ask" | "always" }
-  | { kind: "setSubLevels"; levels: number };
+  | { kind: "setSubLevels"; levels: number }
+  | { kind: "setPlanFirst"; on: boolean };
 
 export type Reach = "connected" | "waiting" | "missing" | "stopped_early";
 
@@ -199,7 +202,36 @@ export type TaskStatus =
 
 export type TaskReason = "approval" | "question" | "stop" | "brief";
 
+export type PhaseName = "plan" | "execute" | "review" | "test";
+
+/** What a task goes through. The host moves it by what happened. */
+export type TaskPhase = { name: PhaseName; done: boolean; now: boolean };
+
+export type TaskPlan = {
+  goal: string;
+  parts: { work: string; worker: string; files: string }[];
+  verify: string;
+  /** False while the owner still has to approve it. */
+  approved?: boolean;
+};
+
+export type TaskSummary = {
+  done: string;
+  /** How, one per part of the plan. */
+  parts: string[];
+  files: string[];
+  passed: number;
+  total: number;
+  unchecked: string;
+  /** The worker that ran the tests, else the Coordinator did. */
+  testedBy?: string;
+};
+
 export type TaskItem = {
+  /** None on questions and on tasks from before phases. */
+  phases?: TaskPhase[];
+  plan?: TaskPlan | null;
+  summary?: TaskSummary | null;
   checked?: boolean;
   decision?: {
     revision: number;
@@ -345,6 +377,8 @@ export type WorkerResult = {
   canSetApproval?: boolean;
   /** Levels of workers below the Coordinator's own ones; 0 is off. */
   subWorkerLevels?: number;
+  /** The owner approves the plan of a feature before its workers start. */
+  planFirst?: boolean;
   allowed?: Allowed;
   canAllow?: boolean;
   tabId?: number;

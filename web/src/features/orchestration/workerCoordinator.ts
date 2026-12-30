@@ -1,7 +1,7 @@
 import { untrack } from "solid-js";
 import { errorText, newRequestId, withoutShown } from "./approveGroup";
 import type { createWorkerRequests } from "./workerRequests";
-import type { Member, TaskStatus, WorkerResult, WorkerSessionProps } from "./workerSessionModel";
+import type { Member, Request, TaskStatus, WorkerResult, WorkerSessionProps } from "./workerSessionModel";
 import { flights, mergeCatalog } from "./workerSessionModel";
 import type { createWorkerSessionState } from "./workerSessionState";
 
@@ -103,13 +103,15 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
       setBusy(false);
     }
   }
-  async function changeSubLevels(levels: number) {
+  async function changeSetting(
+    request: Extract<Request, { kind: "setSubLevels" | "setPlanFirst" }>,
+  ) {
     if (state.pending) return;
-    state.pending = "setSubLevels";
+    state.pending = request.kind;
     const current = ++state.generation;
     setBusy(true);
     try {
-      const result = await send({ ...scope, kind: "setSubLevels", levels });
+      const result = await send({ ...scope, ...request });
       if (current !== state.generation) return;
       if (result.runs) setRuns(result.runs);
       setCatalog(mergeCatalog(catalog(), result));
@@ -152,7 +154,8 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
     startContinue,
     confirmStopRun,
     changeApproval,
-    changeSubLevels,
+    changeSubLevels: (levels: number) => changeSetting({ kind: "setSubLevels", levels }),
+    changePlanFirst: (on: boolean) => changeSetting({ kind: "setPlanFirst", on }),
     declineProposals,
     setTaskStatus,
     endAllow,

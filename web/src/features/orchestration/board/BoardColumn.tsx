@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { agentName } from "../AgentSelect";
+import { TaskPhases } from "../TaskFlow";
 import { TONES } from "../TaskLines";
 import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
@@ -69,6 +70,7 @@ function Card(props: {
         <Show when={!props.card.nested && props.card.parent}>
           <p class="truncate">Part of {props.card.parent}</p>
         </Show>
+        <TaskPhases phases={task().phases} />
         <Show when={run()?.progress}>
           <p class="line-clamp-2 break-words text-koma-fg">
             {run()?.progress}{" "}
