@@ -7,7 +7,11 @@ import { ImageFilePicker } from "@/ui/image-file-picker";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { DecisionSlot } from "./ApprovalBar";
 import { errorText } from "./approveGroup";
-import { latestActivity, QueueHint, watchChat } from "./coordinator-chat/Activity";
+import {
+  latestActivity,
+  QueueHint,
+  watchChat,
+} from "./coordinator-chat/Activity";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { intake } from "./coordinator-chat/attachments/intake";
 import { ImageStrip } from "./coordinator-chat/attachments/Photo";

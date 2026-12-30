@@ -1,4 +1,8 @@
-import type { ChatAction, ChatReply_Serialize, ChatSnapshot_Serialize } from "@/core/bindings";
+import type {
+  ChatAction,
+  ChatReply_Serialize,
+  ChatSnapshot_Serialize,
+} from "@/core/bindings";
 import { Show } from "solid-js";
 import { TaskPullRequest } from "../TaskPullRequest";
 import { TaskWait } from "../TaskWait";
