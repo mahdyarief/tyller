@@ -322,3 +322,18 @@ fn progress_keeps_the_slot_and_a_missing_card_cannot_return_success() {
     assert_eq!(refused(&mut host, "rows", 2), "not_found");
     assert!(allow::at_capacity(&host.live, SPACE, 5));
 }
+
+#[test]
+fn results_first_final_is_delivered_once_from_the_initial_revision() {
+    let mut host = split();
+    host.live.get_mut("rows").unwrap().task_revision = 1;
+    assert_eq!(host.report_seq, 0);
+    for _ in 0..2 {
+        report(&mut host, "rows", "done", "Twelve");
+        assert_eq!(inbox(&host, "lead").len(), 1);
+    }
+    assert_eq!(host.report_seq, 2);
+    assert_eq!(job(&host), JobState::Done);
+    refused(&mut host, "rows", 1);
+    accept_from(&mut host, Some("lead"), "rows", 2).unwrap();
+}

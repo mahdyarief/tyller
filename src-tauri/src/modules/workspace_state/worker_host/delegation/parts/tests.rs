@@ -103,6 +103,7 @@ fn report(host: &mut Workers, id: &str, state: &str, text: &str) {
     let meta = &meta();
     let leader = leader(&host.live, host.tasklists.tasks(SPACE), id);
     let task = host.tasklists.run_task(SPACE, id);
+    let previous = host.live[id].task_revision;
     worker_call(
         "task_report",
         &json!({"message":text,"state":state,"recipient":"coordinator"}),
@@ -113,7 +114,9 @@ fn report(host: &mut Workers, id: &str, state: &str, text: &str) {
         (true, leader.is_some()),
     )
     .unwrap();
-    pass_on(&mut host.live, leader, id, task);
+    if host.live[id].task_revision != previous {
+        pass_on(&mut host.live, leader, id, task);
+    }
 }
 
 fn code(result: Result<impl std::fmt::Debug, String>) -> String {
