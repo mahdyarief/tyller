@@ -48,6 +48,7 @@ const ERROR_TEXT: Record<string, string> = {
     "This version of Tyller cannot do that yet. Update and try again.",
   invalid_params: "That request could not be sent. Try again.",
   invalid_parent: "Choose an open task as the parent for this step.",
+  not_your_part: "This worker cannot manage that part. Check which worker started it.",
   permission_denied: "You do not have permission to do that here.",
   terminal_input_required: "This device needs permission to type in terminals to use Full access.",
   stale_context: "This task changed meanwhile. Choose again.",
