@@ -63,6 +63,8 @@ send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',s
 mod answer_tests;
 #[path = "comment_tests.rs"]
 mod comment_tests;
+#[path = "delivery_tests.rs"]
+mod delivery_tests;
 #[path = "request_tests.rs"]
 mod request_tests;
 use crate::modules::workspace_state::task_list;
@@ -76,9 +78,7 @@ struct Fixture {
 
 impl Host for Fixture {
     fn answer(&self, c: &Context, ask: &TaskAnswer, prepare: Prepare) -> Result<(), String> {
-        answer_tests::apply(c, prepare, |list| {
-            task_list::answer(list, ask.task, ask.revision, &ask.text, ask.close, 3)
-        })
+        answer_tests::apply(c, prepare, |list| task_list::respond(list, ask, 3))
     }
     fn comment(&self, c: &Context, ask: &TaskComment, prepare: Prepare) -> Result<(), String> {
         answer_tests::apply(c, prepare, |list| {
@@ -116,6 +116,9 @@ impl Host for Fixture {
     }
     fn available(&self, _: ChatEngine) -> bool {
         self.dir.path().join("fake").exists()
+    }
+    fn terminal(&self, c: &Context) -> bool {
+        matches!(c.caller, Caller::Desktop(_)) || self.dir.path().join("terminal").exists()
     }
     fn current(&self, c: &Context, _: &ChatAction) -> bool {
         c.space.root == "/project"
@@ -453,3 +456,20 @@ send('result',subtype='success',is_error=False,result='received')
 
 #[path = "restart_tests.rs"]
 mod restart_tests;
+
+fn contract() -> serde_json::Value {
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../web/src/features/orchestration/tests/fixtures/work.json"
+    )))
+    .unwrap()
+}
+
+fn check_receipt(reply: ChatReply, key: &str) -> String {
+    let mut actual = serde_json::to_value(reply).unwrap();
+    let turn = actual.as_object_mut().unwrap().remove("turn").unwrap();
+    assert_eq!(actual, contract()[key]);
+    let turn = turn.as_str().unwrap();
+    assert!(!turn.is_empty());
+    turn.into()
+}

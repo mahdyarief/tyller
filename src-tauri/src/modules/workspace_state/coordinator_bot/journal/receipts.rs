@@ -243,3 +243,74 @@ fn receipt_preserves_multibyte_owner_questions() {
     assert_eq!(stored["question"], question);
     assert!(stored.get("context").is_none());
 }
+
+impl Writer {
+    pub(super) fn accepted_turn(
+        &self,
+        request: &str,
+        generation: u64,
+        message: Message<'_>,
+    ) -> Result<Option<String>, String> {
+        let digest = media::digest(generation, message.text, message.images)?;
+        media::check_owner(message.caller, message.images)?;
+        Ok(self
+            .index
+            .requests
+            .get(request)
+            .filter(|(old, _, _)| *old == digest)
+            .map(|(_, turn, _)| turn.clone()))
+    }
+
+    // The task title may have changed and its short history may have rolled
+    // over. Match the original message and its private queued origin before
+    // touching the task, including after the pending entry was retired.
+    pub(super) fn comment_turn(
+        &self,
+        c: &Context,
+        ask: &TaskComment,
+    ) -> Result<Option<String>, String> {
+        let request = format!("comment/{}/{}", ask.task, ask.request);
+        let Some((_, turn, first)) = self.index.requests.get(&request) else {
+            return Ok(None);
+        };
+        let conflict = "request_conflict";
+        if self.space != c.space || ask.generation != self.index.generation {
+            return Err(conflict.into());
+        }
+        let mut text = String::new();
+        let mut seq = *first;
+        loop {
+            let pos = *self.index.positions.get(&seq).ok_or(ERROR)?;
+            let record = self.disk.read(pos).map_err(|_| ERROR)?;
+            if record.turn.as_ref() != Some(turn) || record.request.as_ref() != Some(&request) {
+                return Err(ERROR.into());
+            }
+            match record.item {
+                ChatItem::User { text: part, .. } => text.push_str(&part),
+                ChatItem::Turn {
+                    state: TurnState::Queued,
+                    reason: Some(origin),
+                    ..
+                } => {
+                    if origin != restart::Origin::encode(c, ask.generation)? {
+                        return Err(conflict.into());
+                    }
+                    break;
+                }
+                _ => return Err(conflict.into()),
+            }
+            seq = seq.checked_add(1).ok_or(ERROR)?;
+        }
+        if text.split_once("\nComment: ").map(|(_, body)| body) != Some(ask.text.as_str()) {
+            return Err(conflict.into());
+        }
+        let message = Message {
+            text: &text,
+            images: &ask.images,
+            caller: Some(c),
+        };
+        self.accepted_turn(&request, ask.generation, message)?
+            .map(Some)
+            .ok_or_else(|| conflict.into())
+    }
+}

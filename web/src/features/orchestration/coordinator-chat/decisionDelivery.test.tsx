@@ -464,6 +464,7 @@ it("requires explicit plan approval even when the draft matches the approval lab
         revision: 3,
         task: 2,
         text: "Start with this plan",
+        approvePlanRevision: 3,
         close: false,
       },
     ],

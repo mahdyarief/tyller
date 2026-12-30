@@ -22,11 +22,22 @@ impl Writer {
         ask: TaskComment,
     ) -> Result<(ChatReply, bool), String> {
         let request = format!("{PREFIX}{}/{}", ask.task, ask.request);
-        let known = self.wake.answers.iter().find(|p| p.request() == request);
-        if let Some(turn) = known.and_then(|p| p.turn.clone()) {
-            return Ok((ChatReply::Accepted { request, turn }, false));
+        if request.len() > 128 {
+            return Err("invalid_request".into());
         }
         ChatItem::check_message(&ask.text)?;
+        if let Some(turn) = self.journal.comment_turn(&c, &ask)? {
+            return Ok((ChatReply::Accepted { request, turn }, false));
+        }
+        if let Some(p) = self.wake.answers.iter().find(|p| p.request() == request) {
+            if p.by != Principal::from(&c)
+                || p.generation != ask.generation
+                || p.images != ask.images
+                || p.text.split_once("\nComment: ").map(|(_, body)| body) != Some(ask.text.as_str())
+            {
+                return Err("request_conflict".into());
+            }
+        }
         self.can_deliver(host, &c, &ask.images, ask.choice_revision)?;
         let mut next = self.wake.clone();
         host.comment(&c, &ask, &mut |row| {

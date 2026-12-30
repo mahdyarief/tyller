@@ -4540,6 +4540,8 @@ export type TaskAnswer_Deserialize = {
 	revision: number,
 	text: string,
 	close: boolean,
+	/**  Only the explicit start button sends the plan question's revision. */
+	approvePlanRevision?: number | null,
 	images?: string[],
 	choiceRevision?: number | null,
 };
@@ -4549,6 +4551,8 @@ export type TaskAnswer_Serialize = {
 	revision: number,
 	text: string,
 	close: boolean,
+	/**  Only the explicit start button sends the plan question's revision. */
+	approvePlanRevision?: number | null,
 	images?: string[],
 	choiceRevision?: number | null,
 };

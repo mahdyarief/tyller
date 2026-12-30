@@ -198,6 +198,20 @@ impl Flow {
             .is_some_and(|data| !data.ready(planned))
     }
 
+    pub fn awaiting_integration(&self) -> bool {
+        let Some(data) = self.combined.as_ref() else {
+            return false;
+        };
+        !self.missing_parts()
+            && self
+                .of(Phase::Execute)
+                .all(|job| job.state != JobState::Open)
+            && self
+                .of(Phase::Execute)
+                .last()
+                .is_some_and(|job| data.awaiting_integration(&job.run))
+    }
+
     fn executed(&self) -> bool {
         let settled = self
             .of(Phase::Execute)
@@ -208,7 +222,7 @@ impl Flow {
                 .is_some_and(|job| job.state == JobState::Done);
         // A new plan keeps job history, but only current part runs can supply it.
         if self.combined.is_some() {
-            return settled && !self.missing_parts();
+            return settled && !self.missing_parts() && !self.awaiting_integration();
         }
         let named = self.plan.iter().flat_map(|plan| &plan.parts);
         let begun = named

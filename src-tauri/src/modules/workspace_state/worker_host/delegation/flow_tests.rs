@@ -232,16 +232,14 @@ fn result() -> Value {
 
 #[test]
 fn approval_follows_the_saved_plan_through_done() {
-    use super::super::super::super::task_list::answer;
+    use super::super::super::super::task_list::approve_plan;
     let team = Team {
         plan_first: true,
         ..Default::default()
     };
     let (mut lists, first) = made(json!({"kind":"feature","plan":plan()}), &team);
     let approve = |lists: &mut tasks::TaskLists, revision| {
-        lists.edit("s", |list| {
-            answer(list, 1, revision, "Start with this plan", false, 4)
-        })
+        lists.edit("s", |list| approve_plan(list, 1, revision, 4))
     };
     let approved = approve(&mut lists, first.revision).unwrap();
     assert_eq!(
@@ -286,7 +284,7 @@ fn approval_follows_the_saved_plan_through_done() {
 
 #[test]
 fn approval_cannot_come_from_an_unrelated_question_with_the_same_labels() {
-    use super::super::super::super::task_list::answer;
+    use super::super::super::super::task_list::approve_plan;
     let team = Team {
         plan_first: true,
         ..Default::default()
@@ -299,9 +297,7 @@ fn approval_cannot_come_from_an_unrelated_question_with_the_same_labels() {
         .ask_owner("s", &replacement, Default::default(), 3)
         .unwrap();
     let saved = lists
-        .edit("s", |list| {
-            answer(list, 1, asked.revision, "Start with this plan", false, 4)
-        })
+        .edit("s", |list| approve_plan(list, 1, asked.revision, 4))
         .unwrap();
     assert_eq!(saved.flow.unwrap().plan.unwrap().approved, Some(false));
     assert!(update(&mut lists, &team, result())

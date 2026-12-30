@@ -144,6 +144,9 @@ impl Writer {
         choice: Option<u64>,
     ) -> Result<(), String> {
         let policy = self.next_policy(host, c, false)?;
+        if policy.full && !host.terminal(c) {
+            return Err("terminal_input_required".into());
+        }
         if images.is_empty() {
             return Ok(());
         }
@@ -245,9 +248,13 @@ impl Writer {
             }
             let c = p.by.context(self);
             let action = p.action(self.selection.revision);
-            if !host.current(&c, &action) {
+            if !host.current(&c, &action)
+                || (!host.terminal(&c) && host.policy(&c, self.selection.engine)?.full)
+            {
                 if let Some(turn) = &p.turn {
-                    self.state(turn, TurnState::Cancelled, Some(STALE.into()))?;
+                    if self.journal.recover()?.queued.contains(turn) {
+                        self.state(turn, TurnState::Cancelled, Some(STALE.into()))?;
+                    }
                 }
                 if let Some(key) = &p.comment {
                     let _ = host.comment_ended(&c, &Ended::silent(p.task, key));

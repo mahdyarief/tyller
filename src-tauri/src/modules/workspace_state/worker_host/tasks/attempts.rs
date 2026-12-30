@@ -161,6 +161,7 @@ fn missing(task: &ListTask) -> &'static str {
         {
             "current_part_commits"
         }
+        None if task.flow.as_ref().is_some_and(|f| f.awaiting_integration()) => "integration",
         None if task.reported_run.is_some() && task.reported_run.as_ref() == task.runs.last() => {
             "check_against_done_means"
         }

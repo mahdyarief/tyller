@@ -27,6 +27,9 @@ impl Run {
         } else {
             assert_ne!(attempt["missing"], "current_part_commits");
         }
+        if root.flow.as_ref().is_some_and(|f| f.awaiting_integration()) {
+            assert_eq!(attempt["missing"], "integration");
+        }
         let phases = panel["phases"].as_array().unwrap();
         let mut done = true;
         for step in phases {
@@ -59,7 +62,7 @@ impl Run {
             .unwrap();
         assert!(saved.pending());
         lists.edit(S, |l| {
-            list::answer(l, 1, saved.revision, "Start with this plan", false, 51).unwrap();
+            list::approve_plan(l, 1, saved.revision, 51).unwrap();
         });
         assert_eq!(self.row()["plan"]["approved"], true);
     }
@@ -145,6 +148,8 @@ fn reapproved_plan_shows_execute_until_current_parts_are_ready() {
     assert!(r.row()["combinedParts"][1]["commit"].is_null());
     commit(Path::new(&r.f.client.path), "client", "2,1");
     r.part(3, "client-2");
+    r.phase(Some("execute"));
+    assert!(r.begin(1, "before-integration", Phase::Review).is_err());
     r.begin(1, "integrate", Phase::Execute).unwrap();
     r.phase(Some("execute"));
     r.f.git(&["merge", "--no-edit", "client-work"]);

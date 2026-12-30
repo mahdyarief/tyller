@@ -153,8 +153,7 @@ function Answer(props: {
     if (d?.confirm) return choice === d.choices[0];
     return !!d?.next && choice === d.choices.at(-1);
   };
-  // The host currently recognizes approval by the exact words of this
-  // choice. A draft or feedback must never masquerade as a picked option.
+  // Only the explicit choice carries the pending plan question's revision.
   const plan = () =>
     props.task.plan?.approved === false &&
     decision()?.choices[0] === "Start with this plan" &&
@@ -172,6 +171,9 @@ function Answer(props: {
       revision,
       text: close ? "" : text,
       close,
+      ...(!message && plan() && text === decision()?.choices[0]
+        ? { approvePlanRevision: decision()?.revision }
+        : {}),
       ...(message?.images
         ? { images: message.images, choiceRevision: message.choiceRevision }
         : {}),

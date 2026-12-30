@@ -27,6 +27,9 @@ pub struct TaskAnswer {
     pub revision: u64,
     pub text: String,
     pub close: bool,
+    /// Only the explicit start button sends the plan question's revision.
+    #[specta(optional)]
+    pub approve_plan_revision: Option<u64>,
     #[serde(default)]
     #[specta(optional)]
     pub images: Vec<String>,

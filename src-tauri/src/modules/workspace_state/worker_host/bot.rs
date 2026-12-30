@@ -185,8 +185,8 @@ pub(in super::super) fn answer_task(
     prepare: Prepare,
 ) -> Result<(), String> {
     change_list(app, c, true, "Could not save your answer.", |list, now| {
-        let (id, close) = (ask.task, ask.close);
-        let task = super::super::task_list::answer(list, id, ask.revision, &ask.text, close, now)?;
+        let id = ask.task;
+        let task = super::super::task_list::respond(list, ask, now)?;
         prepare(&task)?;
         Ok((task.status.is_closed().then_some(id), ()))
     })

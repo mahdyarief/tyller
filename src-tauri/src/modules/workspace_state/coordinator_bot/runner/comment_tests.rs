@@ -77,6 +77,14 @@ fn a_comment_is_one_turn_and_its_reply_goes_to_the_task() {
     let after = list(&c).tasks.remove(0);
     assert_eq!((after.status, after.revision), (Status::NeedsYou, 1));
     // A second try after the reply starts nothing again.
+    *f.slot.lock().unwrap() = None;
+    let mut w = open(&c);
+    assert!(w.apply(&*f, f.context(true), say("a", "finish")).is_err());
+    assert!(w
+        .apply(&*f, f.context(false), say("a", "different"))
+        .is_err());
+    assert!(w.queue.is_empty());
+    drop(w);
     turn(f.call(false, say("a", "finish")));
     f.idle();
     assert_eq!(f.starts.load(SeqCst), 1);
@@ -153,4 +161,54 @@ fn a_closed_task_and_an_unknown_image_are_refused_before_anything_is_saved() {
     }
     assert!(w.apply(&*f, f.context(false), with).is_err());
     assert!(w.queue.is_empty() && talk(&c).is_empty());
+}
+
+#[test]
+fn lost_comment_receipt_is_bound_to_the_writer_and_payload_after_restart() {
+    for full in [false, true] {
+        let f = Fixture::new();
+        if full {
+            fs::write(f.dir.path().join("full"), "").unwrap();
+            fs::write(f.dir.path().join("terminal"), "").unwrap();
+        }
+        let c = f.context(true);
+        task(&c, Status::Waiting);
+        let action = || serde_json::from_value(contract()["comment"].clone()).unwrap();
+        let mut w = open(&c);
+        let (first, _) = w.apply(&*f, f.context(true), action()).unwrap();
+        let original = check_receipt(first, "commentReceipt");
+        assert_eq!(w.queue[0].policy.full, full);
+        drop(w);
+        let mut w = open(&c);
+        w.restore_jobs(&*f).unwrap();
+        w.resume_answers(&*f).unwrap();
+        assert!(w
+            .apply(&*f, f.context(true), say("again", "Other"))
+            .is_err());
+        assert!(w.apply(&*f, f.context(false), action()).is_err());
+        let mut stale = contract()["comment"].clone();
+        stale["generation"] = serde_json::json!(2);
+        assert!(w
+            .apply(&*f, f.context(true), serde_json::from_value(stale).unwrap())
+            .is_err());
+        let mut peer = f.context(true);
+        if let Caller::Browser(scope) = &mut peer.caller {
+            scope.grant_epoch += 1;
+        }
+        assert!(w.apply(&*f, peer, action()).is_err());
+        let (second, _) = w.apply(&*f, f.context(true), action()).unwrap();
+        assert_eq!(check_receipt(second, "commentReceipt"), original);
+        assert_eq!(w.queue.len(), 1);
+        assert_eq!(comments(&w), 1);
+        assert_eq!(talk(&c).len(), 1);
+        f.revoked.store(true, SeqCst);
+        assert!(w.apply(&*f, f.context(true), action()).is_err());
+        drop(w);
+        f.revoked.store(false, SeqCst);
+        let mut next = f.context(true);
+        next.activation += 1;
+        let mut w = open(&next);
+        assert!(w.apply(&*f, next, action()).is_err());
+        assert_eq!(talk(&c).len(), 1);
+    }
 }

@@ -86,6 +86,12 @@ impl Combined {
                 .all(|(id, run)| self.source(id, run).is_some())
     }
 
+    // Individual commits do not establish a combined result. The parent
+    // can report integration, or a verified check can bind the checkout.
+    pub fn awaiting_integration(&self, last_run: &str) -> bool {
+        self.target.is_none() && self.parts.values().any(|run| run == last_run)
+    }
+
     pub fn sources(&self) -> serde_json::Value {
         self.parts
             .iter()

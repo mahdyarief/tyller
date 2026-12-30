@@ -75,18 +75,25 @@ pub(in super::super) fn restore_approval(task: &mut Task) {
     }
 }
 
-pub(in super::super) fn answered(task: &mut Task) {
-    let Some(d) = task.decision.as_ref().filter(|d| plan_question(d)) else {
-        return;
-    };
-    let flow = task
+pub(in super::super) fn answered(
+    task: &mut Task,
+    ask: &crate::modules::workspace_state::coordinator_bot::TaskAnswer,
+) -> Result<(), String> {
+    let invalid = "Select the start button on the current plan to approve it.";
+    let d = task.decision.as_ref().ok_or(invalid)?;
+    let plan = task
         .flow
         .as_mut()
-        .filter(|f| f.approval_revision == Some(d.revision));
-    let plan = flow.and_then(|flow| flow.plan.as_mut());
-    if let Some(plan) =
-        plan.filter(|plan| plan.approved == Some(false) && d.answer.as_deref() == Some(APPROVE))
-    {
-        plan.approved = Some(true);
+        .filter(|f| f.approval_revision == Some(d.revision) && plan_question(d))
+        .and_then(|f| f.plan.as_mut())
+        .filter(|p| p.approved == Some(false));
+    if let Some(revision) = ask.approve_plan_revision {
+        if revision != d.revision || ask.close || ask.text != APPROVE || !ask.images.is_empty() {
+            return Err(invalid.into());
+        }
+        plan.ok_or(invalid)?.approved = Some(true);
+    } else if plan.is_some() && d.answer.as_deref() == Some(APPROVE) {
+        return Err(invalid.into());
     }
+    Ok(())
 }

@@ -241,56 +241,8 @@ fn ask_after(
     link_next(list, &from, question, next, now).map_err(|e| e.code.to_owned())
 }
 
-pub fn answer(
-    list: &mut TaskList,
-    id: u32,
-    revision: u64,
-    text: &str,
-    close: bool,
-    now: u64,
-) -> Result<Task, String> {
-    let stale =
-        "This question has changed or was already answered. Check Tasks for the latest question.";
-    let index = lookup(list, id).map_err(|_| stale)?;
-    let mut task = list.tasks[index].clone();
-    if !task.pending() || task.revision != revision {
-        return Err(stale.into());
-    }
-    let d = task.decision.as_mut().ok_or(stale)?;
-    if close && !(d.confirm || d.next.is_some())
-        || !close && (text.trim().is_empty() || text.len() > 2048)
-    {
-        return Err("Enter an answer of up to 2048 bytes.".into());
-    }
-    d.closed = close;
-    d.answer = Some(match close {
-        true if d.next.is_some() => NO_FOLLOW_UP.into(),
-        true => "Yes, close it".into(),
-        false => text.trim().into(),
-    });
-    // A picked step turns this question into the task for exactly that work.
-    let picked = d
-        .answer
-        .clone()
-        .filter(|a| d.choices.contains(a) && a != NO_FOLLOW_UP);
-    if let (Some(from), Some(step)) = (d.next, picked) {
-        task.done_means = Some(format!("Follow-up to #{from}: {step}"));
-        task.title = step;
-    }
-    flow::answered(&mut task);
-    task.status = if close {
-        Status::Done
-    } else {
-        idle::answered(task.decision.as_ref())
-    };
-    task.set_by = SetBy::Person;
-    task.revision = task.revision.checked_add(1).ok_or(stale)?;
-    task.person_revision = task.person_revision.saturating_add(1);
-    task.updated_at = now;
-    store::replace(list, index, task)
-        .map(|u| u.task)
-        .map_err(|e| e.to_string())
-}
+mod response;
+pub use response::*;
 
 #[cfg(test)]
 mod tests {

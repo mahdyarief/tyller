@@ -85,6 +85,9 @@ pub trait Journal: Send {
     fn accepted_turn(&self, _: &str, _: u64, _: Message<'_>) -> Result<Option<String>, String> {
         Ok(None)
     }
+    fn comment_turn(&self, _: &Context, _: &TaskComment) -> Result<Option<String>, String> {
+        Err(ERROR.into())
+    }
     /// Sync before returning. Reject a reused request key with a different payload.
     fn submit(
         &mut self,
@@ -261,15 +264,10 @@ impl Journal for Handle {
         generation: u64,
         message: Message<'_>,
     ) -> Result<Option<String>, String> {
-        let digest = media::digest(generation, message.text, message.images)?;
-        media::check_owner(message.caller, message.images)?;
-        Ok(self
-            .lock()?
-            .index
-            .requests
-            .get(request)
-            .filter(|(old, _, _)| *old == digest)
-            .map(|(_, turn, _)| turn.clone()))
+        self.lock()?.accepted_turn(request, generation, message)
+    }
+    fn comment_turn(&self, c: &Context, ask: &TaskComment) -> Result<Option<String>, String> {
+        self.lock()?.comment_turn(c, ask)
     }
     fn choices(&self) -> Result<Choices, String> {
         Ok(self.lock()?.index.choices.clone())

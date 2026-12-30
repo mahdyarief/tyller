@@ -373,15 +373,18 @@ fn the_owner_approves_exactly_this_plan() {
     let mut other = plan();
     other["goal"] = json!("Export as XLSX");
     let asked = ask(&mut list, json!({"plan":other}));
-    answer(
+    let before = list.clone();
+    assert!(answer(
         &mut list,
         1,
         asked.revision,
-        "Start with this plan",
+        " Start with this plan ",
         false,
-        4,
+        4
     )
-    .unwrap();
+    .is_err());
+    assert_eq!(list, before);
+    approve_plan(&mut list, 1, asked.revision, 4).unwrap();
     assert_eq!(line(&list), "Plan+ Execute* Review Test");
     start(&list).unwrap();
     // The same plan is not asked twice, another one is.
@@ -521,15 +524,7 @@ fn approval_survives_loading_a_pending_plan_from_an_older_build() {
     let path = dir.path().join("list.json");
     std::fs::write(&path, saved.to_string()).unwrap();
     let mut loaded = load(&path).unwrap();
-    let task = answer(
-        &mut loaded,
-        1,
-        list.tasks[0].revision,
-        "Start with this plan",
-        false,
-        9,
-    )
-    .unwrap();
+    let task = approve_plan(&mut loaded, 1, list.tasks[0].revision, 9).unwrap();
     assert_eq!(task.flow.unwrap().plan.unwrap().approved, Some(true));
 }
 

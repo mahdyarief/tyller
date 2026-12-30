@@ -602,6 +602,7 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
 
 pub(super) fn policy(dir: &std::path::Path) -> context::Policy {
     context::Policy {
+        full: dir.join("full").exists(),
         mcp: dir.join("mcp").exists(),
         ..Default::default()
     }
@@ -764,6 +765,14 @@ fn request_tracking_recovers_the_receipt_after_the_list_write() {
         assert_eq!(
             receipts(&page),
             [serde_json::json!({"auto":true,"task":id}).to_string()]
+        );
+        let actual = page.records.iter().find(|record| {
+            matches!(&record.item, ChatItem::EffectEnded { operation, .. } if operation == "track_turn")
+        }).unwrap();
+        assert_eq!(actual.turn.as_ref(), Some(&turn));
+        assert_eq!(
+            serde_json::json!({"source":actual.source,"item":actual.item}),
+            contract()["tracking"]
         );
         assert_eq!(tasks(&c).len(), 1);
     }
