@@ -141,7 +141,9 @@ export function createAppFolders(app: AppPlaces) {
     activateAgent: (notification) => {
       if (notification.tabId != null)
         activateAgent(notification.tabId, notification.leafId);
-      const row = summary?.value?.work?.find(({ id }) => id === notification.id);
+      const row = summary?.value?.work?.find(
+        ({ id, at }) => id === notification.id && at === notification.at,
+      );
       if (row) workNotices.open?.(row);
     },
     work: () => workView(app),

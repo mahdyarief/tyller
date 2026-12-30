@@ -198,11 +198,13 @@ export default function TaskBoard(props: {
       minute(),
     ),
   );
+  const obscured = (id: ColumnId) => narrow() && column() !== id;
   const covered = createMemo(() => {
-    const visible = narrow() ? [column()] : COLUMNS.map(({ id }) => id);
-    const cards = visible.flatMap((id) =>
-      columns()[id].slice(0, limits()[id] ?? (listView(id).limit || PAGE)),
-    );
+    const cards = COLUMNS.flatMap(({ id }) => {
+      if (obscured(id)) return [];
+      const limit = limits()[id] ?? (listView(id).limit || PAGE);
+      return columns()[id].slice(0, limit);
+    });
     return new Set(
       cards.map(({ space, task }) => `${space.spaceId}:${task.id}`),
     );
@@ -472,6 +474,8 @@ export default function TaskBoard(props: {
                   current={column() === item.id}
                   showSpace={shown().length > 1}
                   opening={opening()?.key}
+                  onVisible={view.onVisible}
+                  obscured={!!dialog() || adding() || obscured(item.id)}
                   outdated={outdated}
                   now={now()}
                   minute={minute()}

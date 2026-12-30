@@ -1,54 +1,206 @@
 import { reportError } from "@/app/close";
-import { commands, type WorkFocus, type WorkNotice } from "@/core/commands";
-import { createWorkAlerts } from "@/features/agents/workAlerts";
+import { commands, type WorkNotice } from "@/core/commands";
+import {
+  createWorkAlerts,
+  type WorkDecisionFocus,
+  type WorkView,
+} from "@/features/agents/workAlerts";
 import { workNotices } from "@/features/agents/workNotices";
 import { isCoordinator } from "@/features/orchestration/coordinatorTab";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+} from "solid-js";
 import type { AppPlaces } from "./appPlaces";
 import type { AppTabs } from "./appTabs";
 
-/** The tasks and the Coordinator chat this window has on screen. */
-export function workView(app: AppPlaces): WorkFocus | undefined {
+/** A Board may show decisions from multiple Spaces, but never a whole task list. */
+export function workView(app: AppPlaces): WorkView | undefined {
+  if (app.board()) {
+    const spaceId = app.meta()?.id;
+    if (!spaceId) return;
+    return {
+      spaceId,
+      chat: false,
+      tasks: false,
+      decisions: visibleDecisions(app),
+    };
+  }
   const spaceId = app.agentsContext()?.spaceId;
   if (!spaceId) return;
-  const board = app.board();
-  if (board) return { spaceId: board.spaceId ?? spaceId, chat: false, tasks: true };
-  const panel = app.panelKind();
-  const chat = isCoordinator(app.active() ?? undefined) && !(panel && app.drawerMode());
-  return { spaceId, chat, tasks: panel === "agents" };
+  const chat = isCoordinator(app.active() ?? undefined) && !app.panelCovers();
+  const panel = app.panelKind() === "agents";
+  return {
+    spaceId,
+    chat,
+    tasks: panel && !app.openRun(),
+    ...(panel && { decisions: visibleDecisions(app) }),
+  };
+}
+
+function shownCards(app: AppPlaces) {
+  if (app.board()) return app.visibleDecisions();
+  const space = app.agentsContext();
+  const rows = app.panelRows();
+  if (!rows || !space || space.key !== rows.key) return [];
+  const tasks = app.workerSnapshot()?.catalog[0]()?.tasks ?? [];
+  return tasks
+    .filter((task) => rows.ids.has(task.id) && task.status === "needs_you")
+    .map((task) => ({ space, task }));
+}
+
+function visibleDecisions(app: AppPlaces): WorkDecisionFocus[] {
+  const decisions: WorkDecisionFocus[] = [];
+  for (const { space, task } of shownCards(app)) {
+    const { spaceId, activationEpoch } = space;
+    const { id, revision, decision } = task;
+    if (
+      !spaceId ||
+      !Number.isSafeInteger(activationEpoch) ||
+      !Number.isSafeInteger(id) ||
+      !Number.isSafeInteger(revision)
+    )
+      continue;
+    const item: WorkDecisionFocus = {
+      spaceId,
+      activationEpoch,
+      task: id,
+      revision,
+    };
+    if (decision && !decision.answer && !decision.closed) {
+      if (!Number.isSafeInteger(decision.revision)) continue;
+      item.questionRevision = decision.revision;
+    }
+    decisions.push(item);
+  }
+  return decisions.sort(
+    (a, b) => a.spaceId.localeCompare(b.spaceId) || a.task - b.task,
+  );
+}
+
+/** Keep only the clicked destination. A read receipt can change during the switch. */
+function targetOf(row: WorkNotice) {
+  const { id, spaceId, activationEpoch, task, revision, at, kind, group } = row;
+  return {
+    id,
+    spaceId,
+    activationEpoch,
+    task,
+    revision,
+    at,
+    kind,
+    group,
+    question: row.question?.revision,
+  };
+}
+
+type NoticeTarget = ReturnType<typeof targetOf>;
+
+function sameNotice(row: NoticeTarget, next: WorkNotice) {
+  return (
+    row.id === next.id &&
+    row.spaceId === next.spaceId &&
+    row.activationEpoch === next.activationEpoch &&
+    row.task === next.task &&
+    row.revision === next.revision &&
+    row.question === next.question?.revision &&
+    row.at === next.at &&
+    row.kind === next.kind &&
+    row.group === next.group
+  );
 }
 
 /** Opens a row of the bell in its Space, and tells a paired page what is new. */
 export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
   const { agentsContext, meta, space, workspace, remote, summary } = app;
-  const [wanted, want] = createSignal<WorkNotice>();
-  const open = (row: WorkNotice) => {
-    want(row);
-    // A Space that never comes up must not open its task much later.
-    setTimeout(() => want((now) => (now === row ? undefined : now)), 10_000);
+  type Target = { row: NoticeTarget; key: string; from?: string };
+  const [wanted, want] = createSignal<Target>();
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  let deferred: ReturnType<typeof setTimeout> | undefined;
+  let reached = false;
+  let disposed = false;
+  function clearTimers() {
+    clearTimeout(expiry);
+    clearTimeout(deferred);
+    deferred = undefined;
+  }
+  function cancel() {
+    clearTimers();
+    reached = false;
+    want(undefined);
+  }
+  // A notification id survives new questions and even new activations.
+  function destination(row: NoticeTarget) {
+    const target = workspace()?.spaces.find((each) => each.id === row.spaceId);
+    if (!target || !summary?.value?.work?.some((next) => sameNotice(row, next)))
+      return;
+    const context = app.spaceContext(target);
+    if (!context?.enabled || context.activationEpoch !== row.activationEpoch)
+      return;
+    const otherWindow =
+      !remote &&
+      target.view?.startsWith("space-") &&
+      target.view !== app.windowLabel;
+    return { key: context.key, otherWindow };
+  }
+  const open = (notice: WorkNotice) => {
+    if (disposed) return;
+    cancel();
+    const row = targetOf(notice);
+    const target = destination(row);
+    if (!target) return;
     const { spaceId } = row;
-    if (meta()?.id === spaceId) return;
-    const target = workspace()?.spaces.find((each) => each.id === spaceId);
-    if (remote) app.switchRemoteSpace(spaceId);
-    else if (target?.view?.startsWith("space-"))
+    const from = meta()?.id;
+    if (target.otherWindow) {
       void commands.openSpaceWindow(spaceId).catch(reportError);
+      return;
+    }
+    want({ row, key: target.key, from });
+    expiry = setTimeout(cancel, 10_000);
+    if (from === spaceId) return;
+    if (remote) app.switchRemoteSpace(spaceId);
     else app.act({ kind: "switchSpace", spaceId });
   };
+  function valid({ row, key }: Target) {
+    const place = destination(row);
+    return place?.key === key && !place.otherWindow;
+  }
+  const arrived = ({ row, key }: Target) =>
+    meta()?.id === row.spaceId && agentsContext()?.key === key && !!space();
   createEffect(
     () => {
-      const row = wanted();
-      return row && agentsContext()?.spaceId === row.spaceId && space()
-        ? row
-        : undefined;
+      const target = wanted();
+      if (!target) return;
+      const { row, from } = target;
+      const current = meta()?.id;
+      if (!valid(target) || (current !== from && current !== row.spaceId))
+        return null;
+      return { target, here: current === row.spaceId, ready: arrived(target) };
     },
-    (row) => {
-      if (!row) return;
-      // The tabs of the Space before may still be there in this turn.
-      setTimeout(() => {
-        if (wanted() !== row || !space()) return;
-        want(undefined);
+    (state) => {
+      if (state === null) return cancel();
+      if (!state) return;
+      const { target, here, ready } = state;
+      // A Space can appear before its tabs. Leaving it cancels the click too.
+      if (reached && !here) return cancel();
+      reached = here;
+      if (!ready && deferred !== undefined) return cancel();
+      if (!ready || deferred !== undefined) return;
+      // Let the previous Space's panel close before opening the new one.
+      deferred = setTimeout(() => {
+        if (disposed || wanted() !== target) return;
+        const { row, key } = target;
+        cancel();
+        if (!arrived(target) || !valid(target)) return;
+        if (app.board()) {
+          app.boardView.returning = true;
+          app.setBoard(undefined);
+        }
         if (row.task == null) openChat();
-        else app.openChatTask(row.task);
+        else app.openChatTask(row.task, key);
       });
     },
   );
@@ -58,16 +210,36 @@ export function createAppWorkNotices(app: AppTabs, openChat: () => void) {
     const pane = view?.panes?.find((each) => each.tabId === tabId)?.pane;
     return view?.spaces.find((each) => each.id === pane?.spaceId)?.name;
   };
+  onCleanup(() => {
+    disposed = true;
+    clearTimers();
+    if (workNotices.open !== open) return;
+    workNotices.open = undefined;
+    workNotices.spaceOf = undefined;
+  });
   if (!remote) return;
   const view = createMemo(() => workView(app));
+  const enabled = () =>
+    !summary?.value?.workOff &&
+    app.remotePrefs?.value?.agentNotifications !== false;
   const tell = createWorkAlerts(
     open,
-    () => app.remotePrefs?.value?.agentNotificationSound !== false,
+    () =>
+      !disposed &&
+      untrack(
+        () =>
+          enabled() && app.remotePrefs?.value?.agentNotificationSound !== false,
+      ),
   );
   createEffect(
-    () => summary?.value && { rows: summary.value.work ?? [], view: view() },
+    () =>
+      summary?.value && {
+        rows: summary.value.work ?? [],
+        view: view(),
+        enabled: enabled(),
+      },
     (now) => {
-      if (now) tell(now.rows, now.view);
+      if (now) tell(now.rows, now.view, now.enabled);
     },
   );
 }

@@ -39,12 +39,9 @@ import { KanbanIcon } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  type Accessor,
-  createSignal,
   For,
   Loading,
   lazy,
-  onCleanup,
   Show,
   untrack,
 } from "solid-js";
@@ -58,18 +55,6 @@ const UsagePanel = lazy(() => import("@/features/agents/usage/UsagePanel"));
 const RemoteDrawer = lazy(() => import("@/features/web-remote/panels"), {
   export: "RemoteDrawer",
 });
-
-const PANEL_COLUMN_QUERY = "(min-width: 1100px)";
-
-function usePanelColumn(): Accessor<boolean> {
-  if (typeof matchMedia !== "function") return () => false;
-  const list = matchMedia(PANEL_COLUMN_QUERY);
-  const [matches, setMatches] = createSignal(list.matches);
-  const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
-  list.addEventListener?.("change", onChange);
-  onCleanup(() => list.removeEventListener?.("change", onChange));
-  return matches;
-}
 
 export function App(props: AppProps) {
   // In this order: each part reads the ones above it, and effects run in turn.
@@ -159,13 +144,7 @@ export function App(props: AppProps) {
     () => panelKind() === "usage",
   );
   const AppStatusBar = createAppStatusBar(app, usage);
-  const panelColumn = usePanelColumn();
-  const panelOpen = () =>
-    panelKind() === "agents"
-      ? !!agentsContext()
-      : panelKind() === "usage" && !!panelContext();
-  /** The open panel lies over the terminal and what is below it. */
-  const panelCovers = () => panelOpen() && (drawerMode() || !panelColumn());
+  const { panelColumn, panelOpen, panelCovers } = app;
   // One bar that moves with its state: below the terminal, or at the foot of
   // a panel that would cover it there.
   const barPlace = () => (panelCovers() ? panelBarSlot() : undefined) ?? barSlot();
@@ -215,8 +194,13 @@ export function App(props: AppProps) {
     </Show>
   );
   const { openChat, focusRequest } = createCoordinatorTab(app, panelCovers);
-  const workerView = (current: NonNullable<ReturnType<typeof panelContext>>, chat = false, focused = () => 0) => (
-    <div class="agents-ui contents">
+  const workerView = (
+    current: NonNullable<ReturnType<typeof panelContext>>,
+    chat = false,
+    focused = () => 0,
+    panel?: (element: HTMLDivElement) => void,
+  ) => (
+    <div ref={panel} class="agents-ui contents">
       <Loading>
         <WorkerPanel
           snapshot={chat ? undefined : app.workerSnapshot()}
@@ -279,7 +263,13 @@ export function App(props: AppProps) {
         {(_key: string) => {
           const current = panelContext();
           if (!current) return null;
-          if (kind === "agents") return workerView(current);
+          if (kind === "agents") {
+            let panel!: HTMLDivElement;
+            app.observePanel(() => panel, current.key);
+            return workerView(current, false, undefined, (element) => {
+              panel = element;
+            });
+          }
           const spaceId = meta()?.id;
           if (!spaceId) return null;
           return (
