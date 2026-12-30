@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { ClampedText } from "../ClampedText";
 import { TaskPhases } from "../TaskFlow";
 import { TaskItemRow } from "../TaskItemRow";
 import type { TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
@@ -445,4 +446,27 @@ it("updates current evidence in an open row without duplicating the phase or los
     "Combined · Failed (1/4)",
   );
   expect(document.activeElement).toBe(trigger);
+});
+
+it("measures a changed preview again after collapsing an expanded result", () => {
+  const [text, update] = createSignal(
+    "First line\nSecond line\nThird line\nFourth line",
+  );
+  const height = vi
+    .spyOn(Element.prototype, "scrollHeight", "get")
+    .mockReturnValue(200);
+  try {
+    const view = render(() => <ClampedText text={text()} />);
+    fireEvent.click(view.getByRole("button", { name: "Show more" }));
+    flush();
+    height.mockReturnValue(0);
+    update("Short result");
+    flush();
+    fireEvent.click(view.getByRole("button", { name: "Show less" }));
+    flush();
+    expect(view.getByText("Short result")).toBeTruthy();
+    expect(view.queryByRole("button")).toBeNull();
+  } finally {
+    height.mockRestore();
+  }
 });
