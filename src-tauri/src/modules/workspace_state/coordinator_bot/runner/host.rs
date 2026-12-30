@@ -28,6 +28,9 @@ pub(super) trait Host: Send + Sync {
     fn terminal(&self, _: &Context) -> bool {
         false
     }
+    fn wait_access(&self, c: &Context, engine: ChatEngine, _action: &ChatAction) -> bool {
+        self.terminal(c) || self.policy(c, engine).is_ok_and(|p| !p.full)
+    }
     fn available(&self, engine: ChatEngine) -> bool;
     fn catalog(&self) -> Vec<ChatEngine>;
     fn bridge_available(&self) -> bool {

@@ -588,6 +588,31 @@ mod with_gh {
     }
 
     #[test]
+    fn an_explicit_read_resolves_multiple_remotes_for_subsequent_local_capability() {
+        let folder = TestRepo::new();
+        let root = folder.root.to_str().unwrap();
+        folder.git(&["remote", "add", "origin", "git@github.com:team/fork.git"]);
+        folder.git(&["remote", "add", "upstream", "git@github.com:team/app.git"]);
+        let fake =
+            Fake::new("cat view").answer("view", &json!({"url":"https://github.com/team/app"}));
+        let capability = || fake.github.task_capability(&folder.registry, root);
+        assert_eq!(capability(), (None, true));
+        assert!(fake.asked().is_empty());
+        fake.github
+            .repository(&folder.registry, root, &WorkspaceEnv::Local)
+            .unwrap();
+        assert_eq!(capability(), (Some("github.com/team/app".into()), true));
+        folder.git(&[
+            "remote",
+            "set-url",
+            "upstream",
+            "git@github.com:team/other.git",
+        ]);
+        assert_eq!(capability(), (None, true));
+        assert_eq!(fake.asked().len(), 1);
+    }
+
+    #[test]
     fn a_folder_asks_gh_once_until_its_remotes_change() {
         let folder = TestRepo::new();
         let fake = Fake::new("cat view").answer(

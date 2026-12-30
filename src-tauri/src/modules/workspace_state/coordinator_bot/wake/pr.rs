@@ -144,7 +144,10 @@ impl Pulls {
                     link == format!("#{number}")
                         || link.eq_ignore_ascii_case(&format!("https://{old}/pull/{number}"))
                 }
-                _ => r.link == link,
+                (Some(here), None) => r
+                    .link
+                    .eq_ignore_ascii_case(&format!("https://{here}/pull/{number}")),
+                (None, None) => r.link == link,
             }
         });
         let old = index.map(|i| &rows[i]);

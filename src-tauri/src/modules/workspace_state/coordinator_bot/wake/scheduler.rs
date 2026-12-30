@@ -164,10 +164,9 @@ pub(in super::super::super) fn wait_pull(
     c: Context,
     ask: WaitTask,
 ) -> Result<ChatReply, String> {
-    waits::validate_pull(app, &c.space.root, &ask)?;
     let origin = waits::Origin {
         via_mcp: false,
-        repository: Some(waits::repository(app, &c.space.root)?),
+        repository: Some(waits::validate_pull(app, &c.space.root, &ask)?),
     };
     change(app, c, |w, host, c| {
         w.edit_wait(

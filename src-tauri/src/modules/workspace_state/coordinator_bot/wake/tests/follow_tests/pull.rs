@@ -334,3 +334,23 @@ fn explicit_refresh_does_not_consume_a_matching_human_reminder() {
     assert!(w.remind(&*app.host, at + 60).unwrap());
 }
 mod integration;
+
+#[test]
+fn failed_verification_cannot_relabel_a_legacy_short_head_with_a_new_repository() {
+    let (_dir, c, mut w, h) = setup(false);
+    w.wake.pulls = serde_json::from_value(json!({
+        "5":{"link":"#12","seen":{"number":12,"state":"merged","head":"old","checks":null},"at":12}
+    }))
+    .unwrap();
+    let app = reader(w, h);
+    app.source.states.lock().unwrap().clear();
+    let ask = PullAsk {
+        task: 5,
+        link: "#12".into(),
+    };
+    let answer = pr::check(&app, &c, &ask, 1).unwrap();
+    let mut w = app.slot.lock().unwrap();
+    answer.apply(&app, &mut w, &c).unwrap();
+    assert!(w.wake.pulls.status().is_empty());
+    assert!(w.wake.pulls.reads()[0].last_success.is_none());
+}

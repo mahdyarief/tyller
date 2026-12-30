@@ -57,6 +57,10 @@ impl Host for AppHandle {
     fn terminal(&self, c: &Context) -> bool {
         access::terminal(self, c)
     }
+    // A passive wait does not depend on a model being installed.
+    fn wait_access(&self, c: &Context, _: ChatEngine, action: &ChatAction) -> bool {
+        access::check(self, c, action).is_ok()
+    }
     fn installed(&self, c: &Context, engine: ChatEngine) -> bool {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         if access::full(c) {

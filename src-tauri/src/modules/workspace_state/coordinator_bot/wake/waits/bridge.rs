@@ -17,8 +17,7 @@ pub(in super::super::super::super) fn dispatch(
     };
     let repository = match &edit {
         Edit::Set(ask) if ask.trigger == WaitTrigger::Pull => {
-            validate_pull(app, &key.space.root, ask)?;
-            Some(repository(app, &key.space.root)?)
+            Some(validate_pull(app, &key.space.root, ask)?)
         }
         _ => None,
     };

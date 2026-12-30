@@ -19,7 +19,9 @@ pub(in super::super::super) fn describe(
     if !app.current(c, &ChatAction::Snapshot {}) {
         return Err(STALE.into());
     }
-    wake.can_read_pull = Some(available && readable(app, c));
+    let permitted = readable(app, c);
+    wake.can_wait = Some(permitted && wake.can_wait == Some(true));
+    wake.can_read_pull = Some(available && permitted);
     restrict(
         repo.as_deref(),
         wake.pull_reads.as_mut(),

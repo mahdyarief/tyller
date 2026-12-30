@@ -130,7 +130,7 @@ pub(super) fn allowed(host: &dyn Host, c: &Context, engine: ChatEngine) -> bool 
         task: 1,
         request: "check".into(),
     });
-    host.current(c, &action) && (host.terminal(c) || host.policy(c, engine).is_ok_and(|p| !p.full))
+    host.current(c, &action) && host.wait_access(c, engine, &action)
 }
 
 impl Entry {
@@ -299,14 +299,21 @@ impl Writer {
     }
 }
 
-pub(super) fn validate_pull(app: &AppHandle, folder: &str, ask: &WaitTask) -> Result<(), String> {
+pub(super) fn validate_pull(
+    app: &AppHandle,
+    folder: &str,
+    ask: &WaitTask,
+) -> Result<String, String> {
+    let before = repository(app, folder)?;
     let link = ask.link.as_deref().ok_or(STALE)?;
     let (repo, ready) = super::capability(app, folder);
     let repo = repo.filter(|_| ready).ok_or("github_unavailable")?;
     let number = crate::modules::github::checks::number(link).ok_or(STALE)?;
-    if link.starts_with('#') || link.eq_ignore_ascii_case(&format!("https://{repo}/pull/{number}"))
+    if (link.starts_with('#')
+        || link.eq_ignore_ascii_case(&format!("https://{repo}/pull/{number}")))
+        && repository(app, folder)? == before
     {
-        return Ok(());
+        return Ok(before);
     }
     Err(STALE.into())
 }
