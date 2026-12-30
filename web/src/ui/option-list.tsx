@@ -11,7 +11,7 @@ const ROW =
 const FIRST =
   "bg-foreground/8 font-semibold before:bg-primary before:text-primary-foreground hover:bg-foreground/12 active:bg-foreground/20 dark:hover:bg-foreground/12 dark:active:bg-foreground/20";
 
-/** Numbered answers to a question: as wide as its place, every row as high as the highest. */
+/** Numbered answers to a question: as wide as its place. A row grows only for its own text. */
 export function OptionList(props: {
   label: string;
   options: Option[];
@@ -26,7 +26,7 @@ export function OptionList(props: {
       role="group"
       aria-label={props.label}
       class={cn(
-        "grid w-full min-w-0 auto-rows-fr gap-y-0! overflow-hidden rounded-md border border-border font-[system-ui,sans-serif]",
+        "grid w-full min-w-0 gap-y-0! overflow-hidden rounded-md border border-border font-[system-ui,sans-serif]",
         props.class,
       )}
     >

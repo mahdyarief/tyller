@@ -15,6 +15,9 @@ it("numbers every option, names it without the number and reports which one was 
   expect([first.dataset.number, second.dataset.number]).toEqual(["1", "2"]);
   expect(view.getByRole("button", { name: "Continue Recommended" })).toBe(first);
   expect(view.getAllByText("Recommended")).toHaveLength(1);
+  // One long answer must not stretch the others. The heights are measured in Chrome.
+  expect(first.parentElement!.className).not.toContain("auto-rows");
+  for (const row of [first, second]) expect(row.className).toMatch(/\bmin-h-9\b.*pointer-coarse:min-h-11/);
   fireEvent.click(view.getByRole("button", { name: "Cancel" }));
   expect(pick.mock.calls).toEqual([[1]]);
 });
