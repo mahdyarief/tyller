@@ -10,7 +10,7 @@ Follow [the UI conventions](TYLLER.md#ui-conventions) and [code standards](docs/
 2. Put the agent, provider, model, relevant Space and time next. Keep these readable when controls appear. Use tabular figures for counts and changing times.
 3. Keep one clear next action. Put history, paths, logs and additional management commands behind named controls. Preserve all routes to inspect evidence and recover from errors.
 
-Use the existing UI face for prose. The app bundles Inter Variable and JetBrains Mono in [fonts.css](web/src/app/styles/fonts.css). Use the local sans-serif stack for cards and decisions, and monospace for commands, paths and commit IDs. The shell's `--font-sans` currently resolves to JetBrains Mono. Keep [terminal font selection](web/src/features/theme/resolveTerminalFont.ts) independent. Respect the user's zoom, terminal metrics and theme. Avoid extra font loads.
+Use the existing UI face for prose. The app bundles Inter Variable and JetBrains Mono in [fonts.css](web/src/app/styles/fonts.css). Board and task cards prefer Lato with local sans-serif fallbacks. Use monospace for commands, paths and commit IDs. The shell's `--font-sans` currently resolves to JetBrains Mono. Keep [terminal font selection](web/src/features/theme/resolveTerminalFont.ts) independent. Respect the user's zoom, terminal metrics and theme. Avoid extra font loads.
 
 | Role | Target at normal scale | Treatment |
 | --- | --- | --- |
@@ -34,7 +34,8 @@ Start with 4 px between related lines, 8 px between controls or columns and 12�
 | Focus line | `border-koma-accent` / `--sidebar-ring` | #147442 | #8BDBA1 |
 | Failed check or exhausted quota | `text-destructive` / `--destructive` | #C0392F | #E35D5D |
 
-- Identify a phase by name and current step. Reserve success language for current passing evidence. Give an active decision a short attention mark and its question. Leave an empty queue neutral.
+- Mark the current step by name and `aria-current="step"`. [TaskSteps](web/src/features/orchestration/TaskFlow.tsx) mixes 70% `--terminal-ansi-blue` with foreground over the muted surface. Use the same step treatment across Board, Tasks and Coordinator.
+- Give an active decision a short attention mark and its question. [Board](web/src/features/orchestration/board/board.css) mixes 62% `--terminal-ansi-yellow` with foreground. [Task controls](web/src/features/orchestration/panel-controls.css) use the amber palette. Leave an empty queue neutral.
 - Pair color with words, weight, a line or a distinct icon. Check each foreground against the surface it actually touches, including hover and selection. Aim for 4.5:1 for ordinary text and 3:1 for essential graphics and focus indicators in both themes.
 - Distinguish loading, empty, stale, denied and failed states. Keep the last reading and its age when available. Say what failed, what remains available and whether retry is possible. A missing reading cannot establish zero usage or success.
 
@@ -51,13 +52,15 @@ Use [shared Solid and Kobalte controls](web/src/ui/) such as `Button`, `IconButt
 
 ### Board
 
-[TaskBoard](web/src/features/orchestration/board/TaskBoard.tsx) and [BoardColumn](web/src/features/orchestration/board/BoardColumn.tsx) share a compact header with the Space scope, counts, freshness, Add task, Refresh and Close. Group import, export and cleanup in a secondary menu. Show a single Space once. Keep Backlog, Working, Needs you and Done in order.
+[TaskBoard](web/src/features/orchestration/board/TaskBoard.tsx) and [BoardColumn](web/src/features/orchestration/board/BoardColumn.tsx) share a compact header with the Space scope, counts, freshness, Add task, Refresh and Close. Keep Add task visible where permitted. Put Export or import and Clean up under [More actions](web/src/features/orchestration/board/BoardMenus.tsx) according to permissions. Show a single Space once. Keep Backlog, Working, Needs you and Done in order.
 
-Show the phase on Working cards. Avoid repeating Running on every card. Keep a wait or failure explicit. On a phone, underline and emphasize the selected column. Show pending decisions in other tabs without moving the person. Place backlog suggestions after active work and suppress repeats using both Space and task identity.
+Show the phase on Working cards. Avoid repeating Running on every card. Keep a wait or failure explicit. On a phone, underline and emphasize the selected column. Show pending decisions in other tabs without moving the person. Place suggestions after the visible cards. Match cards by Space and task ID before picking suggestions. Keep the complete ranking for [dismissals](web/src/features/orchestration/taskSuggestions.ts) across column changes. A new task revision, reason or question can make a suggestion relevant again.
+
+Use “Review options” for an unanswered decision and “Review request” for other requests. Both open the task. A live Board reply can omit the plan and summary. Keep the title and the known question or blocker visible, with the full task accessible from the card.
 
 ### Decisions and Coordinator
 
-In [QuestionChoices](web/src/features/orchestration/QuestionChoices.tsx) and [CoordinatorChat](web/src/features/orchestration/CoordinatorChat.tsx), lead with the question and its known impact. Keep the plan and checks reachable before a response. Show all active options. Move Recommended below a long option when it would squeeze the text. Keep revision, free input, attachments and retry where supported. Preserve drafts through errors and prevent duplicate submission while pending.
+In [QuestionChoices](web/src/features/orchestration/QuestionChoices.tsx) and [CoordinatorChat](web/src/features/orchestration/CoordinatorChat.tsx), lead with the question and its known impact. Use [View plan and checks](web/src/features/orchestration/coordinator-chat/OwnerQuestion.tsx) to inspect a proposed plan before a response. Show all active options. [OptionList](web/src/ui/option-list.tsx) moves Recommended to a separate line below 21 rem of available width or for labels longer than 36 characters. Keep revision, free input, attachments and retry where supported. Preserve drafts through errors and prevent duplicate submission while pending.
 
 For example, “Include archived rows?” followed by “This changes which records appear in the export” makes the scope clear. “Approve” alone leaves the effect unclear. Opening the options must never grant approval. In the conversation, summarize routine technical updates and keep their details accessible. Keep unresolved questions visible.
 
@@ -65,13 +68,19 @@ For example, “Include archived rows?” followed by “This changes which reco
 
 Keep lifecycle, verification and cleanup separate in [TaskFlow](web/src/features/orchestration/TaskFlow.tsx), [TaskDetail](web/src/features/orchestration/TaskDetail.tsx) and [worktreeCard](web/src/features/orchestration/worktreeCard.ts). Show the result first, then review and test evidence for the relevant revision or combined result. Preserve failures, missing or stale checks and explicit policy exceptions. Display counts only when supplied. Keep history, paths and the reason for retention available.
 
-For a completed task with no checks and a retained worktree, use separate labels such as “Done”, “Not checked” and “Worktree retained”. Avoid “Verified” based on Done alone. If another task blocks cleanup, identify it explicitly.
+[TaskEvidence](web/src/features/orchestration/TaskEvidence.tsx) also works without phases. Keep the policy, review and tests distinct. Show “Untested” or “Not applicable” for those explicit outcomes. Use “Not checked” when no result is available. A host verdict without counts on a regular Board task may read “Tests passed” in neutral text. Reserve emerald emphasis for a nonzero passing count with no contrary review. Combined results require a passing review for that emphasis. A current failure takes precedence over a previous passing summary, including inside View evidence.
+
+Use “Last known result” when a Board reply is no longer fresh. Reserve “Previous tests no longer current” and “Previous review no longer current” for observed removal of combined evidence from the same task in the same Space. Never carry those labels to a different task with a matching number.
+
+For a completed task with no checks and a retained worktree, use separate labels such as “Done”, “Not checked” and “Worktree retained”. [TaskCheckout](web/src/features/orchestration/TaskCheckout.tsx) identifies the owning task. Describe cleanup history in the past tense. If another task blocks cleanup, identify it explicitly.
 
 ### Terminal
 
-Keep the sidebar, main tabs, card tabs, split proportions and configured `--pane-radius`. [AppPanes](web/src/app/AppPanes.tsx) shares [tab names](web/src/features/tabs/groupStrip.ts) across the cards of one main tab. Preserve manual names exactly, even when identical. For automatic duplicates prefer a short parent folder or shell executable, then a stable number. For example, use `api/src` and `ui/src`, or `home #7` and `home #9`. Never expand an automatic label into a full path or command line. Keep private context out of the label and its tooltip. Keep generated suffixes out of rename input.
+Keep the sidebar, main tabs, card tabs, split proportions and configured `--pane-radius`. [AppPanes](web/src/app/AppPanes.tsx) shares [tab names](web/src/features/tabs/groupStrip.ts) across the cards of one main tab. Preserve manual names exactly, even when identical. Agent-managed titles follow the agent. Distinguish automatic duplicates with short folder context or an explicit shell executable, for example `api/src` and `ui/src`. For remaining collisions, main tabs keep stable sequence numbers and card tabs use tab IDs such as `home #7` and `home #9`. Never expand an automatic label into a full path or command line. Keep private context out of the label and its tooltip. Keep generated suffixes out of rename input.
 
 [TabBar](web/src/features/tabs/TabBar.tsx) keeps an accessible name and selection per strip. [Pane styles](web/src/features/panes/panes.css) emphasize the current frame and selected title. Preserve focus and terminal geometry while badges, activity and titles change. Reuse the existing pane and canvas across focus changes.
+
+The card tab bar reserves 29 px on desktop and 45 px in phone layout, including the 1 px divider. Verify that 44 px phone controls remain reachable and compare terminal rows with the previous 29 px bar. Check the space beside Space and Coordinator when the main strip has less than 92 px available.
 
 ### Usage
 
@@ -87,4 +96,4 @@ Use the same revision and comparable sample state across the native desktop and 
 - [ ] Compare one Space and multiple Spaces, zero and active decisions, long titles and long choices. At 390 × 844, normal scale, one Space and Working selected, aim for the first active card near 145 CSS px from the viewport top. Measure its top edge at initial scroll. Treat this as a target, never a reason to clip text or hide errors.
 - [ ] Test pending response, retry, denied actions, stale and missing evidence, failed checks and a completed task with a retained worktree. Open the details using only the keyboard.
 - [ ] Split into three cards, give several terminals the same folder and rename two identically. Reorder, switch by keyboard, maximize and restore. Compare terminal rectangles, rows and columns across activity changes. Watch for extra redraws and loss of input focus.
-- [ ] Compare normal, near-limit, full and missing quota windows, including different windows on one account. Verify account labels, the permitted switch action and the read-only state.
+- [ ] Compare normal, near-limit, full and missing quota windows, including different windows on one account. Verify account labels, the permitted switch action and the read-only state. Check both sides of the 80% and 90% thresholds and a full window at 100%.
