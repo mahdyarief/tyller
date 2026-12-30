@@ -7,6 +7,7 @@ import { agentName } from "../AgentSelect";
 import { TONES } from "../TaskLines";
 import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
+import { noteOf } from "../waitingLabel";
 import type { OlderCards } from "./boardOlder";
 import {
   type BoardCard,
@@ -33,7 +34,7 @@ function Card(props: {
   const run = () => (task().run?.active ? task().run : undefined);
   const quiet = () => (task().attention === "quiet" ? run()?.quietSince : undefined);
   const label = () => cardLabel(task());
-  const note = () => (task().note === run()?.progress ? undefined : task().note);
+  const note = () => (task().note === run()?.progress ? undefined : noteOf(task()));
   const about = createUniqueId();
   const time = () => {
     if (props.opening) return "Opening…";

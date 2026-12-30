@@ -6,6 +6,8 @@
 //! panel asks how many of them are its own.
 use super::*;
 
+mod leaders;
+
 /// Orders publications; the workers lock is never held while publishing.
 static PUBLISH: Mutex<()> = Mutex::new(());
 
@@ -391,23 +393,25 @@ fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
         if active || watcher {
             host.watching = active;
         }
+        let found = leaders::look(app, &mut host, clock());
         let events = host.bot_events(s);
         let closing = host.tasks.sweep_ended(&s.model);
         drop(host);
         close_ended(app, s, closing)?;
-        Ok((synced.updates, active, start, synced.wake, events))
+        Ok((synced.updates, active, start, synced.wake, events, found))
     });
     if tasks::flush_tasks(state.inner()) {
         // The value below was made before this write.
         expire_at(app.clone(), clock());
     }
     links::look(app);
-    let Ok((updates, active, start, wake, events)) = synced else {
+    let Ok((updates, active, start, wake, events, found)) = synced else {
         return false;
     };
     for batch in events {
         batch.deliver(app);
     }
+    found.act(app);
     let stream = app.state::<StateStream>();
     if !updates.is_empty() {
         cleanup::schedule(app);

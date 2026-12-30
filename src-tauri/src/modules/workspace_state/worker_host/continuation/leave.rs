@@ -22,6 +22,10 @@ pub(in super::super) fn leave_run_bare(
         if s == "done" && run.report_state.as_deref() == Some("failed") {
             return "failed";
         }
+        // A follow-up replaces a worker that stopped without a result.
+        if s == "done" && run.report.is_none() && run.talk.news.passed() {
+            return "ended";
+        }
         if s == super::super::tasks::STOPPED_BY_PERSON {
             "stopped"
         } else {
@@ -81,7 +85,8 @@ pub(in super::super) fn leave_run_bare(
              start a worker for this part again or do it yourself.",
             run.name
         );
-        delegation::parts::tell(live, &leader, &format!("left/{run_id}"), &text);
+        let request = format!("left/{run_id}");
+        delegation::parts::tell(live, &leader, (run_id, &request), &text);
     }
     let Some(past) = Past::of(run_id, &run).filter(|p| p.coordinator.is_some()) else {
         return;

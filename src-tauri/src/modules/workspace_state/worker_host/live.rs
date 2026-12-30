@@ -94,6 +94,7 @@ impl Live {
     /// A call from the terminal ends the wait for a person's paste. While
     /// Tyller types, its own result decides.
     pub(super) fn called(&mut self) {
+        self.talk.news.works();
         if self.paste.is_some() && self.paste_state != Some("typing") {
             self.hand_over();
         }
@@ -187,7 +188,9 @@ impl Live {
     pub(super) fn look(&mut self, state: &PtyState) {
         if let Some(session) = state.session_handle(self.pty) {
             self.hands.typed_at = session.typed_at();
-            self.submitted(*session.submitted().borrow());
+            let sent = *session.submitted().borrow();
+            self.hands.sent_at = sent.0;
+            self.submitted(sent);
         }
     }
     /// Follow the bound tab by id; a rename or move never rebinds the run.

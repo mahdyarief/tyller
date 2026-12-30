@@ -10,6 +10,11 @@ export function awaitingReview(task: TaskItem) {
     task.note === "Reported, coordinator checks it";
 }
 
+/** The note of a task. A part is checked by the worker that split it off. */
+export function noteOf(task: TaskItem) {
+  return task.reportsTo && awaitingReview(task) ? `Reported, ${task.reportsTo} checks it` : task.note;
+}
+
 /** Work that a restart stopped. The Coordinator goes on with it, or its host asks the owner. */
 function goesOn(task: TaskItem) {
   return task.setBy === "tyller" &&

@@ -116,7 +116,7 @@ pub fn commands(reach: Reach<'_>, agent: &str) -> String {
          - Start a part: {start}. At most four workers are open in the Space and you are one of \
          them. If the owner has to approve it first, go on with your own part meanwhile.\n\
          - Wait: {wait}, again and again until every part has reported. Do not end your turn \
-         before.\n\
+         before. If it ends all the same, Tyller types their reports here as your next message.\n\
          - Check each result yourself. Good: {close}. Not good: {again}. No longer needed: \
          {drop}.\n\
          - Tyller refuses your done report while a part is open. In your report, name the parts \

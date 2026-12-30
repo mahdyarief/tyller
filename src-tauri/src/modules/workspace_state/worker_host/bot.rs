@@ -2,7 +2,8 @@ use super::super::coordinator_bot::grant::ReadTool;
 use super::*;
 
 pub(super) fn visible(run: &Live, owner: &Owner) -> bool {
-    matches!(owner,Owner::Bot(key,activation) if key.id==run.space && *activation==run.epoch)
+    (matches!(owner, Owner::Terminal(_))
+        || matches!(owner,Owner::Bot(key,activation) if key.id==run.space && *activation==run.epoch))
         && run.coordinator.as_ref() == Some(owner)
         && !run.hidden
         && !run.manual

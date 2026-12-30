@@ -79,16 +79,19 @@ fn type_brief_in_background(
         space,
         pty,
         text,
+        false,
         still,
         store,
-        |work| {
-            std::thread::Builder::new()
-                .name("tyller-type-brief".into())
-                .spawn(work)
-                .map(|_| ())
-        },
+        spawn_typing,
         panel_topic::sync,
     )
+}
+
+fn spawn_typing(work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("tyller-type-brief".into())
+        .spawn(work)
+        .map(|_| ())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -98,6 +101,8 @@ pub(super) fn type_brief_with_spawn<R: tauri::Runtime>(
     space: &str,
     pty: u32,
     text: String,
+    // It waits at its prompt after a turn, not at its start.
+    after_turn: bool,
     still: impl Fn(&AppHandle<R>) -> bool + Send + 'static,
     store: impl FnOnce(&AppHandle<R>, TypeBrief) + Send + 'static,
     spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
@@ -112,6 +117,7 @@ pub(super) fn type_brief_with_spawn<R: tauri::Runtime>(
     let sync_space = space.clone();
     let work = Box::new(move || {
         let result = match thread_app.state::<PtyState>().session_handle(pty) {
+            Some(session) if after_turn => session.type_message(&text, || still(&thread_app)),
             Some(session) => session.type_brief(&text, || still(&thread_app)),
             None => TypeBrief::Stopped,
         };
@@ -153,6 +159,43 @@ pub(super) fn type_worker_brief(
             };
         },
     )
+}
+
+/// Types what the parts of an idle worker reported as its next message.
+pub(super) fn type_wake(app: &AppHandle, wake: delegation::parts::wake::Typing) {
+    let delegation::parts::wake::Typing {
+        space,
+        run,
+        pty,
+        text,
+    } = wake;
+    let (still_run, store_run) = (run.clone(), run.clone());
+    let store = move |app: &AppHandle, result| {
+        if let Ok(mut host) = app.state::<Mutex<Workers>>().lock() {
+            host.woken(&store_run, pty, result);
+        }
+    };
+    let started = type_brief_with_spawn(
+        app,
+        &run,
+        &space,
+        pty,
+        text,
+        true,
+        move |app| {
+            let state = app.state::<Mutex<Workers>>();
+            let host = state.lock();
+            host.is_ok_and(|host| host.still_waking(&still_run, pty))
+        },
+        store,
+        spawn_typing,
+        panel_topic::sync,
+    );
+    if !started {
+        if let Ok(mut host) = app.state::<Mutex<Workers>>().lock() {
+            host.woken(&run, pty, TypeBrief::NotReady);
+        }
+    }
 }
 
 pub(super) fn type_coordinator_brief(app: &AppHandle, space: &str, pty: u32, text: String) -> bool {
