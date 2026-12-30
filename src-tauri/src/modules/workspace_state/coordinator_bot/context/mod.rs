@@ -369,6 +369,7 @@ mod tests {
                 "task_held",
                 "Open follow-ups",
                 "does not watch pull requests",
+                "task_wait",
             ] {
                 assert_eq!(text.contains(tool), tools, "{full} {tool}");
             }

@@ -34,6 +34,12 @@ Split a main tab into cards. Every card keeps its own row of tabs, so an agent, 
 
 Agents run in ordinary terminal tabs, and their state (working, waiting for you, done) shows on the tab and in the Agents panel. With orchestration on, one agent can act as coordinator: it proposes workers, and the panel lists tasks, questions and reports.
 
+In Coordinator, open **Checks** under the Space name on desktop or in `/app`. **Wait for change** reports the next task edit or the local deadline, whichever comes first. **Refresh** reads a linked pull request now through the host’s GitHub CLI. If the repository is unverified, use Refresh to identify it first. **Check once** reads a verified PR at the deadline. **Remind me** only reminds you.
+
+Choose a deadline, then check **Active waits** or cancel one entry. **Recent results** stays in this Space. A missed check resumes when Tyller reopens. Failed reads can retry after one minute and then five minutes. The last successful result stays marked out of date. These checks receive no GitHub events and never start an agent or change a PR.
+
+Save PR links on the task before asking an agent to finish it. Tyller checks all linked PRs in the Space repository again at completion. Green CI, a closed PR without a merge, or an unavailable result cannot confirm a merge. Other repositories are references. You can still close the task yourself.
+
 <img src="docs/images/agents.webp" width="900" alt="The Agents panel beside a coordinator terminal: one worker task waits for an answer to its question, one is in progress, and one has reported and waits for the coordinator" />
 
 ### Editor, Markdown and git

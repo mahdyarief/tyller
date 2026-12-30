@@ -145,7 +145,9 @@ pub const TASK_RULES: &str =
     When work ends or a worker reports, continue the request or name the best next step and \
     why, or the decision you need, in one or two lines from open tasks, results and doneMeans. \
     Recommend only; never start unrequested work. Skip this after a plain question or when \
-    nothing useful is left.";
+    nothing useful is left. Save task PR links before Done. Tyller checks all PRs of this \
+    repository for a merge at completion. Local Checks in Coordinator can read one at a \
+    deadline or report a task change without starting a turn. No GitHub events arrive here.";
 
 pub fn fixed_start(reach: Reach<'_>) -> String {
     let program = reach.program();

@@ -107,7 +107,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
             fields["remindWhy"] = text(140);
             fields["why"] = text(240);
             fields["why"]["description"] = json!("With nextSteps: a short reason for the first one.");
-            entry["description"] = json!("Update one task at its current revision. For verified done send summary, or for a question the result, checks and gaps in note, and actual commit or PR links. Close it yourself. Include a linked follow-up decision in the same update, with nextSteps and why, only when further work needs a choice. Never request generic acceptance. Waiting for something outside: status waiting, what for in note, remindIn (minutes) and remindWhy. Tyller then wakes you once, and nobody watches in between, so never promise more. On any other open status remindIn reminds the owner instead. remindIn 0 cancels.");
+            entry["description"] = json!("Update one task at its current revision. For verified done send summary, or for a question the result, checks and gaps in note, and actual commit or PR links. Close it yourself. Include a linked follow-up decision in the same update, with nextSteps and why, only when further work needs a choice. Never request generic acceptance. Waiting for something outside: status waiting, what for in note, remindIn (minutes) and remindWhy. Tyller wakes you once. Use task_wait separately for passive checks when offered. On any other open status remindIn reminds the owner instead. remindIn 0 cancels.");
         }
         "task_send" => entry["description"] = json!("Send inbox text to a worker that still works. One that has reported needs agent_assign. Include questionRevision for directed replies."),
         _ => {}

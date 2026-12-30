@@ -88,7 +88,7 @@ fn links() -> Value {
         "minItems": 1,
         "maxItems": 10,
         "items": text(300),
-        "description": "Commits and pull requests of this task, added to those it has: a commit hash, #12, or the https address when it is in another repository.",
+        "description": "Commits and pull requests of this task, added to those it has: a commit hash, #12, or the https address when it is in another repository. Save links before Done. Every PR in the Space repository must be verified merged at completion.",
     })
 }
 

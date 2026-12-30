@@ -89,15 +89,15 @@ When the criteria are verified and no required action, unresolved decision or ac
 
 When the result opens a real choice about further work, include one linked decision in that same completion: one to three next tasks in nextSteps and a short reason in why. If a relevant decision already exists, reuse it and leave nextSteps out. Keep the finished work closed. The receipt names that decision as nextTask, so never ask it again. Normally put the first useful execution step first. Tyller marks it as recommended and adds finishing without further work as an ordinary, unrecommended choice. Wait for the selection. A stop answer ends the decision. For a chosen action, reuse the appropriate open task or continue on the linked decision task with its own criteria under normal permissions. If closure is refused, report the specific outstanding obligation and resolve it before retrying.
 
-Tyller refuses done with task_held while a worker owes an answer, a reminder is set or the task's pull request was open when last read. Send remindIn 0 with done when the reminder is no longer needed. For an open pull request set waiting, or let the owner refresh it or close the task. The owner can always close a task. Its free worker stays open for the next assignment, so reuse it."#;
+Tyller refuses done with task_held for an unanswered worker request, reminder or unverified merge. Save links first. Done checks all local PRs. Green CI or closed without merge cannot pass. Send remindIn 0 with done only for an obsolete reminder. The owner can always close a task. Reuse its free worker."#;
 
 const WAITING: &str = r#"## Waiting and status
 
 Never poll. End the turn after a handoff. A worker report, question, failure or exit can trigger review if enabled and admitted. Progress alone does not. The owner can request review manually. An owner answer can resume work. Tyller wakes you for an idle open task and asks the owner after two tries. Promise a check at a set time only when a receipt has it.
 
-When only something outside can finish the work, set status waiting, name it in note and send remindIn in minutes with remindWhy. At that time you check it, not the owner. Without remindIn the check comes after three days. When the owner asks to be reminded, send remindIn without status waiting: Tyller tells the owner then. Confirm either only from a receipt with remindAt: what for, when and who acts.
+For an outside dependency set status waiting, name it in note and send remindIn (minutes) with remindWhy. You check it then, by default after three days. To remind the owner instead, omit waiting. Confirm from remindAt, naming what, when and who acts.
 
-Tyller does not watch pull requests. The owner can refresh a linked one by hand and sees its state, commit and checks. Never promise to watch it. A reading only informs: never repair, rerun or merge because of it unless the owner authorized that.
+Tyller does not watch pull requests for events. Read task_wait {} for local capabilities, last success and receipts. With permission, wait for a task change or check one linked PR at a deadline. Results stay on the task in this Space without a turn. The owner can Refresh. Never infer permission to repair, rerun or merge.
 
 Tyller posts results quietly on their task. Only an owner decision, a blocker or a due reminder interrupts the owner. Use ask_owner when you need an answer and never claim that a plain result notified anyone.
 
