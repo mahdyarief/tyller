@@ -218,3 +218,37 @@ fn the_words_of_a_request_name_its_task() {
         assert_eq!(mentioned(request), expected, "{request}");
     }
 }
+
+/// The chat page tests write and read the same message.
+#[test]
+fn a_reply_carries_a_short_quote_that_is_not_the_persons_request() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../web/src/features/orchestration/coordinator-chat/replyQuote.fixture.json"
+    ))
+    .unwrap();
+    let (sent, typed) = (
+        fixture["sent"].as_str().unwrap(),
+        fixture["typed"].as_str().unwrap(),
+    );
+    assert_eq!(own_words(sent), typed);
+    // The quote names a task and asks for work. The person did not.
+    assert_eq!(mentioned(sent), [14]);
+    assert_eq!(about("reply/t/9/id", sent), None);
+    assert_eq!(about("reply/t/9/id", &format!("{sent} on #7")), Some(7));
+
+    let (slot, send) = setup_with(vec![], Outcome::Completed);
+    let turn = send(sent);
+    idle(&slot);
+    let guard = slot.lock().unwrap();
+    let w = guard.as_ref().unwrap();
+    let page = w.journal.page(None).unwrap();
+    let record = page
+        .records
+        .iter()
+        .find(|r| matches!(r.item, ChatItem::User { .. }))
+        .unwrap();
+    assert_eq!(
+        w.request_text(record, &turn).unwrap().as_deref(),
+        Some(typed)
+    );
+}
