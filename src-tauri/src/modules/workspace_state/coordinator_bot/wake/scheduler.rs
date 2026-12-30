@@ -289,12 +289,14 @@ impl Writer {
         if self.wake.reopen(now()) {
             self.wake.save(self)?;
         }
+        self.first_in_line(host)?;
         if self.wake.watching() {
             self.reconcile(host, restart)?;
         } else {
             self.delegated(host)?;
         }
         self.next_move(host, now(), restart)?;
+        self.line_up(host)?;
         let mut change = self.refresh()?;
         if self.wake.follow.status().asked != asked {
             change.asks = Some(drive::activity_time());

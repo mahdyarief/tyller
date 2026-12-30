@@ -42,7 +42,8 @@ pub(in super::super::super) fn bot_write(
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
     host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
     let lost = host.lost_run(&key.id, args);
-    let prior = match args["reviewedRun"].as_str().or(lost.as_deref()) {
+    let reviewed = flow::meant(&host.tasklists, &key.id, args);
+    let prior = match reviewed.or(lost).as_deref() {
         Some(run) if op == "agent_assign" => {
             let ptys = app.state::<PtyState>();
             let open = |pane| ptys.pane_has_agent(pane);
@@ -314,6 +315,9 @@ pub(super) fn apply(
             });
             if !args["nextSteps"].is_null() {
                 reply["nextTask"] = json!(list::next_after(tasklists.tasks(&meta.id), task_id));
+            }
+            if let Some(next) = flow::next_after(&owner, tasklists.tasks(&meta.id), task_id) {
+                reply["then"] = json!(next);
             }
             // The model has no clock, so it gives minutes. The receipt sets the time.
             if let Some(minutes) = args["remindIn"].as_u64() {

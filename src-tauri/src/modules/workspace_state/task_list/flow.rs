@@ -285,11 +285,35 @@ impl Flow {
     }
 }
 
+/// The run that a review goes on with when it names this worker. A finding goes back
+/// to who made it, and `None` is a worker that did nothing here yet, found by name.
+pub fn meant(tasks: &[Task], id: u32, worker: &str, reviewed: &str) -> Option<String> {
+    let jobs = root(tasks, id).and_then(|task| Some(&task.flow.as_ref()?.jobs));
+    let found = jobs.and_then(|jobs| Some((jobs, jobs.iter().find(|job| job.run == reviewed)?)));
+    match found {
+        Some((jobs, found)) if found.worker != worker => {
+            let own = jobs.iter().rev().find(|job| job.worker == worker);
+            own.map(|job| job.run.clone())
+        }
+        _ => Some(reviewed.to_owned()),
+    }
+}
+
 /// The workers that made the change this task is about.
 pub fn authors(tasks: &[Task], id: u32) -> Vec<&str> {
     let flow = root(tasks, id).and_then(|task| task.flow.as_ref());
     let made = flow.into_iter().flat_map(|flow| flow.of(Phase::Execute));
     made.map(|job| job.worker.as_str()).collect()
+}
+
+/// The task that this closed part belonged to, when no other part of it is open. The
+/// turn that closed the part goes on with it, so its next phase needs no turn more.
+pub fn after_part(tasks: &[Task], id: u32) -> Option<u32> {
+    let part = tasks.iter().find(|task| task.id == id)?;
+    let parent = part.parent_task.filter(|_| part.status == Status::Done)?;
+    let phased = |task: &Task| task.id == parent && task.phased() && !task.status.is_closed();
+    let open = |task: &Task| task.parent_task == Some(parent) && !task.status.is_closed();
+    (tasks.iter().any(phased) && !tasks.iter().any(open)).then_some(parent)
 }
 
 /// Made before kinds and plans, or part of such a task.

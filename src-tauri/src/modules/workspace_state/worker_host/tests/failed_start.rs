@@ -279,6 +279,27 @@ fn the_next_worker_of_a_task_starts_once_the_last_one_reported() {
 }
 
 #[test]
+fn a_worker_that_went_on_with_another_task_leaves_its_folder_free() {
+    let rig = rig();
+    open_worker(&rig);
+    let mut host = rig.workers.lock().unwrap();
+    assert!(!host.made_room(&rig.space, "other"), "it still works");
+    host.leave("other", Some("done"));
+    let mut next = live(&rig.space);
+    next.name = "other".into();
+    next.epoch = 1;
+    host.live.insert("next".into(), next);
+    host.forget_exited(&rig.space, 1);
+    assert!(host.past("other").is_none(), "its name works elsewhere");
+    assert!(host.made_room(&rig.space, "other"));
+    for lost in host.tasks.finished.get_mut(&rig.space).unwrap() {
+        lost.state = "unknown".into();
+    }
+    assert!(!host.made_room(&rig.space, "other"), "nobody saw it end");
+    assert!(!host.made_room(&rig.space, "never"));
+}
+
+#[test]
 fn a_used_name_never_hides_why_the_first_start_failed() {
     let rig = rig();
     let task = create(&rig);

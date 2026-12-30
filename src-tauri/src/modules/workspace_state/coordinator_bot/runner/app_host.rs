@@ -20,6 +20,9 @@ impl Host for AppHandle {
     fn ask_next(&self, c: &Context, task: (u32, u64), question: &str) -> Result<(), String> {
         next_move::ask_next(self, c, task, question)
     }
+    fn wait_for_turns(&self, c: &Context, turns: &[(u32, u64)]) {
+        next_move::wait_for_turns(self, c, turns);
+    }
     #[cfg(unix)]
     fn bridge_available(&self) -> bool {
         crate::modules::control::bot::executable(self).is_some()

@@ -273,6 +273,17 @@ pub(in super::super) fn ask_next(
     })
 }
 
+/// Shows on the cards which tasks wait for the turn limit, and until when.
+pub(in super::super) fn wait_for_turns(app: &AppHandle, c: &Context, turns: &[(u32, u64)]) {
+    let registry = app.state::<Mutex<Workers>>();
+    let changed = registry
+        .lock()
+        .is_ok_and(|mut host| host.tasklists.wait_for_turns(&c.space.id, turns));
+    if changed {
+        panel_topic::sync(app, None);
+    }
+}
+
 /// A split task that nobody moves while a Coordinator in a terminal runs.
 pub(super) struct Stuck {
     space: String,

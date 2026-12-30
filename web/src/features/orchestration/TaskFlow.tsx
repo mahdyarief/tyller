@@ -4,6 +4,7 @@ import { Icon } from "@/ui/icon";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { type Element, For, Show } from "solid-js";
 import { ClampedText } from "./ClampedText";
+import { reminderTime } from "./coordinator-chat/Reminders";
 import type { TaskItem, TaskPhase, TaskPlan, TaskSummary } from "./workerSessionModel";
 
 const NAMES: Record<TaskPhase["name"], string> = {
@@ -38,6 +39,15 @@ export function TaskPhases(props: { phases?: TaskPhase[] }) {
           )}
         </For>
       </ol>
+    </Show>
+  );
+}
+
+/** Nobody has to act on it, so it is one quiet line. */
+export function TurnWait(props: { at?: number }) {
+  return (
+    <Show when={props.at}>
+      {(at) => <p data-turn-wait class="min-w-0 text-[11px]/4 text-koma-dim">Waits for the turn limit, goes on {reminderTime(at())}</p>}
     </Show>
   );
 }

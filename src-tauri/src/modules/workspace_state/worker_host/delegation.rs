@@ -19,7 +19,7 @@ mod write;
 pub(in super::super) use write::bot_write;
 mod calls;
 mod dispatch;
-mod flow;
+pub(super) mod flow;
 mod named;
 pub(super) mod parts;
 mod proposals;

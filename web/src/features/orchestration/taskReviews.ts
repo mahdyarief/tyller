@@ -141,7 +141,8 @@ export function createTaskReviews(session: WorkerSession) {
     if (!current) return;
     if (!open) return pullHold(task, current);
     const { snapshot, access } = current;
-    const note = reviewNote(open);
+    // Its card has a line of its own for the turn limit.
+    const note = open.waiting && task.turnAt ? "" : reviewNote(open);
     if (open.reviewing || open.waiting || !maySend(snapshot, access ?? undefined))
       return { note };
     const busy = !!snapshot.activeTurn;

@@ -270,6 +270,8 @@ export type TaskItem = {
   updatedAt?: number;
   /** Only while it is snoozed and nothing open asks. */
   snoozedUntil?: number;
+  /** It waits for the turn limit until about then, in Unix seconds, and goes on by itself. */
+  turnAt?: number;
   /** The number of the newest entry of its history. */
   activity?: number;
 };

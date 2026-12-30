@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 mod attempts;
 mod disk;
+mod holds;
 mod lists;
 mod pages;
 mod retention;
@@ -453,6 +454,7 @@ struct SpaceTasks {
     spawn_tasks: HashMap<String, u32>,
     spawn_order: VecDeque<String>,
     rates: HashMap<Option<u32>, Rate>,
+    turns: HashMap<u32, u64>,
 }
 
 #[derive(Default)]

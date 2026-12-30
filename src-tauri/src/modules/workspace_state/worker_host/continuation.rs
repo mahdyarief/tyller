@@ -309,6 +309,22 @@ impl Workers {
         }
     }
 
+    /// Whether another worker may take the folder of this run.
+    pub(super) fn made_room(&self, space: &str, run: &str) -> bool {
+        if self.live.get(run).is_some_and(Live::is_free) {
+            return true;
+        }
+        match self.past(run) {
+            Some(past) => past.talk.ended(),
+            // A worker that goes on with another task leaves no past here, only its record.
+            // One lost in a restart is "unknown": nobody saw it end.
+            None => {
+                let mut records = self.tasks.finished(space).iter();
+                records.any(|t| t.task_id == run && t.state != "unknown")
+            }
+        }
+    }
+
     /// The worker a member follows, when it is the same agent of the same
     /// coordinator, Space and activation.
     fn follows(&self, at: &Place, member: &Member) -> Option<Past> {

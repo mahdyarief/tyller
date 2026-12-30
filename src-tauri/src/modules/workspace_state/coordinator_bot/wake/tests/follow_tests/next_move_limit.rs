@@ -2,7 +2,7 @@
 //! switched on again looks after its tasks without an open page.
 use super::next_move::Kit;
 use super::*;
-use crate::modules::workspace_state::task_list::Status;
+use crate::modules::workspace_state::task_list::{Status, WorkerEvent};
 
 #[test]
 fn a_used_up_limit_waits_for_room_and_then_checks_once() {
@@ -29,6 +29,44 @@ fn a_used_up_limit_waits_for_room_and_then_checks_once() {
             assert!(k.w.queue.is_empty());
             assert!(k.asked(id).unwrap().contains("could not go on"));
         }
+    }
+}
+
+/// The one that waits longest goes first, whether it needs a check or a review,
+/// and each card says when its turn comes.
+#[test]
+fn the_longest_wait_gets_the_first_free_turn() {
+    for on in [false, true] {
+        let mut k = Kit::new(on);
+        let idle = k.task(Status::InProgress, "");
+        let start = k.at - 3000;
+        // One turn is free after ten minutes, the next one a minute later.
+        k.w.wake.spent = (0..12).map(|n| start + n * 60).collect();
+        k.settle();
+        assert_eq!(*k.h.turns.lock().unwrap(), [(idle, start + 3600)]);
+        let reported = k.task(Status::InProgress, "");
+        k.start(reported, "oak");
+        k.work("oak", ("reported", true, k.at));
+        let run = "oak".into();
+        k.event(reported, WorkerEvent::ReportedDone { run });
+        super::delivery::say(&mut k, reported, "done · exported");
+        k.look(0);
+        k.restart();
+        k.look(30);
+        let line = [(idle, start + 3600), (reported, start + 3660)];
+        assert_eq!(*k.h.turns.lock().unwrap(), line, "{on}");
+        assert!(k.w.queue.is_empty());
+
+        k.look(start + 3600 - k.at);
+        assert_eq!(k.checks(), [idle], "{on}");
+        assert_eq!(k.h.turns.lock().unwrap()[0].0, reported);
+        k.end_turn(None, TurnState::Completed);
+        k.look(0);
+        assert!(k.w.queue.is_empty() && k.asked(reported).is_none());
+        k.look(start + 3660 - k.at);
+        assert_eq!(k.w.queue.len(), 1, "{on}");
+        assert!(k.h.turns.lock().unwrap().is_empty());
+        assert!(k.asked(reported).is_none());
     }
 }
 

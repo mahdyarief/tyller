@@ -218,9 +218,7 @@ impl ReviewPlacement {
             return Ok(None);
         };
         if let Some((_, old, stage)) = &plan.previous {
-            let left = host.past(old).is_some_and(|p| p.talk.ended())
-                || host.live.get(old).is_some_and(Live::is_free);
-            if *stage != AssignmentStage::Failed && !left {
+            if *stage != AssignmentStage::Failed && !host.made_room(&self.space, old) {
                 return Err("worker_still_running".into());
             }
         }

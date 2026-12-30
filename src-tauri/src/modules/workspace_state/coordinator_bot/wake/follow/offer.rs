@@ -52,6 +52,26 @@ impl Follow {
         found
     }
 
+    /// An automatic review still follows for its report.
+    pub(in super::super) fn offers(&self, task: u32) -> bool {
+        let review = self.tasks.get(&task);
+        review.is_some_and(|r| r.pending && r.fresh && r.count < CAP)
+    }
+
+    pub(in super::super) fn in_review(&self, task: u32) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|turn| turn.tasks.contains(&task))
+    }
+
+    /// The tasks with such a report, the oldest report first.
+    pub(in super::super) fn offered(&self) -> Vec<u32> {
+        let tasks = self.tasks.iter().filter(|(id, _)| self.offers(**id));
+        let mut tasks: Vec<_> = tasks.map(|(id, r)| (r.seq, *id)).collect();
+        tasks.sort_unstable();
+        tasks.into_iter().map(|(_, id)| id).collect()
+    }
+
     /// When a held report is offered again.
     pub(in super::super) fn again(&self, at: u64) -> Option<u64> {
         let held = self.tasks.values().filter(|r| r.pending && r.fresh);
@@ -122,10 +142,10 @@ impl Writer {
             .filter(|(_, r)| {
                 r.why.as_deref() != Some(NOT_STARTED) || r.until.is_none_or(|end| end <= at)
             })
-            .map(|(&id, r)| (r.seq, id))
+            .map(|(&id, r)| (self.wake.place(id), r.seq, id))
             .collect();
         open.sort_unstable();
-        for (_, id) in &open {
+        for (_, _, id) in &open {
             let r = self.wake.follow.tasks.get(id).ok_or(STALE)?;
             let held = match self.ready_review(host, &book, r) {
                 // The report stays on offer until the turn is accepted. A crash

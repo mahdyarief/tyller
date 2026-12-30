@@ -218,7 +218,14 @@ impl TaskLists {
             .list
             .tasks
             .iter()
-            .map(|t| (t.id, t.revision, t.activity(), t.snoozed(now)))
+            .map(|t| {
+                (
+                    t.id,
+                    t.revision,
+                    t.activity(),
+                    t.snoozed(now).or(self.turn_at(space, t.id)),
+                )
+            })
             .collect();
         items.sort_unstable();
         items
@@ -393,7 +400,9 @@ impl TaskLists {
             .iter_mut()
             .find(|t| t.id == id)
             .ok_or("not_found")?;
-        if parent >= id || t.revision > 2 || !t.runs.is_empty() {
+        // Its plan may have become a question while it was made.
+        let new = t.revision == 1 || t.revision == 2 && t.runs.is_empty();
+        if parent >= id || !new {
             return Err("invalid_parent".into());
         }
         t.parent_task = Some(parent);
@@ -447,25 +456,6 @@ impl TaskLists {
     }
 
     /// When the next snooze of a Space ends.
-    pub(in super::super) fn snooze_end(&self, space: &str, now: u64) -> Option<u64> {
-        let tasks = self.tasks(space).iter();
-        tasks.filter_map(|task| task.snoozed(now)).min()
-    }
-
-    pub(in super::super) fn snooze(
-        &mut self,
-        space: &str,
-        (id, revision): (u32, u64),
-        until: Option<u64>,
-        now: u64,
-    ) -> Result<(), String> {
-        let s = self.space_mut(space);
-        task_list::snooze(&mut s.list, id, revision, until, now)?;
-        s.dirty = true;
-        crate::modules::workspace_state::coordinator_bot::wake_signal(space);
-        Ok(())
-    }
-
     pub(in super::super) fn update_person(
         &mut self,
         space: &str,

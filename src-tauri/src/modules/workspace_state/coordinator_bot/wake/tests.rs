@@ -16,6 +16,7 @@ struct Fake {
     tasks: Mutex<Vec<serde_json::Value>>,
     failure: Mutex<Option<String>>,
     board: Mutex<Option<board::Board>>,
+    turns: Mutex<Vec<(u32, u64)>>,
     #[cfg(target_os = "linux")]
     recipe: bool,
 }
@@ -39,6 +40,9 @@ impl Host for Fake {
     }
     fn ask_next(&self, _: &Context, task: (u32, u64), text: &str) -> Result<(), String> {
         self.board_ask(task, text)
+    }
+    fn wait_for_turns(&self, _: &Context, turns: &[(u32, u64)]) {
+        *self.turns.lock().unwrap() = turns.to_vec();
     }
     fn terminal(&self, c: &Context) -> bool {
         match &c.caller {

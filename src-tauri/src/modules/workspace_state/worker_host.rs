@@ -17,7 +17,7 @@ pub(super) use bot::refresh_proposal;
 pub(super) use bot::{answer_task, ask_lost, bot_read, has_link, track_request, Prepare};
 pub(super) mod next_move;
 #[cfg(unix)]
-pub(super) use delegation::{bot_write, check_asked_model, finish_call};
+pub(super) use delegation::{bot_write, check_asked_model, finish_call, flow::after_part};
 #[cfg(unix)]
 pub(super) use tasks::page;
 mod actions;
@@ -222,6 +222,8 @@ pub(super) fn remove_space_files(workspace: &std::path::Path, space: &str, root:
     }
     for path in [
         super::team_store::path(workspace, space, root),
+        super::team_store::path(workspace, space, root)
+            .map(|path| super::team_store::plan_first_path(&path)),
         super::team_store::tasks_path(workspace, space, root),
         super::team_store::tasks_path(workspace, space, root).map(|path| tasks::tabs_path(&path)),
         super::task_list::tasklist_path(workspace, space, root),

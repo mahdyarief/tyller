@@ -67,6 +67,18 @@ impl State {
             .copied()
     }
 
+    /// When the turn after `ahead` others may start, by what the limits hold now.
+    pub(super) fn turn_at(&self, ahead: usize, time: u64) -> u64 {
+        let ends = [(3600, self.hourly), (86400, self.daily)].map(|(window, max)| {
+            let mut used: Vec<_> = self.spent.iter().map(|at| at + window).collect();
+            used.retain(|end| *end > time);
+            used.sort_unstable();
+            let after = (used.len() + ahead).checked_sub(max.max(1) as usize)?;
+            used.get(after).or(used.last()).copied()
+        });
+        ends.into_iter().flatten().max().unwrap_or(time)
+    }
+
     /// Automatic turns wait for a limit, not for a person.
     pub(super) fn waits_for_room(&self) -> bool {
         matches!(self.paused.as_deref(), Some(DAILY | HOURLY))

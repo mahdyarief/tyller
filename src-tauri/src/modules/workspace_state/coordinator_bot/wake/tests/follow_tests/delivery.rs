@@ -16,7 +16,7 @@ fn reported(on: bool) -> (Kit, u32) {
     say(&mut k, id, "done · exported");
     (k, id)
 }
-fn say(k: &mut Kit, id: u32, text: &str) {
+pub(super) fn say(k: &mut Kit, id: u32, text: &str) {
     let owner = Owner::Bot(k.c.space.clone(), k.c.activation);
     let mut inbox = events::Inbox::default();
     inbox.push("oak", Some(id), format!("Oak · {text}"));

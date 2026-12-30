@@ -23,6 +23,19 @@ pub(super) fn may_start(
     flow::may_start(list, id, worker, phase(args), team.plan_first).map_err(tasks::error_code)
 }
 
+/// What the turn that closed the last part of a task does next.
+pub(super) fn next_after(owner: &Owner, tasks: &[Task], id: u32) -> Option<String> {
+    let parent = flow::after_part(tasks, id).filter(|_| matches!(owner, Owner::Bot(..)))?;
+    Some(format!("That was the last open part of task #{parent}. Start the next phase of #{parent} now, in this turn"))
+}
+
+/// The task that a review of `id` may go on with, once that part is closed.
+pub(in super::super::super) fn after_part(app: &AppHandle, space: &str, id: u32) -> Option<u32> {
+    let registry = app.try_state::<Mutex<Workers>>()?;
+    let host = registry.lock().ok()?;
+    flow::after_part(host.tasklists.tasks(space), id)
+}
+
 /// The terminals of those that made the change, when the next worker has to check it.
 pub(super) fn authors(
     live: &HashMap<String, Live>,
@@ -37,6 +50,13 @@ pub(super) fn authors(
     });
     let own = |run: &&Live| run.space == space && names.contains(&run.name.as_str());
     live.values().filter(own).map(|run| run.pty).collect()
+}
+
+/// The exact run that an assignment of a review means.
+pub(super) fn meant(lists: &tasks::TaskLists, space: &str, args: &Value) -> Option<String> {
+    let (name, reviewed) = (args["name"].as_str()?, args["reviewedRun"].as_str()?);
+    let id = u32::try_from(args["task"].as_u64()?).ok()?;
+    flow::meant(lists.tasks(space), id, name, reviewed)
 }
 
 /// Puts kind, plan and summary of a call into the change it makes.

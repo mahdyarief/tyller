@@ -23,6 +23,8 @@ pub(super) trait Host: Send + Sync {
     fn ask_next(&self, _: &Context, _task: (u32, u64), _question: &str) -> Result<(), String> {
         Err(STALE.into())
     }
+    /// The tasks that wait for the turn limit, and when each goes on in Unix seconds.
+    fn wait_for_turns(&self, _: &Context, _: &[(u32, u64)]) {}
     fn terminal(&self, _: &Context) -> bool {
         false
     }

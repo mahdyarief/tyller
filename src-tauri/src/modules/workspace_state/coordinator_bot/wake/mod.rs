@@ -2,6 +2,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
 mod budget;
+mod line;
 use budget::now;
 mod comments;
 pub(in super::super) use comments::bound;
@@ -94,6 +95,9 @@ pub(super) struct State {
     pulls: pr::Pulls,
     #[serde(default)]
     moves: next_move::Moves,
+    /// Tasks that wait for the turn limit, the longest wait first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    line: Vec<u32>,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -148,6 +152,7 @@ impl State {
                 state.reminders = saved.reminders;
                 state.pulls = saved.pulls;
                 state.moves = saved.moves;
+                state.line = saved.line;
                 state.moves.reopen(saved.answers);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),

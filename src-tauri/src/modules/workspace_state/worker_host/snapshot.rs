@@ -194,6 +194,9 @@ impl Workers {
         if let Some(leader) = leader.and_then(|id| self.live.get(&id)) {
             row["reportsTo"] = json!(leader.name);
         }
+        if let Some(at) = self.tasklists.turn_at(space, task.id) {
+            row["turnAt"] = json!(at);
+        }
         placement::task(&mut row, &task.runs, &self.live, self.tasks.finished(space));
         row
     }

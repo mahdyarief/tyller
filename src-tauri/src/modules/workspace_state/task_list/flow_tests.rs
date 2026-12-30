@@ -384,3 +384,43 @@ fn a_restart_ends_the_jobs_nobody_works_on() {
     report(&mut list, "elm");
     assert_eq!(line(&list), "Execute+ Test*");
 }
+
+#[test]
+fn the_last_closed_part_leads_to_its_task() {
+    let mut list = with(json!({"kind":"feature","plan":plan()}));
+    for part in [2usize, 3] {
+        create(&mut list, "Part", "", 2).unwrap();
+        list.tasks[part - 1].parent_task = Some(1);
+    }
+    list.tasks[1].status = Status::Done;
+    assert_eq!(after_part(&list.tasks, 2), None, "the other part is open");
+    list.tasks[2].status = Status::Done;
+    assert_eq!(after_part(&list.tasks, 3), Some(1));
+    assert_eq!(after_part(&list.tasks, 1), None);
+    list.tasks[0].status = Status::Done;
+    assert_eq!(after_part(&list.tasks, 3), None);
+}
+
+#[test]
+fn a_finding_goes_to_the_worker_that_made_it() {
+    let mut list = with(json!({"kind":"feature","plan":plan()}));
+    for (worker, phase) in [
+        ("oak", Phase::Execute),
+        ("elm", Phase::Execute),
+        ("ash", Phase::Review),
+    ] {
+        begin(&mut list, 1, &format!("{worker}-1"), worker, Some(phase));
+    }
+    begin(&mut list, 1, "oak-2", "oak", None);
+    let to = |worker: &str| meant(&list.tasks, 1, worker, "ash-1");
+    assert_eq!(to("oak").as_deref(), Some("oak-2"));
+    assert_eq!(to("elm").as_deref(), Some("elm-1"));
+    assert_eq!(to("ash").as_deref(), Some("ash-1"));
+    assert_eq!(to("fir"), None, "it may check the work, found by its name");
+    // Without phases only the reviewed worker can be meant, whatever its name is.
+    list.tasks[0].flow = None;
+    assert_eq!(
+        meant(&list.tasks, 1, "fir", "ash-1").as_deref(),
+        Some("ash-1")
+    );
+}

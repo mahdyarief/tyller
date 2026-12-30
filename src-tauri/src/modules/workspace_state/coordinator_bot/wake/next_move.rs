@@ -8,6 +8,7 @@ use super::*;
 use crate::modules::workspace_state::worker_host::next_move::{Next, Open, AFTER, SILENT};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod limited;
 mod reopen;
 
 /// The start of a worker and its report cross several locks and files.
@@ -281,6 +282,7 @@ impl Writer {
                 Next::Event => (),
             }
         }
+        idle.sort_by_key(|o| self.wake.place(o.task));
         let mut silent = false;
         for o in &idle {
             silent |= self.wake.follow.silence(o.task);

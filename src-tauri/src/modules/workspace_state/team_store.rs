@@ -12,6 +12,11 @@ pub(super) fn tasks_path(workspace: &Path, space: &str, root: &str) -> Result<Pa
     Ok(workspace.with_file_name(format!("tasks-{key}.json")))
 }
 
+/// It exists while the owner approves plans first.
+pub(super) fn plan_first_path(path: &Path) -> PathBuf {
+    path.with_extension("plan-first")
+}
+
 /// A Space whose settings were never saved: everything is allowed, so the
 /// coordinator has its task and worker tools as soon as a person turns agent
 /// orchestration on. A saved "off" always wins.
@@ -23,6 +28,14 @@ fn unsaved() -> Team {
 }
 
 pub(super) fn load(path: &Path) -> Result<Team, String> {
+    let mut team = read(path)?;
+    team.plan_first = plan_first_path(path)
+        .try_exists()
+        .map_err(|_| "Cannot read team settings")?;
+    Ok(team)
+}
+
+fn read(path: &Path) -> Result<Team, String> {
     use std::io::Read;
     let file = match std::fs::File::open(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(unsaved()),
@@ -83,7 +96,17 @@ pub(super) fn set_sub_levels(path: &Path, levels: u32) -> Result<Team, String> {
 }
 
 pub(super) fn set_plan_first(path: &Path, on: bool) -> Result<Team, String> {
-    set(path, |team| team.plan_first = on)
+    let file = plan_first_path(path);
+    let done = if on {
+        crate::modules::fs::file::write_atomic(&file, b"on")
+    } else {
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    };
+    done.map_err(|_| "Cannot save team settings")?;
+    load(path)
 }
 
 fn set(path: &Path, change: impl FnOnce(&mut Team)) -> Result<Team, String> {
@@ -192,12 +215,11 @@ mod tests {
         assert!(set_plan_first(&path, true).unwrap().plan_first);
         save_settings(&path, unsaved()).unwrap();
         assert!(load(&path).unwrap().plan_first);
-        assert!(!set_plan_first(&path, false).unwrap().plan_first);
+        // Build 0e0ce187 refuses settings with a field that it does not know.
         let stored = std::fs::read_to_string(&path).unwrap();
-        assert!(
-            !stored.contains("planFirst"),
-            "as an older version reads it"
-        );
+        assert!(!stored.contains("planFirst"));
+        assert!(!set_plan_first(&path, false).unwrap().plan_first);
+        assert!(!set_plan_first(&path, false).unwrap().plan_first);
     }
 
     #[test]

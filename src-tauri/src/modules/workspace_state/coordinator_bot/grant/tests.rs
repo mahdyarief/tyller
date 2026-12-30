@@ -298,13 +298,31 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         (Memory, json!({}), false),
     ] {
         let mut args = args.clone();
-        let answer = review::restrict(&id, tool, &mut args);
+        let answer = review::restrict(&id, tool, &mut args, |_| None);
         assert_eq!(answer.is_ok(), allowed);
         assert!(answer.is_ok() || answer.is_err_and(|e| e.contains("only task #7")));
         // Only the host names the worker of the review.
         let host = matches!(tool, AgentAssign) && allowed;
         assert_eq!(args["reviewedRun"] == "r", host);
     }
+}
+
+/// The review of the last part starts the next phase of the task above it.
+#[test]
+fn a_review_goes_on_with_the_task_whose_last_part_it_closed() {
+    use serde_json::json;
+    let mut g = grant();
+    g.review = Some((7, "r".into()));
+    let id = connect(Default::default(), g, 1);
+    let bound = |tool, mut args: Value, after: Option<u32>| {
+        review::restrict(&id, tool, &mut args, |_| after).map(|(review, _)| review.unwrap().0)
+    };
+    let start = |task: u32| json!({"task":task,"newWorker":true});
+    assert!(bound(ReadTool::AgentSpawn, start(3), None).is_err());
+    assert_eq!(bound(ReadTool::AgentSpawn, start(3), Some(3)), Ok(3));
+    assert!(bound(ReadTool::AgentSpawn, start(4), Some(3)).is_err());
+    assert_eq!(bound(ReadTool::TaskList, json!({}), Some(3)), Ok(3));
+    assert_eq!(bound(ReadTool::TaskSend, json!({"id":"r"}), Some(3)), Ok(7));
 }
 
 #[test]

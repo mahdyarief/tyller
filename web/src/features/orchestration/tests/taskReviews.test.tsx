@@ -70,6 +70,16 @@ it("asks the Coordinator from the task card and then shows the running review", 
   expect(screen.queryByRole("button", { name: NAME })).toBeNull();
 });
 
+it("says only once that a report waits for the turn limit", async () => {
+  pending = [{ ...review, waiting: true, reason: "Hourly limit reached, it goes on in about 5 min" }];
+  mount({ turnAt: Math.floor(Date.now() / 1000) + 300 });
+  expect(await screen.findByText(/^Waits for the turn limit, goes on /)).toBeTruthy();
+  await waitFor(() => expect(api.request).toHaveBeenCalled());
+  expect(await screen.findByText("Reported, coordinator checks it")).toBeTruthy();
+  expect(screen.queryByText(/Hourly limit/)).toBeNull();
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+});
+
 it.each<[string, object, object, string, "ready" | "disabled" | "none"]>([
   ["the host names a reason", { reason: "Hourly limit reached" }, {}, "Not reviewed yet. Hourly limit reached.", "ready"],
   ["three tries were made", { paused: true }, {}, "Three automatic reviews left it open. Tyller asks you how to go on.", "ready"],

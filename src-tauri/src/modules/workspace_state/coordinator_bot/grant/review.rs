@@ -25,6 +25,7 @@ pub(super) fn restrict(
     identity: &VerifiedConnection,
     tool: ReadTool,
     args: &mut Value,
+    after_part: impl FnOnce(u32) -> Option<u32>,
 ) -> Result<Bound, String> {
     let entries = identity.entries.lock().map_err(|_| DENIED)?;
     let grant = &entries
@@ -33,8 +34,15 @@ pub(super) fn restrict(
         .filter(|e| identity.matches(e))
         .ok_or(DENIED)?
         .grant;
-    let (review, about) = (grant.review.clone(), grant.about);
+    let (mut review, about) = (grant.review.clone(), grant.about);
     drop(entries);
+    // It closed the last part of a task, and that task is what it goes on with.
+    if let Some(parent) = review.as_ref().and_then(|(task, _)| after_part(*task)) {
+        let named = args.get("task").or(args.get("id"));
+        if named.is_none() || args["task"] == parent {
+            review = Some((parent, String::new()));
+        }
+    }
     if let Some((task, run)) = &review {
         let valid = match tool {
             ReadTool::TaskList | ReadTool::AgentStatus => true,
