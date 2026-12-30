@@ -109,6 +109,9 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("recipient", 16, false),
             ("choices", 80, false),
             ("suggestedIndex", 0, false),
+            ("reviewResult", 16, false),
+            ("passed", 0, false),
+            ("total", 0, false),
             ("verified", 1024, true),
             ("unchecked", 1024, true),
             ("files", 1024, true),
@@ -147,7 +150,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             | (
                 "task_report",
                 "artifact" | "state" | "recipient" | "choices" | "suggestedIndex" | "verified"
-                | "unchecked" | "files",
+                | "unchecked" | "files" | "reviewResult" | "passed" | "total",
             ) => true,
             ("task_create", "name" | "brief") => !old_task_form,
             ("task_create", "title") => old_task_form,
@@ -182,6 +185,17 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         ));
     }
     if op == "task_report" {
+        let counts = obj.contains_key("passed") || obj.contains_key("total");
+        let review = obj.contains_key("reviewResult");
+        if (counts || review) && obj.get("state").and_then(Value::as_str) != Some("done") {
+            problems.push(format!("{} must be done for check results", name("state")));
+        }
+        if counts
+            && (review
+                || !matches!((out.get("passed").and_then(Value::as_u64), out.get("total").and_then(Value::as_u64)), (Some(p),Some(t)) if p <= t))
+        {
+            problems.push(format!("Send {} and {} together for a test, with passed at most total. Report a review separately", name("passed"), name("total")));
+        }
         if ["recipient", "choices", "suggestedIndex"]
             .iter()
             .any(|k| obj.contains_key(*k))
@@ -224,6 +238,8 @@ fn clean(
             .filter(|n| *n >= least)
     };
     Ok(match key {
+        "passed" | "total" => positive(0).ok_or_else(|| format!("{called} must be a u32"))?.into(),
+        "reviewResult" => value.as_str().filter(|s| matches!(*s,"passed"|"failed"|"unchecked")).ok_or_else(|| format!("{called} must be passed, failed or unchecked"))?.into(),
         "title" => Value::String(title(value, called)?),
         "note" | "doneMeans" => Value::String(note(value, called)?),
         "state" => value

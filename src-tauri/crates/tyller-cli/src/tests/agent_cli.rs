@@ -496,3 +496,29 @@ fn every_form_in_the_help_is_accepted() {
         assert!(seen.contains(*op), "{op} has no form in the help");
     }
 }
+
+#[test]
+fn combined_worker_reports_keep_failures_and_reject_inconsistent_results() {
+    let send = |flags: &[&str]| {
+        run(&[
+            &["task", "report", "--message", "Checked", "--state", "done"][..],
+            flags,
+        ]
+        .concat())
+    };
+    let (_, tested) = send(&["--passed", "3", "--total", "4"]).unwrap();
+    assert_eq!(
+        (&tested["passed"], &tested["total"]),
+        (&json!(3), &json!(4))
+    );
+    let (_, reviewed) = send(&["--review-result", "failed"]).unwrap();
+    assert_eq!(reviewed["reviewResult"], "failed");
+    for bad in [
+        &["--passed", "1"][..],
+        &["--total", "1", "--passed", "2"],
+        &["--review-result", "ok"],
+        &["--review-result", "passed", "--passed", "1", "--total", "1"],
+    ] {
+        assert!(send(bad).is_err());
+    }
+}

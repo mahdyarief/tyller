@@ -39,7 +39,7 @@ const FORMS: &[&str] = &[
 const NOTES: &[(&str, &str)] = &[
     ("agent spawn", "Answers worker_free while a worker of that agent is free; --new-worker starts another one."),
     ("task update", "For waiting, add a short note about what the coordinator should do. Empty --done-means clears the criteria. --links adds commits (hash) and pull requests (#12), or their addresses."),
-    ("task report", "A done report needs --verified and --files. The artifact file must be in the workspace folder. Questions take --recipient coordinator|person, --choices <JSON-array> and --suggested-index <zero-based>."),
+    ("task report", "A done report needs --verified and --files. Combined checks also need --review-result passed|failed|unchecked for reviews or --passed <n> --total <n> for tests. The artifact file must be in the workspace folder. Questions take --recipient coordinator|person, --choices <JSON-array> and --suggested-index <zero-based>."),
     ("mcp", "An MCP server on standard input and output."),
     ("hook", "For agent hooks; reads JSON on standard input."),
 ];
