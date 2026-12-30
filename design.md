@@ -95,13 +95,19 @@ In [Activity](web/src/features/orchestration/TaskActivity.tsx), **Open message**
 
 ### Conversation history and recovery
 
-A Space has one journal and up to 128 conversations including archives. Opening a chat starts no model. One model turn can run at a time per Space. Separate workers and outstanding owner questions leave the slot available for another conversation. `/clear` starts fresh conversational context in the selected chat. The task list, waits and saved notes remain available.
+A Space has one journal and up to 128 conversations including archives. Opening a chat starts no model. The [turn runner](src-tauri/src/modules/workspace_state/coordinator_bot/runner/parallel.rs) can run two replies in different chats. Each chat starts one reply at a time, in arrival order. The earliest eligible waiting message takes a free slot. Use **Conversations** to see which chats are working, stop a specific reply or cancel a numbered queued message. Keep the usual **Stop** action on the current reply. A viewer without Stop permission sees progress only.
+
+**Hand off and archive…** moves unfinished turns and queued messages to the chosen chat. If both chats are busy, let both existing replies finish independently. Identify each Stop action by its source chat. Start the combined queue in acceptance order once both replies finish. Preserve each sender’s permissions and the history available at launch. Keep earlier results, attachments and unsent drafts in the read-only source. Moving Home alone changes where the next visit starts.
+
+Engine settings, memory and automatic turn limits belong to the Space. A pending model choice applies to later sends. Wait for running and queued work to settle before switching engines or using `/clear`. Clearing starts fresh context in just the selected chat. The task list, waits and saved notes remain available. If the host stops during two replies, show each interruption and let the owner continue each explicitly. Inspect existing effects first.
+
+The [bell](web/src/app/appWorkNotices.ts) keeps separate results even when titles match. Seeing one chat acknowledges only results delivered to that chat and activation. Keep decisions keyed by task and revision. A paired page opens the selected Space locally. An existing desktop window receives the destination and validates its current row before opening it. The host resolves the recorded turn to its current conversation. If a window is still loading, open its bell and choose the row there.
 
 [Forget](web/src/features/orchestration/coordinator-chat/MemoryEditor.tsx) filters future Coordinator copies across conversations in this Space after a note is deleted and saved. It matches a contiguous sequence of whole words regardless of case and separators. It cannot remove a paraphrase, image contents or a message already sent to a model. Owner records stay readable. Skipping notes for one engine handover preserves them.
 
 Older unaddressed chat messages belong to the initial chat. Task actions follow their task. Update the client to write after the initial chat is archived or to answer a group. Keep the unsupported action unavailable when an older host supplies no capability or source.
 
-Before downgrading, finish queued and deferred work, resolve grouped decisions and close Tyller. Back up the entire workspace state together, including the task files, journal, attachments, wake state and memory files. Restore a matched backup with the corresponding app version. Older writers can discard question rows, merge chat histories and ignore per-chat clear markers, deferred reports and newer Forget filters. Avoid letting an older build rewrite a newer workspace.
+Before first using parallel replies, finish queued and deferred work, resolve grouped decisions, close Tyller and back up the entire workspace state together. Include task files, journal, attachments, wake state and memory files. Earlier readers may reject interleaved running turns even after both replies finish. They may discard question rows, combine histories or ignore clear markers and Forget filters. To roll back, preserve a separate copy of the current state and restore the matched pre-upgrade backup with its app version. Later work remains in the newer copy.
 
 ### Checks and waits
 
