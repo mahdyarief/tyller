@@ -45,8 +45,8 @@ static KILO_MOUNTS: Mounts = Mounts {
 };
 pub(in super::super) static ANTIGRAVITY: Spec = Spec {
     program: ".local/bin/agy",
-    version: "1.6.4",
-    digest: "043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9",
+    version: "1.6.5",
+    digest: "effda63696d55f797d5035dcbb36337b02d74ac627c1d01ea2919feef2007056",
     helper: false,
     bare: false,
     mounts: Some(&ANTIGRAVITY_MOUNTS),

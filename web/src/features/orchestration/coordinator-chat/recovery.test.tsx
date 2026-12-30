@@ -223,7 +223,7 @@ it.each([
   request.mockResolvedValue(data);
   render(() => <CoordinatorChat spaceId="recover" activationEpoch={0} />);
   const status = await screen.findByText(/no longer matches the verified build/);
-  expect(status.textContent).toContain(`Restore the verified ${files} on the host, then restart Tyller.`);
+  expect(status.textContent).toContain(`Restore the verified ${files} on the host, then restart Tyller. The CLI may have updated itself. Full access uses the installed version.`);
   expect(screen.queryByText("Check again")).toBeNull();
   expect(screen.queryByText("Check Space settings.")).toBeNull();
 });
