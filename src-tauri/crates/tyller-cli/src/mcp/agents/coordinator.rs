@@ -18,13 +18,17 @@ fn kind() -> Value {
     json!({"type":"string","enum":flow::KINDS,"description":"feature: something new or an improvement, needs plan. fix: a bug or small correction. risky_fix: a fix that another worker should review. question: a question or study, no phases."})
 }
 
+fn test_policy() -> Value {
+    json!({"type":"string","enum":flow::TEST_POLICIES,"description":"Choose when creating a phased task. must_pass (default) requires all tests to pass and a nonzero total. Use investigation for reporting findings even when tests fail. Use not_applicable only when tests do not apply, with zero counts and the reason in summary.unchecked. Never relax a recorded requirement at closure."})
+}
+
 fn plan() -> Value {
     let part = texts(&flow::PART, json!({}));
     let mut plan = texts(
         &flow::PLAN,
         json!({"parts":{"type":"array","minItems":1,"maxItems":flow::MAX_PARTS,"items":part}}),
     );
-    plan["description"] = json!("For kind feature, before any worker starts, in the owner's language. parts: the work, the worker or agent that does it, and its files or folders. verify: how the result is checked. doneMeans of the task says when it is done.");
+    plan["description"] = json!("For kind feature, before any worker starts, in the owner's language. parts: the work, the worker or agent that does it, and its files or folders. verify: how the result is checked. Save changes before done, then review and test again.");
     plan
 }
 
@@ -38,7 +42,7 @@ fn summary() -> Value {
             "passed":count, "total":count
         }),
     );
-    summary["description"] = json!("Required with done for feature, fix and risky_fix, in the owner's language. done: what was done. parts: how, one line per part of the plan in its order. files: what changed. passed and total: the tests of the last run, 0 and 0 without any. unchecked: what nobody checked, or that nothing is left. Tyller adds who ran the tests.");
+    summary["description"] = json!("Required with done for feature, fix and risky_fix, in the owner's language. done: what was done. parts: how, one line per part of the plan in its order. files: what changed. passed and total: the tests of the last run, 0 and 0 for untested work never proves a pass. unchecked: what nobody checked, or that nothing is left. Tyller adds who ran the tests.");
     summary
 }
 
@@ -75,6 +79,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
         let fields = &mut entry["inputSchema"]["properties"];
         fields["phase"] = json!({"type":"string","enum":flow::PHASES,"description":"What this worker does for the task. execute is the default. review and test need a worker that did not do the work."});
         fields["kind"] = kind();
+        fields["testPolicy"] = test_policy();
         fields["kind"]["description"] = json!("Only without task: fix, risky_fix or question. A feature needs task_create with its plan first.");
     }
     match op {
@@ -83,7 +88,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
         "task_create" => {
             entry["inputSchema"]["properties"] = json!({
                 "title":text(80), "note":note(), "doneMeans":note(),
-                "requestId":text(128), "parentTask":task_number(), "kind":kind(), "plan":plan()
+                "requestId":text(128), "parentTask":task_number(), "kind":kind(), "plan":plan(), "testPolicy":test_policy()
             });
             entry["inputSchema"]["required"] = json!(["title","doneMeans","requestId"]);
             entry["description"] = json!("Create one task per accepted piece of work before it starts, with title, kind, doneMeans and requestId, and for a feature its plan. Only a part with parentTask needs no kind. Follow-ups reuse their task. No task for plain questions. Only split steps use parentTask.");
@@ -95,6 +100,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
                 "description":"Only with done, when the result opens work not yet authorized (a study, audit, plan or review, or listed leftovers): 1-3 concrete next tasks from the result in the owner's language, best next action first. Never invent one or add stopping: the owner always gets it."
             });
             fields["kind"] = kind();
+        fields["testPolicy"] = test_policy();
             fields["plan"] = plan();
             fields["summary"] = summary();
             fields["remindIn"] = json!({"type":"integer","minimum":0,"maximum":129600});
@@ -137,16 +143,20 @@ fn only_the_private_catalog_offers_owner_decisions() {
         assert!(fields("task_create", true)[field].is_null(), "{field}");
     }
     for (op, own) in [
-        ("task_create", &["kind", "plan"][..]),
-        ("task_update", &["kind", "plan", "summary"]),
-        ("agent_spawn", &["kind", "phase"]),
-        ("agent_assign", &["kind", "phase"]),
+        ("task_create", &["kind", "plan", "testPolicy"][..]),
+        ("task_update", &["kind", "plan", "summary", "testPolicy"]),
+        ("agent_spawn", &["kind", "phase", "testPolicy"]),
+        ("agent_assign", &["kind", "phase", "testPolicy"]),
     ] {
         for field in own {
             assert!(fields(op, true)[field].is_object(), "{op} {field}");
             assert!(fields(op, false)[field].is_null(), "{op} {field}");
         }
     }
+    assert_eq!(
+        fields("task_create", true)["testPolicy"]["enum"],
+        json!(flow::TEST_POLICIES)
+    );
     let summary = &fields("task_update", true)["summary"];
     assert_eq!(summary["required"].as_array().unwrap().len(), 6);
     for op in ["task_create", "task_update"] {

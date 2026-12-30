@@ -65,7 +65,13 @@ impl Change {
                 }
                 return Err("note_required: describe result, checks and gaps".into());
             }
-            self.checked = true;
+            let summary = self
+                .flow
+                .as_ref()
+                .or(old.flow.as_ref())
+                .and_then(|flow| flow.summary.as_ref());
+            self.checked = summary
+                .is_none_or(|s| !matches!(s.test_outcome, Some(flow::TestOutcome::Untested)));
             let mut choices: Vec<String> =
                 serde_json::from_value(args["nextSteps"].clone()).unwrap_or_default();
             for choice in &mut choices {

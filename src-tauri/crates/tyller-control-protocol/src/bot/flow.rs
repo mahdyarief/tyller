@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 pub const KINDS: [&str; 4] = ["feature", "fix", "risky_fix", "question"];
 /// What a worker can be started for. The plan is the Coordinator's own.
 pub const PHASES: [&str; 3] = ["execute", "review", "test"];
+pub const TEST_POLICIES: [&str; 3] = ["must_pass", "investigation", "not_applicable"];
 pub const MAX_PARTS: usize = 6;
 pub const MAX_FILES: usize = 20;
 pub const PLAN: [(&str, usize); 2] = [("goal", 240), ("verify", 240)];
@@ -74,6 +75,7 @@ fn check(key: &str, value: &Value) -> Result<(), String> {
     match key {
         "kind" => one_of(&KINDS),
         "phase" => one_of(&PHASES),
+        "testPolicy" => one_of(&TEST_POLICIES),
         "plan" => {
             fields(value, key, &PLAN, &["parts"])?;
             let parts = items(&value["parts"], "plan.parts", 1, MAX_PARTS)?;
@@ -106,9 +108,9 @@ fn check(key: &str, value: &Value) -> Result<(), String> {
 pub(super) fn take(op: &str, args: &mut Value) -> Result<Map<String, Value>, String> {
     let mut found = Map::new();
     let names: &[&str] = match op {
-        "task_create" => &["kind", "plan"],
-        "task_update" => &["kind", "plan", "summary"],
-        "agent_spawn" | "agent_assign" => &["kind", "phase"],
+        "task_create" => &["kind", "plan", "testPolicy"],
+        "task_update" => &["kind", "plan", "summary", "testPolicy"],
+        "agent_spawn" | "agent_assign" => &["kind", "phase", "testPolicy"],
         _ => return Ok(found),
     };
     let Some(map) = args.as_object_mut() else {
@@ -122,7 +124,12 @@ pub(super) fn take(op: &str, args: &mut Value) -> Result<Map<String, Value>, Str
     }
     let has = |key: &str| map.contains_key(key);
     let kind = found.get("kind").and_then(Value::as_str);
+    let has_policy = found.contains_key("testPolicy");
     match op {
+        _ if has_policy && kind == Some("question") => Err(bad("a question has no testPolicy".into())),
+        "task_create" | "agent_spawn" | "agent_assign" if has_policy && (kind.is_none() || has("task")) => {
+            Err(bad("testPolicy needs a new task with kind feature, fix or risky_fix. For existing work use task_update".into()))
+        }
         "task_create" if kind.is_none() && !has("parentTask") => {
             Err(bad(format!("kind is required: {}. Improving something that exists is a feature", KINDS.join(", "))))
         }
@@ -193,6 +200,42 @@ mod tests {
     }
 
     #[test]
+    fn test_policy_belongs_to_the_private_task_contract() {
+        let new =
+            json!({"title":"Inspect","kind":"fix","doneMeans":"Get evidence","requestId":"r"});
+        let update = json!({"task":1,"revision":2});
+        for policy in super::TEST_POLICIES {
+            for (op, args) in [
+                ("task_create", new.clone()),
+                ("task_update", update.clone()),
+            ] {
+                let args = with(args, "testPolicy", json!(policy));
+                assert_eq!(validate_task(op, args.clone()).unwrap(), args);
+                assert!(crate::public::agents::validate(op, args).is_err());
+            }
+        }
+        for bad in [json!("pass"), json!(true), json!(null)] {
+            refused(
+                "task_update",
+                with(update.clone(), "testPolicy", bad),
+                "testPolicy",
+            );
+        }
+        let question = with(new, "kind", json!("question"));
+        refused(
+            "task_create",
+            with(question, "testPolicy", json!("must_pass")),
+            "testPolicy",
+        );
+        let worker = json!({"name":"oak","provider":"codex","brief":"Check it","doneMeans":"Find cause","requestId":"r","testPolicy":"investigation","kind":"fix"});
+        assert_eq!(
+            validate_task("agent_spawn", worker.clone()).unwrap(),
+            worker
+        );
+        refused("agent_spawn", with(worker, "task", json!(1)), "testPolicy");
+    }
+
+    #[test]
     fn a_plan_names_what_is_missing_or_too_long() {
         let save = |plan| json!({"task":1,"revision":1,"plan":plan});
         assert_eq!(
@@ -247,6 +290,17 @@ mod tests {
                 "task_update",
                 with(done.clone(), "summary", with(summary.clone(), key, value)),
                 "summary",
+            );
+        }
+        for field in ["testOutcome", "testPolicy"] {
+            refused(
+                "task_update",
+                with(
+                    done.clone(),
+                    "summary",
+                    with(summary.clone(), field, json!("passed")),
+                ),
+                field,
             );
         }
         let own = with(done, "summary", with(summary, "testedBy", json!("elm")));

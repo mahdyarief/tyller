@@ -3,6 +3,14 @@
 
 use super::*;
 
+mod approval;
+mod merge;
+mod verification;
+
+pub(super) use approval::{answered, restore_approval};
+pub use merge::merge;
+pub use verification::{TestOutcome, TestPolicy};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -74,24 +82,48 @@ pub struct Summary {
     /// The worker whose test report this is. Without one the Coordinator ran the tests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tested_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_outcome: Option<TestOutcome>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Flow {
     pub kind: Kind,
+    #[serde(
+        default,
+        rename = "testPolicy",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub test_policy: Option<TestPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<Plan>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jobs: Vec<Job>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<Summary>,
+    #[serde(
+        default,
+        rename = "approvalRevision",
+        skip_serializing_if = "Option::is_none"
+    )]
+    approval_revision: Option<u64>,
+    #[serde(
+        default,
+        rename = "checksFrom",
+        skip_serializing_if = "Option::is_none"
+    )]
+    checks_from: Option<usize>,
 }
 
 /// Refusals whose text tells the agent what to do next.
-pub const CODES: [&str; 10] = [
+pub const CODES: [&str; 14] = [
     "steps_open",
     "criteria_changed",
     "phase_open",
+    "plan_changed",
+    "test_policy",
+    "tests_missing",
+    "tests_failed",
     "plan_not_used",
     "summary_not_used",
     "kind_fixed",
@@ -103,8 +135,6 @@ pub const CODES: [&str; 10] = [
 pub(super) const SUMMARY: &str =
     "Send summary with done: done, parts, files, passed, total and unchecked";
 const MAX_JOBS: usize = 32;
-const APPROVE: &str = "Start with this plan";
-const CHANGE: &str = "Change the plan";
 
 fn error(code: &'static str, message: String) -> TaskError {
     TaskError::new(code, message)
@@ -114,9 +144,12 @@ impl Flow {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            test_policy: (kind != Kind::Question).then_some(TestPolicy::MustPass),
             plan: None,
             jobs: Vec::new(),
             summary: None,
+            approval_revision: None,
+            checks_from: None,
         }
     }
 
@@ -137,14 +170,36 @@ impl Flow {
         self.jobs.iter().filter(move |job| job.phase == phase)
     }
 
-    /// The worker that reported tests after the last change.
+    /// Keep the runs for history, authorship and follow-ups. Checks must start again.
+    pub fn invalidate_checks(&mut self) {
+        self.checks_from = Some(self.jobs.len());
+        self.summary = None;
+    }
+
+    /// Only the latest attempt can attest to the result. Git evidence must match this run.
+    pub fn current_check(&self, phase: Phase) -> Option<&Job> {
+        if !matches!(phase, Phase::Review | Phase::Test)
+            || self.of(phase).any(|job| job.state == JobState::Open)
+        {
+            return None;
+        }
+        let last = self
+            .jobs
+            .iter()
+            .rposition(|job| job.phase == Phase::Execute);
+        let since = last
+            .map_or(0, |at| at + 1)
+            .max(self.checks_from.unwrap_or(0));
+        self.jobs
+            .get(since..)?
+            .iter()
+            .rev()
+            .find(|job| job.phase == phase)
+            .filter(|job| job.state == JobState::Done)
+    }
+
     pub fn tester(&self) -> Option<&str> {
-        let changed = |job: &Job| job.phase == Phase::Execute;
-        let since = self.jobs.iter().rposition(changed).map_or(0, |at| at + 1);
-        let tests = self.jobs[since..].iter().rev();
-        tests
-            .filter(|job| job.phase == Phase::Test)
-            .find(|job| job.state == JobState::Done)
+        self.current_check(Phase::Test)
             .map(|job| job.worker.as_str())
     }
 
@@ -179,7 +234,7 @@ impl Flow {
             Phase::Execute => {
                 self.executed() || self.summary.is_some() && self.of(phase).next().is_none()
             }
-            Phase::Review => self.of(phase).any(|job| job.state == JobState::Done),
+            Phase::Review => self.current_check(phase).is_some(),
             Phase::Test => self.tester().is_some() || self.summary.is_some(),
         }
     }
@@ -195,25 +250,6 @@ impl Flow {
         });
         (steps.collect(), now)
     }
-
-    /// The plan is a new one, or was never approved, so the owner has to see it.
-    pub fn ask_for_plan(&mut self, revision: u64) -> Option<Decision> {
-        let plan = self
-            .plan
-            .as_mut()
-            .filter(|plan| plan.approved != Some(true))?;
-        plan.approved = Some(false);
-        Some(Decision {
-            revision,
-            question: "Should the work start with this plan?".into(),
-            choices: vec![APPROVE.into(), CHANGE.into()],
-            recommended: Some(APPROVE.into()),
-            confirm: false,
-            answer: None,
-            closed: false,
-            next: None,
-        })
-    }
 }
 
 impl Task {
@@ -223,47 +259,6 @@ impl Task {
             .as_ref()
             .is_some_and(|flow| !flow.phases().is_empty())
     }
-}
-
-/// What a tool call says about the flow of `task`, merged with what it has.
-pub fn merge(task: &Task, args: &serde_json::Value) -> Result<Option<Flow>, TaskError> {
-    let bad = |_| error("invalid_input", "the plan or summary is incomplete".into());
-    let mut flow = task.flow.clone();
-    if !args["kind"].is_null() {
-        let kind = serde_json::from_value(args["kind"].clone()).map_err(bad)?;
-        match &mut flow {
-            Some(old) if old.kind == kind => {}
-            Some(old) if !old.jobs.is_empty() => {
-                return Err(error("kind_fixed", "Nothing was saved. Workers already started on this task, so its kind stays. For a fix that turned out risky start a worker with phase review".into()));
-            }
-            Some(old) => old.kind = kind,
-            None => flow = Some(Flow::new(kind)),
-        }
-    }
-    if !args["plan"].is_null() {
-        let mut plan: Plan = serde_json::from_value(args["plan"].clone()).map_err(bad)?;
-        let flow = flow.as_mut().filter(|flow| flow.kind == Kind::Feature).ok_or_else(|| {
-            error("plan_not_used", "Nothing was saved. Only a task of kind feature has a plan. Send kind feature with it, or leave the plan out".into())
-        })?;
-        let old = flow.plan.take().filter(|old| old.same(&plan));
-        plan.approved = old.and_then(|old| old.approved);
-        flow.plan = Some(plan);
-    }
-    if !args["summary"].is_null() {
-        let flow = flow
-            .as_mut()
-            .filter(|flow| !flow.phases().is_empty())
-            .ok_or_else(|| {
-                error(
-                    "summary_not_used",
-                    "Nothing was saved. This task has no phases, so put the result in note".into(),
-                )
-            })?;
-        let mut summary: Summary = serde_json::from_value(args["summary"].clone()).map_err(bad)?;
-        summary.tested_by = flow.tester().map(str::to_owned);
-        flow.summary = Some(summary);
-    }
-    Ok(flow)
 }
 
 /// The task whose phases a worker of `id` moves: itself, or the open one it is part of.
@@ -346,16 +341,13 @@ pub fn may_start(
         return Ok(());
     }
     let id = task.id;
-    let Some(plan) = flow.plan.as_ref().filter(|_| flow.kind == Kind::Feature) else {
+    if flow.kind != Kind::Feature || flow.plan.is_none() {
         return match flow.kind {
             Kind::Feature => Err(error("plan_missing", format!("Nothing started. Task #{id} is a feature, so its plan comes first. Save plan with task_create or task_update: goal, parts (work, worker, files) and verify, with doneMeans on the task. Then start its workers with that task number"))),
             _ => own_work(flow, worker, phase),
         };
-    };
-    if plan_first
-        && plan.approved != Some(true)
-        && (plan.approved.is_some() || flow.jobs.is_empty())
-    {
+    }
+    if flow.needs_approval(plan_first) {
         let next = if task.pending() {
             "The owner has not answered yet. End the turn, their answer wakes you"
         } else {
@@ -406,7 +398,15 @@ pub fn begin(list: &mut TaskList, id: u32, run: &str, worker: &str, phase: Optio
         phase,
         state: JobState::Open,
     });
+    // A check that overlapped a writer cannot cover that writer's final result.
+    let writing = flow
+        .of(Phase::Execute)
+        .any(|job| job.state == JobState::Open);
+    if writing {
+        flow.invalidate_checks();
+    }
     let extra = flow.jobs.len().saturating_sub(MAX_JOBS);
+    flow.checks_from = flow.checks_from.map(|index| index.saturating_sub(extra));
     flow.jobs.drain(..extra);
 }
 
@@ -441,6 +441,7 @@ pub(super) fn lost(list: &mut TaskList, live: &[String]) -> usize {
 /// What a task with phases still needs before an agent closes it.
 pub(super) fn check(task: &Task, flow: &Flow) -> Result<(), TaskError> {
     let refuse = |message: &str| Err(error("phase_open", format!("Nothing was saved. {message}")));
+    flow.check_contract(task)?;
     let phases = flow.phases();
     if phases.is_empty() {
         return Ok(());
@@ -452,7 +453,7 @@ pub(super) fn check(task: &Task, flow: &Flow) -> Result<(), TaskError> {
         return refuse("Execute is not finished: a worker still works or ended without a result. Wait for its report, or start another worker with phase execute");
     }
     if phases.contains(&Phase::Review) && !flow.finished(Phase::Review) {
-        return refuse("Nobody has reviewed it. Start a worker that did not do the work, with phase review, and wait for its report");
+        return refuse("Nobody has reviewed it since the latest change. Start a worker that did not do the work, with phase review, and wait for its report");
     }
     if flow.of(Phase::Test).any(|job| job.state == JobState::Open) {
         return refuse("A worker still tests it. Wait for its report");
@@ -464,19 +465,7 @@ pub(super) fn check(task: &Task, flow: &Flow) -> Result<(), TaskError> {
     if summary.parts.len() < planned {
         return refuse(&format!("The plan of task #{} has {planned} parts and summary.parts has {}. Say for each part, in the order of the plan, how it was done", task.id, summary.parts.len()));
     }
-    Ok(())
-}
-
-/// The owner's answer to the question about the plan.
-pub(super) fn answered(task: &mut Task) {
-    let approved = task
-        .decision
-        .as_ref()
-        .is_some_and(|d| d.choices == [APPROVE, CHANGE] && d.answer.as_deref() == Some(APPROVE));
-    let plan = task.flow.as_mut().and_then(|flow| flow.plan.as_mut());
-    if let Some(plan) = plan.filter(|plan| approved && plan.approved == Some(false)) {
-        plan.approved = Some(true);
-    }
+    flow.check_tests(summary)
 }
 
 #[cfg(test)]

@@ -164,7 +164,8 @@ fn a_missing_summary_is_asked_for_once_and_then_the_note_closes_the_task() {
         ..Team::default()
     };
     for (team, closes) in [(Team::default(), true), (limited, false)] {
-        let (_, task) = made(json!({"kind":"fix"}), &team);
+        let (_, mut task) = made(json!({}), &team);
+        task.flow = serde_json::from_value(json!({"kind":"fix"})).unwrap();
         let mut late = HashSet::new();
         let mut close = |note: &str| {
             let mut change = Change {
@@ -189,4 +190,246 @@ fn a_missing_summary_is_asked_for_once_and_then_the_note_closes_the_task() {
         assert!(summary.unchecked.contains("no test numbers"));
         assert!(!flow.lacks_summary(&task));
     }
+}
+
+fn update(lists: &mut tasks::TaskLists, team: &Team, args: Value) -> Result<Task, String> {
+    let old = lists.task("s", 1).unwrap();
+    let mut change = Change {
+        status: args["status"].as_str().and_then(Status::parse),
+        note: args["note"].as_str().map(str::to_owned),
+        ..Default::default()
+    };
+    merge(&mut change, old, &args, team, &mut HashSet::new())?;
+    change.names_wait(old)?;
+    change.coordinator(old, &args)?;
+    ask(&mut change, old, &args, team);
+    lists
+        .agent_update_detail("s", None, 1, old.revision, change, Default::default(), 8)
+        .map_err(tasks::error_code)
+}
+
+fn finish(lists: &mut tasks::TaskLists, run: &str, phase: flow::Phase) {
+    use super::super::super::super::task_list::WorkerEvent;
+    lists.edit("s", |list| {
+        flow::begin(list, 1, run, run, Some(phase));
+        assert!(flow::settle(
+            list,
+            &WorkerEvent::ReportedDone { run: run.into() }
+        ));
+    });
+}
+
+fn result() -> Value {
+    json!({"status":"done","summary":{"done":"CSV opens","parts":["Exported"],"files":[],
+        "passed":4,"total":4,"unchecked":"Nothing"}})
+}
+
+#[test]
+fn approval_follows_the_saved_plan_through_done() {
+    use super::super::super::super::task_list::answer;
+    let team = Team {
+        plan_first: true,
+        ..Default::default()
+    };
+    let (mut lists, first) = made(json!({"kind":"feature","plan":plan()}), &team);
+    let approve = |lists: &mut tasks::TaskLists, revision| {
+        lists.edit("s", |list| {
+            answer(list, 1, revision, "Start with this plan", false, 4)
+        })
+    };
+    let approved = approve(&mut lists, first.revision).unwrap();
+    assert_eq!(
+        update(&mut lists, &team, json!({"plan":plan()})).unwrap(),
+        approved
+    );
+    finish(&mut lists, "ash", flow::Phase::Review);
+    finish(&mut lists, "fir", flow::Phase::Test);
+    let before = lists.task("s", 1).unwrap().clone();
+    let mut other = plan();
+    other["parts"][0]["files"] = json!("desktop");
+    let mut done = result();
+    done["plan"] = other.clone();
+    assert!(update(&mut lists, &team, done)
+        .unwrap_err()
+        .starts_with("plan_changed:"));
+    assert_eq!(lists.task("s", 1), Some(&before));
+
+    let saved = update(&mut lists, &team, json!({"plan":other})).unwrap();
+    assert!(saved.pending());
+    assert!(approve(&mut lists, first.revision).is_err());
+    assert!(update(&mut lists, &team, json!({"plan":other})).is_err());
+    assert!(update(&mut lists, &team, result()).is_err());
+    assert_eq!(lists.task("s", 1), Some(&saved));
+    assert!(may_start(&bot(), &lists, ("s", 1), "oak", &json!({}), &team).is_err());
+    let approved = approve(&mut lists, saved.revision).unwrap();
+    let flow = approved.flow.as_ref().unwrap();
+    assert_eq!(flow.tester(), None);
+    assert_eq!(flow.current_check(flow::Phase::Review), None);
+    assert!(update(&mut lists, &team, result())
+        .unwrap_err()
+        .starts_with("phase_open:"));
+    finish(&mut lists, "elm", flow::Phase::Review);
+    finish(&mut lists, "yew", flow::Phase::Test);
+    let closed = update(&mut lists, &team, result()).unwrap();
+    assert_eq!(closed.status, Status::Done);
+    assert_eq!(
+        closed.flow.unwrap().summary.unwrap().tested_by.as_deref(),
+        Some("yew")
+    );
+}
+
+#[test]
+fn approval_cannot_come_from_an_unrelated_question_with_the_same_labels() {
+    use super::super::super::super::task_list::answer;
+    let team = Team {
+        plan_first: true,
+        ..Default::default()
+    };
+    let (mut lists, first) = made(json!({"kind":"feature","plan":plan()}), &team);
+    let decision = first.decision.unwrap();
+    let replacement = json!({"task":1,"context":"Another decision","question":decision.question,
+        "choices":decision.choices,"recommended":decision.recommended});
+    let asked = lists
+        .ask_owner("s", &replacement, Default::default(), 3)
+        .unwrap();
+    let saved = lists
+        .edit("s", |list| {
+            answer(list, 1, asked.revision, "Start with this plan", false, 4)
+        })
+        .unwrap();
+    assert_eq!(saved.flow.unwrap().plan.unwrap().approved, Some(false));
+    assert!(update(&mut lists, &team, result())
+        .unwrap_err()
+        .starts_with("plan_not_approved:"));
+}
+
+#[test]
+fn approval_enabled_after_work_started_still_applies_to_done() {
+    let (mut lists, _) = made(json!({"kind":"feature","plan":plan()}), &Team::default());
+    finish(&mut lists, "ash", flow::Phase::Review);
+    let team = Team {
+        plan_first: true,
+        ..Default::default()
+    };
+    assert!(update(&mut lists, &team, result())
+        .unwrap_err()
+        .starts_with("plan_not_approved:"));
+    assert!(update(&mut lists, &team, json!({"plan":plan()}))
+        .unwrap()
+        .pending());
+}
+
+#[test]
+fn repeated_notes_are_never_a_substitute_for_required_checks() {
+    let team = Team::default();
+    let (mut lists, task) = made(json!({"kind":"fix"}), &team);
+    let mut late = HashSet::new();
+    for _ in 0..3 {
+        let mut change = Change {
+            status: Some(Status::Done),
+            note: Some("Looks good".into()),
+            ..Default::default()
+        };
+        merge(&mut change, &task, &json!({}), &team, &mut late).unwrap();
+        assert!(late.is_empty());
+        let reply =
+            lists.agent_update_detail("s", None, 1, task.revision, change, Default::default(), 7);
+        assert_eq!(reply.unwrap_err().code, "phase_open");
+        assert_eq!(lists.task("s", 1), Some(&task));
+    }
+    assert_eq!(
+        update(&mut lists, &team, result()).unwrap().status,
+        Status::Done
+    );
+}
+
+#[test]
+fn limited_access_needs_a_current_tester_and_a_passing_result() {
+    let team = Team {
+        access: Some(super::super::super::super::worker_roles::CoordinatorAccess::Limited),
+        ..Team::default()
+    };
+    let (mut lists, _) = made(json!({"kind":"fix","testPolicy":"must_pass"}), &team);
+    finish(&mut lists, "fir", flow::Phase::Test);
+    finish(&mut lists, "oak", flow::Phase::Execute);
+    assert!(update(&mut lists, &team, result())
+        .unwrap_err()
+        .contains("phase test"));
+    finish(&mut lists, "elm", flow::Phase::Test);
+    let before = lists.task("s", 1).unwrap().clone();
+    for (passed, total, reason) in [(3, 4, "tests_failed:"), (0, 0, "tests_missing:")] {
+        let mut done = result();
+        done["summary"]["passed"] = json!(passed);
+        done["summary"]["total"] = json!(total);
+        let error = update(&mut lists, &team, done).unwrap_err();
+        assert!(error.starts_with(reason), "{error}");
+        assert_eq!(lists.task("s", 1), Some(&before));
+    }
+    let task = update(&mut lists, &team, result()).unwrap();
+    assert_eq!(task.status, Status::Done);
+    assert_eq!(
+        task.flow.unwrap().summary.unwrap().tested_by.as_deref(),
+        Some("elm")
+    );
+}
+
+#[test]
+fn repeating_a_declined_plan_never_repeats_the_question() {
+    use super::super::super::super::task_list::answer;
+    let team = Team {
+        plan_first: true,
+        ..Default::default()
+    };
+    let (mut lists, first) = made(json!({"kind":"feature","plan":plan()}), &team);
+    let declined = lists
+        .edit("s", |list| {
+            answer(list, 1, first.revision, "Change the plan", false, 4)
+        })
+        .unwrap();
+    assert_eq!(
+        update(&mut lists, &team, json!({"plan":plan()})).unwrap(),
+        declined
+    );
+    let mut other = plan();
+    other["goal"] = json!("Export JSON");
+    assert!(update(&mut lists, &team, json!({"plan":other}))
+        .unwrap()
+        .pending());
+}
+
+#[test]
+fn the_receipt_distinguishes_a_negative_finding_from_untested_work() {
+    let team = Team::default();
+    for (total, expected) in [(1, "failed"), (0, "untested")] {
+        let (mut lists, _) = made(json!({"kind":"fix","testPolicy":"investigation"}), &team);
+        let mut done = result();
+        done["summary"]["passed"] = json!(0);
+        done["summary"]["total"] = json!(total);
+        let task = update(&mut lists, &team, done).unwrap();
+        let mut receipt = json!({});
+        verification(&task, &mut receipt);
+        assert_eq!(
+            receipt,
+            json!({"testPolicy":"investigation","testOutcome":expected})
+        );
+        assert_eq!(task.checked, total > 0);
+    }
+}
+
+#[test]
+fn reusing_a_worker_cannot_silently_drop_the_requested_policy() {
+    let team = Team::default();
+    let (lists, _) = made(json!({"kind":"fix","testPolicy":"investigation"}), &team);
+    let assign = |policy| {
+        may_start(
+            &bot(),
+            &lists,
+            ("s", 1),
+            "oak",
+            &json!({"testPolicy":policy}),
+            &team,
+        )
+    };
+    assert!(assign("must_pass").unwrap_err().starts_with("test_policy:"));
+    assign("investigation").unwrap();
 }
