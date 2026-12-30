@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 
 /// Closed tasks 1..=count, each with a run of its own.
 fn closed(count: u32) -> TaskList {
@@ -241,13 +242,19 @@ fn worst(id: u32) -> Task {
         closed: true,
         next: Some(u32::MAX),
     });
+    let part = json!({"work":text(160),"worker":text(64),"files":text(160)});
+    let args = json!({"kind":"feature",
+        "plan":{"goal":text(240),"verify":text(240),"parts":vec![part; 6]},
+        "summary":{"done":text(240),"parts":vec![text(160); 6],"files":vec![text(120); 20],
+            "passed":u32::MAX,"total":u32::MAX,"unchecked":text(240)}});
+    task.flow = flow::merge(&task, &args).unwrap();
     task
 }
 
 #[test]
 fn the_longest_list_and_page_fit_their_files() {
     let row = serde_json::to_vec(&worst(1)).unwrap().len();
-    assert!((16_000..24_000).contains(&row), "{row}");
+    assert!((40_000..50_000).contains(&row), "{row}");
     let mut list = TaskList::new();
     list.tasks = (0..(MAX_OPEN + 2 * MAX_CLOSED) as u32).map(worst).collect();
     list.forgotten = vec!["r".repeat(128); 100];

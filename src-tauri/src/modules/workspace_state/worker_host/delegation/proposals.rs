@@ -280,6 +280,7 @@ impl Board {
                 .as_u64()
                 .and_then(|id| u32::try_from(id).ok())
                 .filter(|id| *id > 0),
+            phase: flow::phase(request),
             ..Default::default()
         };
         member.title = Some(super::super::super::worker_request::resolve_title(
@@ -431,6 +432,7 @@ pub(in super::super) fn resolve_proposal_task(
     let brief = args["brief"].as_str().ok_or("invalid_params")?;
     let title = super::super::super::worker_request::resolve_title(args["title"].as_str(), brief)?;
     let task = lists.create_with_criteria(space, &title, "", &done_means(args, brief), now)?;
+    let task = flow::created(lists, space, task, args, &Team::default())?;
     lists.remember_spawn(space, key, task.id);
     Ok(Some((task.id, true)))
 }

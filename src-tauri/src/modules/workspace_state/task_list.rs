@@ -9,11 +9,13 @@ pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
+pub mod flow;
 mod history;
 mod idle;
 mod links;
 mod lost;
 mod parts;
+mod rate;
 mod request;
 mod retention;
 mod snooze;
@@ -28,6 +30,7 @@ pub use idle::ask_idle;
 pub use links::*;
 pub use lost::{LOST_EVENT, LOST_NOTE};
 pub use parts::{level, open_parts};
+pub use rate::Rate;
 pub use request::record_request;
 pub use retention::*;
 pub use store::*;
@@ -159,6 +162,9 @@ pub struct Task {
     /// The owner is not asked about it before this time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snoozed: Option<u64>,
+    /// Its kind, plan and phases. Without it the task is from before they were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<flow::Flow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -260,6 +266,8 @@ pub struct Change {
     pub next: Option<NextSteps>,
     /// Added to those that the task has.
     pub links: Vec<String>,
+    /// Replaces that of the task.
+    pub flow: Option<flow::Flow>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -284,24 +292,6 @@ pub struct RunRecord {
     pub title: String,
     pub state: String,
     pub at: u64,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Rate {
-    stamps: Vec<u64>,
-}
-
-impl Rate {
-    /// 30 creates and updates a minute per pane. `now` is passed in.
-    pub fn allow(&mut self, now: u64) -> bool {
-        self.stamps
-            .retain(|&t| now.saturating_sub(t) < RATE_WINDOW_MS);
-        if self.stamps.len() >= MAX_PER_MINUTE {
-            return false;
-        }
-        self.stamps.push(now);
-        true
-    }
 }
 
 fn next_id(list: &mut TaskList) -> u32 {
@@ -385,8 +375,15 @@ fn apply_change(
     }
     let mut links = old.links.clone();
     let linked = add_links(&mut links, &change.links)?;
-    let same_text =
-        !linked && title == old.title && note == old.note && done_means == old.done_means;
+    let mut flow = change.flow.clone().or_else(|| old.flow.clone());
+    if let Some(flow) = flow.as_mut().filter(|_| status != Status::Done) {
+        flow.summary = None;
+    }
+    let same_text = !linked
+        && flow == old.flow
+        && title == old.title
+        && note == old.note
+        && done_means == old.done_means;
     if same_text && status == old.status && change.ask.is_none() && !change.checked {
         return Ok(None);
     }
@@ -401,6 +398,7 @@ fn apply_change(
         note,
         done_means,
         links,
+        flow,
         status,
         set_by,
         revision: old.revision.saturating_add(1),

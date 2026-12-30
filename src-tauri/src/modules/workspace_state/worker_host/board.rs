@@ -108,6 +108,9 @@ impl Workers {
                 .and_then(|reason| self.evidence(task, reason, view));
             put(row, "evidence", evidence);
             put(row, "attention", attention);
+            // A card shows the phases only.
+            let fields = row.as_object_mut();
+            fields.map(|row| ["plan", "summary"].map(|key| row.remove(key)));
             let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
             put(row, "branch", branch);
             if let Some((agent, run)) = task.runs.last().and_then(|id| self.worker_of(id, space)) {

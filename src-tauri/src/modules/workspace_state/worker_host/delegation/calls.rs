@@ -368,7 +368,10 @@ pub(super) fn next_task(
         by_hand::criteria_saved(c, args, stored)?;
         let stored = stored.and_then(|t| t.done_means.as_deref());
         by_hand::add_done_means(&mut args_with_task, stored);
-        if let Err(error) = by_hand::check_brief(args, stored) {
+        let start = by_hand::check_brief(args, stored).and_then(|()| {
+            flow::may_start(&owner, tasklists, (&meta.id, id), &past.name, args, team)
+        });
+        if let Err(error) = start {
             if new_task {
                 tasklists.discard(&meta.id, id);
             }

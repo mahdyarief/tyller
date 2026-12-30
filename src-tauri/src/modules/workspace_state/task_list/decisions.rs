@@ -267,6 +267,7 @@ pub fn answer(
         task.done_means = Some(format!("Follow-up to #{from}: {step}"));
         task.title = step;
     }
+    flow::answered(&mut task);
     task.status = if close {
         Status::Done
     } else {

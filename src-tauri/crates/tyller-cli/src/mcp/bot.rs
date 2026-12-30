@@ -230,7 +230,7 @@ mod tests {
             let reply = json!({"status":status,"proposalId":"one"});
             bot::send(peer.get_mut(), &Ok::<_, String>(&reply)).unwrap();
             let call = json!({"name":"agent_spawn","arguments":{
-                "name":"oak","provider":"claude","brief":"check","requestId":"q"
+                "name":"oak","provider":"claude","brief":"check","kind":"question","requestId":"q"
             }});
             let response = tools_call(&mut server, call, &json!(3)).unwrap().unwrap();
             let text = response["content"][0]["text"].as_str().unwrap();

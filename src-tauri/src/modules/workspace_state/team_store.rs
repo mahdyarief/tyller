@@ -61,6 +61,7 @@ pub(super) fn save_settings(path: &Path, mut incoming: Team) -> Result<Team, Str
     let existing = load(path)?;
     incoming.approval = existing.approval;
     incoming.sub_worker_levels = existing.sub_worker_levels;
+    incoming.plan_first = existing.plan_first;
     save(path, incoming)
 }
 
@@ -79,6 +80,10 @@ pub(super) fn set_sub_levels(path: &Path, levels: u32) -> Result<Team, String> {
         return Err("invalid_params".into());
     }
     set(path, |team| team.sub_worker_levels = Some(levels))
+}
+
+pub(super) fn set_plan_first(path: &Path, on: bool) -> Result<Team, String> {
+    set(path, |team| team.plan_first = on)
 }
 
 fn set(path: &Path, change: impl FnOnce(&mut Team)) -> Result<Team, String> {
@@ -177,6 +182,22 @@ mod tests {
             assert_eq!(load(&path).unwrap().approval, Some(Approval::Always));
         }
         assert_eq!(load(&path).unwrap().revision, 3);
+    }
+
+    #[test]
+    fn plan_approval_is_off_until_the_owner_turns_it_on_and_survives_other_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("team.json");
+        assert!(!load(&path).unwrap().plan_first);
+        assert!(set_plan_first(&path, true).unwrap().plan_first);
+        save_settings(&path, unsaved()).unwrap();
+        assert!(load(&path).unwrap().plan_first);
+        assert!(!set_plan_first(&path, false).unwrap().plan_first);
+        let stored = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !stored.contains("planFirst"),
+            "as an older version reads it"
+        );
     }
 
     #[test]

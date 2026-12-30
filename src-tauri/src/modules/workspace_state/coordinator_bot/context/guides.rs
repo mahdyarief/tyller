@@ -15,7 +15,9 @@ pub(in super::super) fn guide(args: &serde_json::Value) -> Result<serde_json::Va
 
 const GUIDE_TASKS: &str = r#"Read task_list before a dependent update if the supplied revision may be stale. Match the task by its number and scope. Use title up to 80 characters and one-line doneMeans and note up to 240 each. Use a stable requestId up to 128 characters for creation. The returned task and revision identify the accepted write. Refresh after conflicts and check whether the request still applies.
 
-Pass task when starting or reusing a worker for this work. Add up to ten real commit hashes or pull request references in links, each at most 300 characters. Use a full PR URL across repositories. Keep the task's title human-readable. A PR link records evidence and schedules no monitoring."#;
+Pass task when starting or reusing a worker for this work. Add up to ten real commit hashes or pull request references in links, each at most 300 characters. Use a full PR URL across repositories. Keep the task's title human-readable. A PR link records evidence and schedules no monitoring.
+
+A plan has a goal and verify of up to 240 characters each and one to six parts, each with work up to 160, worker up to 64 and files up to 160. Name in worker the tab name you will give it. A summary has done and unchecked of up to 240 each, one line up to 160 per part of the plan in its order, up to 20 files or folders, and passed and total. Write 0 and 0 when no tests exist and say so in unchecked."#;
 
 const GUIDE_WORKERS: &str = r#"Compare the requested provider, task and folder with the available worker evidence. A free worker can accept another assignment. If reusing a worker would bind unrelated unfinished work, choose another worker or explicitly bind the correct task. Supply a short unique name, brief up to 8192 characters and requestId. Include provider on spawn. Verify what the receipt says about continuity. On ambiguous_name or not_found, do not guess which terminal to use.
 

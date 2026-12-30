@@ -54,6 +54,7 @@ impl TaskLists {
         self.reported
             .extend(ended.map(|run| (space.to_owned(), id, run)));
         let s = self.space_mut(space);
+        s.dirty |= task_list::flow::settle(&mut s.list, &event);
         let update = task_list::worker_event(&mut s.list, id, event, coordinator_live, now)?;
         if update.changed {
             s.dirty = true;

@@ -63,6 +63,17 @@ pub(super) fn check(app: &AppHandle, c: &Context, action: &ChatAction) -> Result
     Ok(())
 }
 
+impl serde::Serialize for super::Owner {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Terminal(pty) => ("terminal", pty).serialize(serializer),
+            Self::Bot(space, activation) => {
+                ("bot", &space.id, &space.root, activation).serialize(serializer)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::modules::workspace_state::worker_roles::{Approval, Team};

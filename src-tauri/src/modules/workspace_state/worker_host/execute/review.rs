@@ -250,18 +250,26 @@ pub(super) fn waiting(host: &Workers, admission: Admission<'_>) -> Value {
     json!({"waiting":waiting})
 }
 
-/// The levels of workers below the Coordinator's own, with the rights of the
-/// approval mode: both say what may start without the owner.
-pub(super) fn set_sub_levels(
+/// The levels of workers below the Coordinator's own and who approves plans, with
+/// the rights of the approval mode: each says what may start without the owner.
+pub(super) fn choose(
     host: &Workers,
     admission: Admission<'_>,
-    levels: u32,
+    req: &Request,
 ) -> Result<Value, String> {
+    use super::super::super::team_store;
     if !allow::may_set_approval(admission.manage, admission.permissions) {
         return Err("permission denied".into());
     }
-    let team = super::super::super::team_store::set_sub_levels(&admission.team_path, levels)?;
+    let team = match &req.action {
+        Action::SetSubLevels { levels } => {
+            team_store::set_sub_levels(&admission.team_path, *levels)
+        }
+        Action::SetPlanFirst { on } => team_store::set_plan_first(&admission.team_path, *on),
+        _ => Err("invalid_params".into()),
+    }?;
     let mut response = host.snapshot(&admission.view);
     response["subWorkerLevels"] = json!(team.sub_levels());
+    response["planFirst"] = json!(team.plan_first);
     Ok(response)
 }

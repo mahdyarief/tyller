@@ -175,6 +175,9 @@ pub(crate) enum Action {
     SetSubLevels {
         levels: u32,
     },
+    SetPlanFirst {
+        on: bool,
+    },
     Settings,
     DiscoverSkills,
     SaveSettings {
@@ -240,6 +243,9 @@ pub(crate) struct Member {
     pub placement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// What it does for a task with phases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<super::task_list::flow::Phase>,
 }
 
 pub(super) const MAX_TITLE_CHARS: usize = 80;
@@ -481,17 +487,6 @@ pub(super) fn shown(member: &Member, command: Option<&str>) -> serde_json::Value
         value["command"] = command.into();
     }
     value
-}
-
-impl Serialize for Owner {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Terminal(pty) => ("terminal", pty).serialize(serializer),
-            Self::Bot(space, activation) => {
-                ("bot", &space.id, &space.root, activation).serialize(serializer)
-            }
-        }
-    }
 }
 
 #[cfg(test)]

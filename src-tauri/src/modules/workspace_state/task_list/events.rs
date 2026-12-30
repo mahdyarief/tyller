@@ -90,7 +90,7 @@ pub fn worker_event(
             }
             dropped = record_run(&mut task, &run);
             task.reported_run = Some(run);
-            if coordinator_live || success::open_steps(list, id).next().is_some() {
+            if coordinator_live || old.phased() || success::open_steps(list, id).next().is_some() {
                 task.status = Status::Waiting;
                 explicit_note = Some(REVIEW_NOTE.to_owned());
             } else {
@@ -281,7 +281,7 @@ pub fn after_restart(
     coordinator_live: bool,
     now: u64,
 ) -> usize {
-    let mut changed = 0;
+    let mut changed = flow::lost(list, live_runs);
     let led = parts::with_open_parent(list);
     for task in &mut list.tasks {
         if !task.pending()
@@ -401,6 +401,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             branch: None,
             history: Vec::new(),
             snoozed: None,
+            flow: None,
         }));
         added += 1;
     }

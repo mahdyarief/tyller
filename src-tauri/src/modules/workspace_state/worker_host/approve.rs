@@ -401,7 +401,7 @@ pub(super) fn approve_member(
                 inbox: mailbox::Mailbox::default(),
                 provider: members[i].provider.clone(),
                 model: members[i].model.clone(),
-                title: run_title.clone(),
+                title: run_title,
                 started_at: started,
                 updated_at: started,
                 report: None,
@@ -460,13 +460,12 @@ pub(super) fn approve_member(
             return Err(error);
         }
         host.tasks.touch(&req.space_id);
-        host.tasklists.start_run(
-            &req.space_id,
-            Some(task),
+        host.tasklists.start_member(
+            (&req.space_id, task),
             &start.run_id,
-            &run_title,
+            &members[i],
+            seat.as_ref().map_or(&member.tab_name, |p| &p.name),
             person_start,
-            clock(),
         )?;
         super::super::coordinator_bot::delegation::approved(
             &s.path,

@@ -1,3 +1,4 @@
+use super::super::super::task_list as list;
 use super::*;
 
 const WORKER_IDLE: &str = "worker_idle: this worker has reported and reads no messages now. Use agent_assign with its name and the same task";
@@ -42,10 +43,7 @@ pub(in super::super::super) fn bot_write(
     let mut host = registry.lock().map_err(|_| "unavailable")?;
     host.tasks
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
-    host.ensure_tasklist(
-        &key.id,
-        super::super::super::task_list::tasklist_path(&s.path, &key.id, &root)?,
-    );
+    host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
     let lost = host.lost_run(&key.id, args);
     let prior = match args["reviewedRun"].as_str().or(lost.as_deref()) {
         Some(run) if op == "agent_assign" => {
@@ -187,7 +185,8 @@ pub(super) fn apply(
             return Ok(reply);
         }
     }
-    let taken = parts::taken(live, tasklists.tasks(&meta.id), by);
+    let mut taken = parts::taken(live, tasklists.tasks(&meta.id), by);
+    taken.extend(flow::authors(live, tasklists, &meta.id, args));
     // A repeated request meets the worker it started itself.
     let reuse = op == "agent_spawn" && !c.known(args)? && {
         let open = |r: &Live| state.pane_target(r.pane, Some(r.pty)).is_some();
@@ -222,11 +221,8 @@ pub(super) fn apply(
             if let Some(id) = parent {
                 tasklists.set_parent(&meta.id, task.id, id)?;
             }
-            Ok(json!({
-                "task":task.id,
-                "revision":task.revision,
-                "status":task.status.as_str(),
-            }))
+            let task = flow::created(tasklists, &meta.id, task, args, team)?;
+            Ok(json!({"task":task.id,"revision":task.revision,"status":task.status.as_str()}))
         }
         "task_update" | "ask_owner" => {
             let task = if op == "ask_owner" {
@@ -246,13 +242,10 @@ pub(super) fn apply(
                     .ok_or("invalid_params")?;
                 let revision = args["revision"].as_u64().ok_or("invalid_params")?;
                 let status = match args["status"].as_str() {
-                    Some(value) => Some(
-                        super::super::super::task_list::Status::parse(value)
-                            .ok_or("invalid_params")?,
-                    ),
+                    Some(value) => Some(list::Status::parse(value).ok_or("invalid_params")?),
                     None => None,
                 };
-                let mut change = super::super::super::task_list::Change {
+                let mut change = list::Change {
                     title: args["title"].as_str().map(str::to_owned),
                     note: args["note"].as_str().map(str::to_owned),
                     done_means: args["doneMeans"].as_str().map(str::to_owned),
@@ -269,16 +262,13 @@ pub(super) fn apply(
                     let old = tasklists.task(&meta.id, task_id).ok_or("not_found")?;
                     if old.status.is_closed() && !args["nextSteps"].is_null() {
                         // A repeat after a lost receipt must not ask a second time.
-                        if let Some(next) = super::super::super::task_list::next_after(
-                            tasklists.tasks(&meta.id),
-                            task_id,
-                        ) {
+                        if let Some(next) = list::next_after(tasklists.tasks(&meta.id), task_id) {
                             return Err(format!(
                                 "task_closed: its next step is already task #{next}, ask nothing new"
                             ));
                         }
                     }
-                    if change.status == Some(super::super::super::task_list::Status::Done) {
+                    if change.status == Some(list::Status::Done) {
                         let dropped = args["remindIn"] == 0;
                         let epoch = pref.activation_epoch.into();
                         if let Some(held) = super::super::super::coordinator_bot::held(
@@ -287,8 +277,10 @@ pub(super) fn apply(
                             return Err(held);
                         }
                     }
+                    flow::merge(&mut change, old, args, team)?;
                     change.names_wait(old)?;
                     change.coordinator(old, args)?;
+                    flow::ask(&mut change, old, args, team);
                 }
                 if pane.is_some() {
                     change.names_result(tasklists.task(&meta.id, task_id).ok_or("not_found")?)?;
@@ -302,7 +294,7 @@ pub(super) fn apply(
                     .map_err(task_update_error)?
             };
             let task_id = task.id;
-            if task.status == super::super::super::task_list::Status::NeedsYou {
+            if task.status == list::Status::NeedsYou {
                 for id in &task.runs {
                     if let Some(run) = live
                         .get_mut(id)
@@ -324,10 +316,7 @@ pub(super) fn apply(
                 "status":task.status.as_str(),
             });
             if !args["nextSteps"].is_null() {
-                reply["nextTask"] = json!(super::super::super::task_list::next_after(
-                    tasklists.tasks(&meta.id),
-                    task_id
-                ));
+                reply["nextTask"] = json!(list::next_after(tasklists.tasks(&meta.id), task_id));
             }
             // The model has no clock, so it gives minutes. The receipt sets the time.
             if let Some(minutes) = args["remindIn"].as_u64() {
@@ -420,7 +409,11 @@ pub(super) fn apply(
                     by_hand::criteria_saved(c, args, stored)?;
                     let stored = stored.and_then(|t| t.done_means.as_deref());
                     by_hand::add_done_means(&mut request, stored);
-                    if let Err(error) = by_hand::check_brief(args, stored) {
+                    let start = by_hand::check_brief(args, stored).and_then(|()| {
+                        let name = args["name"].as_str().unwrap_or_default();
+                        flow::may_start(&owner, tasklists, (&meta.id, id), name, args, team)
+                    });
+                    if let Err(error) = start {
                         if new_task {
                             tasklists.discard(&meta.id, id);
                         }

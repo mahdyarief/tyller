@@ -280,6 +280,7 @@ pub(super) fn list_extra(ctx: &ListCtx<'_>) -> Value {
         "access": if ctx.team.full_access() {"full"} else {"limited"},
         "approval": ctx.team.approval_mode().as_str(),
         "subWorkerLevels": ctx.team.sub_levels(),
+        "planFirst": ctx.team.plan_first,
         "canSetApproval": super::allow::may_set_approval(ctx.manage, ctx.permissions),
     });
     value["added"] = added_options(ctx.settings);

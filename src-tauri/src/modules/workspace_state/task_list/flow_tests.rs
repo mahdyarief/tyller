@@ -1,0 +1,358 @@
+use super::*;
+use serde_json::{json, Value};
+
+fn plan() -> Value {
+    json!({"goal":"Export as CSV","verify":"Open the file","parts":[
+        {"work":"Write the export","worker":"oak","files":"src/export.rs"},
+        {"work":"Add the button","worker":"elm","files":"web/Export.tsx"}]})
+}
+
+fn summary(parts: usize) -> Value {
+    json!({"done":"Export works","parts":vec!["Done"; parts],"files":["a.rs"],
+        "passed":4,"total":4,"unchecked":"A large file"})
+}
+
+/// One task of this kind, saved as the Coordinator's tools do.
+fn with(args: Value) -> TaskList {
+    let mut list = TaskList::new();
+    create_with_criteria(&mut list, "Export", "", "The file opens", 1).unwrap();
+    list.tasks[0].flow = merge(&list.tasks[0], &args).unwrap();
+    list
+}
+
+fn event(list: &mut TaskList, id: u32, event: WorkerEvent) {
+    settle(list, &event);
+    worker_event(list, id, event, true, 2).unwrap();
+}
+
+fn start(list: &mut TaskList, worker: &str, phase: Option<Phase>) {
+    may_start(&list.tasks, 1, worker, phase, false).unwrap();
+    begin(list, 1, worker, worker, phase);
+    event(list, 1, WorkerEvent::Started { run: worker.into() });
+}
+
+fn report(list: &mut TaskList, run: &str) {
+    event(list, 1, WorkerEvent::ReportedDone { run: run.into() });
+}
+
+/// As the card shows it: `+` is over, `*` is the current one.
+fn line(list: &TaskList) -> String {
+    let (steps, now) = list.tasks[0].flow.as_ref().unwrap().progress();
+    let step = |(phase, done): (Phase, bool)| {
+        let mark = if now == Some(phase) { "*" } else { "" };
+        format!("{phase:?}{}{mark}", if done { "+" } else { "" })
+    };
+    steps.into_iter().map(step).collect::<Vec<_>>().join(" ")
+}
+
+fn close(list: &mut TaskList, args: Value) -> Result<Update, TaskError> {
+    let task = list.tasks[0].clone();
+    let change = Change {
+        status: Some(Status::Done),
+        note: Some("Export works".into()),
+        flow: merge(&task, &args)?,
+        ..Default::default()
+    };
+    let worker = WorkerView {
+        running: true,
+        reported_done: true,
+    };
+    agent_update(list, 1, task.revision, change, worker, 9)
+}
+
+#[test]
+fn a_feature_moves_only_by_what_happened() {
+    let mut list = with(json!({"kind":"feature"}));
+    assert_eq!(line(&list), "Plan* Execute Review Test");
+    let refused = may_start(&list.tasks, 1, "oak", None, false).unwrap_err();
+    assert_eq!(refused.code, "plan_missing");
+    assert!(refused.message.contains("goal, parts") && refused.message.contains("#1"));
+
+    list.tasks[0].flow = merge(&list.tasks[0], &json!({"plan":plan()})).unwrap();
+    assert_eq!(line(&list), "Plan+ Execute* Review Test");
+    start(&mut list, "oak", None);
+    report(&mut list, "oak");
+    // The plan names a second worker that did not start yet.
+    assert_eq!(line(&list), "Plan+ Execute* Review Test");
+    start(&mut list, "elm", None);
+    assert_eq!(line(&list), "Plan+ Execute* Review Test");
+    report(&mut list, "elm");
+    assert_eq!(line(&list), "Plan+ Execute+ Review* Test");
+    start(&mut list, "ash", Some(Phase::Review));
+    assert_eq!(line(&list), "Plan+ Execute+ Review* Test");
+    report(&mut list, "ash");
+    assert_eq!(line(&list), "Plan+ Execute+ Review+ Test*");
+
+    // The findings are fixed: the review stands, the tests are still to come.
+    begin(&mut list, 1, "oak-2", "oak", None);
+    event(
+        &mut list,
+        1,
+        WorkerEvent::Started {
+            run: "oak-2".into(),
+        },
+    );
+    assert_eq!(line(&list), "Plan+ Execute* Review Test");
+    report(&mut list, "oak-2");
+    assert_eq!(line(&list), "Plan+ Execute+ Review+ Test*");
+    start(&mut list, "fir", Some(Phase::Test));
+    assert!(close(&mut list, json!({"summary":summary(2)}))
+        .unwrap_err()
+        .message
+        .contains("still tests"));
+    report(&mut list, "fir");
+    assert_eq!(line(&list), "Plan+ Execute+ Review+ Test+");
+
+    let closed = close(&mut list, json!({"summary":summary(2)}))
+        .unwrap()
+        .task;
+    let summary = closed.flow.unwrap().summary.unwrap();
+    assert_eq!(summary.tested_by.as_deref(), Some("fir"));
+    let written = serde_json::to_string(&list).unwrap();
+    assert_eq!(serde_json::from_str::<TaskList>(&written).unwrap(), list);
+}
+
+#[test]
+fn a_fix_is_shorter_and_a_question_has_no_phases() {
+    let mut list = with(json!({"kind":"fix"}));
+    assert_eq!(line(&list), "Execute* Test");
+    start(&mut list, "oak", None);
+    report(&mut list, "oak");
+    assert_eq!(line(&list), "Execute+ Test*");
+    // The Coordinator's own run counts, and is said to be its own.
+    let mut own = list.clone();
+    let closed = close(&mut own, json!({"summary":summary(1)})).unwrap().task;
+    assert_eq!(closed.flow.unwrap().summary.unwrap().tested_by, None);
+    assert_eq!(line(&own), "Execute+ Test+");
+    // It turned out risky.
+    start(&mut list, "ash", Some(Phase::Review));
+    assert_eq!(line(&list), "Execute+ Review* Test");
+    assert_eq!(
+        line(&with(json!({"kind":"risky_fix"}))),
+        "Execute* Review Test"
+    );
+
+    let mut study = with(json!({"kind":"question"}));
+    assert_eq!(line(&study), "");
+    start(&mut study, "oak", None);
+    report(&mut study, "oak");
+    assert!(close(&mut study, json!({})).unwrap().changed);
+    let refused = merge(&study.tasks[0], &json!({"summary":summary(1)})).unwrap_err();
+    assert_eq!(refused.code, "summary_not_used");
+}
+
+#[test]
+fn the_author_neither_reviews_nor_tests() {
+    let mut list = with(json!({"kind":"feature","plan":plan()}));
+    start(&mut list, "oak", None);
+    for phase in [Phase::Review, Phase::Test] {
+        let refused = may_start(&list.tasks, 1, "oak", Some(phase), false).unwrap_err();
+        assert!(refused.code == "own_work" && refused.message.contains("newWorker true"));
+        may_start(&list.tasks, 1, "ash", Some(phase), false).unwrap();
+    }
+    assert_eq!(authors(&list.tasks, 1), ["oak"]);
+    // A reviewer that is asked again still reviews.
+    start(&mut list, "ash", Some(Phase::Review));
+    begin(&mut list, 1, "ash-2", "ash", None);
+    let jobs = &list.tasks[0].flow.as_ref().unwrap().jobs;
+    assert_eq!(jobs.last().unwrap().phase, Phase::Review);
+}
+
+#[test]
+fn done_needs_every_phase_and_a_whole_summary() {
+    let mut list = with(json!({"kind":"feature","plan":plan()}));
+    let refuse = |list: &mut TaskList, args: Value, part: &str| {
+        let before = list.clone();
+        let error = close(list, args).unwrap_err();
+        assert!(
+            error.code == "phase_open" && error.message.contains(part),
+            "{error}"
+        );
+        assert_eq!(*list, before);
+    };
+    start(&mut list, "oak", None);
+    refuse(
+        &mut list,
+        json!({"summary":summary(2)}),
+        "Execute is not finished",
+    );
+    report(&mut list, "oak");
+    start(&mut list, "ash", Some(Phase::Review));
+    event(
+        &mut list,
+        1,
+        WorkerEvent::Ended {
+            run: "ash".into(),
+            reason: None,
+        },
+    );
+    refuse(
+        &mut list,
+        json!({"summary":summary(2)}),
+        "Nobody has reviewed it",
+    );
+    start(&mut list, "fir", Some(Phase::Review));
+    report(&mut list, "fir");
+    refuse(&mut list, json!({}), "Send summary");
+    refuse(
+        &mut list,
+        json!({"summary":summary(1)}),
+        "has 2 parts and summary.parts has 1",
+    );
+    close(&mut list, json!({"summary":summary(2)})).unwrap();
+    // Reopened, it closes again only with a new summary.
+    let revision = list.tasks[0].revision;
+    let again = Change {
+        status: Some(Status::InProgress),
+        ..Default::default()
+    };
+    agent_update(&mut list, 1, revision, again, WorkerView::default(), 10).unwrap();
+    assert!(list.tasks[0].flow.as_ref().unwrap().summary.is_none());
+    // The owner can always close it.
+    let revision = list.tasks[0].revision;
+    let done = Change {
+        status: Some(Status::Done),
+        ..Default::default()
+    };
+    assert!(
+        person_update(&mut list, 1, revision, done, 11)
+            .unwrap()
+            .changed
+    );
+}
+
+#[test]
+fn a_report_alone_never_closes_a_task_with_phases() {
+    let mut list = with(json!({"kind":"fix"}));
+    start(&mut list, "oak", None);
+    worker_event(
+        &mut list,
+        1,
+        WorkerEvent::ReportedDone { run: "oak".into() },
+        false,
+        3,
+    )
+    .unwrap();
+    assert_eq!(list.tasks[0].status, Status::Waiting);
+}
+
+#[test]
+fn parts_move_the_phases_of_the_task_they_belong_to() {
+    let mut list = with(json!({"kind":"feature"}));
+    create(&mut list, "Export of dates", "", 2).unwrap();
+    list.tasks[1].parent_task = Some(1);
+    assert_eq!(
+        may_start(&list.tasks, 2, "oak", None, false)
+            .unwrap_err()
+            .code,
+        "plan_missing"
+    );
+    list.tasks[0].flow = merge(&list.tasks[0], &json!({"plan":plan()})).unwrap();
+    may_start(&list.tasks, 2, "oak", None, false).unwrap();
+    begin(&mut list, 2, "oak", "oak", None);
+    event(&mut list, 2, WorkerEvent::Started { run: "oak".into() });
+    assert_eq!(authors(&list.tasks, 1), ["oak"]);
+    // A reviewer that splits its work off gets no authors below it.
+    start(&mut list, "ash", Some(Phase::Review));
+    create(&mut list, "Review the dates", "", 3).unwrap();
+    (list.tasks[2].parent_task, list.tasks[2].by_worker) = (Some(1), true);
+    begin(&mut list, 3, "yew", "yew", None);
+    assert_eq!(authors(&list.tasks, 1), ["oak"]);
+}
+
+#[test]
+fn work_from_before_kinds_goes_on_and_new_work_says_its_kind() {
+    let mut list = TaskList::new();
+    create(&mut list, "Export", "", 1).unwrap();
+    let refused = may_start(&list.tasks, 1, "oak", None, false).unwrap_err();
+    assert!(refused.code == "kind_missing" && refused.message.contains("task_update"));
+    let old: Task = serde_json::from_value(
+        json!({"id":1,"title":"Old","status":"in_progress","runs":["r"],
+        "setBy":"agent","revision":3,"personRevision":0,"createdAt":1,"updatedAt":1}),
+    )
+    .unwrap();
+    list.tasks[0] = old;
+    may_start(&list.tasks, 1, "oak", Some(Phase::Review), true).unwrap();
+    begin(&mut list, 1, "oak", "oak", None);
+    assert!(list.tasks[0].flow.is_none() && !list.tasks[0].phased());
+    assert!(close(&mut list, json!({})).unwrap().changed);
+}
+
+#[test]
+fn a_kind_is_fixed_once_work_began_and_a_plan_can_change() {
+    let mut list = with(json!({"kind":"fix"}));
+    list.tasks[0].flow = merge(&list.tasks[0], &json!({"kind":"feature","plan":plan()})).unwrap();
+    start(&mut list, "oak", None);
+    let easier = merge(&list.tasks[0], &json!({"kind":"question"})).unwrap_err();
+    assert_eq!(easier.code, "kind_fixed");
+    let mut other = plan();
+    other["goal"] = json!("Export as XLSX");
+    let changed = merge(&list.tasks[0], &json!({"plan":other}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (changed.plan.unwrap().goal.as_str(), changed.jobs.len()),
+        ("Export as XLSX", 1)
+    );
+}
+
+#[test]
+fn the_owner_approves_exactly_this_plan() {
+    let mut list = with(json!({"kind":"feature","plan":plan()}));
+    let ask = |list: &mut TaskList, args: Value| {
+        let task = list.tasks[0].clone();
+        let mut flow = merge(&task, &args).unwrap().unwrap();
+        let question = flow.ask_for_plan(task.revision + 1);
+        let change = Change {
+            status: question.is_some().then_some(Status::NeedsYou),
+            note: Some("Waits".into()),
+            ask: question,
+            flow: Some(flow),
+            ..Default::default()
+        };
+        agent_update(list, 1, task.revision, change, WorkerView::default(), 2)
+            .unwrap()
+            .task
+    };
+    let start =
+        |list: &TaskList| may_start(&list.tasks, 1, "oak", None, true).map_err(|e| e.message);
+    assert!(start(&list).unwrap_err().contains("Save the plan again"));
+    let asked = ask(&mut list, json!({"plan":plan()}));
+    assert!(asked.pending() && line(&list) == "Plan* Execute Review Test");
+    assert!(start(&list).unwrap_err().contains("not answered yet"));
+
+    answer(&mut list, 1, asked.revision, "Use XLSX", false, 3).unwrap();
+    assert!(start(&list)
+        .unwrap_err()
+        .contains("changed as the owner asked"));
+    let mut other = plan();
+    other["goal"] = json!("Export as XLSX");
+    let asked = ask(&mut list, json!({"plan":other}));
+    answer(
+        &mut list,
+        1,
+        asked.revision,
+        "Start with this plan",
+        false,
+        4,
+    )
+    .unwrap();
+    assert_eq!(line(&list), "Plan+ Execute* Review Test");
+    start(&list).unwrap();
+    // The same plan is not asked twice, another one is.
+    assert!(!ask(&mut list, json!({"plan":other})).pending());
+    assert!(ask(&mut list, json!({"plan":plan()})).pending());
+    assert!(start(&list).is_err());
+}
+
+#[test]
+fn a_restart_ends_the_jobs_nobody_works_on() {
+    let mut list = with(json!({"kind":"fix"}));
+    start(&mut list, "oak", None);
+    assert_eq!(lost(&mut list, &["oak".into()]), 0);
+    assert_eq!(lost(&mut list, &[]), 1);
+    assert_eq!(line(&list), "Execute* Test");
+    start(&mut list, "elm", None);
+    report(&mut list, "elm");
+    assert_eq!(line(&list), "Execute+ Test*");
+}

@@ -30,7 +30,8 @@ pub fn check(list: &TaskList, task: &Task, change: &Change) -> Result<(), TaskEr
         );
         return refuse("steps_open", &text);
     }
-    Ok(())
+    let flow = change.flow.as_ref().or(task.flow.as_ref());
+    flow.map_or(Ok(()), |flow| flow::check(task, flow))
 }
 
 impl Change {

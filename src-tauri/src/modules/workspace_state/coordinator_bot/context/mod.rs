@@ -1,5 +1,6 @@
 mod guides;
 mod history;
+mod phases;
 mod script;
 use super::super::{team_store, worker_host, worker_request::fingerprint};
 use super::*;

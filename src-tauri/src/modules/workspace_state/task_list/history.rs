@@ -112,6 +112,10 @@ pub(super) fn record(old: &Task, new: &mut Task) {
         let text = new.done_means.as_deref().unwrap_or_default();
         added.push(entry(EntryKind::Criteria, text));
     }
+    let goal = |task: &Task| Some(task.flow.as_ref()?.plan.as_ref()?.goal.clone());
+    if let Some(goal) = goal(new).filter(|_| new.flow != old.flow && goal(old) != goal(new)) {
+        added.push(entry(EntryKind::Note, &format!("Plan: {goal}")));
+    }
     if new.runs.last() != old.runs.last() {
         added.push(Entry {
             run: new.runs.last().cloned(),

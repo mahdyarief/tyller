@@ -250,7 +250,7 @@ impl Workers {
                         .as_ref()
                         .map(|t| {
                             let (mode, levels) = (t.approval_mode().as_str(), t.sub_levels());
-                            format!("{mode}:{}:{levels}", t.full_access())
+                            format!("{mode}:{}:{levels}:{}", t.full_access(), t.plan_first)
                         })
                         .unwrap_or_default();
                     let can_start = view.permissions.allows(Permission::Approve);

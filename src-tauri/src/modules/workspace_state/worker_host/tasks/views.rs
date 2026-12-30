@@ -131,6 +131,9 @@ pub(in super::super) fn task_json(
     if let Some(criteria) = &task.done_means {
         value["doneMeans"] = json!(criteria);
     }
+    if let Some(flow) = &task.flow {
+        add_flow(&mut value, task, flow, person_revision);
+    }
     if !task.links.is_empty() && !person_revision {
         value["links"] = json!(task.links);
     }
@@ -150,6 +153,22 @@ pub(in super::super) fn task_json(
         }
     }
     value
+}
+
+/// The panel gets every phase. An agent gets the one it is in, and the plan while it is open.
+fn add_flow(value: &mut Value, task: &ListTask, flow: &task_list::flow::Flow, agent: bool) {
+    let (steps, now) = flow.progress();
+    value["kind"] = json!(flow.kind);
+    if agent {
+        value["phase"] = json!(now);
+    } else {
+        let step = |(phase, done): &_| json!({"name": phase, "done": done, "now": now == Some(*phase) && !task.status.is_closed()});
+        value["phases"] = steps.iter().map(step).collect();
+        value["summary"] = json!(flow.summary);
+    }
+    if !agent || !task.status.is_closed() {
+        value["plan"] = json!(flow.plan);
+    }
 }
 
 pub(in super::super) fn agent_list_json(

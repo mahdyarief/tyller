@@ -1,0 +1,129 @@
+use super::super::super::super::coordinator_bot::SpaceKey;
+use super::*;
+
+fn bot() -> Owner {
+    let id = SpaceKey {
+        id: "s".into(),
+        root: "/project".into(),
+    };
+    Owner::Bot(id, 5)
+}
+
+fn plan() -> Value {
+    json!({"goal":"Export as CSV","verify":"Open it",
+        "parts":[{"work":"Write it","worker":"oak","files":"src"}]})
+}
+
+fn made(args: Value, team: &Team) -> (tasks::TaskLists, Task) {
+    let mut lists = tasks::TaskLists::default();
+    let task = lists.create("s", "Export", "", 1).unwrap();
+    let task = created(&mut lists, "s", task, &args, team).unwrap();
+    (lists, task)
+}
+
+#[test]
+fn a_feature_starts_after_its_plan_and_the_start_is_recorded() {
+    let team = Team::default();
+    let (mut lists, task) = made(json!({"kind":"feature"}), &team);
+    assert_eq!(task.revision, 1, "part of making it");
+    let args = json!({"phase":"execute"});
+    let start = |lists: &tasks::TaskLists, owner: &Owner| {
+        may_start(owner, lists, ("s", 1), "oak", &args, &team)
+    };
+    assert!(start(&lists, &bot())
+        .unwrap_err()
+        .starts_with("plan_missing: "));
+    start(&lists, &Owner::Terminal(1)).unwrap();
+
+    let mut change = Change::default();
+    merge(&mut change, &task, &json!({"plan":plan()}), &team).unwrap();
+    ask(&mut change, &task, &json!({"plan":plan()}), &team);
+    assert!(change.ask.is_none(), "shown, and the work goes on");
+    let worker = Default::default();
+    lists
+        .agent_update("s", None, 1, 1, change, worker, 2)
+        .unwrap();
+    start(&lists, &bot()).unwrap();
+    let member = Member {
+        phase: phase(&args),
+        ..Default::default()
+    };
+    lists
+        .start_member(("s", 1), "r1", &member, "oak", false)
+        .unwrap();
+    let task = lists.task("s", 1).unwrap();
+    let job = &task.flow.as_ref().unwrap().jobs[0];
+    assert_eq!((job.run.as_str(), job.worker.as_str()), ("r1", "oak"));
+    let error = may_start(
+        &bot(),
+        &lists,
+        ("s", 1),
+        "oak",
+        &json!({"phase":"test"}),
+        &team,
+    );
+    assert!(error.unwrap_err().starts_with("own_work: "));
+}
+
+#[test]
+fn with_the_setting_a_new_plan_is_one_question_for_the_owner() {
+    let team = Team {
+        plan_first: true,
+        ..Team::default()
+    };
+    let (mut lists, task) = made(json!({"kind":"feature","plan":plan()}), &team);
+    assert!(task.pending());
+    assert_eq!(task.decision.unwrap().choices.len(), 2);
+    // Also when the message was about a task that is closed.
+    lists.create("s", "Old", "", 1).unwrap();
+    let error = may_start(&bot(), &lists, ("s", 1), "oak", &json!({}), &team).unwrap_err();
+    assert!(error.starts_with("plan_not_approved: "));
+    // A fix has no plan to approve.
+    assert!(!made(json!({"kind":"fix"}), &team).1.pending());
+}
+
+#[test]
+fn the_panel_and_the_agents_read_the_phases() {
+    let team = Team::default();
+    let (_, task) = made(json!({"kind":"feature","plan":plan()}), &team);
+    let panel = tasks::task_json(&task, None, false);
+    assert_eq!(
+        panel["phases"][0],
+        json!({"name":"plan","done":true,"now":false})
+    );
+    assert_eq!(
+        panel["phases"][1],
+        json!({"name":"execute","done":false,"now":true})
+    );
+    assert_eq!(panel["plan"]["parts"][0]["worker"], "oak");
+    let agent = tasks::task_json(&task, None, true);
+    assert_eq!(
+        (&agent["phase"], &agent["kind"]),
+        (&json!("execute"), &json!("feature"))
+    );
+    let old = made(json!({}), &team).1;
+    let old = tasks::task_json(&old, None, false);
+    assert!(old.get("phases").is_none() && old.get("kind").is_none());
+}
+
+#[test]
+fn the_summary_is_the_note_and_limited_access_needs_a_tester() {
+    let limited = Team {
+        access: Some(super::super::super::super::worker_roles::CoordinatorAccess::Limited),
+        ..Team::default()
+    };
+    let (_, task) = made(json!({"kind":"fix"}), &limited);
+    let args = json!({"summary":{"done":"It opens","parts":["Fixed"],"files":[],"passed":1,"total":1,"unchecked":"Nothing"}});
+    let close = |team: &Team| {
+        let mut change = Change {
+            status: Some(Status::Done),
+            ..Default::default()
+        };
+        merge(&mut change, &task, &args, team).map(|()| change.note)
+    };
+    assert_eq!(
+        close(&Team::default()).unwrap().as_deref(),
+        Some("It opens")
+    );
+    assert!(close(&limited).unwrap_err().contains("phase test"));
+}

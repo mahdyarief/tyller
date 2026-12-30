@@ -94,5 +94,6 @@ fn build(
         branch: None,
         history: Vec::new(),
         snoozed: None,
+        flow: None,
     }))
 }

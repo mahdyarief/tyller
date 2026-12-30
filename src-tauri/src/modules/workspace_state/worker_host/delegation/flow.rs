@@ -1,0 +1,150 @@
+//! How the Coordinator's calls meet the phases of a task.
+
+use super::super::super::task_list::{flow, Change, Status, Task, TaskError};
+use super::*;
+
+pub(super) fn phase(args: &Value) -> Option<flow::Phase> {
+    serde_json::from_value(args["phase"].clone()).ok()
+}
+
+/// Whether this Coordinator may start the worker now. A terminal has no kinds or plans.
+pub(super) fn may_start(
+    owner: &Owner,
+    lists: &tasks::TaskLists,
+    (space, id): (&str, u32),
+    worker: &str,
+    args: &Value,
+    team: &Team,
+) -> Result<(), String> {
+    if !matches!(owner, Owner::Bot(..)) {
+        return Ok(());
+    }
+    flow::may_start(lists.tasks(space), id, worker, phase(args), team.plan_first)
+        .map_err(tasks::error_code)
+}
+
+/// The terminals of those that made the change, when the next worker has to check it.
+pub(super) fn authors(
+    live: &HashMap<String, Live>,
+    lists: &tasks::TaskLists,
+    space: &str,
+    args: &Value,
+) -> Vec<u32> {
+    let checks = matches!(phase(args), Some(flow::Phase::Review | flow::Phase::Test));
+    let id = args["task"].as_u64().filter(|_| checks);
+    let names = id.map_or(Vec::new(), |id| {
+        flow::authors(lists.tasks(space), id as u32)
+    });
+    let own = |run: &&Live| run.space == space && names.contains(&run.name.as_str());
+    live.values().filter(own).map(|run| run.pty).collect()
+}
+
+/// Puts kind, plan and summary of a call into the change it makes.
+pub(super) fn merge(
+    change: &mut Change,
+    old: &Task,
+    args: &Value,
+    team: &Team,
+) -> Result<(), String> {
+    let merged = flow::merge(old, args).map_err(tasks::error_code)?;
+    let summary = merged.as_ref().and_then(|flow| flow.summary.as_ref());
+    if let Some(summary) = summary.filter(|_| change.status == Some(Status::Done)) {
+        if summary.tested_by.is_none() && !team.full_access() {
+            return Err("phase_open: Nothing was saved. In Limited access you cannot run tests yourself. Start a worker that did not do the work, with phase test, and wait for its report".into());
+        }
+        change.note.get_or_insert_with(|| summary.done.clone());
+    }
+    change.flow = merged.filter(|flow| Some(flow) != old.flow.as_ref());
+    Ok(())
+}
+
+/// With "approve the plan first" a saved plan waits for the owner as one question.
+pub(super) fn ask(change: &mut Change, old: &Task, args: &Value, team: &Team) {
+    let closing = change.status.is_some_and(Status::is_closed);
+    if !team.plan_first || closing || change.ask.is_some() || args["plan"].is_null() {
+        return;
+    }
+    let mut flow = change.flow.clone().or_else(|| old.flow.clone());
+    let revision = old.revision.saturating_add(1);
+    if let Some(question) = flow.as_mut().and_then(|flow| flow.ask_for_plan(revision)) {
+        change.flow = flow;
+        change.ask = Some(question);
+        change.status = Some(Status::NeedsYou);
+        change.note = Some("No worker starts before you answer.".into());
+    }
+}
+
+/// Gives a new task its kind and plan. A task that cannot take them is not made.
+pub(super) fn created(
+    lists: &mut tasks::TaskLists,
+    space: &str,
+    task: Task,
+    args: &Value,
+    team: &Team,
+) -> Result<Task, String> {
+    if task.flow.is_some() || args["kind"].is_null() {
+        return Ok(task);
+    }
+    let mut change = Change::default();
+    let saved = merge(&mut change, &task, args, team).and_then(|()| {
+        ask(&mut change, &task, args, team);
+        let saved = match (&change.ask, change.flow.take()) {
+            (None, flow) => lists.set_flow(space, task.id, flow),
+            (Some(_), flow) => {
+                change.flow = flow;
+                let worker = Default::default();
+                lists.agent_update_detail(
+                    space,
+                    None,
+                    task.id,
+                    task.revision,
+                    change,
+                    worker,
+                    clock(),
+                )
+            }
+        };
+        saved.map_err(tasks::error_code)
+    });
+    saved.inspect_err(|_| lists.discard(space, task.id))
+}
+
+impl tasks::TaskLists {
+    /// Part of making a task, so it is no change of its own.
+    pub(super) fn set_flow(
+        &mut self,
+        space: &str,
+        id: u32,
+        flow: Option<flow::Flow>,
+    ) -> Result<Task, TaskError> {
+        self.edit(space, |list| {
+            let task = list.tasks.iter_mut().find(|task| task.id == id)?;
+            task.flow = flow;
+            Some(task.clone())
+        })
+        .ok_or(TaskError {
+            code: "not_found",
+            message: String::new(),
+            task: None,
+        })
+    }
+
+    /// Links a started worker to its task and to the phase it works in.
+    pub(in super::super) fn start_member(
+        &mut self,
+        (space, task): (&str, u32),
+        run: &str,
+        member: &Member,
+        worker: &str,
+        person: bool,
+    ) -> Result<u32, String> {
+        self.edit(space, |list| {
+            flow::begin(list, task, run, worker, member.phase)
+        });
+        self.start_run(space, Some(task), run, "", person, clock())
+    }
+}
+
+#[cfg(test)]
+#[path = "flow_tests.rs"]
+mod tests;

@@ -3,6 +3,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{self, BufRead, Read, Write};
 
+pub mod flow;
+
+/// Calls with fields that only the chat Coordinator has.
+pub const CHECKED: [&str; 5] = [
+    "task_create",
+    "task_update",
+    "ask_owner",
+    "agent_spawn",
+    "agent_assign",
+];
 pub const READS: &[&str] = &["task_list", "agent_list", "agent_status"];
 pub const DIRECT: &[&str] = &["file_read", "file_write", "recipe_run"];
 pub const MEMORY: &[&str] = &[
@@ -110,6 +120,25 @@ fn fits(args: &Value) -> Result<(), String> {
 
 /// Extensions belong to the private Coordinator bridge only.
 pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
+    let flow = flow::take(op, &mut args)?;
+    if flow.is_empty() {
+        return validate_rest(op, args);
+    }
+    // Alone they are a change too, which the shared rules cannot know.
+    let alone = op == "task_update" && args.as_object().is_some_and(|map| map.len() == 2);
+    if alone {
+        args["status"] = "planned".into();
+    }
+    let mut result = validate_rest(op, args)?;
+    let map = result.as_object_mut().ok_or("invalid_params")?;
+    if alone {
+        map.remove("status");
+    }
+    map.extend(flow);
+    Ok(result)
+}
+
+fn validate_rest(op: &str, mut args: Value) -> Result<Value, String> {
     use crate::public::agents::{forbidden, validate};
     if matches!(op, "ask_owner" | "task_create" | "task_update") {
         fits(&args)?;

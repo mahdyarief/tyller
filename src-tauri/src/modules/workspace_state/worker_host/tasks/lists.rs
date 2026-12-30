@@ -21,7 +21,7 @@ pub(super) fn remember<V>(
 pub(in super::super) fn error_code(error: TaskError) -> String {
     match error.code {
         "invalid_input" | "note_required" => "invalid_params".into(),
-        "steps_open" | "criteria_changed" => format!("{}: {}", error.code, error.message),
+        code if task_list::flow::CODES.contains(&code) => format!("{code}: {}", error.message),
         code => code.into(),
     }
 }
@@ -106,6 +106,16 @@ impl TaskLists {
             .get(space)
             .map(|s| s.list.tasks.as_slice())
             .unwrap_or_default()
+    }
+
+    pub(in super::super) fn edit<T>(
+        &mut self,
+        space: &str,
+        change: impl FnOnce(&mut TaskList) -> T,
+    ) -> T {
+        let s = self.space_mut(space);
+        s.dirty = true;
+        change(&mut s.list)
     }
 
     pub(in super::super) fn task(&self, space: &str, id: u32) -> Option<&ListTask> {
@@ -375,7 +385,7 @@ impl TaskLists {
             .iter_mut()
             .find(|t| t.id == id)
             .ok_or("not_found")?;
-        if parent >= id || t.revision != 1 {
+        if parent >= id || t.revision > 2 || !t.runs.is_empty() {
             return Err("invalid_parent".into());
         }
         t.parent_task = Some(parent);

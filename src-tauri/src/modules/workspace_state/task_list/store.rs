@@ -3,7 +3,7 @@
 use super::*;
 
 /// Above the longest list the rules allow; a test measures that.
-pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 pub fn tasklist_path(workspace: &Path, space: &str, root: &str) -> Result<PathBuf, String> {
     let key = super::super::worker_request::fingerprint((space, root))?;
@@ -95,7 +95,7 @@ pub fn encode_list(list: &TaskList) -> Result<Vec<u8>, TaskError> {
     serde_json::to_vec(list)
         .ok()
         .filter(|bytes| bytes.len() <= MAX_BYTES)
-        .ok_or_else(|| TaskError::new("queue_full", "task file exceeds 8 MiB"))
+        .ok_or_else(|| TaskError::new("queue_full", "task file exceeds 16 MiB"))
 }
 
 pub(super) fn insert(list: &mut TaskList, task: Task, previous: u32) -> Result<(), TaskError> {

@@ -46,6 +46,9 @@ pub struct Team {
         deserialize_with = "levels::read"
     )]
     pub sub_worker_levels: Option<u32>,
+    /// The owner approves the plan of a feature before its workers start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plan_first: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]

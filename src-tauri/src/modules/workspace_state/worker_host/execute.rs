@@ -245,12 +245,10 @@ pub(super) fn execute_inner(
                             response["canSetApproval"] = json!(true);
                         }
                     }
-                    Action::SetSubLevels { levels } => {
-                        response = review::set_sub_levels(&host, admission, *levels)?;
+                    Action::SetSubLevels { .. } | Action::SetPlanFirst { .. } => {
+                        response = review::choose(&host, admission, req)?
                     }
-                    Action::Waiting => {
-                        response = review::waiting(&host, admission);
-                    }
+                    Action::Waiting => response = review::waiting(&host, admission),
                     Action::List => {
                         response = list_response(admission, s, &mut host, response)?;
                     }
