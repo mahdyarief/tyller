@@ -56,6 +56,8 @@ export function renderChatText(
       signal,
     });
     if (links) {
+      for (const p of fragment.querySelectorAll("p"))
+        p.className = "w-full min-w-0";
       for (const code of fragment.querySelectorAll("code")) {
         code.classList.add("[overflow-wrap:anywhere]");
         if (!code.closest("pre")) code.classList.add("bg-koma-active");
@@ -68,7 +70,7 @@ export function renderChatText(
 }
 
 const prose =
-  "chat-prose min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold";
+  "chat-prose [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em]";
 
 /** Markdown without a copy button. */
 export function ChatProse(props: { text: string }) {
@@ -109,42 +111,36 @@ export function ChatMarkdown(props: { text: string }) {
   }
   const [long, setLong] = createSignal(false);
   const markdown = createMemo(() => props.text);
-  createEffect(
-    markdown,
-    (text) => {
-      const controller = new AbortController();
-      setCopied("");
-      renderChatText(box, text, controller.signal, true);
-      controller.signal.addEventListener("abort", shortenRefs(box, owner));
-      const measure = () =>
-        setLong(
-          box.scrollHeight > 96 ||
-            text.length > 360 ||
-            text.split("\n").length > 5,
-        );
-      measure();
-      const observer =
-        typeof ResizeObserver !== "undefined"
-          ? new ResizeObserver(measure)
-          : undefined;
-      observer?.observe(box);
-      controller.signal.addEventListener("abort", () =>
-        observer?.disconnect(),
+  createEffect(markdown, (text) => {
+    const controller = new AbortController();
+    setCopied("");
+    renderChatText(box, text, controller.signal, true);
+    controller.signal.addEventListener("abort", shortenRefs(box, owner));
+    const measure = () =>
+      setLong(
+        box.scrollHeight > 96 ||
+          text.length > 360 ||
+          text.split("\n").length > 5,
       );
-      return () => {
-        attempt++;
-        clearTimeout(resetTimer);
-        controller.abort();
-      };
-    },
-  );
+    measure();
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : undefined;
+    observer?.observe(box);
+    controller.signal.addEventListener("abort", () => observer?.disconnect());
+    return () => {
+      attempt++;
+      clearTimeout(resetTimer);
+      controller.abort();
+    };
+  });
   return (
-    <div class="relative min-w-0 max-w-full pr-9 pointer-coarse:pr-11 text-xs">
+    <div class="chat-report">
       <div
         ref={box}
         class={
-          prose +
-          (long() && !expanded() ? " max-h-24 overflow-hidden" : "")
+          prose + (long() && !expanded() ? " max-h-24 overflow-hidden" : "")
         }
       />
       <div class="flex items-center">
