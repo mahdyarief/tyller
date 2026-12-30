@@ -9,6 +9,7 @@ import { TaskWait } from "../TaskWait";
 import type { WorkerSession } from "../WorkerPanel";
 import { Reminders } from "./Reminders";
 import { RunningWorkers } from "./RunningWorkers";
+import { WorkSummary } from "./WorkSummary";
 
 type Wake = NonNullable<Extract<ChatReply_Serialize, { kind: "snapshot" }>["wake"]>;
 
@@ -28,7 +29,12 @@ const reminders = (props: Around) => (props.wake?.reminders ?? []).filter((item)
 
 /** What Tyller promised to remind the owner of. */
 export function FollowUps(props: Around) {
-  return <Reminders items={reminders(props)} canCancel={props.canAct} request={props.request} refresh={props.refresh} />;
+  return (
+    <>
+      <WorkSummary session={props.session} wake={props.wake} />
+      <Reminders items={reminders(props)} canCancel={props.canAct} request={props.request} refresh={props.refresh} />
+    </>
+  );
 }
 
 /** The Space, and on a line of its own what is still open: waiting tasks, pull requests and running workers. */
