@@ -15,6 +15,7 @@ use crate::modules::workspace_state::{
 use serde_json::{json, Value};
 use std::path::Path;
 
+mod pulls;
 mod results;
 mod retry;
 

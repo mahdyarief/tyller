@@ -55,6 +55,22 @@ impl Snapshot {
 }
 
 impl Close {
+    /// Keep the original version guard as well as rechecking the actual
+    /// checkout. A changed index or ref cannot be redeemed by a later read.
+    pub(in super::super::super) fn recheck(
+        probe: &mut Option<Self>,
+        registry: &workspace::WorkspaceRegistry,
+    ) -> Result<(), String> {
+        let Some(Self(frame, Ok(version))) = probe else {
+            return Ok(());
+        };
+        version
+            .confirm(registry)
+            .map_err(|p| super::lifecycle::failure(super::Retry::Git(p)))?;
+        frame.close(registry)?;
+        Ok(())
+    }
+
     pub(in super::super) fn confirm(
         self,
         lists: &mut tasks::TaskLists,

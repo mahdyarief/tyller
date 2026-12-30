@@ -53,7 +53,8 @@ fn check_from(
     let team = team(2);
     let at = evidence::pulls::At::fixture(Path::new("child-completion"), &meta, &team);
     evidence::pulls::checked(
-        |gate| {
+        (),
+        |gate, _| {
             dispatch::complete(
                 by,
                 item,
@@ -65,6 +66,7 @@ fn check_from(
             )
         },
         |request| crate::modules::github::checks::tests::read(fake, request, None),
+        |_| Ok(()),
         |_| {},
     )
 }

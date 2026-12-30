@@ -63,6 +63,26 @@ pub(in super::super) fn prepare_report(
 }
 
 impl Report {
+    /// A terminal may accept a part directly after a pull read. Require
+    /// the same source and result as before the wait.
+    pub fn recheck(
+        prepared: &mut PreparedReport,
+        registry: &workspace::WorkspaceRegistry,
+        args: &Value,
+    ) -> Result<(), String> {
+        let Some((saved, next, Ok(()))) = prepared else {
+            return Ok(());
+        };
+        let (fresh, result) = saved
+            .frame
+            .report(registry, &saved.run, &saved.checkout, args)?;
+        result?;
+        if fresh != *next {
+            return Err("stale_context".into());
+        }
+        Ok(())
+    }
+
     pub fn probe(
         self,
         registry: &workspace::WorkspaceRegistry,

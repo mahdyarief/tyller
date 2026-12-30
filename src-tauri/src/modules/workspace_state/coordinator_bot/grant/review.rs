@@ -202,24 +202,29 @@ pub(super) fn dispatch(
     let mut replay = true;
     let result = journal::receipts::dispatch(&workspace, key, &call.name, &args, |request| {
         replay = false;
-        let mut probe = probe(app, identity, tool, &args)?;
+        let probe = probe(app, identity, tool, &args)?;
         let mut pending = None;
-        let result = worker_host::evidence::pulls::guard(app, |gate| {
-            authorized(app, identity, Some(tool), |session, owner| {
-                if session.path != workspace {
-                    return Err(DENIED.into());
-                }
-                Ok(worker_host::bot_write(
-                    session,
-                    app,
-                    owner,
-                    &call.name,
-                    &args,
-                    (about, &mut probe, gate),
-                    &mut pending,
-                ))
-            })?
-        })
+        let result = worker_host::evidence::pulls::guard(
+            app,
+            probe,
+            worker_host::evidence::Close::recheck,
+            |gate, probe| {
+                authorized(app, identity, Some(tool), |session, owner| {
+                    if session.path != workspace {
+                        return Err(DENIED.into());
+                    }
+                    Ok(worker_host::bot_write(
+                        session,
+                        app,
+                        owner,
+                        &call.name,
+                        &args,
+                        (about, probe, gate),
+                        &mut pending,
+                    ))
+                })?
+            },
+        )
         .inspect_err(|reason| worker_host::evidence::flush_refusal(app, reason))?;
         if let Some(start) = pending.as_mut() {
             start.permit = Some(AutoPermit {

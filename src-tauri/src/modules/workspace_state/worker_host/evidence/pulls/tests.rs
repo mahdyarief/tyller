@@ -66,11 +66,13 @@ fn open_or_offline_stays_open_then_fresh_merge_allows_done_in_both_modes() {
         };
         let close = || {
             checked(
-                attempt,
+                (),
+                |gate, _| attempt(gate),
                 |r| {
                     assert!(host.try_lock().is_ok(), "released worker lock");
                     read(&fake, r, None)
                 },
+                |_| Ok(()),
                 |batch| assert_eq!(batch.rows.len(), 2),
             )
         };
@@ -120,11 +122,13 @@ fn an_unmerged_child_keeps_its_run_until_task_complete_can_retry() {
             fake.states.lock().unwrap().insert(12, GithubState::Merged);
         }
         let result: Result<(), String> = checked(
-            |gate| {
+            (),
+            |gate, _| {
                 at.complete(gate, &lists, "run")?;
                 lists.complete_run(space, "run", &mut runs, 4)
             },
             |r| read(&fake, r, None),
+            |_| Ok(()),
             |_| {},
         );
         assert_eq!(result.is_ok(), merged, "{result:?}");
@@ -143,7 +147,8 @@ fn changed_scope_links_revision_settings_and_revocation_leave_no_effect() {
         let mut rights = (1, true);
         let mut calls = 0;
         let result: Result<(), String> = checked(
-            |gate| {
+            (),
+            |gate, _| {
                 calls += 1;
                 if calls == 2 {
                     match mutation {
@@ -159,6 +164,7 @@ fn changed_scope_links_revision_settings_and_revocation_leave_no_effect() {
                 panic!("stale write")
             },
             |r| read(&fake, r, None),
+            |_| Ok(()),
             |_| panic!("stale observation"),
         );
         assert!(matches!(
@@ -182,8 +188,10 @@ fn a_manual_close_is_preserved_and_new_links_must_be_attached_before_done() {
     };
     let args = json!({"task":1,"revision":1,"status":"done","links":["#14"]});
     let result = checked(
-        |gate| at.update(gate, &mut lists, &args),
+        (),
+        |gate, _| at.update(gate, &mut lists, &args),
         |_| panic!("no read"),
+        |_| panic!("no recheck"),
         |_| panic!(),
     );
     assert!(result.unwrap_err().starts_with("task_held:"));

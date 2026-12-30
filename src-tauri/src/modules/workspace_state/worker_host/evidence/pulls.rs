@@ -16,29 +16,45 @@ pub(in super::super::super) struct Gate {
     admitted: bool,
 }
 
-pub(in super::super::super) fn guard<T>(
+pub(in super::super::super) fn guard<T, P>(
     app: &AppHandle,
-    attempt: impl FnMut(&mut Gate) -> Result<T, String>,
+    prepared: P,
+    recheck: impl FnOnce(&mut P, &workspace::WorkspaceRegistry) -> Result<(), String>,
+    attempt: impl FnMut(&mut Gate, &mut P) -> Result<T, String>,
 ) -> Result<T, String> {
+    let registry = app.state::<workspace::WorkspaceRegistry>();
     checked(
+        prepared,
         attempt,
-        |request| request.check(&app.state::<workspace::WorkspaceRegistry>(), None),
+        |request| request.check(&registry, None),
+        |proof| recheck(proof, &registry),
         |answer| answer.publish(app),
     )
 }
 
-pub(in super::super) fn checked<T>(
-    mut attempt: impl FnMut(&mut Gate) -> Result<T, String>,
+pub(in super::super) fn checked<T, P>(
+    mut prepared: P,
+    mut attempt: impl FnMut(&mut Gate, &mut P) -> Result<T, String>,
     read: impl FnOnce(Request) -> Result<Batch, String>,
+    recheck: impl FnOnce(&mut P) -> Result<(), String>,
     publish: impl FnOnce(Batch),
 ) -> Result<T, String> {
     let mut gate = Gate::default();
-    let first = attempt(&mut gate);
+    let first = attempt(&mut gate, &mut prepared);
     let Some(request) = gate.pending.take() else {
         return first;
     };
-    gate.answer = Some(read(request)?);
-    let result = attempt(&mut gate);
+    let answer = read(request)?;
+    // PR I/O can outlive the original working tree. Run Git outside all
+    // host locks. The second admission still checks freshness and authority.
+    if !answer.current() {
+        return Err(STALE.into());
+    }
+    if answer.permit().is_ok() {
+        recheck(&mut prepared)?;
+    }
+    gate.answer = Some(answer);
+    let result = attempt(&mut gate, &mut prepared);
     let accepted = result.is_ok() || result.as_ref().is_err_and(|e| e.starts_with("task_held:"));
     if let Some(answer) = gate.answer.filter(|_| gate.admitted && accepted) {
         publish(answer);
