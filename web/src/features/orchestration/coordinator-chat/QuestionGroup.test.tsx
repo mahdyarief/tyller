@@ -1,3 +1,4 @@
+import * as clipboard from "@/core/textClipboard";
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -5,6 +6,7 @@ import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
 import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
+import { drafts, taskDraft } from "./draftStorage";
 import { OwnerQuestion, ownerQuestions } from "./OwnerQuestion";
 import type { QuestionRow } from "./questionRows";
 
@@ -52,6 +54,7 @@ function item(
 afterEach(() => {
   cleanup();
   send.mockReset();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -354,4 +357,80 @@ it("carries a draft across handoff but requires a new decision after an engine c
       }),
     ),
   );
+});
+
+function earlierDraft(revision: string, value = "Private reply") {
+  const about = taskDraft(`answer/1/${revision}`, 5);
+  const slot = drafts(false).slot(scope, about);
+  slot.save(value);
+  return () => drafts(false).slot(scope, about).initial;
+}
+
+it("labels a single draft by task and revision, keeping its original copy and discard target", () => {
+  const copy = vi
+    .spyOn(clipboard, "writeClipboardText")
+    .mockResolvedValue(undefined);
+  const read = earlierDraft("1");
+  const view = render(() => <AnswerDrafts scope={scope} task={item()} />);
+  expect(
+    view.getByText("Earlier answer draft · Task #1 · Revision 1"),
+  ).toBeTruthy();
+  expect(view.queryByText("Private reply")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Copy draft" }));
+  expect(copy).toHaveBeenCalledExactlyOnceWith("Private reply");
+  expect(read()).toBe("Private reply");
+  fireEvent.click(view.getByRole("button", { name: "Discard draft" }));
+  flush();
+  expect(read()).toBe("");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("uses the saved row key only for an unambiguous question in the same group revision", () => {
+  const copy = vi
+    .spyOn(clipboard, "writeClipboardText")
+    .mockResolvedValue(undefined);
+  const raw = JSON.stringify({ text: "Q4", selected: [], other: true });
+  const read = earlierDraft("2/name", raw);
+  const done = { ...name, answer: { selected: [], text: "Q3" } };
+  const [task, change] = createSignal(item([done], 9));
+  const view = render(() => <AnswerDrafts scope={scope} task={task()} />);
+  expect(
+    view.getByText("Earlier answer draft · Task #1 · Revision 2 · File name?"),
+  ).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Copy draft" }));
+  expect(copy).toHaveBeenCalledExactlyOnceWith("Q4");
+  const origin = task().decision;
+  if (!origin) throw Error("Expected group");
+  for (const decision of [
+    { ...origin, revision: 3, questions: [done] },
+    { ...origin, questions: [{ ...done, revision: 3 }] },
+    { ...origin, questions: [done, done] },
+    undefined,
+  ]) {
+    change({ ...item(), decision });
+    flush();
+    expect(
+      view.getByText(
+        "Earlier answer draft · Task #1 · Revision 2 · Group draft 1",
+      ),
+    ).toBeTruthy();
+    expect(view.container.textContent).not.toMatch(/2\/name|File name|Q4/);
+    expect(read()).toBe(raw);
+  }
+});
+
+it("distinguishes unavailable group drafts without showing row IDs or discarding a sibling", () => {
+  const a = earlierDraft("1/where");
+  const b = earlierDraft("1/when", "Second");
+  const view = render(() => (
+    <AnswerDrafts scope={scope} task={{ ...item(), decision: undefined }} />
+  ));
+  expect(view.getByText(/Revision 1 · Group draft 1/)).toBeTruthy();
+  expect(view.getByText(/Revision 1 · Group draft 2/)).toBeTruthy();
+  expect(view.container.textContent).not.toMatch(/where|when|Second/);
+  fireEvent.click(view.getAllByRole("button", { name: "Discard draft" })[1]);
+  flush();
+  expect(a()).toBe("Private reply");
+  expect(b()).toBe("");
+  expect(view.getAllByRole("button", { name: "Copy draft" })).toHaveLength(1);
 });

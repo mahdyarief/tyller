@@ -31,6 +31,7 @@ export function AnswerDrafts(props: { scope?: Scope; task: TaskItem }) {
     );
     if (active)
       for (const row of questionsLeft(task)) parts.delete(rowKey(row));
+    let group = 0;
     return [...revisions, ...parts].map((revision) => {
       const about = taskDraft(`answer/${task.id}/${revision}`, task.createdAt);
       const saved = store.slot(scope, about);
@@ -44,7 +45,22 @@ export function AnswerDrafts(props: { scope?: Scope; task: TaskItem }) {
       const text = data
         ? [...data.selected, data.text].filter(Boolean).join(", ")
         : saved.initial;
-      return { revision, text, discard };
+      let label = String(revision);
+      if (typeof revision === "string") {
+        const decision = task.decision;
+        const matches = decision?.questions?.filter(
+          (q) => q.revision === decision.revision && rowKey(q) === revision,
+        );
+        const question =
+          matches?.length === 1 ? matches[0].question : undefined;
+        label = `${revision.split("/")[0]} · ${question || `Group draft ${++group}`}`;
+      }
+      return {
+        revision,
+        text,
+        discard,
+        label: `Earlier answer draft · Task #${task.id} · Revision ${label}`,
+      };
     });
   }
   return (
@@ -52,10 +68,7 @@ export function AnswerDrafts(props: { scope?: Scope; task: TaskItem }) {
       {(draft) => (
         <Show when={!privateInput.test(draft().text)}>
           <div class="flex flex-wrap items-center gap-1 text-xs text-koma-dim">
-            <span>
-              Earlier answer draft · #{props.task.id} · question{" "}
-              {draft().revision}
-            </span>
+            <span class="wrap-anywhere">{draft().label}</span>
             <CopyButton label="Copy draft" text={draft().text} />
             <Button
               variant="ghost"
