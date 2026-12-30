@@ -85,3 +85,20 @@ it("groups the Space and counts by panel width and contains touch targets", () =
   );
   expect(css).toMatch(/\.chat-header button::after\s*\{\s*content: none/);
 });
+
+it("reserves scrollable history and separates the editor from its actions", () => {
+  const chat = read("../CoordinatorChat.tsx");
+  expect(chat).toContain("space-chat ");
+  expect(chat).toContain("composer-actions");
+  expect(css).toMatch(/\.space-chat\s*\{\s*container-type: inline-size/);
+  expect(css).toMatch(
+    /\.space-chat > :has\(> \[role="log"\]\)\s*\{\s*min-height: 8rem/,
+  );
+  expect(css).toMatch(
+    /@container \(width < 20rem\)[\s\S]*?\.coordinator-composer \.message-field\s*\{[^}]*grid-column: 1 \/ -1/,
+  );
+  expect(css).toMatch(
+    /@container \(width < 15rem\)[\s\S]*?\.coordinator-composer\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/,
+  );
+  expect(css).toMatch(/\.composer-actions\s*\{[^}]*flex-wrap: wrap/);
+});

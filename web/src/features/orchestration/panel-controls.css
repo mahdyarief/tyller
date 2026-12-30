@@ -400,3 +400,62 @@
     content: none;
   }
 }
+
+.space-chat {
+  container-type: inline-size;
+}
+
+/* Let the whole chat scroll on short screens before the log collapses. */
+.space-chat > :has(> [role="log"]) {
+  min-height: 8rem;
+}
+
+.coordinator-composer {
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+}
+
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  grid-column: -2;
+  min-width: 0;
+}
+
+@media (width < 40rem) {
+  .coordinator-composer {
+    grid-template-columns: fit-content(36%) minmax(0, 1fr) auto;
+  }
+}
+
+/* A zoomed chat or split can be much narrower than the viewport. */
+@container (width < 20rem) {
+  .coordinator-composer {
+    grid-template-columns: minmax(5rem, 1fr) minmax(0, max-content);
+  }
+
+  .coordinator-composer .message-field {
+    order: -1;
+    grid-column: 1 / -1;
+    margin-block: 0;
+  }
+
+  .coordinator-composer .message-field > * {
+    min-height: 44px;
+  }
+}
+
+@container (width < 15rem) {
+  .coordinator-composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat-title {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .chat-title > div {
+    justify-content: flex-start;
+  }
+}
