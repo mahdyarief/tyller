@@ -4,6 +4,7 @@ use super::super::task_list::{
     TaskList, Update, WorkerEvent, WorkerView,
 };
 use super::delegation::Coordinator;
+use super::panel_topic::closing::{only_worker, Closing};
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -130,11 +131,16 @@ pub(super) struct EndedTab {
     pub by: &'static str,
     pub reported: bool,
     pub at: u64,
-    /// The host may close this tab; looked at once.
-    pub close: bool,
+    /// Why the host closes this tab; looked at once.
+    pub close: Option<&'static str>,
+    /// It may close once its task is.
+    pub with_task: bool,
 }
 
 impl EndedTab {
+    pub(super) fn place(&self) -> (u32, u32, u32) {
+        (self.tab, self.pane, self.pty)
+    }
     pub(super) fn json(&self) -> Value {
         json!({"tabId":self.tab,"pane":self.pane,"runId":self.run,"by":self.by,
             "reported":self.reported,"at":self.at})
@@ -196,7 +202,15 @@ impl Tasks {
     }
 
     /// Keeps why a run's terminal is gone, after its record is in the list.
-    pub(super) fn ended_run(&mut self, id: &str, run: &Live, requested: Option<&str>, now: u64) {
+    /// `closed`: so is its task.
+    pub(super) fn ended_run(
+        &mut self,
+        id: &str,
+        run: &Live,
+        requested: Option<&str>,
+        closed: bool,
+        now: u64,
+    ) {
         let by = match requested {
             Some("stopped") => "coordinator",
             Some(STOPPED_BY_PERSON) => "person",
@@ -211,6 +225,7 @@ impl Tasks {
         self.by_coordinator = kept;
         let reported =
             run.complete || matches!(run.report_state.as_deref(), Some("done" | "failed"));
+        let own = reported && !run.manual && !run.taken_over;
         self.ended.retain(|e| e.pane != run.pane);
         self.ended.push(EndedTab {
             space: run.space.clone(),
@@ -221,11 +236,14 @@ impl Tasks {
             by,
             reported,
             at: now,
-            // The next task goes on in that tab.
-            close: !matches!(by, "itself" | "followup")
-                && reported
-                && !run.manual
-                && !run.taken_over,
+            close: match by {
+                "person" if own => Some("the owner stopped it after its report"),
+                "coordinator" if own && closed && run.goes_alone() => {
+                    Some("the Coordinator stopped it and its task is closed")
+                }
+                _ => None,
+            },
+            with_task: run.goes_alone() && !run.hidden,
         });
     }
 
@@ -237,25 +255,33 @@ impl Tasks {
         &self.ended
     }
 
+    pub(super) fn close_tab(&mut self, run: &str, why: &'static str) {
+        for ended in self.ended.iter_mut().filter(|e| e.run == run) {
+            ended.close = Some(why);
+        }
+    }
+
+    /// Everything this Space has to keep of its workers is on disk.
+    pub(super) fn is_saved(&self, space: &str) -> bool {
+        self.loaded.contains(space) && !self.dirty.contains(space)
+    }
+
     /// Drops the records whose pane is gone or holds another terminal, and
     /// names the tabs to close: only that worker's pane, still in its Space.
-    pub(super) fn sweep_ended(&mut self, model: &Workspace) -> Vec<u32> {
+    pub(super) fn sweep_ended(&mut self, model: &Workspace) -> Vec<Closing> {
         let mut close = Vec::new();
         self.ended.retain_mut(|e| {
-            let Some((terminal, meta)) = terminal_leaf(model, e.tab, e.pane) else {
-                return false;
-            };
-            if !super::continuation::shows(&terminal.tree, e.pane, e.pty) {
-                return false;
+            let shown = terminal_leaf(model, e.tab, e.pane)
+                .is_some_and(|(t, _)| super::continuation::shows(&t.tree, e.pane, e.pty));
+            let why = e.close.take();
+            if let Some(why) = why.filter(|_| only_worker(model, &e.space, e.place())) {
+                close.push(Closing {
+                    tab: e.tab,
+                    run: e.run.clone(),
+                    why,
+                });
             }
-            let alone = matches!(
-                terminal.tree,
-                tyller_state::workspace::PaneNode::Leaf { .. }
-            );
-            if std::mem::take(&mut e.close) && alone && !terminal.private && meta.id == e.space {
-                close.push(e.tab);
-            }
-            true
+            shown
         });
         close
     }
@@ -405,6 +431,11 @@ pub(super) fn tell_unsaved(workers: &std::sync::Mutex<Workers>, space: &str, rep
 }
 
 /// Takes and writes under the one flush mutex.
+/// Asked under the workers lock: a write that begins later sees what is known now.
+pub(super) fn is_saving() -> bool {
+    matches!(FLUSH.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
+
 pub(super) fn flush_tasks(workers: &std::sync::Mutex<Workers>) -> bool {
     let _order = lock_flush();
     let writes = workers

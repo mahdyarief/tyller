@@ -176,6 +176,14 @@ impl TaskLists {
         self.spaces.get(space).is_some_and(|s| s.unsaved)
     }
 
+    /// The file has everything that is known of this Space's tasks.
+    pub(in super::super) fn is_saved(&self, space: &str) -> bool {
+        self.spaces
+            .get(space)
+            .is_some_and(|s| !s.dirty && !s.unsaved)
+            && !self.is_blocked(space)
+    }
+
     pub(in super::super) fn restore(&mut self, space: &str, list: TaskList, dirty: bool) {
         if let Some(s) = self.spaces.get_mut(space) {
             s.list = list;

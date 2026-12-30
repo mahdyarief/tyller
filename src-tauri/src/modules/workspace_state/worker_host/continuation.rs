@@ -239,14 +239,19 @@ impl Workers {
         {
             // The chat goes on with its work, also when it comes back later.
             bound |= matches!(run.coordinator, Some(Owner::Bot(..)));
+            let task = self.tasklists.run_task(&run.space, run_id);
+            // Nothing is left to review once its task is closed.
+            let closed = task
+                .and_then(|id| self.tasklists.task(&run.space, id))
+                .is_some_and(|t| t.status.is_closed());
             if let Some(b) = self
                 .bots
                 .get_mut(&run.space)
-                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
+                .filter(|b| !closed && Some(&b.owner) == run.coordinator.as_ref())
             {
                 b.events.push(
                     run_id,
-                    self.tasklists.run_task(&run.space, run_id),
+                    task,
                     format!("{} · {}exited", run.name, delegation::of_part(led)),
                 );
             }

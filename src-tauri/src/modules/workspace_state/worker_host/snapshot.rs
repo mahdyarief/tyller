@@ -50,6 +50,9 @@ impl Workers {
             }
             let target = state.pane_target(run.pane, Some(run.pty));
             if run.talk.ended() || target.is_none() {
+                if let Some(session) = state.session_handle(run.pty) {
+                    run.hands.typed_at = session.typed_at();
+                }
                 let _ = self.registry.record_exit(view, id, &run.pty.to_string());
                 gone.push(id.clone());
             } else if let Some(target) = target {

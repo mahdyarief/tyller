@@ -10,7 +10,8 @@ pub(super) struct Found {
     again: Option<u64>,
 }
 
-pub(super) fn look(app: &AppHandle, host: &mut Workers, now: u64) -> Found {
+/// `closing`: when a tab of a finished worker may close.
+pub(super) fn look(app: &AppHandle, host: &mut Workers, closing: Option<u64>, now: u64) -> Found {
     let ptys = app.state::<PtyState>();
     let contacts = app
         .try_state::<crate::modules::control::ControlState>()
@@ -32,7 +33,10 @@ pub(super) fn look(app: &AppHandle, host: &mut Workers, now: u64) -> Found {
     let mut look = host.wake_leaders(&on, seen, now);
     let last = |pane, pty| output(pane, pty).max(contact(pty));
     let (stuck, later) = host.stuck_parents(&ptys, last, now);
-    let next = [look.again.take(), later].into_iter().flatten().min();
+    let next = [look.again.take(), later, closing]
+        .into_iter()
+        .flatten()
+        .min();
     // One timer: an earlier or equal one looks again by itself.
     let planned = host.leaders_at.filter(|at| *at > now);
     let again = next.filter(|at| planned.is_none_or(|planned| *at < planned));

@@ -376,7 +376,7 @@ pub(super) fn apply(
             }
             let mut reply = json!({"status":"delivered","runId":key});
             // The chat receipt keeps this, so a turn stays bound to its task.
-            if let Some(task) = tasklists.run_task(&meta.id, key) {
+            if let Some(task) = tasklists.told(key, run, clock()) {
                 reply["task"] = json!(task);
             }
             Ok(reply)

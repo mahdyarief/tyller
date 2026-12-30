@@ -294,6 +294,16 @@ the task numbers: while an answer has `nextAfter`, call again with it as `after`
   tab, also when it runs the same agent. Opening a worker brings nothing to the
   front, and `name` names the sub tab. The main tab goes with its last tab; the
   next worker of that agent then gets a new one at the end of the strip.
+- The tab of a worker that a coordinator started closes by itself once its task
+  is done or canceled, two quiet minutes later, on every device. The report, its
+  files and the messages stay with the task. The tab stays while another task of
+  that worker, a part of its task or the task it is a part of is open, while
+  more work for it waits, when a person opened it, took it over, split it or
+  typed there after the last report, when the worker never reported and still
+  runs, when the tasks could not be saved, and when it is the last tab of the
+  Space. A worker that only reported, failed or was stopped by the coordinator
+  keeps its tab while its task is open. When a person stops a worker that has
+  reported, its tab closes at once.
 - `agent_assign`/`task_create` target an existing worker and create a follow-up
   run in that worker's tab, under its name; they require human review before
   launch. The run takes the old one's place, so it also works with 4 workers

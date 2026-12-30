@@ -4639,7 +4639,9 @@ export type TaskCreated_Serialize = {
  */
 export type TaskEntry = TaskEntry_Serialize | TaskEntry_Deserialize;
 
-export type TaskEntryKind = "created" | "status" | "note" | "criteria" | "worker" | "report" | "question" | "answer" | "comment" | "reply" | "links";
+export type TaskEntryKind = "created" | "status" | "note" | "criteria" | "worker" | "report" | "question" | "answer" | "comment" | "reply" | "links" |
+/**  What a worker was told while it worked. */
+"message";
 
 /**
  *  `outcome` is the verdict of a closing or an answer, the state of a report,

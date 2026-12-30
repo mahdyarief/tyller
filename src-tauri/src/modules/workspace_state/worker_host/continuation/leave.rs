@@ -45,7 +45,9 @@ pub(in super::super) fn leave_run_bare(
         &run.space,
         super::super::tasks::Task::finished(run_id, &run, state, now),
     );
-    tasks.ended_run(run_id, &run, requested, now);
+    let of = part.and_then(|id| tasklists.task(&run.space, id));
+    let closed = of.is_some_and(|t| t.status.is_closed());
+    tasks.ended_run(run_id, &run, requested, closed, now);
     // Nobody else can paste the prompt that waited there.
     let needs_person = requested.is_none() && run.to_paste().is_some();
     let early =

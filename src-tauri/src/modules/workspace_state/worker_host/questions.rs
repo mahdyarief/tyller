@@ -113,6 +113,7 @@ impl Workers {
         }
         let repeated = run.has_message(run_id, request);
         let answered = run.deliver_message("user", run_id, request, message, file, revision)?;
+        self.tasklists.told(run_id, run, clock());
         let board = self.bots.get_mut(&run.space);
         if let Some(b) = board.filter(|b| !repeated && Some(&b.owner) == run.coordinator.as_ref()) {
             b.events.push(

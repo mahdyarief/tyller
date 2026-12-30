@@ -28,6 +28,8 @@ pub enum EntryKind {
     Comment,
     Reply,
     Links,
+    /// What a worker was told while it worked.
+    Message,
 }
 
 /// `outcome` is the verdict of a closing or an answer, the state of a report,
@@ -59,7 +61,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn new(kind: EntryKind, by: SetBy, at: u64, text: &str) -> Self {
+    pub fn new(kind: EntryKind, by: SetBy, at: u64, text: &str) -> Self {
         Self {
             id: 0,
             at,
@@ -221,6 +223,17 @@ pub fn report(
             )
         });
     }
+}
+
+/// A message to the worker of this run. A repeated request adds nothing.
+pub fn message(task: &mut Task, sent: Entry) {
+    let known = |e: &Entry| e.kind == EntryKind::Message && e.run == sent.run && e.key == sent.key;
+    if task.history.iter().any(known) {
+        return;
+    }
+    let snoozed = task.snoozed;
+    task.push(sent);
+    task.snoozed = snoozed;
 }
 
 /// Like `one_line`, but the lines stay.

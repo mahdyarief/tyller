@@ -40,6 +40,7 @@ export function entryLine(entry: Entry): [who: string, what: string] {
     case "answer": return [who, entry.outcome ? "asked for changes" : "answered"];
     case "comment": return [who, "commented"];
     case "reply": return [who, "replied"];
+    case "message": return [who, `wrote to ${entry.worker ?? "the worker"}`];
     case "links": return [who, "added links"];
     case "status": {
       if (entry.outcome === "checked") return [who, "checked the result and closed it"];
