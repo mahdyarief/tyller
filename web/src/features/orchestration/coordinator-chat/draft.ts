@@ -36,15 +36,15 @@ export function composerDraft(
       if (privateDraft) return slot.save("");
       const plain = images() ? without(text, images()) : text;
       const safe =
+        !text.includes("\0") &&
         !privateInput.test(text) &&
         !privateInput.test(plain) &&
         new TextEncoder().encode(plain).length <= 32768;
       slot.save(safe ? plain : "");
     },
-    // Do not restore a potentially delivered request as a new unsent draft.
-    submitted() {
-      slot.remove();
-    },
+    recovery: sensitive ? undefined : slot.recovery,
+    submitted: slot.submitted,
+    refused: slot.refused,
     rejected(text: string) {
       slot.remove();
       privateDraft = true;

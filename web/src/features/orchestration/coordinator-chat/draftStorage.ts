@@ -2,6 +2,7 @@ import { defaultStorage } from "@/core/defaultStorage";
 import { remoteContextKey } from "@/core/remoteWorkspace";
 import { createSignal } from "solid-js";
 import type { Scope } from "./attachments/transfer";
+import { pendingDraft, recover, type Submission } from "./draftReceipt";
 
 const prefix = "tyller.coordinator.draft:";
 function key({ spaceId, activationEpoch }: Scope, about?: string) {
@@ -14,7 +15,7 @@ export function taskDraft(about: string, createdAt?: number) {
   return createdAt === undefined ? about : `${about}@${createdAt}`;
 }
 
-type Version = { request?: string; uncertain?: boolean };
+type Version = { request?: string; uncertain?: boolean; pending?: boolean };
 function storage(remote: boolean) {
   // Keep the existing plain-text storage format. Two edits, even back to
   // identical words, have different identities in this document.
@@ -40,8 +41,7 @@ function storage(remote: boolean) {
     else keys.delete(name);
     setAnswers(new Set(keys));
   }
-  function write(name: string, text: string) {
-    const version: Version = {};
+  function write(name: string, text: string, version: Version = {}) {
     if (text) versions.set(name, version);
     else versions.delete(name);
     try {
@@ -52,6 +52,12 @@ function storage(remote: boolean) {
       fallback.delete(name);
     } catch {
       // Never let quota or a blocked Storage getter break the editor.
+      // Do not leave an ordinary, resendable copy behind on quota failure.
+      try {
+        store()?.removeItem(name);
+      } catch {
+        /* Storage is unavailable. */
+      }
       fallback.set(name, text);
     }
     track(name, !!text);
@@ -65,20 +71,58 @@ function storage(remote: boolean) {
     if (legacy !== about && !read(scoped) && read(key(scope, legacy)))
       name = key(scope, legacy);
     const context = remoteContextKey();
-    const initial = read(name);
-    let version = versions.get(name) ?? {};
-    if (initial) versions.set(name, version);
-    let saved = initial;
+    let saved = read(name);
+    const comment = !!about?.startsWith("comment/");
+    let recovery = recover(scoped, saved, comment);
+    // An older key may now hold a pending send for a different task instance.
+    if (name !== scoped && recovery.foreign) {
+      name = scoped;
+      saved = "";
+      recovery = { text: "" };
+    }
+    const initial = recovery.text;
+    const known = versions.get(name);
+    const pending = !!(recovery.incomplete || recovery.retry);
+    const same =
+      known &&
+      !!known.pending === pending &&
+      (!pending || known.request === recovery.retry?.request);
+    let version: Version = same
+      ? known
+      : {
+          request: recovery.retry?.request,
+          uncertain: pending,
+          pending,
+        };
+    if (saved) versions.set(name, version);
+    let words = initial;
     const current = () =>
       context === remoteContextKey() &&
       versions.get(name) === version &&
       saved === read(name);
     return {
       initial,
+      recovery,
       current,
+      submitted(message: Submission) {
+        const imageOnly = message.images?.length && !saved && !read(name);
+        if (!current() && !(imageOnly && context === remoteContextKey()))
+          return;
+        version.request = message.request;
+        version.pending = true;
+        saved = pendingDraft(scoped, words, message, comment);
+        write(name, saved, version);
+      },
+      refused() {
+        if (!current()) return;
+        version.pending = false;
+        saved = words;
+        write(name, saved, version);
+      },
       version: () => version,
       save(text: string) {
         if (context !== remoteContextKey()) return;
+        words = text;
         saved = text;
         version = write(name, text);
       },

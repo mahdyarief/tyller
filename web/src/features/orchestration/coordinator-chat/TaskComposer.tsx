@@ -1,5 +1,6 @@
 import type { ChatReply_Serialize } from "@/core/bindings";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { Button } from "@/ui/button";
 import { ImageFilePicker } from "@/ui/image-file-picker";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import type { RulesPlace } from "../rules";
@@ -114,7 +115,19 @@ function Editor(props: Props) {
   const generation = () => chat()?.snapshot.change.generation ?? 0;
   const attached = () => media.items().length > 0;
   const warning = () => pasteWarning(media.draft(), props.limit);
-  const open = () => !props.disabled && !busy();
+  const [recovery, setRecovery] = createSignal(media.recovery);
+  const blocked = () => {
+    const saved = recovery();
+    if (saved?.incomplete) return true;
+    const retry = saved?.retry;
+    return (
+      !!retry &&
+      !!chat() &&
+      (retry.generation !== generation() ||
+        retry.choiceRevision !== (chat()?.access?.choiceRevision ?? undefined))
+    );
+  };
+  const open = () => !props.disabled && !busy() && !blocked();
   const files = intake(media, remote, generation, () => open() && ready());
   const enabled = () =>
     open() &&
@@ -124,6 +137,7 @@ function Editor(props: Props) {
     media.items().every((item) => item.id) &&
     (!attached() || support() === "supported" || support() === "unknown");
   function edit(text: string) {
+    setRecovery(undefined);
     setError("");
     media.edit(text);
   }
@@ -170,11 +184,17 @@ function Editor(props: Props) {
         input.focus();
         return;
       }
+      if (props.about.startsWith("comment/")) media.submitted(message);
       await deliver(message);
-      if (media.accepted(draft)) media.clear();
+      if (media.accepted(draft)) {
+        media.clear();
+        if (current()) setRecovery(undefined);
+      }
     } catch (e) {
       const reason = refused?.(e) ?? rejectionReason(e);
-      draft.uncertain = !reason;
+      if (reason && !draft.uncertain && draft === media.version())
+        media.refused();
+      draft.uncertain ||= !reason;
       if (draft === media.version() && rejectionCode(e) === "memory_secret")
         media.rejected(media.draft());
       if (current() && draft === media.version()) {
@@ -234,7 +254,27 @@ function Editor(props: Props) {
           chat.
         </p>
       </Show>
-      <Show when={error()}>
+      <Show when={blocked()}>
+        <p role="alert">
+          Delivery uncertain. Check the task before discarding this draft. The
+          original context is unavailable.
+        </p>
+        <Button
+          variant="ghost"
+          class="justify-self-start max-sm:min-h-11"
+          disabled={busy()}
+          onClick={() => {
+            media.accepted();
+            media.clear();
+            setRecovery(undefined);
+            setError("");
+            input.focus();
+          }}
+        >
+          Discard draft
+        </Button>
+      </Show>
+      <Show when={!blocked() && error()}>
         {(text) => (
           <p role="alert" class="text-destructive">
             {text()}

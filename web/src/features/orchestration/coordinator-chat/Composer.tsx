@@ -204,7 +204,7 @@ export function DeliveryNotice(props: {
       <p role="alert">
         Delivery uncertain. Check history before retrying.
         {props.stale
-          ? " The engine changed. This message cannot be retried."
+          ? " The original context is unavailable. This message cannot be retried."
           : ""}
       </p>
       <Button

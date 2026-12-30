@@ -54,7 +54,11 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
     publish(next);
   }
   const [error, setError] = createSignal("");
-  const [retry, setRetry] = createSignal<Send>();
+  const stored = !about ? text.recovery : undefined;
+  const [retry, setRetry] = createSignal<Send | undefined>(
+    stored?.retry && { kind: "sendMessage", ...stored.retry },
+  );
+  const [incomplete, setIncomplete] = createSignal(!!stored?.incomplete);
   const [sending, setSending] = createSignal(false);
   let serial = 0;
   let tail = Promise.resolve();
@@ -87,6 +91,7 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
     replace([]);
     setError("");
     uncertain = false;
+    setIncomplete(false);
     setRetry(undefined);
     keep();
   }
@@ -192,6 +197,16 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
       };
     },
     retry,
+    reviewing: () => !!retry() || incomplete(),
+    stale(generation?: number, choice?: number | null) {
+      const action = retry();
+      return (
+        incomplete() ||
+        (!!action &&
+          (action.generation !== generation ||
+            (action.choiceRevision ?? undefined) !== (choice ?? undefined)))
+      );
+    },
     setRetry(action: Send) {
       uncertain = !privateInput.test(action.text);
       setRetry(action);
