@@ -26,7 +26,7 @@ fn event(list: &mut TaskList, id: u32, event: WorkerEvent) {
 }
 
 fn start(list: &mut TaskList, worker: &str, phase: Option<Phase>) {
-    may_start(&list, 1, worker, phase, false).unwrap();
+    may_start(list, 1, worker, phase, false).unwrap();
     begin(list, 1, worker, worker, phase);
     event(list, 1, WorkerEvent::Started { run: worker.into() });
 }
@@ -343,7 +343,7 @@ fn the_owner_approves_exactly_this_plan() {
             .unwrap()
             .task
     };
-    let start = |list: &TaskList| may_start(&list, 1, "oak", None, true).map_err(|e| e.message);
+    let start = |list: &TaskList| may_start(list, 1, "oak", None, true).map_err(|e| e.message);
     assert!(start(&list).unwrap_err().contains("Save the plan again"));
     let asked = ask(&mut list, json!({"plan":plan()}));
     assert!(asked.pending() && line(&list) == "Plan* Execute Review Test");
