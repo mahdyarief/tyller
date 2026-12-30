@@ -293,6 +293,8 @@ pub(crate) struct Workers {
     watching: bool,
     /// When the workers that split a task are looked at again.
     leaders_at: Option<u64>,
+    /// Admitted when the owner chose to allow everything, until they have a place.
+    held: Vec<delegation::PendingStart>,
     allow_seq: u64,
     auto_seq: u64,
     /// Last contact by pty, copied from the control server.
@@ -356,6 +358,14 @@ pub(crate) async fn dispatch(
         let result = execute(&app, &caller, &req);
         // Also after an error: part of a batch may have started.
         panel_topic::sync(&app, Some(&req.space_id));
+        let set = matches!(
+            req.action,
+            Action::SetApproval { .. } | Action::SaveSettings { .. }
+        );
+        if set && result.is_ok() {
+            // A start can wait for the end of an old process; the answer does not.
+            tauri::async_runtime::spawn_blocking(move || start_waiting(&app, &req.space_id));
+        }
         result
     })
     .await

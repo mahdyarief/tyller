@@ -346,6 +346,7 @@ impl Board {
                 revision: team.revision,
                 until: now + PROPOSAL_TTL_MS,
                 member: Some(member),
+                why: None,
                 claimed_member: None,
                 preview: Default::default(),
             },

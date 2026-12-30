@@ -45,6 +45,25 @@ export async function splitCoordinator({ call, event, gate, sleep, real }) {
   await sleep(300_000);
 }
 
+// Scenario "always": the owner starts a worker by a click, then allows everything.
+export async function alwaysCoordinator({ call, event, gate, sleep }) {
+  const step = async (name, op, args) => {
+    await gate(name, 240_000);
+    event("answer", { label: name, answer: await call(op, args) });
+  };
+  const { task } = await call("task_create", { title: "Evaluate the page", requestId: "al-task" });
+  await step("first", "agent_spawn", { name: "eval", provider: "claude", task, brief: "one", placement: "shared", requestId: "al-1" });
+  await step("stop", "agent_stop", { name: "eval", requestId: "al-5" });
+  await step("again", "agent_assign", { name: "eval", task, brief: "two", requestId: "al-2" });
+  await step("other", "agent_assign", { name: "eval", brief: "three", title: "Fix the page", placement: "shared", requestId: "al-3" });
+  await step("end", "agent_stop", { name: "eval", requestId: "al-4" });
+  for (const n of [1, 2, 3, 4])
+    await call("agent_spawn", { name: `full${n}`, provider: "claude", brief: `full ${n}`, title: `Full ${n}`, placement: "shared", newWorker: true, requestId: `al-full-${n}` });
+  await step("card", "agent_spawn", { name: "late", provider: "opencode", brief: "four", title: "Late work", placement: "shared", requestId: "al-6" });
+  await step("room", "agent_stop", { name: "full1", requestId: "al-7" });
+  await sleep(300_000);
+}
+
 export async function splitWorker({ call, event, gate, sleep, head, brief, hook }) {
   event("brief", { head, text: brief });
   const say = async (label, op, args) => {

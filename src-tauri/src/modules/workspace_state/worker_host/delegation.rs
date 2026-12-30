@@ -45,14 +45,14 @@ pub(super) struct Proposal {
     pub(super) revision: u32,
     pub(super) until: u64,
     pub(super) member: Option<Member>,
+    pub(super) why: Option<Asks>,
     /// The member taken by claim, while the proposal still answers claimed.
     pub(super) claimed_member: Option<Member>,
     // Display only. Reserve and Approve each resolve again.
     pub(super) preview: std::sync::OnceLock<placement::Summary>,
 }
 impl Proposal {
-    /// Only a role is read from the team settings, so only a proposal with one
-    /// is void once they change.
+    /// Only a role is read from the team settings, so only that is void with them.
     pub(super) fn current(&self, team: &Team, now: u64) -> bool {
         self.until > now && (self.revision == team.revision || !self.has_role())
     }
@@ -430,7 +430,7 @@ impl Workers {
                     tools,
                     seats[i].as_ref(),
                 );
-                json!({"id": id, "member": member})
+                json!({"id": id, "member": member, "why": coordinator.proposals[id].why.map(Asks::line)})
             })
             .collect()
     }

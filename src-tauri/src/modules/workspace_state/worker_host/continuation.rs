@@ -88,12 +88,6 @@ pub(super) struct Past {
 }
 
 impl Past {
-    /// The coordinator's own worker for a stop or follow-up; a worker a person
-    /// started or took over never is, also after it was returned.
-    pub(super) fn own_for(&self, host_session: &str) -> bool {
-        self.owner_session == host_session && !self.taken_over
-    }
-
     /// None for a worker that a person controls or that left its Space.
     pub(super) fn of(run_id: &str, run: &Live) -> Option<Self> {
         (!run.manual && !run.hidden).then(|| Self::any(run_id, run))

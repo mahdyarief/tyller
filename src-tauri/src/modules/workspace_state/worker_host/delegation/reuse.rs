@@ -91,7 +91,7 @@ impl Workers {
             .find_map(|(provider, model)| {
                 let agent = (provider.as_str(), model.as_deref());
                 boards.iter().flatten().find_map(|board| {
-                    let run = free_worker(&self.live, board, place, agent, None, &taken)?;
+                    let run = free_worker(&self.live, board, place, agent, &taken)?;
                     let (id, _) = self.live.iter().find(|(_, r)| std::ptr::eq(*r, run))?;
                     self.seat_of(at, mcp, task, &self.past(id)?, now)
                 })
