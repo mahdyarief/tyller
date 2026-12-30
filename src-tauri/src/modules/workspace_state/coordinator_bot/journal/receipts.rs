@@ -125,7 +125,11 @@ pub(in super::super) fn once(
                 return Err(if same { UNKNOWN } else { "request_conflict" }.into());
             };
             drop(writer);
-            let saved = match handle.read(seq)?.map(|record| record.item) {
+            let ended = handle.read(seq)?.map(|record| record.item);
+            // Its revision guards it: had it been saved, the same call is stale now.
+            let refused = op == "task_update"
+                && matches!(&ended, Some(ChatItem::EffectEnded { success: false, .. }));
+            let saved = match ended {
                 Some(ChatItem::EffectEnded {
                     operation,
                     receipt: Some(data),
@@ -135,7 +139,7 @@ pub(in super::super) fn once(
                 }
                 _ => None,
             };
-            if !saved.as_ref().is_some_and(|saved| failed_start(op, saved)) {
+            if !refused && !saved.as_ref().is_some_and(|saved| failed_start(op, saved)) {
                 if !same {
                     return Err("request_conflict".into());
                 }

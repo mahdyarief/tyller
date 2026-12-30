@@ -275,7 +275,7 @@ pub(super) fn apply(
                             return Err(held);
                         }
                     }
-                    flow::merge(&mut change, old, args, team)?;
+                    flow::merge(&mut change, old, args, team, &mut c.late)?;
                     change.names_wait(old)?;
                     change.coordinator(old, args)?;
                     flow::ask(&mut change, old, args, team);

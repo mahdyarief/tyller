@@ -111,6 +111,16 @@ impl Kit {
     pub fn end_turn(&mut self, tool: Option<(&str, serde_json::Value)>, end: TurnState) {
         turn(&mut self.w, &self.c, tool, end);
     }
+    /// The turn that waits ends in prose, and so does the one more check after it.
+    pub fn prose_twice(&mut self, id: u32) {
+        self.end_turn(None, TurnState::Completed);
+        self.settle();
+        assert_eq!((self.checks(), self.asked(id)), (vec![id], None));
+        assert!(self.w.queue[0]
+            .input
+            .contains("The last check settled nothing"));
+        self.end_turn(None, TurnState::Completed);
+    }
     pub fn asked(&self, id: u32) -> Option<String> {
         let task = self.get(id);
         let question = task.decision.as_ref().map(|d| d.question.clone());
@@ -137,7 +147,7 @@ impl Kit {
 }
 
 #[test]
-fn every_open_status_without_an_actor_gets_one_check_and_then_one_question() {
+fn every_open_status_without_an_actor_gets_two_checks_and_then_one_question() {
     for on in [false, true] {
         for (status, note) in [
             (Status::Planned, "Asked for in the chat"),
@@ -157,8 +167,8 @@ fn every_open_status_without_an_actor_gets_one_check_and_then_one_question() {
             assert_eq!(k.checks(), [id], "{on} {status:?}");
             let job = &k.w.queue[0];
             assert!(job.automatic && job.input.contains("Prose settles nothing"));
-            k.end_turn(None, TurnState::Completed);
-            assert_eq!(k.w.wake.spent.len(), 1);
+            k.prose_twice(id);
+            assert_eq!(k.w.wake.spent.len(), 2);
             for _ in 0..3 {
                 k.look(MIN);
             }
@@ -167,7 +177,9 @@ fn every_open_status_without_an_actor_gets_one_check_and_then_one_question() {
             let asked = task.decision.clone().unwrap();
             assert!(task.pending() && asked.choices.len() == 3);
             assert!(
-                asked.question.contains("could not go on"),
+                asked
+                    .question
+                    .contains("tried twice and could not go on: it ended its check"),
                 "{}",
                 asked.question
             );
@@ -175,7 +187,7 @@ fn every_open_status_without_an_actor_gets_one_check_and_then_one_question() {
                 k.look(DAY);
             }
             assert_eq!(k.get(id).revision, task.revision, "asked once");
-            assert_eq!((k.w.queue.len(), k.w.wake.spent.len()), (0, 1));
+            assert_eq!((k.w.queue.len(), k.w.wake.spent.len()), (0, 2));
         }
     }
 }
@@ -251,11 +263,11 @@ fn a_crash_before_launch_keeps_the_obligation_and_starts_one_check() {
         k.settle();
         assert_eq!(k.checks(), [id]);
         assert!(k.w.wake.spent.is_empty());
-        k.end_turn(None, TurnState::Completed);
+        k.prose_twice(id);
         k.restart();
         k.settle();
         assert!(k.w.queue.is_empty() && k.asked(id).is_some());
-        assert_eq!(k.w.wake.spent.len(), 1);
+        assert_eq!(k.w.wake.spent.len(), 2);
     }
 }
 
@@ -278,13 +290,20 @@ fn a_restart_during_a_check_goes_on_with_the_same_narrow_tools() {
     k.w.resume_follow(&job);
     let going_on = Some("continuing".into());
     k.w.state(&key.turn, TurnState::Running, going_on).unwrap();
+    assert!(
+        job.input.contains("Nobody works on this task"),
+        "its task again"
+    );
     k.w.state(&key.turn, TurnState::Completed, None).unwrap();
+    k.settle();
+    assert_eq!(k.checks(), [id], "the cut was no try");
+    k.end_turn(None, TurnState::Completed);
     k.settle();
     assert!(k.w.queue.is_empty() && k.asked(id).is_some());
 }
 
 #[test]
-fn concurrent_reports_and_idle_tasks_get_one_turn_each() {
+fn concurrent_reports_and_idle_tasks_take_turns() {
     let mut k = Kit::new(false);
     let (a, b) = (k.task(Status::InProgress, ""), k.task(Status::Waiting, ""));
     let c = k.task(Status::InProgress, "");
@@ -304,7 +323,7 @@ fn concurrent_reports_and_idle_tasks_get_one_turn_each() {
     }
     assert_eq!(k.checks(), [a]);
     let mut seen = vec![];
-    for _ in 0..8 {
+    for _ in 0..12 {
         if !k.w.queue.is_empty() {
             seen.push((
                 k.checks()[0],
@@ -314,12 +333,16 @@ fn concurrent_reports_and_idle_tasks_get_one_turn_each() {
         }
         k.look(30);
     }
-    // The report had its review, so its task goes to the owner without a check.
-    assert_eq!(seen, [(a, true), (c, false), (b, true)]);
+    // The review of the report was the first try of its task.
+    assert_eq!(seen[..2], [(a, true), (c, false)]);
+    for (id, checks) in [(a, 2), (b, 2), (c, 1)] {
+        let own = seen.iter().filter(|turn| **turn == (id, true));
+        assert_eq!(own.count(), checks, "#{id}");
+    }
     for id in [a, b, c] {
         assert!(k.asked(id).is_some(), "#{id}");
     }
-    assert_eq!(k.w.wake.spent.len(), 3);
+    assert_eq!(k.w.wake.spent.len(), 6);
 }
 
 #[test]
@@ -327,7 +350,7 @@ fn only_a_new_fact_allows_another_check() {
     let mut k = Kit::new(false);
     let id = k.task(Status::InProgress, "");
     k.settle();
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     // The check only wrote a note. That is no new fact.
     k.h.on_board(|b| {
         let note = Some("Still looking".into());
@@ -347,7 +370,7 @@ fn only_a_new_fact_allows_another_check() {
     k.end(id, "elm");
     k.settle();
     assert_eq!(k.checks(), [id]);
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     k.look(0);
     assert!(k.asked(id).is_some());
     // So is a change by the owner.
@@ -375,6 +398,10 @@ fn a_check_that_moves_the_task_asks_nobody() {
         assert_eq!(k.checks(), [id]);
         let planned = json!({"task":id,"revision":2,"status":"planned","question":null});
         k.end_turn(Some(("task_update", planned)), TurnState::Completed);
+        if !aside {
+            k.settle();
+            k.end_turn(None, TurnState::Completed);
+        }
         for _ in 0..3 {
             k.work("oak", ("running", true, k.at));
             k.look(HOUR / 4);
@@ -416,7 +443,7 @@ fn a_task_and_the_parts_its_worker_split_off_come_back_as_one() {
         }
         k.look(21);
         assert_eq!(k.checks(), [task], "{lead:?} {parts:?}");
-        k.end_turn(None, TurnState::Completed);
+        k.prose_twice(task);
         for _ in 0..8 {
             k.look(DAY);
         }

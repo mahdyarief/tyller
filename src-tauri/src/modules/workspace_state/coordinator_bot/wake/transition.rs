@@ -12,13 +12,42 @@ pub(super) fn failure(reason: Option<&str>) -> &'static str {
 }
 
 impl Writer {
+    /// A turn of the owner was refused a step for a task. Its next check goes on there.
+    fn hear_refusals(
+        &mut self,
+        turn: &str,
+        refusals: &next_move::stops::Refusals,
+    ) -> Result<(), String> {
+        if refusals.is_empty() || self.wake.moves.owns(turn) || self.wake.follow.runs(turn) {
+            return Ok(());
+        }
+        for (task, refusal) in refusals {
+            if let Some(id) = *task {
+                let seq = self.wake.follow.seq(id);
+                self.wake.moves.hint((id, seq), refusal);
+            }
+        }
+        self.wake.save(self)
+    }
+
     pub(in super::super) fn wake_transition(
         &mut self,
         turn: &str,
         state: TurnState,
         reason: Option<&str>,
     ) -> Result<(), String> {
-        self.move_transition(turn, state)?;
+        let over = !matches!(
+            state,
+            TurnState::Queued | TurnState::Running | TurnState::AwaitingApproval
+        );
+        let refusals = if over {
+            next_move::stops::take(turn)
+        } else {
+            HashMap::new()
+        };
+        let why = next_move::stops::ended(state, reason).filter(|_| over);
+        self.hear_refusals(turn, &refusals)?;
+        self.move_transition(turn, state, why.as_ref(), &refusals)?;
         if self.wake.review.is_some()
             && matches!(
                 state,
@@ -35,7 +64,7 @@ impl Writer {
             self.wake.review = None;
             return self.pause("Review expired or interrupted. Check the request before resuming");
         }
-        self.follow_transition(turn, state, reason)?;
+        self.follow_transition(turn, state, reason, (why.as_ref(), &refusals))?;
         if !self.wake.watching() {
             return Ok(());
         }
@@ -61,10 +90,13 @@ impl Writer {
             {
                 self.pause(failure(reason))?;
             }
-            TurnState::Uncertain if automatic => self.pause(match reason {
-                Some("engine_silent") => "The agent was silent for 30 minutes",
-                _ => "Turn outcome unknown",
-            })?,
+            // A restart is no fault of the turn. The next look goes on with its tasks.
+            TurnState::Uncertain if automatic && reason != Some("restart") => {
+                self.pause(match reason {
+                    Some("engine_silent") => "The agent was silent for 30 minutes",
+                    _ => "Turn outcome unknown",
+                })?
+            }
             TurnState::Cancelled if automatic && self.active.is_none() => {
                 if !crate::modules::workspace_state::session_ending() {
                     let revoked = self

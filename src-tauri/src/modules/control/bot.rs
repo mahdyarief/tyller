@@ -87,6 +87,9 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
                         break;
                     };
                     let tool = call.name.clone();
+                    let task = call.arguments["task"]
+                        .as_u64()
+                        .and_then(|id| id.try_into().ok());
                     let response = grant::dispatch(&app, &identity, call, &|| {
                         use std::os::fd::AsRawFd;
                         let mut fd = libc::pollfd {
@@ -105,6 +108,7 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
                         log::info!("{}", refusal::line(&tool, &reason));
                         refusal::public_error(reason)
                     });
+                    identity.heard(&tool, task, response.as_ref().err().map(String::as_str));
                     if bot::send(socket.get_mut(), &response).is_err() {
                         break;
                     }

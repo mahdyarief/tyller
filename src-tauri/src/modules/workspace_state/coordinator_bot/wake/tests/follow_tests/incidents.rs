@@ -66,7 +66,7 @@ fn play(mode: &str, closes: bool, setup: impl Fn(&mut Kit) -> u32) {
             let done = json!({"task":id,"revision":revision,"status":"done"});
             k.end_turn(Some(("task_update", done)), TurnState::Completed);
         } else {
-            k.end_turn(None, TurnState::Completed);
+            k.prose_twice(id);
         }
     }
     k.look(0);

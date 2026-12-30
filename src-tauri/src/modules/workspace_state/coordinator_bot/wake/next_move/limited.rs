@@ -2,6 +2,11 @@
 use super::*;
 
 impl Moves {
+    /// The next look checks it or asks the owner.
+    pub(in super::super) fn owes(&self, task: u32) -> bool {
+        self.tasks.get(&task).is_some_and(|m| !m.aside)
+    }
+
     /// Its check has not begun.
     pub(in super::super) fn unchecked(&self, task: u32) -> bool {
         let owed = self.tasks.get(&task);

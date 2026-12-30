@@ -85,7 +85,8 @@ impl Writer {
         };
         let next = self.wake.follow.ready();
         let runs = self.wake.paused.is_none() || self.wake.waits_for_room();
-        let coming = |id| runs && next.iter().any(|(task, _)| *task == id);
+        let owed = |id| self.wake.moves.owes(id);
+        let coming = |id| runs && (owed(id) || next.iter().any(|(task, _)| *task == id));
         let lost = |t: &&serde_json::Value| {
             t["note"] == LOST_NOTE && t["status"] == "waiting" && t["next"] == "coordinator"
         };

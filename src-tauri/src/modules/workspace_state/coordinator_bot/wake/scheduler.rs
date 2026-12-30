@@ -336,7 +336,7 @@ fn process(id: &str) -> Result<(), String> {
     if w.draining {
         return Ok(());
     }
-    if w.journal.interruption()?.is_some() {
+    if w.cut_for_owner()?.is_some() {
         // No turn can start, but what stays open gets its question in time.
         w.next_move(&*host, now(), restart)?;
         register(&slot, w, &host, false);

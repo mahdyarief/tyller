@@ -185,6 +185,7 @@ impl Writer {
         turn: &str,
         state: TurnState,
         reason: Option<&str>,
+        (stopped_by, refusals): (Option<&String>, &next_move::stops::Refusals),
     ) -> Result<(), String> {
         let Some(active) = self.wake.follow.active.clone() else {
             return Ok(());
@@ -212,6 +213,9 @@ impl Writer {
             // The same turn can continue, so its report stays open until then.
             TurnState::Uncertain => {
                 self.wake.follow.active = None;
+                for id in active.tasks {
+                    self.unsettled(id, stopped_by, refusals);
+                }
                 return self.wake.save(self);
             }
             TurnState::Completed | TurnState::Cancelled | TurnState::Failed => (),
@@ -240,6 +244,8 @@ impl Writer {
                 r.stopped |= !active.grouped;
                 r.why = Some(STOPPED.into());
                 open.push(id);
+            } else {
+                self.unsettled(id, stopped_by, refusals);
             }
         }
         self.wake.save(self)?;
@@ -249,6 +255,15 @@ impl Writer {
             self.notice(format!("You stopped the review of task #{id}. A new report on it is {next}reviewed automatically"))?;
         }
         Ok(())
+    }
+
+    /// The review ran and left its report open, so the next check says why.
+    fn unsettled(&mut self, id: u32, why: Option<&String>, refusals: &next_move::stops::Refusals) {
+        let review = self.wake.follow.tasks.get(&id).filter(|r| r.pending);
+        if let Some((r, why)) = review.zip(why) {
+            let moves = &mut self.wake.moves;
+            moves.stopped((id, r.seq), why.clone(), refusals);
+        }
     }
 
     /// Lost permission also cancels a turn, but leaves its report open.

@@ -40,8 +40,12 @@ fn the_same_mail_twice_is_one_review() {
         say(&mut k, id, "done · exported");
         k.restart();
         k.settle();
+        assert_eq!(k.checks(), [id], "{on}: one more try, no second review");
+        assert!(!k.w.queue[0].input.contains("Task to review"));
+        k.end_turn(None, TurnState::Completed);
+        k.settle();
         assert!(k.w.queue.is_empty(), "{on}");
-        assert_eq!(k.w.wake.spent.len(), 1);
+        assert_eq!(k.w.wake.spent.len(), 2);
         assert!(k.asked(id).is_some());
         no_homework(&k);
     }
@@ -75,14 +79,22 @@ fn a_restart_at_any_point_leaves_one_continuation() {
                 k.restart();
                 if let Some(job) = k.w.queue.pop_front() {
                     assert!(job.continuing && job.key.turn == key.turn);
+                    assert!(
+                        on || job.input.contains("Task to review"),
+                        "its report again"
+                    );
                     k.w.resume_follow(&job);
                     let again = Some("continuing".into());
                     k.w.state(&key.turn, TurnState::Running, again).unwrap();
                     k.w.state(&key.turn, TurnState::Completed, None).unwrap();
                 } else {
-                    assert!(on, "a single review goes on");
+                    panic!("{on}: the same turn goes on");
+                }
+                if on {
+                    // It no longer knows its reports, so it is no try for one of them.
                     k.settle();
-                    k.look(HOUR);
+                    assert_eq!(k.checks(), [id]);
+                    k.end_turn(None, TurnState::Completed);
                 }
             } else {
                 if point == "ended" {
@@ -104,8 +116,13 @@ fn a_restart_at_any_point_leaves_one_continuation() {
                 }
             }
             k.settle();
+            assert_eq!(k.checks(), [id], "{on} {point}");
+            assert!(k.asked(id).is_none());
+            k.end_turn(None, TurnState::Completed);
+            k.settle();
             assert!(k.w.queue.is_empty(), "{on} {point}");
-            assert_eq!(k.w.wake.spent.len(), 1, "{on} {point}");
+            let turns = if on && point == "running" { 3 } else { 2 };
+            assert_eq!(k.w.wake.spent.len(), turns, "{on} {point}");
             assert!(k.asked(id).is_some(), "{on} {point}");
             no_homework(&k);
         }
@@ -153,12 +170,12 @@ fn a_request_that_is_read_but_not_answered_is_checked_at_its_deadline() {
         k.restart();
         k.settle();
         assert_eq!(k.checks(), [id]);
-        k.end_turn(None, TurnState::Completed);
+        k.prose_twice(id);
         for _ in 0..4 {
             k.look(HOUR);
         }
         assert!(k.w.queue.is_empty() && k.asked(id).is_some());
-        assert_eq!(k.w.wake.spent.len(), 2);
+        assert_eq!(k.w.wake.spent.len(), 3);
     }
 }
 
@@ -186,7 +203,7 @@ fn a_report_held_by_a_limit_or_a_missing_agent_goes_on_by_itself() {
 }
 
 #[test]
-fn after_three_reviews_the_owner_gets_the_question_and_no_retry() {
+fn after_three_reviews_a_last_check_looks_before_the_owner_is_asked() {
     for on in [false, true] {
         let mut k = Kit::new(on);
         let id = k.task(Status::InProgress, "");
@@ -201,8 +218,18 @@ fn after_three_reviews_the_owner_gets_the_question_and_no_retry() {
         }
         k.work("oak", ("reported", true, k.at));
         k.settle();
-        assert!(k.w.queue.is_empty() && k.asked(id).is_some(), "{on}");
-        assert_eq!(k.w.wake.spent.len(), 3);
+        assert_eq!(k.checks(), [id], "{on}");
+        // It sends the work back once more, and that report is one too many.
+        let sent = json!({"status":"delivered","runId":"oak"});
+        k.end_turn(Some(("task_send", sent)), TurnState::Completed);
+        k.settle();
+        assert!(k.w.queue.is_empty() && k.asked(id).is_none());
+        say(&mut k, id, "question · number 5");
+        k.settle();
+        assert!(k.w.queue.is_empty(), "{on}");
+        let asked = k.asked(id).unwrap();
+        assert!(asked.contains("checked 4 reports"), "{asked}");
+        assert_eq!(k.w.wake.spent.len(), 4);
         no_homework(&k);
     }
 }

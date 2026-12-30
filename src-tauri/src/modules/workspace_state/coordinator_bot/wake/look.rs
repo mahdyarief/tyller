@@ -243,7 +243,7 @@ impl Writer {
             || !self.queue.is_empty()
         {
             Some("The Coordinator was busy")
-        } else if self.draining || !matches!(self.journal.interruption(), Ok(None)) {
+        } else if self.draining || !matches!(self.cut_for_owner(), Ok(None)) {
             Some("A reply is unfinished")
         } else if !host.current(c, &manage(true)) {
             Some("Permission was revoked")
