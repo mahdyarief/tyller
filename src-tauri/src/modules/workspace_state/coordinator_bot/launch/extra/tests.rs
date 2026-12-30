@@ -1,4 +1,7 @@
 use super::*;
+
+mod resolved;
+
 #[test]
 fn changed_node_or_module_or_escaping_link_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
