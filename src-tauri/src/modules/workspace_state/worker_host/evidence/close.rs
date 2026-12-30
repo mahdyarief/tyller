@@ -12,7 +12,7 @@ impl Verified {
     }
 }
 
-pub(in super::super::super) struct Close(Frame, Result<(), String>);
+pub(in super::super::super) struct Close(Frame, Result<super::git::Version, String>);
 pub(in super::super::super) struct Snapshot(pub(in super::super) Frame);
 
 #[cfg(unix)]
@@ -60,6 +60,7 @@ impl Close {
         lists: &mut tasks::TaskLists,
         meta: &SpaceMeta,
         team: &Team,
+        registry: &workspace::WorkspaceRegistry,
     ) -> Result<Verified, String> {
         let saved = self.0;
         let epoch = meta
@@ -79,7 +80,12 @@ impl Close {
         if now.as_ref() != Some(&saved) {
             return Err("stale_context".into());
         }
-        if let Err(reason) = self.1 {
+        let checked = self.1.and_then(|version| {
+            version
+                .confirm(registry)
+                .map_err(|p| super::lifecycle::failure(super::Retry::Git(p)))
+        });
+        if let Err(reason) = checked {
             use task_list::flow::Phase;
             if saved.flow.current_check(Phase::Review).is_some()
                 && saved.flow.current_check(Phase::Test).is_some()

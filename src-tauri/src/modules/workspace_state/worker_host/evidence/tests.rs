@@ -377,7 +377,7 @@ fn independent_outputs_and_non_code_have_explicit_reasons_even_outside_git() {
     registry.authorize(&root).unwrap();
     let path = to_canon(&root);
     assert_eq!(
-        git::candidate(&registry, &path, &path, None, std::iter::empty()),
+        git::candidate(&registry, &path, &path, None, None, std::iter::empty()),
         Err(Problem::NotGit)
     );
     assert!(!root.join(".git").exists());

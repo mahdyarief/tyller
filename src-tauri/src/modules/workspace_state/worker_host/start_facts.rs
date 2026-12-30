@@ -62,13 +62,23 @@ pub(super) fn start_facts(
         .then(|| earlier.clone().rev().find_map(said))
         .flatten();
     let checkout = at.checkout;
-    let verification=super::task_list::flow::root(lists.tasks(at.space),at.task).filter(|t|t.phased()).and_then(|root|{
-        if root.id!=at.task {
-            return checkout.as_ref()?.branch.as_ref().map(|_|"Commit the changes for this part in the assigned worktree. Leave it clean before reporting done.".into());
-        }
-        let data=root.flow.as_ref()?.combined.as_ref()?;
-        Some(format!("Combined result. Required part commits: {}. For execute, integrate in this worktree only and commit the result. For review or test leave the checkout unchanged. On done, a reviewer includes reviewResult (--review-result) passed, failed or unchecked. A tester includes actual passed and total (--passed and --total), including failures. Use 0 of 0 if untested.",data.sources()))
-    });
+    let verification = super::task_list::flow::root(lists.tasks(at.space), at.task)
+        .filter(|t| t.phased())
+        .and_then(|root| {
+            let flow = root.flow.as_ref()?;
+            if root.id != at.task {
+                checkout.as_ref()?.branch.as_ref()?;
+                if flow.non_code() {
+                    return Some("Report the findings and leave the assigned worktree unchanged.".into());
+                }
+                return Some("Commit the changes for this part in the assigned worktree. Leave it clean before reporting done.".into());
+            }
+            let checks = "On done, a reviewer includes reviewResult (--review-result) passed, failed or unchecked. A tester includes actual passed and total (--passed and --total), including failures. Use 0 of 0 if untested.";
+            if let Some(data) = &flow.combined {
+                return Some(format!("Combined result. Required part commits: {}. For execute, integrate in this worktree only and commit the result. For review or test leave the checkout unchanged. {checks}", data.sources()));
+            }
+            flow.test_policy.map(|_| checks.into())
+        });
     Start {
         task: Some(at.task),
         verification,

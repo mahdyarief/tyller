@@ -69,9 +69,9 @@ impl Kinds {
     }
 }
 
-type Stamp = Option<(u64, i128, u64)>;
+pub(in crate::modules::git) type Stamp = Option<(u64, i128, u64)>;
 
-fn stamp_of(path: &Path) -> Stamp {
+pub(in crate::modules::git) fn stamp_of(path: &Path) -> Stamp {
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta
         .modified()

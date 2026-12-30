@@ -172,20 +172,21 @@ pub(in super::super) fn add_flow(
     }
     if let Some(data) = &flow.combined {
         value["combined"] = json!(true);
-        if let Some(result) = data.review_result() {
-            value["reviewResult"] = json!(result);
-        }
         if agent {
             value["combinedParts"] = data.sources();
         }
-        if let Some((passed, total)) = data.counts() {
-            value["testOutcome"] = json!(match total {
-                0 => "untested",
-                n if n == passed => "passed",
-                _ => "failed",
-            });
-            value["testCounts"] = json!({"passed":passed,"total":total});
-        }
+    }
+    if let Some(result) = flow.review_result() {
+        value["reviewResult"] = json!(result);
+    }
+    if let Some((passed, total)) = flow.counts() {
+        value["testOutcome"] = json!(match total {
+            0 if value["testOutcome"] == "not_applicable" => "not_applicable",
+            0 => "untested",
+            n if n == passed => "passed",
+            _ => "failed",
+        });
+        value["testCounts"] = json!({"passed":passed,"total":total});
     }
     if agent {
         if let Some(evidence::Delivery::Exempt(reason)) = evidence::Delivery::separate(flow) {

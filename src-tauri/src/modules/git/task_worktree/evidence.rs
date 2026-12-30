@@ -7,9 +7,10 @@ use super::{
 };
 use crate::modules::git::plumbing::common_dir;
 use crate::modules::git::process::{run_git_with, RunOptions};
+use crate::modules::git::watch::{stamp_of, Stamp};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -277,10 +278,14 @@ pub(crate) fn candidate<'a>(
     root: &str,
     path: &str,
     branch: Option<&str>,
+    base: Option<&str>,
     sources: impl Iterator<Item = &'a Source>,
 ) -> Result<Checkout> {
     let probe = Probe::new(registry, root, path)?;
     let current = probe.clean(branch)?;
+    if let Some(base) = base {
+        probe.ancestor(base, &current.commit, Problem::WrongBase)?;
+    }
     let mut changes = None;
     for source in sources {
         let part = &source.checkout;
@@ -311,4 +316,70 @@ pub(crate) fn candidate<'a>(
         return Err(Problem::Changed);
     }
     Ok(current)
+}
+
+/// Capture before the final Git proof. Admission checks only local metadata
+/// and current grants, never starts a Git process while holding host locks.
+pub(crate) struct Version {
+    root: String,
+    path: String,
+    files: Vec<(PathBuf, Stamp)>,
+}
+
+impl Checkout {
+    pub(crate) fn version(&self, registry: &WorkspaceRegistry, root: &str) -> Result<Version> {
+        let probe = Probe::new(registry, root, &self.path)?;
+        if probe.common != self.common
+            || probe.registration != self.registration
+            || !crate::modules::git::refs::is_plausible_ref_name(&self.branch)
+        {
+            return Err(Problem::WrongCheckout);
+        }
+        let dir = crate::modules::git::plumbing::git_dir(&probe.repo)
+            .map_err(|_| Problem::Unavailable)?;
+        let common = Path::new(&probe.common);
+        let files = [
+            dir.join("HEAD"),
+            dir.join("index"),
+            common.join("refs/heads").join(&self.branch),
+            common.join("packed-refs"),
+            Path::new(&self.path).join(".git"),
+        ]
+        .map(|path| {
+            let stamp = stamp_of(&path);
+            (path, stamp)
+        });
+        if files[0].1.is_none()
+            || files[4].1.is_none()
+            || (files[2].1.is_none() && files[3].1.is_none() && self.branch != "(detached)")
+        {
+            return Err(Problem::Unavailable);
+        }
+        Ok(Version {
+            root: root.into(),
+            path: self.path.clone(),
+            files: files.into(),
+        })
+    }
+}
+
+impl Version {
+    pub(crate) fn confirm(&self, registry: &WorkspaceRegistry) -> Result<()> {
+        for path in [&self.root, &self.path] {
+            let dir = Path::new(path);
+            if !registry.is_authorized(dir)
+                || !dir.canonicalize().is_ok_and(|p| to_canon(p) == *path)
+            {
+                return Err(Problem::WrongCheckout);
+            }
+        }
+        if self
+            .files
+            .iter()
+            .any(|(path, stamp)| stamp_of(path) != *stamp)
+        {
+            return Err(Problem::Changed);
+        }
+        Ok(())
+    }
 }

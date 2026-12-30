@@ -106,7 +106,7 @@ impl Delivery<'_> {
         if flow.combined.is_some() {
             return None;
         }
-        let reason = if flow.kind == super::task_list::flow::Kind::Question {
+        let reason = if flow.non_code() {
             Exemption::NonCode
         } else {
             Exemption::IndependentOutputs
@@ -212,7 +212,8 @@ impl Evidence {
         if self.scope.as_ref() != Some(scope)
             || checkout.root != scope.root
             || checkout.task != Some(scope.task)
-            || (checkout.path != scope.root && checkout.branch.is_none())
+            || (checkout.path != scope.root
+                && (checkout.branch.is_none() || checkout.base.is_none()))
         {
             return Err(Retry::Scope);
         }
@@ -245,6 +246,7 @@ impl Evidence {
             &candidate.scope.root,
             &checkout.path,
             checkout.branch.as_deref(),
+            checkout.base.as_deref(),
             self.sources.values().map(|(_, source)| source),
         )
         .map_err(Retry::Git)

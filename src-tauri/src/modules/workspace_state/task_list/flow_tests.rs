@@ -32,6 +32,20 @@ fn start(list: &mut TaskList, worker: &str, phase: Option<Phase>) {
 }
 
 fn report(list: &mut TaskList, run: &str) {
+    let job = list.tasks[0]
+        .flow
+        .as_ref()
+        .unwrap()
+        .jobs
+        .iter()
+        .find(|job| job.run == run)
+        .unwrap();
+    let args = match job.phase {
+        Phase::Review => json!({"reviewResult":"passed"}),
+        Phase::Test => json!({"passed":4,"total":4}),
+        _ => json!({}),
+    };
+    record_report(list, run, "done", &args).unwrap();
     event(list, 1, WorkerEvent::ReportedDone { run: run.into() });
 }
 

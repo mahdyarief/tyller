@@ -5,7 +5,7 @@ use super::super::{placement::Summary, tasks::TaskLists, Team};
 use super::{Candidate, Evidence, Outcome, Retry, Scope};
 use crate::modules::workspace::WorkspaceRegistry;
 use crate::modules::workspace_state::task_list::{
-    flow::{self, Flow, JobState, Phase},
+    flow::{self, CheckResult, Flow, JobState, Phase, TestPolicy},
     Status,
 };
 use serde::{Deserialize, Serialize};
@@ -141,10 +141,9 @@ impl Frame {
         let data = self.data();
         let planned = self.flow.plan.as_ref().map_or(1, |p| p.parts.len());
         if data.parts.len() < planned
-            || self
-                .children
-                .iter()
-                .any(|(id, _, _, _)| !data.parts.contains_key(id))
+            || self.children.iter().any(|(id, _, status, last)| {
+                !data.parts.contains_key(id) && (*status != Status::Canceled || last.is_some())
+            })
             || self
                 .flow
                 .jobs
@@ -173,7 +172,8 @@ impl Frame {
                 .iter_mut()
                 .find(|t| t.id == self.scope.task)
                 .expect("revalidated task");
-            task.flow.as_mut().expect("revalidated flow").combined = Some(Box::new(next));
+            task.flow.as_mut().expect("revalidated flow").combined =
+                (!next.parts.is_empty()).then(|| Box::new(next));
         });
     }
 
@@ -219,46 +219,37 @@ impl Frame {
             if next.parts.get(&part).is_none_or(|r| r != run) {
                 return Err("stale_context".into());
             }
-            next.proof
-                .record(
-                    registry,
-                    &self.scope,
-                    super::Attempt { part, run },
-                    checkout,
-                )
-                .map_err(failure)?;
+            let source = next.proof.record(
+                registry,
+                &self.scope,
+                super::Attempt { part, run },
+                checkout,
+            );
+            match source {
+                Err(Retry::Git(super::Problem::NoChanges)) if self.flow.non_code() => {
+                    next.parts.remove(&part);
+                }
+                Ok(()) if self.flow.non_code() => return Err("test_policy: This part changed code. Save must_pass on the parent and check the combined result before done.".into()),
+                other => other.map_err(failure)?,
+            }
             return Ok((next, Ok(())));
         }
-        let (phase, outcome) = match job.phase {
-            Phase::Review => {
-                let outcome = match args["reviewResult"].as_str() {
-                    Some("passed") => Outcome::Passed,
-                    Some("failed") => Outcome::Failed,
-                    Some("unchecked") => Outcome::Unchecked,
-                    _ => return Err("incomplete_report: Send reviewResult (--review-result) passed, failed or unchecked.".into())
-                };
-                (super::Phase::Review(run), outcome)
-            }
-            Phase::Test => {
-                let number = |key: &str| args[key].as_u64().and_then(|n| u32::try_from(n).ok());
-                let Some((passed, total)) = number("passed")
-                    .zip(number("total"))
-                    .filter(|(p, t)| p <= t)
-                else {
-                    return Err("incomplete_report: Send the actual passed and total (--passed and --total), including failures.".into());
-                };
+        let (phase, outcome) = match CheckResult::read(job.phase, args)? {
+            CheckResult::Passed => (super::Phase::Review(run), Outcome::Passed),
+            CheckResult::Failed => (super::Phase::Review(run), Outcome::Failed),
+            CheckResult::Unchecked => (super::Phase::Review(run), Outcome::Unchecked),
+            CheckResult::Tests(passed, total) => {
+                if next.tested.is_some_and(|old| old != (passed, total)) {
+                    return Err(failure(Retry::Test));
+                }
+                next.tested = Some((passed, total));
                 let outcome = match total {
                     0 => Outcome::Unchecked,
                     n if n == passed => Outcome::Passed,
                     _ => Outcome::Failed,
                 };
-                if next.tested.is_some_and(|old| old != (passed, total)) {
-                    return Err(failure(Retry::Test));
-                }
-                next.tested = Some((passed, total));
                 (super::Phase::Test(run), outcome)
             }
-            _ => return Err("stale_context".into()),
         };
         let required = self.required()?;
         let candidate = Candidate {
@@ -276,7 +267,7 @@ impl Frame {
         Ok((next, result))
     }
 
-    pub fn close(&self, registry: &WorkspaceRegistry) -> Result<(), String> {
+    pub fn close(&self, registry: &WorkspaceRegistry) -> Result<super::git::Version, String> {
         let data = self.data();
         let review = self
             .flow
@@ -298,8 +289,16 @@ impl Frame {
             review: &review.run,
             test: &test.run,
         };
+        let version = data
+            .proof
+            .test
+            .as_ref()
+            .ok_or_else(|| failure(Retry::Test))?
+            .checkout
+            .version(registry, &self.scope.root)
+            .map_err(|p| failure(Retry::Git(p)))?;
         match data.proof.done(registry, delivery).map_err(failure)? {
-            super::Verdict::SameCandidate => Ok(()),
+            super::Verdict::SameCandidate => Ok(version),
             super::Verdict::NotApplicable(_) => Err(failure(Retry::Scope)),
         }
     }
@@ -339,7 +338,7 @@ pub(in super::super) fn track(
         else {
             return;
         };
-        flow.test_policy = Some(flow::TestPolicy::MustPass);
+        flow.test_policy.get_or_insert(TestPolicy::MustPass);
         let combined = flow.combined.get_or_insert_with(Default::default);
         combined.invalidate();
         if id != root {

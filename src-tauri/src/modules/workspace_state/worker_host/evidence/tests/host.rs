@@ -15,6 +15,8 @@ use crate::modules::workspace_state::{
 use serde_json::{json, Value};
 use std::path::Path;
 
+mod results;
+
 const S: &str = "space";
 struct Run {
     f: Fixture,
@@ -82,13 +84,14 @@ impl Run {
             3 => &self.f.client,
             _ => &self.f.integration,
         };
-        let check = if matches!(phase, Phase::Test | Phase::Review) {
-            let capture = || Start::new(self.frame(), checkout.clone(), name.into(), phase);
-            let prepared = capture().probe(&self.f.repo.registry);
-            Start::confirm(Some(capture()), prepared)?
-        } else {
-            None
-        };
+        let check =
+            if self.row()["combined"] == true && matches!(phase, Phase::Test | Phase::Review) {
+                let capture = || Start::new(self.frame(), checkout.clone(), name.into(), phase);
+                let prepared = capture().probe(&self.f.repo.registry);
+                Start::confirm(Some(capture()), prepared)?
+            } else {
+                None
+            };
         let member = Member {
             task: Some(id),
             phase: Some(phase),
@@ -112,7 +115,11 @@ impl Run {
         args["state"] = json!("done");
         args["message"] = json!("result");
         args["verified"] = json!("checked compatibility");
-        args["files"] = json!("api, client");
+        args["files"] = if self.non_code() {
+            json!("none")
+        } else {
+            json!("api, client")
+        };
         let args = delegation::report::whole("task_report", &args)?;
         let h = &mut self.h;
         let run = h.live.get_mut(name).unwrap();
@@ -136,6 +143,16 @@ impl Run {
         }
         Ok(())
     }
+    fn non_code(&self) -> bool {
+        self.h
+            .tasklists
+            .task(S, 1)
+            .unwrap()
+            .flow
+            .as_ref()
+            .unwrap()
+            .non_code()
+    }
     fn part(&mut self, id: u32, name: &str) {
         self.begin(id, name, Phase::Execute).unwrap();
         self.report(name, json!({})).unwrap();
@@ -149,7 +166,7 @@ impl Run {
             rev,
             Change {
                 status: Some(Status::Done),
-                note: Some("Committed".into()),
+                note: Some("Checked result".into()),
                 ..Default::default()
             },
             worker,
@@ -179,16 +196,24 @@ impl Run {
         value
     }
     fn close(&mut self, passed: u32, total: u32) -> Result<Status, String> {
-        let check = Snapshot(self.frame()).probe(&self.f.repo.registry);
+        let files = if self.non_code() {
+            json!([])
+        } else {
+            json!(["api", "client"])
+        };
+        let check = (self.row()["combined"] == true)
+            .then(|| Snapshot(self.frame()).probe(&self.f.repo.registry));
         let lists = &mut self.h.tasklists;
-        let permit = check.confirm(lists, &self.meta, &self.team)?;
+        let permit = check
+            .map(|c| c.confirm(lists, &self.meta, &self.team, &self.f.repo.registry))
+            .transpose()?;
         let mut change = Change {
-            candidate: Some(permit),
+            candidate: permit,
             status: Some(Status::Done),
             ..Default::default()
         };
         let old = lists.task(S, 1).unwrap();
-        let args = json!({"summary":{"done":"All","parts":["API","Client"],"files":["api","client"],"passed":passed,"total":total,"unchecked":"none"}});
+        let args = json!({"summary":{"done":"All","parts":["API","Client"],"files":files,"passed":passed,"total":total,"unchecked":"none"}});
         delegation::flow::merge(&mut change, old, &args, &self.team, &mut Default::default())?;
         change.coordinator(old, &args)?;
         let worker = lists.worker(S, 1, &self.h.live);
@@ -246,7 +271,9 @@ fn failed_combination_repair_restart_and_close_in_both_modes() {
         assert!(r.close(4, 4).is_err(), "numbers must match");
         let stale = Snapshot(r.frame()).probe(&r.f.repo.registry);
         r.team.revision += 1;
-        assert!(stale.confirm(&mut r.h.tasklists, &r.meta, &r.team).is_err());
+        assert!(stale
+            .confirm(&mut r.h.tasklists, &r.meta, &r.team, &r.f.repo.registry)
+            .is_err());
         r.restart();
         assert_eq!(r.close(2, 2), Ok(Status::Done));
         assert_eq!(r.row()["testOutcome"], "passed");

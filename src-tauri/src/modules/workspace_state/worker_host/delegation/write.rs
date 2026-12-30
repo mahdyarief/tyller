@@ -42,7 +42,7 @@ pub(in super::super::super) fn bot_write(
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
     host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
     let candidate = probe
-        .map(|p| p.confirm(&mut host.tasklists, meta, &team))
+        .map(|p| p.confirm(&mut host.tasklists, meta, &team, app.state().inner()))
         .transpose()?;
     let lost = host.lost_run(&key.id, args);
     let reviewed = flow::meant(&host.tasklists, &key.id, args);

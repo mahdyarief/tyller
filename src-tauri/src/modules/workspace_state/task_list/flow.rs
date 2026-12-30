@@ -4,10 +4,12 @@
 use super::*;
 
 mod approval;
+mod checks;
 mod merge;
 mod verification;
 
 pub(super) use approval::{answered, restore_approval};
+pub use checks::{record_report, CheckResult};
 pub use merge::merge;
 pub use verification::{TestOutcome, TestPolicy};
 
@@ -67,6 +69,8 @@ pub struct Job {
     pub worker: String,
     pub phase: Phase,
     pub state: JobState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    result: Option<CheckResult>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -182,33 +186,6 @@ impl Flow {
         self.summary = None;
     }
 
-    /// Only the latest attempt can attest to the result. Git evidence must match this run.
-    pub fn current_check(&self, phase: Phase) -> Option<&Job> {
-        if !matches!(phase, Phase::Review | Phase::Test)
-            || self.of(phase).any(|job| job.state == JobState::Open)
-        {
-            return None;
-        }
-        let last = self
-            .jobs
-            .iter()
-            .rposition(|job| job.phase == Phase::Execute);
-        let since = last
-            .map_or(0, |at| at + 1)
-            .max(self.checks_from.unwrap_or(0));
-        self.jobs
-            .get(since..)?
-            .iter()
-            .rev()
-            .find(|job| job.phase == phase)
-            .filter(|job| job.state == JobState::Done)
-            .filter(|job| {
-                self.combined
-                    .as_ref()
-                    .is_none_or(|data| data.checked(phase, &job.run))
-            })
-    }
-
     pub fn tester(&self) -> Option<&str> {
         self.current_check(Phase::Test)
             .map(|job| job.worker.as_str())
@@ -247,7 +224,7 @@ impl Flow {
             }
             Phase::Review => self.current_check(phase).is_some(),
             Phase::Test => {
-                self.tester().is_some() || (self.combined.is_none() && self.summary.is_some())
+                self.tester().is_some() || (!self.needs_tester() && self.summary.is_some())
             }
         }
     }
@@ -405,7 +382,9 @@ pub fn begin(list: &mut TaskList, id: u32, run: &str, worker: &str, phase: Optio
         return;
     };
     let phase = flow.phase_of(worker, phase);
+    flow.summary = None;
     flow.jobs.push(Job {
+        result: None,
         run: run.to_owned(),
         worker: worker.to_owned(),
         phase,

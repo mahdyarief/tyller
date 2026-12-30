@@ -212,6 +212,12 @@ fn finish(lists: &mut tasks::TaskLists, run: &str, phase: flow::Phase) {
     use super::super::super::super::task_list::WorkerEvent;
     lists.edit("s", |list| {
         flow::begin(list, 1, run, run, Some(phase));
+        let args = match phase {
+            flow::Phase::Review => json!({"reviewResult":"passed"}),
+            flow::Phase::Test => json!({"passed":4,"total":4}),
+            _ => json!({}),
+        };
+        flow::record_report(list, run, "done", &args).unwrap();
         assert!(flow::settle(
             list,
             &WorkerEvent::ReportedDone { run: run.into() }

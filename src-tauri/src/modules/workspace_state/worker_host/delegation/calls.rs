@@ -237,10 +237,14 @@ pub(in super::super) fn worker_call(
             }
             // A name can move to another tab after a report. The approval
             // revision must not match a different worker's report.
-            *report_seq = (*report_seq)
+            let revision = (*report_seq)
                 .max(run.task_revision)
                 .checked_add(1)
                 .ok_or("revision_overflow")?;
+            tasklists.edit(&meta.id, |list| {
+                task_list::flow::record_report(list, &run_id, state, args)
+            })?;
+            *report_seq = revision;
             run.set_report_state(message, file, (state != "progress").then_some(state));
             run.task_revision = *report_seq;
             if let Some(Owner::Bot(space, activation)) = &run.coordinator {
