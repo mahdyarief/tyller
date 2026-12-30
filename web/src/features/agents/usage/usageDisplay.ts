@@ -190,6 +190,48 @@ export function quotaLabel(quota: { windowMinutes: number; label?: string | null
   return label ? `${span} · ${label}` : span;
 }
 
+/** A reading older than this no longer proves that an account has room. */
+const ROOM_KNOWN_MS = 60 * 60_000;
+
+export const DEFAULT_LOGIN = "Default login";
+
+/**
+ * What to do once the account of the next start is used up: another one that
+ * was seen with room, the emptiest first. Only the person switches.
+ */
+export function limitAdvice(client: Client, now: number) {
+  const accounts = client.accounts ?? [];
+  const chosen = accounts.find((account) => account.selected);
+  if (!accounts.length || (chosen ?? client).accountState !== "exhausted") return undefined;
+  const others = [
+    { account: null, label: DEFAULT_LOGIN, reading: client as Reading },
+    ...accounts.map((a) => ({ account: a.account, label: a.label, reading: a as Reading })),
+  ].filter((other) => other.account !== (chosen?.account ?? null));
+  const room = others
+    .filter(
+      ({ reading }) =>
+        reading.accountState === "ok" &&
+        reading.quotas.length > 0 &&
+        now - (reading.observedAt ?? 0) < ROOM_KNOWN_MS,
+    )
+    .map((other) => ({
+      ...other,
+      used: Math.max(...other.reading.quotas.map((quota) => quota.usedPercent)),
+    }))
+    .sort((a, b) => a.used - b.used);
+  return {
+    label: chosen?.label ?? DEFAULT_LOGIN,
+    next: room[0],
+    /** Another account may have room, but nobody asked lately. */
+    unsure: others.some(
+      ({ reading }) =>
+        reading.accountState !== "signedOut" &&
+        reading.accountState !== "stale" &&
+        now - (reading.observedAt ?? 0) >= ROOM_KNOWN_MS,
+    ),
+  };
+}
+
 export function quotaSentence(client: {
   provider: string;
   quotaNote?: string | null;

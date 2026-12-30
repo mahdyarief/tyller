@@ -3,7 +3,7 @@ import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { quotaEntries } from "../QuotaButton";
 import UsagePanel, { type UsageSnapshot } from "../UsagePanel";
-import type { Account, AccountChange, Action } from "../usageDisplay";
+import { type Account, type AccountChange, type Action, limitAdvice } from "../usageDisplay";
 
 afterEach(cleanup);
 
@@ -129,4 +129,41 @@ it("counts the chosen account in the header, with its name", () => {
   const [entry] = quotaEntries(snapshot([chosen]).clients, at, false);
   expect(entry.used).toBe(30);
   expect(entry.title).toContain("Codex Work");
+});
+
+const used = (percent: number) => [
+  { usedPercent: percent, windowMinutes: 300, resetsAt: at + 9e6, at },
+];
+
+it("suggests the emptiest account once the chosen one is used up, and waits for the person", async () => {
+  const spent = account("Work", { selected: true, accountState: "exhausted", quotas: used(100) });
+  const accounts = [spent, account("Home", { quotas: used(2) }), account("Club", { quotas: used(80) })];
+  const { request, change } = await setup(snapshot(accounts));
+  expect(screen.getByRole("status").textContent).toContain("Work has reached its limit.");
+  expect(screen.getByRole("status").textContent).toContain("Home has room: 2% used.");
+  // Nothing is switched by itself.
+  expect(request).toHaveBeenCalledTimes(1);
+  press("Use Home");
+  await waitFor(() =>
+    expect(change()).toEqual({ type: "select", provider: "codex", account: "ref-Home" }),
+  );
+});
+
+it("suggests only what a recent reading proves", () => {
+  const spent = account("Work", { selected: true, accountState: "exhausted", quotas: used(100) });
+  const advice = (other: Partial<Account>, chosen = spent) => {
+    const [client] = snapshot([chosen, account("Home", other)]).clients;
+    // The default login is out of the way here.
+    return limitAdvice({ ...client, accountState: "signedOut" }, at);
+  };
+  expect(advice({})?.next?.label).toBe("Home");
+  for (const accountState of ["exhausted", "throttled", "stale", "signedOut", "unknown"] as const)
+    expect(advice({ accountState })?.next).toBeUndefined();
+  const old = advice({ observedAt: at - 2 * 3600_000 });
+  expect([old?.next, old?.unsure]).toEqual([undefined, true]);
+  expect(advice({ accountState: "exhausted" })?.unsure).toBe(false);
+  // Not known to be used up: no advice.
+  for (const accountState of ["ok", "throttled", "unknown", "stale"] as const)
+    expect(advice({}, account("Work", { selected: true, accountState }))).toBeUndefined();
+  expect(limitAdvice(snapshot(undefined).clients[0], at)).toBeUndefined();
 });

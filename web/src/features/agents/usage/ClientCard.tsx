@@ -1,3 +1,4 @@
+import { Button } from "@/ui/button";
 import { IconButton } from "@/ui/icon-button";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, For, Show } from "solid-js";
@@ -7,7 +8,9 @@ import {
   type AccountChange,
   authLabel,
   type Client,
+  DEFAULT_LOGIN,
   formatDateTime,
+  limitAdvice,
   providerName,
   quotaAsOf,
   quotaLabel,
@@ -147,6 +150,32 @@ export function ClientCard(props: {
           <p class="text-koma-dim">
             New {name()} workers use the chosen account. Running ones keep theirs.
           </p>
+          <Show when={limitAdvice(props.client, props.now)}>
+            {(advice) => (
+              <div role="status" class="flex flex-wrap items-center gap-2 border border-koma-border p-2">
+                <p class="min-w-0 flex-1">
+                  {advice().label} has reached its limit.{" "}
+                  <Show
+                    when={advice().next}
+                    fallback={
+                      advice().unsure
+                        ? "Refresh to see whether another account has room."
+                        : "No other account is known to have room."
+                    }
+                  >
+                    {(next) => `${next().label} has room: ${Math.round(next().used)}% used.`}
+                  </Show>
+                </p>
+                <Show when={props.change && advice().next}>
+                  {(next) => (
+                    <Button disabled={props.busy} onClick={() => select(next().account)}>
+                      Use {next().label}
+                    </Button>
+                  )}
+                </Show>
+              </div>
+            )}
+          </Show>
           <div
             role="radiogroup"
             aria-label={`${name()} account for new workers`}
@@ -154,7 +183,7 @@ export function ClientCard(props: {
           >
             <AccountRow
               agent={props.client.provider}
-              label="Default login"
+              label={DEFAULT_LOGIN}
               reading={props.client}
               auth={props.client.auth}
               selected={!accounts().some((account) => account.selected)}
