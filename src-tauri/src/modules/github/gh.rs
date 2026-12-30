@@ -37,7 +37,7 @@ pub struct Answer {
 }
 
 impl Github {
-    fn program(&self) -> Result<PathBuf> {
+    pub(super) fn program(&self) -> Result<PathBuf> {
         #[cfg(test)]
         if let Some(program) = &self.program {
             return Ok(program.clone());
@@ -80,12 +80,18 @@ impl Github {
             stderr: ERROR_BYTES,
             stop_on_stdout_cap: true,
         };
-        let out = run_with_cancellation(&mut command, TIMEOUT, limits, None, Some(&stopped))
-            .map_err(|error| match error.kind() {
-                _ if stopped() => GithubProblem::Dropped,
-                std::io::ErrorKind::NotFound => GithubProblem::NoGh,
-                _ => GithubProblem::failed(error.to_string()),
-            })?;
+        let out = run_with_cancellation(
+            &mut command,
+            self.timeout.unwrap_or(TIMEOUT),
+            limits,
+            None,
+            Some(&stopped),
+        )
+        .map_err(|error| match error.kind() {
+            _ if stopped() => GithubProblem::Dropped,
+            std::io::ErrorKind::NotFound => GithubProblem::NoGh,
+            _ => GithubProblem::failed(error.to_string()),
+        })?;
         if out.timed_out {
             return Err(GithubProblem::Offline);
         }

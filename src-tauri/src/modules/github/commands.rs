@@ -63,7 +63,7 @@ pub(crate) fn read_pull(app: &AppHandle, folder: &str, link: &str) -> Result<(u3
     Ok((number, github.item(&repo, number, None)?))
 }
 
-fn pull_number(repo: &GithubRepo, link: &str) -> Option<u32> {
+pub(super) fn pull_number(repo: &GithubRepo, link: &str) -> Option<u32> {
     let own = format!("https://{}/{}/{}/pull/", repo.host, repo.owner, repo.name);
     let number = match link.get(..own.len()) {
         Some(start) if start.eq_ignore_ascii_case(&own) => &link[own.len()..],

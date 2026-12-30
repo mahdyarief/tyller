@@ -10,7 +10,7 @@ pub(in super::super::super) fn bot_write(
     owner: Owner,
     op: &str,
     args: &Value,
-    (about, probe): (Option<u32>, Option<evidence::Close>),
+    (about, probe, gate): evidence::pulls::Admission<'_>,
     pending: &mut Option<PendingStart>,
 ) -> Result<Value, String> {
     let Owner::Bot(key, epoch) = &owner else {
@@ -42,7 +42,11 @@ pub(in super::super::super) fn bot_write(
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
     host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
     let roots = app.state::<workspace::WorkspaceRegistry>();
+    if op == "task_update" {
+        evidence::pulls::At::new(s, meta, &team).update(gate, &mut host.tasklists, args)?;
+    }
     let candidate = probe
+        .take()
         .map(|p| p.confirm(&mut host.tasklists, meta, &team, &roots))
         .transpose()?;
     let lost = host.lost_run(&key.id, args);
@@ -277,13 +281,7 @@ pub(super) fn apply(
                         }
                     }
                     if change.status == Some(list::Status::Done) {
-                        let dropped = args["remindIn"] == 0;
-                        let epoch = pref.activation_epoch.into();
-                        if let Some(held) = super::super::super::coordinator_bot::held(
-                            &meta.id, epoch, task_id, dropped,
-                        ) {
-                            return Err(held);
-                        }
+                        evidence::pulls::promises(meta, task_id, args)?;
                     }
                     flow::merge(&mut change, old, args, team, &mut c.late)?;
                     change.names_wait(old)?;

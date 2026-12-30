@@ -60,12 +60,22 @@ pub fn told(space: &str, activation: u64) -> Vec<Told> {
 }
 
 /// Why the Coordinator may not close this task yet. `dropped`: it ends the reminder with it.
-pub fn held(space: &str, activation: u64, task: u32, dropped: bool) -> Option<String> {
+pub fn held(
+    space: &str,
+    activation: u64,
+    task: u32,
+    dropped: bool,
+    cached_pulls: bool,
+) -> Option<String> {
     let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let seen = seen
         .get(space)
         .filter(|seen| seen.activation == activation)?;
-    let counts = |h: &&Hold| h.task == task && !(dropped && h.kind == HoldKind::Reminder);
+    let counts = |h: &&Hold| {
+        h.task == task
+            && (cached_pulls || !matches!(h.kind, HoldKind::Pull(_)))
+            && !(dropped && h.kind == HoldKind::Reminder)
+    };
     Some(seen.holds.iter().find(counts)?.kind.reason())
 }
 

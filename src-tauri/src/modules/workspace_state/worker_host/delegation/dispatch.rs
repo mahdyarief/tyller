@@ -75,11 +75,12 @@ pub(super) fn complete(
     by: Option<&str>,
     item: &Value,
     args: &Value,
-    space: &str,
+    (at, gate): (&evidence::pulls::At, &mut evidence::pulls::Gate),
     live: &mut HashMap<String, Live>,
     tasks: &mut tasks::Tasks,
     tasklists: &mut tasks::TaskLists,
 ) -> Result<Value, String> {
+    let space = at.space();
     let run_id = item["runId"].as_str().ok_or("not_found")?;
     let run = live.get(run_id).ok_or("not_found")?;
     if args["revision"].as_u64() != Some(u64::from(run.task_revision)) {
@@ -88,6 +89,10 @@ pub(super) fn complete(
     if by.is_some() && parts::leader(live, tasklists.tasks(space), run_id).as_deref() != by {
         return Err("not_your_part".into());
     }
+    if run.report_state.as_deref() != Some("done") || run.inbox.pending.is_some() || run.complete {
+        return Err("stale_context".into());
+    }
+    at.complete(gate, tasklists, run_id)?;
     tasklists.complete_run(space, run_id, live, clock())?;
     tasks.touch(space);
     Ok(json!({"status":"complete"}))
@@ -137,7 +142,7 @@ pub(super) fn dispatch_scoped(
     op: &str,
     args: &Value,
     pending: &mut Option<PendingStart>,
-    prepared: evidence::PreparedReport,
+    (prepared, gate): (&mut evidence::PreparedReport, &mut evidence::pulls::Gate),
 ) -> Result<Value, String> {
     let model = &s.model;
     let cli = app
@@ -178,6 +183,7 @@ pub(super) fn dispatch_scoped(
         &meta.id,
         super::super::super::task_list::tasklist_path(&s.path, &meta.id, root)?,
     );
+    let at = evidence::pulls::At::new(s, meta, &team);
     let Workers {
         live,
         tasks,
@@ -236,7 +242,15 @@ pub(super) fn dispatch_scoped(
                 "agent_status" => return named(&found, &args["name"]).cloned(),
                 "task_complete" => {
                     let item = named(&found, &args["name"])?;
-                    return complete(Some(&run_id), item, args, &meta.id, live, tasks, tasklists);
+                    return complete(
+                        Some(&run_id),
+                        item,
+                        args,
+                        (&at, gate),
+                        live,
+                        tasks,
+                        tasklists,
+                    );
                 }
                 "agent_stop" => {
                     let id = named(&found, &args["name"])?["runId"].as_str();
@@ -280,7 +294,7 @@ pub(super) fn dispatch_scoped(
                 "agent_spawn" | "agent_assign" => {
                     parts::start(&lead, &mut hold, board, op, args, pending)
                 }
-                _ => parts::change(&lead, &mut hold, board, op, args),
+                _ => parts::change(&lead, gate, &mut hold, board, op, args),
             };
         }
         if op == "task_inbox" && std::mem::take(&mut run.inbox.unread) {
@@ -308,8 +322,15 @@ pub(super) fn dispatch_scoped(
         let own = parts::rows(live, list, task);
         let run = live.get_mut(&run_id).ok_or("stale_context")?;
         let checked = if op == "task_report" && args["state"] == "done" {
+            if !bound
+                && leader.is_none()
+                && !matches!(run.coordinator, Some(Owner::Bot(..)))
+                && task.is_some()
+            {
+                at.complete(gate, tasklists, &run_id)?;
+            }
             let now = evidence::Report::read(tasklists, meta, &team, &run_id, run)?;
-            evidence::Report::confirm(now, prepared, tasklists)?
+            evidence::Report::confirm(now, prepared.take(), tasklists)?
         } else {
             None
         };
@@ -369,6 +390,9 @@ pub(super) fn dispatch_scoped(
         |r| current(r) && r.coordinator.as_ref() == Some(&owner),
         None,
     );
+    if op == "task_update" {
+        at.update(gate, tasklists, args)?;
+    }
     match op {
         "" => Ok(json!([
             "agent_list",
@@ -461,7 +485,7 @@ pub(super) fn dispatch_scoped(
                 }
                 return Ok(json!({"status":"pending_confirmation","id":key}));
             }
-            complete(None, item, args, &meta.id, live, tasks, tasklists)
+            complete(None, item, args, (&at, gate), live, tasks, tasklists)
         }
         _ => Err("unsupported".into()),
     }

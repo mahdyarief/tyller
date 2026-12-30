@@ -26,14 +26,46 @@ fn accept_from(
 ) -> Result<Value, String> {
     let item = public_run(name, &host.live[name], &Settings::default());
     let args = json!({"name":name,"revision":revision});
-    dispatch::complete(
-        by,
-        &item,
-        &args,
-        SPACE,
-        &mut host.live,
-        &mut host.tasks,
-        &mut host.tasklists,
+    let fake = crate::modules::github::checks::tests::Fake::default();
+    check_from(host, by, &item, &args, &fake)
+}
+
+fn check_from(
+    host: &mut Workers,
+    by: Option<&str>,
+    item: &Value,
+    args: &Value,
+    fake: &crate::modules::github::checks::tests::Fake,
+) -> Result<Value, String> {
+    let mut model = Workspace::new();
+    model
+        .apply(
+            WorkspaceCommand::CreateSpace {
+                name: "Test".into(),
+                root: Some("/work".into()),
+                env: WorkspaceEnv::Local,
+            },
+            1.0,
+        )
+        .unwrap();
+    let mut meta = model.spaces()[0].meta.clone();
+    meta.id = SPACE.to_owned();
+    let team = team(2);
+    let at = evidence::pulls::At::fixture(Path::new("child-completion"), &meta, &team);
+    evidence::pulls::checked(
+        |gate| {
+            dispatch::complete(
+                by,
+                item,
+                args,
+                (&at, gate),
+                &mut host.live,
+                &mut host.tasks,
+                &mut host.tasklists,
+            )
+        },
+        |request| crate::modules::github::checks::tests::read(fake, request, None),
+        |_| {},
     )
 }
 
@@ -336,4 +368,30 @@ fn results_first_final_is_delivered_once_from_the_initial_revision() {
     assert_eq!(job(&host), JobState::Done);
     refused(&mut host, "rows", 1);
     accept_from(&mut host, Some("lead"), "rows", 2).unwrap();
+}
+
+#[test]
+fn a_leader_and_terminal_wait_for_the_same_required_pulls() {
+    use crate::modules::github::{checks::tests::Fake, GithubState};
+    let mut host = split();
+    report(&mut host, "rows", "done", "Twelve rows");
+    host.tasklists.edit(SPACE, |list| {
+        list.tasks[1].links = vec!["#12".into(), "#13".into()]
+    });
+    let item = public_run("rows", &host.live["rows"], &Settings::default());
+    let args = json!({"name":"rows","revision":1});
+    let fake = Fake::default();
+    for by in [None, Some("lead")] {
+        let problem = check_from(&mut host, by, &item, &args, &fake).unwrap_err();
+        assert!(problem.starts_with("task_held: pull request #12"));
+        assert!(!host.live["rows"].complete);
+        assert_eq!(
+            host.tasklists.task(SPACE, 2).unwrap().status,
+            Status::Waiting
+        );
+    }
+    fake.states.lock().unwrap().insert(12, GithubState::Merged);
+    check_from(&mut host, Some("lead"), &item, &args, &fake).unwrap();
+    assert!(host.live["rows"].complete);
+    assert_eq!(host.tasklists.task(SPACE, 2).unwrap().status, Status::Done);
 }
