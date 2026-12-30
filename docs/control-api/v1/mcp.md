@@ -303,7 +303,8 @@ the task numbers: while an answer has `nextAfter`, call again with it as `after`
   runs, when the tasks could not be saved, and when it is the last tab of the
   Space. A worker that only reported, failed or was stopped by the coordinator
   keeps its tab while its task is open. When a person stops a worker that has
-  reported, its tab closes at once.
+  reported, its tab closes at once. After a restart of Tyller the same rule
+  goes on, with two new quiet minutes; typing in the tab still keeps it.
 - `agent_assign`/`task_create` target an existing worker and create a follow-up
   run in that worker's tab, under its name; they require human review before
   launch. The run takes the old one's place, so it also works with 4 workers

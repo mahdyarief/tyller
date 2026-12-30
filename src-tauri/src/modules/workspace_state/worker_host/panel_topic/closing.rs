@@ -40,6 +40,45 @@ fn may_close(model: &Workspace, space: &str, place: (u32, u32, u32)) -> bool {
             .is_some_and(|s| s.tabs.len() > 1)
 }
 
+/// The tab, leaf and terminal of a pane in this Space, when it is a whole tab.
+fn find_pane(model: &Workspace, space: &str, pane: &str) -> Option<(u32, u32, Option<u32>)> {
+    use tyller_state::workspace::PaneNode;
+    let space = model.spaces().iter().find(|s| s.meta.id == space)?;
+    space.tabs.iter().find_map(|tab| match &tab.kind {
+        TabKind::Terminal(terminal) if !terminal.private => match &terminal.tree {
+            PaneNode::Leaf {
+                id,
+                pane_id,
+                pty_id,
+                ..
+            } => (pane_id.as_ref()?.as_str() == pane).then_some((tab.id, *id, *pty_id)),
+            PaneNode::Split { .. } => None,
+        },
+        _ => None,
+    })
+}
+
+/// The durable id of the pane of a worker that has its tab to itself.
+fn durable(model: &Workspace, space: &str, place: (u32, u32, u32)) -> Option<String> {
+    if !only_worker(model, space, place) {
+        return None;
+    }
+    let (terminal, _) = terminal_leaf(model, place.0, place.1)?;
+    terminal.tree.pane_id().map(|id| id.as_str().to_owned())
+}
+
+/// What is asked of the terminals of workers.
+pub(in super::super) trait Terminals {
+    /// Reads the keyboard of a worker again.
+    fn look(&self, run: &mut Live);
+    /// When a worker last did something.
+    fn rests(&self, run: &Live) -> u64;
+    /// Whether a person typed since this start.
+    fn typed(&self, pty: u32) -> bool;
+    fn output(&self, pane: u32, pty: u32) -> u64;
+    fn stop(&mut self, pty: u32) -> Result<(), String>;
+}
+
 fn earliest(a: Option<u64>, b: u64) -> Option<u64> {
     Some(a.map_or(b, |a| a.min(b)))
 }
@@ -114,17 +153,15 @@ impl Workers {
 
     /// Ends the workers whose work is over and marks their tabs. Two quiet
     /// minutes come first: the Coordinator can give an idle worker its next task,
-    /// and a task can be opened again. `rests` tells when a worker last did
-    /// something, `saving` whether a file is being written, which can still fail.
-    /// Returns when to look again.
+    /// and a task can be opened again. `saving`: a file is being written, which can
+    /// still fail. Returns when to look again.
     pub(in super::super) fn end_finished(
         &mut self,
         model: &Workspace,
         boot: &str,
         now: u64,
         saving: bool,
-        rests: impl Fn(&mut Live) -> u64,
-        mut stop: impl FnMut(&Live) -> Result<(), String>,
+        terminals: &mut impl Terminals,
     ) -> Option<u64> {
         let mut again = None;
         // Without its report on disk a tab stays. Asked once: each worker that
@@ -148,6 +185,7 @@ impl Workers {
             next <= now
         };
 
+        let restored = self.mark_tabs(model, &on, terminals);
         let ended: Vec<_> = self
             .tasks
             .ended_tabs()
@@ -179,18 +217,14 @@ impl Workers {
             let Some((why, since)) = self.work_over(&space, &id, now) else {
                 continue;
             };
-            let Some(run) = self.live.get_mut(&id) else {
-                continue;
-            };
-            let since = since.max(run.updated_at).max(rests(run));
-            // `rests` has read the keyboard again.
-            if !run.goes_with_task() || !due(&space, since) {
+            let since = since.max(run.updated_at).max(terminals.rests(run));
+            if !due(&space, since) {
                 continue;
             }
             let Ok(scope) = SpaceScope::new(boot, &space, "host") else {
                 continue;
             };
-            if stop(&self.live[&id]).is_err() {
+            if terminals.stop(place.2).is_err() {
                 continue;
             }
             let view = HostView {
@@ -204,24 +238,149 @@ impl Workers {
             self.retire(&id);
             self.tasks.close_tab(&id, why);
         }
+
+        for (id, space, pane, at) in restored {
+            let Some((tab, leaf, pty)) = find_pane(model, &space, &pane) else {
+                continue;
+            };
+            let Some((why, since)) = self.work_over(&space, &id, now) else {
+                continue;
+            };
+            let last = model.space_for_tab(tab).is_none_or(|s| s.tabs.len() < 2);
+            let output = pty.map_or(0, |pty| terminals.output(leaf, pty));
+            if last || !due(&space, since.max(at).max(output)) {
+                continue;
+            }
+            // A shell that did not open again since the start has nothing to end.
+            if pty.is_some_and(|pty| terminals.stop(pty).is_err()) {
+                continue;
+            }
+            self.tasks.mark_tab(&space, &id, None);
+            let closing = Closing { tab, run: id, why };
+            self.tasks.tabs.due.push(closing);
+        }
         again
+    }
+
+    /// Keeps on disk which tabs may close with their task, so that this is known
+    /// after a restart. Returns the ones an earlier start left, with when they
+    /// were read.
+    fn mark_tabs(
+        &mut self,
+        model: &Workspace,
+        on: &HashSet<String>,
+        terminals: &impl Terminals,
+    ) -> Vec<(String, String, String, u64)> {
+        let mut marks = Vec::new();
+        for (id, run) in self.live.iter_mut().filter(|(_, r)| on.contains(&r.space)) {
+            terminals.look(run);
+            let place = (run.tab, run.pane, run.pty);
+            let own = run.goes_with_task();
+            let pane = own.then(|| durable(model, &run.space, place)).flatten();
+            marks.push((run.space.clone(), id.clone(), pane));
+        }
+        for e in self
+            .tasks
+            .ended_tabs()
+            .iter()
+            .filter(|e| on.contains(&e.space))
+        {
+            let pane = e.with_task.then(|| durable(model, &e.space, e.place()));
+            marks.push((e.space.clone(), e.run.clone(), pane.flatten()));
+        }
+        let known: HashSet<String> = marks.iter().map(|(_, id, _)| id.clone()).collect();
+        let mut restored = Vec::new();
+        for (id, tab) in &self.tasks.tabs.by_run {
+            if known.contains(id) || !on.contains(&tab.space) {
+                continue;
+            }
+            let found = find_pane(model, &tab.space, &tab.pane);
+            let free = found.is_some_and(|(tab, _, pty)| {
+                !self.live.values().any(|r| r.tab == tab)
+                    && !pty.is_some_and(|pty| terminals.typed(pty))
+            });
+            match tab.restored.filter(|_| free) {
+                Some(at) => restored.push((id.clone(), tab.space.clone(), tab.pane.clone(), at)),
+                None => marks.push((tab.space.clone(), id.clone(), None)),
+            }
+        }
+        for (space, id, pane) in marks {
+            self.tasks.mark_tab(&space, &id, pane);
+        }
+        restored
+    }
+}
+
+struct Ptys<'a>(&'a AppHandle, tauri::State<'a, PtyState>);
+
+impl Terminals for Ptys<'_> {
+    fn look(&self, run: &mut Live) {
+        run.look(&self.1);
+    }
+    fn rests(&self, run: &Live) -> u64 {
+        match run.hands.turn_over() {
+            true => run.hands.over_since(),
+            false => self.output(run.pane, run.pty),
+        }
+    }
+    fn typed(&self, pty: u32) -> bool {
+        let session = self.1.session_handle(pty);
+        session.is_some_and(|s| s.typed_at() > 0)
+    }
+    fn output(&self, pane: u32, pty: u32) -> u64 {
+        let target = self.1.pane_target(pane, Some(pty));
+        target.and_then(|t| t.link.last_output()).unwrap_or(0)
+    }
+    fn stop(&mut self, pty: u32) -> Result<(), String> {
+        crate::modules::pty::worker::stop(self.0, &self.1, pty)
     }
 }
 
 /// Looks after every change, before the marked tabs are closed.
 pub(super) fn end_finished(app: &AppHandle, host: &mut Workers, s: &Session) -> Option<u64> {
-    let ptys = app.state::<PtyState>();
-    let rests = |run: &mut Live| {
-        run.look(&ptys);
-        if run.hands.turn_over() {
-            return run.hands.over_since();
-        }
-        let target = ptys.pane_target(run.pane, Some(run.pty));
-        target.and_then(|t| t.link.last_output()).unwrap_or(0)
-    };
-    let stop = |run: &Live| crate::modules::pty::worker::stop(app, &ptys, run.pty);
+    let mut ptys = Ptys(app, app.state::<PtyState>());
     let boot = s.stamp.boot_id.as_str();
-    host.end_finished(&s.model, boot, clock(), tasks::is_saving(), rests, stop)
+    let again = host.end_finished(&s.model, boot, clock(), tasks::is_saving(), &mut ptys);
+    watch_typing(app, host, &s.model);
+    again
+}
+
+/// Typing changes nothing else that would wake the host, and a restart forgets
+/// it: a tab that a person types in loses its mark at once.
+fn watch_typing(app: &AppHandle, host: &mut Workers, model: &Workspace) {
+    let ptys = app.state::<PtyState>();
+    let tabs = &mut host.tasks.tabs;
+    for (id, tab) in &tabs.by_run {
+        let pty = find_pane(model, &tab.space, &tab.pane).and_then(|(_, _, pty)| pty);
+        let Some((pty, session)) = pty.and_then(|pty| Some((pty, ptys.session_handle(pty)?)))
+        else {
+            continue;
+        };
+        if !tabs.watched.insert(id.clone()) {
+            continue;
+        }
+        let (app, id) = (app.clone(), id.clone());
+        let (mut touched, before) = (session.touched(), session.typed_at());
+        drop(session);
+        tauri::async_runtime::spawn(async move {
+            while touched.changed().await.is_ok() {
+                // The time is noted just after the touch.
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let session = app.state::<PtyState>().session_handle(pty);
+                if session.is_none_or(|s| s.typed_at() > before) {
+                    break;
+                }
+            }
+            let _ = fs::blocking(move || {
+                if let Ok(mut host) = app.state::<Mutex<Workers>>().lock() {
+                    host.tasks.tabs.watched.remove(&id);
+                }
+                sync(&app, None);
+                Ok(())
+            })
+            .await;
+        });
+    }
 }
 
 pub(super) fn close_ended(

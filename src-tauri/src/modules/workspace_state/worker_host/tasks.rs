@@ -16,6 +16,7 @@ mod lists;
 mod pages;
 mod retention;
 mod runs;
+mod tabs;
 mod views;
 pub(super) use retention::Around;
 
@@ -23,6 +24,7 @@ pub(super) use attempts::*;
 pub(super) use disk::*;
 pub(super) use lists::*;
 pub(in super::super) use pages::page;
+pub(super) use tabs::*;
 pub(super) use views::*;
 
 pub(super) const MAX_FINISHED: usize = 50;
@@ -110,12 +112,6 @@ impl Task {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct File {
-    tasks: Vec<Task>,
-}
-
 /// `leave` state of a stop that a person asked for; plain "stopped" is the
 /// coordinator's.
 pub(super) const STOPPED_BY_PERSON: &str = "stopped_by_person";
@@ -156,6 +152,7 @@ pub(super) struct Tasks {
     paths: HashMap<String, PathBuf>,
     loaded: HashSet<String>,
     dirty: HashSet<String>,
+    pub(super) tabs: OwnTabs,
 }
 
 impl Tasks {
@@ -181,6 +178,7 @@ impl Tasks {
         entries.sort_by_key(|entry| std::cmp::Reverse((entry.ended_at, entry.started_at)));
         entries.truncate(MAX_FINISHED);
         self.finished.insert(space.to_owned(), entries);
+        self.restore_tabs(space, &path, clock());
     }
 
     pub(super) fn is_loaded(&self, space: &str) -> bool {
@@ -192,6 +190,7 @@ impl Tasks {
         self.paths.remove(space);
         self.loaded.remove(space);
         self.dirty.remove(space);
+        self.tabs.by_run.retain(|_, tab| tab.space != space);
     }
 
     pub(super) fn finished(&self, space: &str) -> &[Task] {
@@ -269,7 +268,7 @@ impl Tasks {
     /// Drops the records whose pane is gone or holds another terminal, and
     /// names the tabs to close: only that worker's pane, still in its Space.
     pub(super) fn sweep_ended(&mut self, model: &Workspace) -> Vec<Closing> {
-        let mut close = Vec::new();
+        let mut close = std::mem::take(&mut self.tabs.due);
         self.ended.retain_mut(|e| {
             let shown = terminal_leaf(model, e.tab, e.pane)
                 .is_some_and(|(t, _)| super::continuation::shows(&t.tree, e.pane, e.pty));
@@ -322,23 +321,6 @@ impl Tasks {
                 Some((space, path))
             })
             .collect()
-    }
-
-    fn encode(&self, finished: Vec<Task>, running: Vec<Task>) -> Vec<u8> {
-        let mut tasks = running;
-        tasks.extend(finished);
-        let mut file = File { tasks };
-        let mut bytes = serde_json::to_vec(&file).unwrap_or_default();
-        if bytes.len() > MAX_BYTES {
-            // Running records come first, followed by the newest outcomes.
-            let mut size = bytes.len();
-            while size > MAX_BYTES {
-                let Some(last) = file.tasks.pop() else { break };
-                size = size.saturating_sub(serde_json::to_vec(&last).unwrap_or_default().len() + 1);
-            }
-            bytes = serde_json::to_vec(&file).unwrap_or_default();
-        }
-        bytes
     }
 }
 

@@ -51,6 +51,11 @@ fn sweep(app: &AppHandle) {
         drop(flush);
     }
     panel_topic::sync(app, None);
+    // Nobody may open these Spaces, and the tabs of finished workers wait there.
+    let waiting = state.lock().map(|host| host.tasks.restored_spaces());
+    for space in waiting.unwrap_or_default() {
+        panel_topic::sync(app, Some(&space));
+    }
 }
 
 /// Only a local Space with orchestration on is cleaned.
