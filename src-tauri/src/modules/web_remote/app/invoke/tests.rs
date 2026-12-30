@@ -448,6 +448,7 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
     let session_id = sess["id"].as_str().unwrap().to_string();
     let tab = sess["tab"].as_str().unwrap().to_string();
     assert_eq!(sess["label"], format!("remote-{}-{tab}", info.id), "{sess}");
+    assert_eq!(sess["grantEpoch"], epoch.to_string());
     assert_eq!(sess["headless"], serde_json::json!(false), "{sess}");
     assert!(sess["deviceName"].is_string(), "{sess}");
 

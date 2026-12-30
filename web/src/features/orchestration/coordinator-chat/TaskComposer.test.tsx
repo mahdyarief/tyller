@@ -14,6 +14,12 @@ import type { WorkerSession } from "../WorkerPanel";
 import { chatRequest } from "./chatRequest";
 import TaskComposer from "./TaskComposer";
 
+vi.mock("./attachments/transfer", () => ({
+  upload: vi.fn(async () => "image-handle"),
+}));
+vi.mock("./attachments/encode", () => ({
+  encode: vi.fn(async (blob: Blob) => blob),
+}));
 vi.mock("./chatRequest", () => ({ chatRequest: vi.fn() }));
 const api = vi.mocked(chatRequest);
 const scope = { spaceId: "work", activationEpoch: 7 };
@@ -359,4 +365,111 @@ it("does not send a comment to the next task or a revised task after reading acc
   }
   expect(api.mock.calls.some(([, a]) => a.kind === "commentTask")).toBe(false);
   expect(input().value).toBe("");
+});
+
+it.each(["generation", "choice"] as const)(
+  "holds the original %s after an uncertain send on the same editor",
+  async (change) => {
+    const send = vi.fn().mockRejectedValue(Error("lost response"));
+    show(send, "comment/77");
+    await write("Use CSV");
+    button().click();
+    await screen.findByText(/Delivery uncertain/);
+    api.mockResolvedValue(
+      change === "generation"
+        ? chat({}, { generation: 4 })
+        : ({
+            ...chat(),
+            access: { ready: true, choiceRevision: 5, rights: {} },
+          } as ChatReply_Serialize),
+    );
+    for (let attempt = 0; attempt < 3; attempt++) {
+      button().click();
+      flush();
+      await waitFor(() =>
+        expect(screen.queryByText("Sending comment…")).toBeNull(),
+      );
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(button().disabled).toBe(true);
+    expect(field().value).toBe("Use CSV");
+    fireEvent.click(screen.getByText("Discard draft"));
+    flush();
+    expect(field().value).toBe("");
+  },
+);
+
+it.each(["original", "changed"])(
+  "retains the uploaded comment only for the %s destination",
+  async (mode) => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = vi.fn(() => "blob:preview");
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    try {
+      const send = vi
+        .fn()
+        .mockRejectedValueOnce("lost")
+        .mockResolvedValue(undefined);
+      const view = show(send, "comment/90");
+      await write("Photo");
+      fireEvent.change(screen.getByLabelText("Choose images"), {
+        target: {
+          files: [
+            new File(["data"], "private-path.png", { type: "image/png" }),
+          ],
+        },
+      });
+      flush();
+      await waitFor(() => expect(button().disabled).toBe(false));
+      button().click();
+      await screen.findByText(/Delivery uncertain/);
+      expect(send.mock.calls[0][0].images).toEqual(["image-handle"]);
+      view.unmount();
+      expect(JSON.stringify(localStorage)).not.toMatch(
+        /image-handle|private-path|Image #/,
+      );
+      if (mode === "changed")
+        api.mockResolvedValue(chat({}, { generation: 5 }));
+      show(send, "comment/90");
+      expect(screen.getByLabelText("Remove image 1")).toBeTruthy();
+      if (mode === "original") {
+        await waitFor(() => expect(button().disabled).toBe(false));
+        button().click();
+        await waitFor(() => expect(field().value).toBe(""));
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+      } else {
+        await screen.findByText(/original context is unavailable/);
+        button().click();
+        button().click();
+        flush();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(field().readOnly).toBe(true);
+        fireEvent.click(screen.getByText("Discard draft"));
+        flush();
+        expect(field().value).toBe("");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("does not retry an uncertain comment after permission is lost", async () => {
+  const send = vi.fn().mockRejectedValue("lost");
+  show(send);
+  await write("Use CSV");
+  button().click();
+  await screen.findByText(/Delivery uncertain/);
+  api.mockResolvedValue(chat({ canAssign: false }));
+  button().click();
+  await screen.findByText(/cannot take a message/);
+  button().click();
+  flush();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(field().value).toBe("Use CSV");
 });

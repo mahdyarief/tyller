@@ -35,6 +35,8 @@ export function resolveRemoteContext(raw: unknown): RemoteContext | null {
     id,
     label: typeof s.label === "string" ? s.label : "remote-0",
   };
+  if (typeof s.grantEpoch === "string" && /^\d{1,20}$/.test(s.grantEpoch))
+    session.grantEpoch = s.grantEpoch;
   if (typeof s.tab === "string") session.tab = s.tab;
   if (typeof s.headless === "boolean") session.headless = s.headless;
   if (typeof s.deviceName === "string") session.deviceName = s.deviceName;

@@ -342,3 +342,76 @@ it("does not clear a newer identical edit on a retained chat when an old receipt
     "identical",
   );
 });
+
+it.each(["chat", "comment"] as const)(
+  "keeps a mounted %s retry on its original device and grant",
+  async (kind) => {
+    const sent: ChatRequest[] = [];
+    api.mockImplementation(async (input: ChatRequest) => {
+      const a = input.action;
+      if (a.kind === "taskActivity")
+        return {
+          kind: "activity",
+          activity: { task: a.task, entries: [], earlier: false },
+        };
+      if (a.kind !== "commentTask" && a.kind !== "sendMessage") return reply();
+      sent.push(input);
+      if (sent.length === 1) throw Error("lost receipt");
+      return {
+        kind: "accepted",
+        turn: "one",
+        request:
+          a.kind === "commentTask"
+            ? `comment/${a.task}/${a.request}`
+            : a.request,
+      };
+    });
+    await load(kind, true);
+    const { setRemoteContext } = await import("@/core/remoteWorkspace");
+    function pair(device: string, epoch: string, doc = "c") {
+      setRemoteContext({
+        session: {
+          id: doc.repeat(32),
+          deviceName: "Phone",
+          label: `remote-${device.repeat(16)}-12345678`,
+          tab: "12345678",
+          grantEpoch: epoch,
+        },
+        documentNonce: doc.repeat(32),
+        grant: { input: true, tabs: true, app: true },
+      });
+      solid.flush();
+    }
+    pair("a", "1");
+    await screen.findByRole("textbox");
+    fireEvent.input(field(), { target: { value: "Original only" } });
+    solid.flush();
+    await waitFor(() => expect(button().disabled).toBe(false));
+    button().click();
+    await screen.findByText(/Delivery uncertain/);
+    for (const [device, epoch] of [
+      ["a", "2"],
+      ["b", "1"],
+    ]) {
+      const old = button();
+      pair(device, epoch);
+      old.click();
+      await screen.findByRole("textbox");
+      expect(field().value).toBe("");
+      expect(button().disabled).toBe(true);
+      button().click();
+      solid.flush();
+      expect(sent).toHaveLength(1);
+      fireEvent.input(field(), { target: { value: "Only on replacement" } });
+      solid.flush();
+    }
+    pair("a", "1", "d");
+    await screen.findByText(/Delivery uncertain/);
+    expect(field().value).toBe("Original only");
+    await waitFor(() => expect(button().disabled).toBe(false));
+    button().click();
+    await waitFor(() => expect(field().value).toBe(""));
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+  },
+);

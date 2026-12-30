@@ -118,6 +118,8 @@ pub(crate) async fn handle_session(deps: &Deps, request: Request<ReqBody>) -> Re
                 // Nobody is at the host: the browser takes over its spaces.
                 "headless": super::super::super::is_headless(),
                 "deviceName": caller.name,
+                // A public revision for tab-local drafts, never a grant of access.
+                "grantEpoch": caller.grant_epoch.to_string(),
                 "grant": {"app": caller.grant.app, "input": caller.grant.input, "tabs": caller.grant.tabs},
             }),
         )),

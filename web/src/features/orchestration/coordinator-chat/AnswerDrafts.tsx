@@ -5,14 +5,16 @@ import { For, Show } from "solid-js";
 import type { TaskItem } from "../workerSessionModel";
 import { messageDraft } from "./attachments/draft";
 import type { Scope } from "./attachments/transfer";
-import { privateInput } from "./draft";
+import { draftContext, privateInput } from "./draft";
 import { drafts, taskDraft } from "./draftStorage";
 
 // An answer from a different device may remove the editor altogether.
 // Only offer the local text on its own task, never insert it in another ask.
 export function AnswerDrafts(props: { scope?: Scope; task: TaskItem }) {
-  const remote = isRemoteWorkspace();
+  const context = draftContext();
   function earlier() {
+    context();
+    const remote = isRemoteWorkspace();
     const { scope, task } = props;
     if (!scope) return [];
     const active = task.status === "needs_you" && !task.decision?.answer;

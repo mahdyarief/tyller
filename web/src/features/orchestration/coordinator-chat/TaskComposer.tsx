@@ -10,7 +10,7 @@ import { intake } from "./attachments/intake";
 import { ImageStrip } from "./attachments/Photo";
 import { MessageButton, MessageInput } from "./Composer";
 import { chatRequest } from "./chatRequest";
-import { rejectionCode, rejectionReason } from "./draft";
+import { draftContext, rejectionCode, rejectionReason } from "./draft";
 import { taskDraft } from "./draftStorage";
 import { PasteWarning, pasteWarning } from "./PasteWarning";
 import { delivery } from "./taskDelivery";
@@ -54,8 +54,9 @@ function identity(props: Props) {
 }
 /** The composer of the chat, for words about one task. */
 export default function TaskComposer(props: Props) {
+  const context = draftContext();
   return (
-    <Show keyed when={identity(props)}>
+    <Show keyed when={context() + identity(props)}>
       {(_key: string) => <Editor {...props} />}
     </Show>
   );
@@ -115,11 +116,9 @@ function Editor(props: Props) {
   const generation = () => chat()?.snapshot.change.generation ?? 0;
   const attached = () => media.items().length > 0;
   const warning = () => pasteWarning(media.draft(), props.limit);
-  const [recovery, setRecovery] = createSignal(media.recovery);
   const blocked = () => {
-    const saved = recovery();
-    if (saved?.incomplete) return true;
-    const retry = saved?.retry;
+    const retry = media.origin();
+    if (retry === "incomplete") return true;
     return (
       !!retry &&
       !!chat() &&
@@ -137,7 +136,6 @@ function Editor(props: Props) {
     media.items().every((item) => item.id) &&
     (!attached() || support() === "supported" || support() === "unknown");
   function edit(text: string) {
-    setRecovery(undefined);
     setError("");
     media.edit(text);
   }
@@ -188,7 +186,6 @@ function Editor(props: Props) {
       await deliver(message);
       if (media.accepted(draft)) {
         media.clear();
-        if (current()) setRecovery(undefined);
       }
     } catch (e) {
       const reason = refused?.(e) ?? rejectionReason(e);
@@ -266,7 +263,6 @@ function Editor(props: Props) {
           onClick={() => {
             media.accepted();
             media.clear();
-            setRecovery(undefined);
             setError("");
             input.focus();
           }}

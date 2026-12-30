@@ -288,6 +288,7 @@ interface RemoteReadyState {
   id: string;
   label: string;
   tab: string;
+  grantEpoch?: string;
   grant: { app: boolean; input: boolean; tabs: boolean };
   documentNonce: string;
 }
@@ -300,6 +301,7 @@ const readyState = (): RemoteReadyState => ({
   id: currentSession.id,
   label: currentSession.label,
   tab: currentSession.tab ?? "",
+  grantEpoch: currentSession.grantEpoch,
   grant: readyGrant(),
   documentNonce,
 });

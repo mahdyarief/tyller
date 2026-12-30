@@ -1,12 +1,26 @@
 import { errorMessage } from "@/core/errorMessage";
-import { createSignal } from "solid-js";
+import {
+  remoteContextKey,
+  subscribeRemoteContext,
+} from "@/core/remoteWorkspace";
+import { createSignal, onCleanup } from "solid-js";
 import { newRequestId } from "../approveGroup";
 import { without } from "./attachments/markers";
+import type { Scope } from "./attachments/transfer";
+import type { Submission } from "./draftReceipt";
 import { drafts } from "./draftStorage";
 
 // Keep likely credentials out of storage even before host validation.
 export const privateInput =
   /-----BEGIN|(?:^|[^\w-])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza)|\beyJ|:\/\/[^/\s]*:|\bbearer\s|\b(?:password|passwd|secret|token|cookie|(?:api[_-]?)?key|authorization)["']?\s*[:=]/i;
+
+/** Remount editors when a tab changes ownership, even in the same document. */
+export function draftContext(scope?: Scope) {
+  const [context, change] = createSignal(remoteContextKey());
+  onCleanup(subscribeRemoteContext(() => change(remoteContextKey())));
+  return () =>
+    JSON.stringify([context(), scope?.spaceId, scope?.activationEpoch]);
+}
 
 // A host restart changes the boot ID. Keep unsent text with the Space on
 // this client only. A paired browser must never share a draft across tabs.
@@ -21,9 +35,16 @@ export function composerDraft(
   const sensitive = privateInput.test(slot.initial);
   if (sensitive) slot.remove();
   const [draft, setDraft] = createSignal(sensitive ? "" : slot.initial);
+  const recovery = sensitive ? undefined : slot.recovery;
+  const comment = about?.startsWith("comment/");
+  // This model can outlive a mounted editor when it holds uploaded images.
+  const [origin, setOrigin] = createSignal<
+    Pick<Submission, "generation" | "choiceRevision"> | "incomplete" | undefined
+  >(comment && recovery?.incomplete ? "incomplete" : recovery?.retry);
   let privateDraft = false;
   return {
     draft,
+    inContext: slot.inContext,
     canRetain: () => !privateDraft && !privateInput.test(draft()),
     version: slot.version,
     request: () => (slot.version().request ??= newRequestId()),
@@ -31,6 +52,7 @@ export function composerDraft(
       slot.version().request = undefined;
     },
     edit(text: string) {
+      setOrigin(undefined);
       setDraft(text);
       if (!text) privateDraft = false;
       if (privateDraft) return slot.save("");
@@ -42,9 +64,19 @@ export function composerDraft(
         new TextEncoder().encode(plain).length <= 32768;
       slot.save(safe ? plain : "");
     },
-    recovery: sensitive ? undefined : slot.recovery,
-    submitted: slot.submitted,
-    refused: slot.refused,
+    recovery,
+    origin,
+    submitted(message: Submission) {
+      if (comment) {
+        const { generation, choiceRevision } = message;
+        setOrigin({ generation, choiceRevision });
+      }
+      slot.submitted(message);
+    },
+    refused() {
+      setOrigin(undefined);
+      slot.refused();
+    },
     rejected(text: string) {
       slot.remove();
       privateDraft = true;
@@ -53,6 +85,7 @@ export function composerDraft(
     accepted(version = slot.version()) {
       if (version !== slot.version()) return false;
       slot.remove();
+      setOrigin(undefined);
       privateDraft = false;
       setDraft("");
       return true;

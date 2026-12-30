@@ -1,15 +1,8 @@
 import { defaultStorage } from "@/core/defaultStorage";
-import { remoteContextKey } from "@/core/remoteWorkspace";
+import { remoteContextKey, remoteDraftOwner } from "@/core/remoteWorkspace";
 import { createSignal } from "solid-js";
 import type { Scope } from "./attachments/transfer";
 import { pendingDraft, recover, type Submission } from "./draftReceipt";
-
-const prefix = "tyller.coordinator.draft:";
-function key({ spaceId, activationEpoch }: Scope, about?: string) {
-  const parts = [spaceId, activationEpoch];
-  if (about) parts.push(about);
-  return prefix + JSON.stringify(parts);
-}
 
 export function taskDraft(about: string, createdAt?: number) {
   return createdAt === undefined ? about : `${about}@${createdAt}`;
@@ -17,6 +10,16 @@ export function taskDraft(about: string, createdAt?: number) {
 
 type Version = { request?: string; uncertain?: boolean; pending?: boolean };
 function storage(remote: boolean) {
+  // Capture the tab owner once. Never adopt an unowned legacy web draft.
+  const owner = remote && remoteDraftOwner();
+  const prefix = owner
+    ? `tyller.coordinator.draft:${owner}:`
+    : "tyller.coordinator.draft:";
+  function key({ spaceId, activationEpoch }: Scope, about?: string) {
+    const parts = [spaceId, activationEpoch];
+    if (about) parts.push(about);
+    return prefix + JSON.stringify(parts);
+  }
   // Keep the existing plain-text storage format. Two edits, even back to
   // identical words, have different identities in this document.
   const versions = new Map<string, Version>();
@@ -96,18 +99,17 @@ function storage(remote: boolean) {
         };
     if (saved) versions.set(name, version);
     let words = initial;
+    const inContext = () => context === remoteContextKey();
     const current = () =>
-      context === remoteContextKey() &&
-      versions.get(name) === version &&
-      saved === read(name);
+      inContext() && versions.get(name) === version && saved === read(name);
     return {
       initial,
       recovery,
+      inContext,
       current,
       submitted(message: Submission) {
         const imageOnly = message.images?.length && !saved && !read(name);
-        if (!current() && !(imageOnly && context === remoteContextKey()))
-          return;
+        if (!current() && !(imageOnly && inContext())) return;
         version.request = message.request;
         version.pending = true;
         saved = pendingDraft(scoped, words, message, comment);
@@ -121,7 +123,7 @@ function storage(remote: boolean) {
       },
       version: () => version,
       save(text: string) {
-        if (context !== remoteContextKey()) return;
+        if (!inContext()) return;
         words = text;
         saved = text;
         version = write(name, text);

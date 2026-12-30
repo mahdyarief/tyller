@@ -570,11 +570,13 @@ describe("remote readiness and app separation guards", () => {
       id: "sess-1",
       label: "remote-0",
       tab: "t1",
+      grantEpoch: "18446744073709551615",
       grant: { app: true, input: true, tabs: true },
       documentNonce: "f".repeat(32),
     });
     const ctx = await pending;
     expect(ctx?.session.id).toBe("sess-1");
+    expect(ctx?.session.grantEpoch).toBe("18446744073709551615");
     expect(ctx?.grant).toEqual({ app: true, input: true, tabs: true });
     expect(ctx?.documentNonce).toBe("f".repeat(32));
     expect(resolveRemoteContext({ id: "s1", documentNonce: "bad" })).toBeNull();
@@ -594,6 +596,7 @@ describe("remote readiness and app separation guards", () => {
     );
     const runtimeMain = read("web/src/web/runtime/main.ts");
     expect(runtimeMain).toContain("newDocumentNonce()");
+    expect(runtimeMain).toContain("grantEpoch: currentSession.grantEpoch");
     expect(runtimeMain).toContain('"X-Tyller-Document": documentNonce');
     expect(runtimeMain).not.toContain("isTauri");
     const app = [

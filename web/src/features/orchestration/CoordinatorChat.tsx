@@ -18,7 +18,7 @@ import { acceptedTurn, chatRequest } from "./coordinator-chat/chatRequest";
 import { isClear, localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
 import { createdMaps } from "./coordinator-chat/createdMaps";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
-import { rejectionReason } from "./coordinator-chat/draft";
+import { draftContext, rejectionReason } from "./coordinator-chat/draft";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { ChatTitle, FollowUps } from "./coordinator-chat/FollowUps";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
@@ -52,8 +52,9 @@ export interface CoordinatorChatProps {
 type Snapshot = ChatSnapshot_Serialize;
 type Send = Extract<ChatAction, { kind: "sendMessage" }>;
 export function CoordinatorChat(props: CoordinatorChatProps) {
+  const key = draftContext(props);
   return (
-    <Show keyed when={JSON.stringify([props.spaceId, props.activationEpoch])}>
+    <Show keyed when={key()}>
       {(_key: string) => <Conversation {...props} />}
     </Show>
   );
@@ -98,7 +99,7 @@ function Conversation(props: CoordinatorChatProps) {
   const replies = answerReplies(scope, remote, { log: () => log, rows: displayed, search, notify: setNotice,
     locked: () => busy() || retry(), focus: () => composer?.focus() });
   onCleanup(() => { disposed = true; serial++; });
-  const active = () => !!connection() && ready() && !failed();
+  const active = () => media.inContext() && !!connection() && ready() && !failed();
   const change = () => topic()?.value;
   const progress = () => latestActivity(snapshot(), change());
   function refresh() {

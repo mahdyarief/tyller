@@ -14,6 +14,8 @@ export type RemoteGrant = {
 export type RemoteSessionInfo = {
   id: string;
   label: string;
+  /** Public grant revision as a decimal string to preserve all 64 bits. */
+  grantEpoch?: string;
   /** This `/app` tab's id, kept across reloads; part of `label`. */
   tab?: string;
   /** The host runs `--remote-serve`: nobody uses its own window. */
@@ -31,11 +33,28 @@ export type RemoteContext = {
 let current: RemoteContext | null = null;
 const listeners = new Set<(context: RemoteContext | null) => void>();
 
-/** A key that changes when the session or its document nonce changes. */
+/** The host labels each tab with its device ID and tab ID. Display names
+ * may repeat. A reload rotates the session and nonce but preserves the tab. */
+export function remoteDraftOwner(context: RemoteContext | null = current) {
+  if (!context) return "";
+  const { session, grant } = context;
+  return JSON.stringify([
+    session.label,
+    session.tab,
+    session.grantEpoch,
+    grant.app,
+    grant.tabs,
+    grant.input,
+  ]);
+}
+
+/** In-memory guards also expire with the session or document. */
 export function remoteContextKey(
   context: RemoteContext | null = current,
 ): string {
-  return context ? `${context.session.id}|${context.documentNonce}` : "";
+  return context
+    ? `${context.session.id}|${context.documentNonce}|${remoteDraftOwner(context)}`
+    : "";
 }
 
 export function setRemoteContext(context: RemoteContext | null): void {
@@ -44,7 +63,7 @@ export function setRemoteContext(context: RemoteContext | null): void {
   if (changed) for (const listener of [...listeners]) listener(context);
 }
 
-/** Notified when the session or document nonce changes (epoch change). */
+/** Notified when the session, document nonce or grant changes. */
 export function subscribeRemoteContext(
   listener: (context: RemoteContext | null) => void,
 ): () => void {
