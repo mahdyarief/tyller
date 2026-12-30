@@ -232,8 +232,6 @@
   },
   "brands": {
     "src-tauri/src/modules/workspace_state/coordinator_bot/launch/extra.py": 14,
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/extra.rs": 1,
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/mod.rs": 2,
     "src-tauri/src/modules/workspace_state/coordinator_bot/launch/supervisor.py": 8
   },
   "naming": []

@@ -1,6 +1,6 @@
 //! Only these engines can use the additional read-only mounts. There is no
 //! CLI-only mode, PATH search or host package manager in this launcher.
-use super::super::{engine, ChatReason};
+use super::super::ChatReason;
 use super::*;
 use std::{
     io,
@@ -218,35 +218,6 @@ pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
 
 pub(in super::super) fn available(engine: ChatEngine) -> bool {
     status(engine).is_some()
-}
-
-pub(in super::super) fn openclaude(
-    request: engine::Request,
-) -> Result<Box<dyn engine::Stream>, String> {
-    use codex::IsolatedLauncher;
-    let app = request.app.ok_or(ERROR)?;
-    if request.resume.is_some() {
-        return Err(ERROR.into());
-    }
-    let (program, dir) = Provider(ChatEngine::OpenClaude).prepare(&request.key)?;
-    if let Some(route) = provider::active(&dirs::home_dir().ok_or(ERROR)?).map_err(|_| ERROR)? {
-        if request.model.as_ref().is_some_and(|m| m != &route.model) {
-            return Err("model_unavailable".into());
-        }
-        route.stage(dir.path()).map_err(|_| ERROR)?;
-    }
-    let bridge = request
-        .bridge
-        .map(|proof| proof.launch(&app).map(codex::launcher::Bridge))
-        .transpose()?;
-    claude::process::launch_open(
-        &program,
-        dir,
-        bridge,
-        request.model,
-        request.context,
-        request.input,
-    )
 }
 
 // npm installed this tree group-writable. Copy only ordinary entries,

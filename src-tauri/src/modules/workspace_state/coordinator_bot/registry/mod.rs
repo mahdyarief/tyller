@@ -106,6 +106,9 @@ pub(super) struct Entry {
     pub destination: &'static str,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     pub profile: Option<&'static launch::Spec>,
+    /// Hands its adapter the launcher. None: the adapter asks for one itself.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub launcher: Option<fn(launch::Provider)>,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     pub discover: ModelProbe,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -150,6 +153,8 @@ macro_rules! acp_entry {
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             profile: Some(&$spec),
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            launcher: None,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             discover: acp::probe,
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             full: acp::full,
@@ -184,6 +189,8 @@ static ENTRIES: &[Entry] = &[
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         profile: Some(&launch::CODEX),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        launcher: Some(|l| drop(codex::LAUNCHER.set(Box::new(l)))),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         discover: |_, cmd, _, _| models::codex(cmd),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         full: codex::full,
@@ -214,6 +221,8 @@ static ENTRIES: &[Entry] = &[
         destination: "claude",
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         profile: Some(&launch::CLAUDE),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        launcher: Some(|l| drop(claude::LAUNCHER.set(Box::new(l)))),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         discover: |_, cmd, _, _| models::claude(cmd),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -278,7 +287,7 @@ static ENTRIES: &[Entry] = &[
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         available: || false,
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        adapter: launch::extra::openclaude,
+        adapter: launch::extra::provider::start,
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         adapter: |_| Err("engine_unavailable".into()),
         resume: false,
@@ -287,6 +296,8 @@ static ENTRIES: &[Entry] = &[
         destination: "openclaude",
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         profile: Some(&launch::extra::OPENCLAUDE),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        launcher: None,
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         discover: |_, cmd, _, _| models::openclaude(cmd),
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

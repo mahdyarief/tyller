@@ -242,7 +242,7 @@ impl Profile {
     }
 }
 
-struct Provider(ChatEngine);
+pub(super) struct Provider(ChatEngine);
 type FileStamp = (u64, u64, i64, i64);
 type Stamp = (FileStamp, Option<FileStamp>);
 struct Probe {
@@ -358,8 +358,11 @@ impl claude::Launcher for Provider {
     }
 }
 pub(super) fn register() {
-    claude::LAUNCHER.get_or_init(|| Box::new(Provider(ChatEngine::Claude)));
-    codex::LAUNCHER.get_or_init(|| Box::new(Provider(ChatEngine::Codex)));
+    for entry in super::registry::entries() {
+        if let Some(register) = entry.launcher {
+            register(Provider(entry.id));
+        }
+    }
 }
 
 #[cfg(test)]
