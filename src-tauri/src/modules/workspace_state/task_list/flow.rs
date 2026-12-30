@@ -5,8 +5,11 @@ use super::*;
 
 mod approval;
 mod merge;
+mod verification;
+
 pub(super) use approval::{answered, restore_approval};
 pub use merge::merge;
+pub use verification::{TestOutcome, TestPolicy};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -79,11 +82,19 @@ pub struct Summary {
     /// The worker whose test report this is. Without one the Coordinator ran the tests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tested_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_outcome: Option<TestOutcome>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Flow {
     pub kind: Kind,
+    #[serde(
+        default,
+        rename = "testPolicy",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub test_policy: Option<TestPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<Plan>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -105,11 +116,14 @@ pub struct Flow {
 }
 
 /// Refusals whose text tells the agent what to do next.
-pub const CODES: [&str; 11] = [
+pub const CODES: [&str; 14] = [
     "steps_open",
     "criteria_changed",
     "phase_open",
     "plan_changed",
+    "test_policy",
+    "tests_missing",
+    "tests_failed",
     "plan_not_used",
     "summary_not_used",
     "kind_fixed",
@@ -130,6 +144,7 @@ impl Flow {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            test_policy: (kind != Kind::Question).then_some(TestPolicy::MustPass),
             plan: None,
             jobs: Vec::new(),
             summary: None,
@@ -426,7 +441,7 @@ pub(super) fn lost(list: &mut TaskList, live: &[String]) -> usize {
 /// What a task with phases still needs before an agent closes it.
 pub(super) fn check(task: &Task, flow: &Flow) -> Result<(), TaskError> {
     let refuse = |message: &str| Err(error("phase_open", format!("Nothing was saved. {message}")));
-    flow.check_plan(task)?;
+    flow.check_contract(task)?;
     let phases = flow.phases();
     if phases.is_empty() {
         return Ok(());
@@ -450,7 +465,7 @@ pub(super) fn check(task: &Task, flow: &Flow) -> Result<(), TaskError> {
     if summary.parts.len() < planned {
         return refuse(&format!("The plan of task #{} has {planned} parts and summary.parts has {}. Say for each part, in the order of the plan, how it was done", task.id, summary.parts.len()));
     }
-    Ok(())
+    flow.check_tests(summary)
 }
 
 #[cfg(test)]

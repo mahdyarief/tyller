@@ -8,12 +8,30 @@ pub fn merge(task: &Task, args: &serde_json::Value) -> Result<Option<Flow>, Task
         let kind = serde_json::from_value(args["kind"].clone()).map_err(bad)?;
         match &mut flow {
             Some(old) if old.kind == kind => {}
+            Some(old) if kind == Kind::Question && old.test_policy.is_some() => {
+                return Err(error(
+                    "kind_fixed",
+                    "A task with required checks cannot become a question. Finish the checks first"
+                        .into(),
+                ));
+            }
             Some(old) if !old.jobs.is_empty() || old.plan.is_some() => {
                 return Err(error("kind_fixed", "Nothing was saved. A plan or worker is already recorded, so the task keeps its kind. For a fix that turned out risky start a worker with phase review".into()));
             }
+            Some(old) if old.kind == Kind::Question => *old = Flow::new(kind),
             Some(old) => old.kind = kind,
             None => flow = Some(Flow::new(kind)),
         }
+    }
+    match &mut flow {
+        Some(flow) => flow.set_policy(task, args)?,
+        None if !args["testPolicy"].is_null() => {
+            return Err(error(
+                "test_policy",
+                "Set a phased kind before testPolicy".into(),
+            ))
+        }
+        None => {}
     }
     if !args["plan"].is_null() {
         let mut plan: Plan = serde_json::from_value(args["plan"].clone()).map_err(bad)?;
@@ -39,6 +57,7 @@ pub fn merge(task: &Task, args: &serde_json::Value) -> Result<Option<Flow>, Task
                 )
             })?;
         let mut summary: Summary = serde_json::from_value(args["summary"].clone()).map_err(bad)?;
+        summary.test_outcome = Some(flow.outcome(&summary));
         summary.tested_by = flow.tester().map(str::to_owned);
         flow.summary = Some(summary);
     }

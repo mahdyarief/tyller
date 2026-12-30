@@ -35,8 +35,11 @@ pub fn check(list: &TaskList, task: &Task, change: &Change) -> Result<(), TaskEr
 }
 
 impl flow::Flow {
-    /// Everything else is done, only the closing summary is missing.
+    /// A task predating test policies may still close with a note on retry.
     pub fn lacks_summary(&self, task: &Task) -> bool {
+        if self.test_policy.is_some() {
+            return false;
+        }
         let refused = flow::check(task, self);
         self.summary.is_none() && refused.is_err_and(|e| e.message.ends_with(flow::SUMMARY))
     }
@@ -53,6 +56,7 @@ impl flow::Flow {
             total: 0,
             unchecked: "The Coordinator gave no test numbers and no list of files.".into(),
             tested_by: self.tester().map(str::to_owned),
+            test_outcome: Some(flow::TestOutcome::Untested),
         });
     }
 }

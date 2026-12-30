@@ -473,7 +473,7 @@ pub fn agent_update(
     }
     let closed = change.status.unwrap_or(old.status).is_closed();
     if let Some(flow) = change.flow.as_ref().filter(|_| closed) {
-        flow.check_plan(&old)?;
+        flow.check_contract(&old)?;
     }
     if change.status == Some(Status::Done) {
         success::check(list, &old, &change)?;

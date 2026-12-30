@@ -164,7 +164,8 @@ fn a_missing_summary_is_asked_for_once_and_then_the_note_closes_the_task() {
         ..Team::default()
     };
     for (team, closes) in [(Team::default(), true), (limited, false)] {
-        let (_, task) = made(json!({"kind":"fix"}), &team);
+        let (_, mut task) = made(json!({}), &team);
+        task.flow = serde_json::from_value(json!({"kind":"fix"})).unwrap();
         let mut late = HashSet::new();
         let mut close = |note: &str| {
             let mut change = Change {
@@ -316,4 +317,119 @@ fn approval_enabled_after_work_started_still_applies_to_done() {
     assert!(update(&mut lists, &team, json!({"plan":plan()}))
         .unwrap()
         .pending());
+}
+
+#[test]
+fn repeated_notes_are_never_a_substitute_for_required_checks() {
+    let team = Team::default();
+    let (mut lists, task) = made(json!({"kind":"fix"}), &team);
+    let mut late = HashSet::new();
+    for _ in 0..3 {
+        let mut change = Change {
+            status: Some(Status::Done),
+            note: Some("Looks good".into()),
+            ..Default::default()
+        };
+        merge(&mut change, &task, &json!({}), &team, &mut late).unwrap();
+        assert!(late.is_empty());
+        let reply =
+            lists.agent_update_detail("s", None, 1, task.revision, change, Default::default(), 7);
+        assert_eq!(reply.unwrap_err().code, "phase_open");
+        assert_eq!(lists.task("s", 1), Some(&task));
+    }
+    assert_eq!(
+        update(&mut lists, &team, result()).unwrap().status,
+        Status::Done
+    );
+}
+
+#[test]
+fn limited_access_needs_a_current_tester_and_a_passing_result() {
+    let team = Team {
+        access: Some(super::super::super::super::worker_roles::CoordinatorAccess::Limited),
+        ..Team::default()
+    };
+    let (mut lists, _) = made(json!({"kind":"fix","testPolicy":"must_pass"}), &team);
+    finish(&mut lists, "fir", flow::Phase::Test);
+    finish(&mut lists, "oak", flow::Phase::Execute);
+    assert!(update(&mut lists, &team, result())
+        .unwrap_err()
+        .contains("phase test"));
+    finish(&mut lists, "elm", flow::Phase::Test);
+    let before = lists.task("s", 1).unwrap().clone();
+    for (passed, total, reason) in [(3, 4, "tests_failed:"), (0, 0, "tests_missing:")] {
+        let mut done = result();
+        done["summary"]["passed"] = json!(passed);
+        done["summary"]["total"] = json!(total);
+        let error = update(&mut lists, &team, done).unwrap_err();
+        assert!(error.starts_with(reason), "{error}");
+        assert_eq!(lists.task("s", 1), Some(&before));
+    }
+    let task = update(&mut lists, &team, result()).unwrap();
+    assert_eq!(task.status, Status::Done);
+    assert_eq!(
+        task.flow.unwrap().summary.unwrap().tested_by.as_deref(),
+        Some("elm")
+    );
+}
+
+#[test]
+fn repeating_a_declined_plan_never_repeats_the_question() {
+    use super::super::super::super::task_list::answer;
+    let team = Team {
+        plan_first: true,
+        ..Default::default()
+    };
+    let (mut lists, first) = made(json!({"kind":"feature","plan":plan()}), &team);
+    let declined = lists
+        .edit("s", |list| {
+            answer(list, 1, first.revision, "Change the plan", false, 4)
+        })
+        .unwrap();
+    assert_eq!(
+        update(&mut lists, &team, json!({"plan":plan()})).unwrap(),
+        declined
+    );
+    let mut other = plan();
+    other["goal"] = json!("Export JSON");
+    assert!(update(&mut lists, &team, json!({"plan":other}))
+        .unwrap()
+        .pending());
+}
+
+#[test]
+fn the_receipt_distinguishes_a_negative_finding_from_untested_work() {
+    let team = Team::default();
+    for (total, expected) in [(1, "failed"), (0, "untested")] {
+        let (mut lists, _) = made(json!({"kind":"fix","testPolicy":"investigation"}), &team);
+        let mut done = result();
+        done["summary"]["passed"] = json!(0);
+        done["summary"]["total"] = json!(total);
+        let task = update(&mut lists, &team, done).unwrap();
+        let mut receipt = json!({});
+        verification(&task, &mut receipt);
+        assert_eq!(
+            receipt,
+            json!({"testPolicy":"investigation","testOutcome":expected})
+        );
+        assert_eq!(task.checked, total > 0);
+    }
+}
+
+#[test]
+fn reusing_a_worker_cannot_silently_drop_the_requested_policy() {
+    let team = Team::default();
+    let (lists, _) = made(json!({"kind":"fix","testPolicy":"investigation"}), &team);
+    let assign = |policy| {
+        may_start(
+            &bot(),
+            &lists,
+            ("s", 1),
+            "oak",
+            &json!({"testPolicy":policy}),
+            &team,
+        )
+    };
+    assert!(assign("must_pass").unwrap_err().starts_with("test_policy:"));
+    assign("investigation").unwrap();
 }

@@ -220,7 +220,10 @@ pub(super) fn apply(
                 tasklists.set_parent(&meta.id, task.id, id)?;
             }
             let task = flow::created(tasklists, &meta.id, task, args, team)?;
-            Ok(json!({"task":task.id,"revision":task.revision,"status":task.status.as_str()}))
+            let mut reply =
+                json!({"task":task.id,"revision":task.revision,"status":task.status.as_str()});
+            flow::verification(&task, &mut reply);
+            Ok(reply)
         }
         "task_update" | "ask_owner" => {
             let task = if op == "ask_owner" {
@@ -313,6 +316,9 @@ pub(super) fn apply(
                 "revision":task.revision,
                 "status":task.status.as_str(),
             });
+            if pane.is_none() {
+                flow::verification(&task, &mut reply);
+            }
             if !args["nextSteps"].is_null() {
                 reply["nextTask"] = json!(list::next_after(tasklists.tasks(&meta.id), task_id));
             }

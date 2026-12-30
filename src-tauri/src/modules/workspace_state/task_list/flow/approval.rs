@@ -30,10 +30,28 @@ impl Flow {
         })
     }
 
-    pub fn check_plan(&self, old: &Task) -> Result<(), TaskError> {
+    pub fn declined(&self, task: &Task) -> bool {
+        self.needs_approval(false)
+            && task
+                .decision
+                .as_ref()
+                .is_some_and(|d| self.approval_revision == Some(d.revision) && d.answer.is_some())
+    }
+
+    pub fn check_contract(&self, old: &Task) -> Result<(), TaskError> {
         let saved = old.flow.as_ref().and_then(|flow| flow.plan.as_ref());
         if self.plan.as_ref() != saved {
             return Err(error("plan_changed", "Nothing was saved. Save the changed plan in a separate task_update, wait for approval if requested, then review and test the result again before done".into()));
+        }
+        if self.test_policy != old.flow.as_ref().and_then(|f| f.test_policy) {
+            return Err(error("test_policy", "Nothing was saved. Save the testPolicy before checking the result, in a separate task_update".into()));
+        }
+        if old.flow.as_ref().is_some_and(|f| f.kind != self.kind) {
+            return Err(error(
+                "kind_fixed",
+                "Nothing was saved. Save any change of kind separately before checking the result"
+                    .into(),
+            ));
         }
         Ok(())
     }

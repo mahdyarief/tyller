@@ -20,6 +20,12 @@ pub(super) fn may_start(
         return Ok(());
     }
     let list = lists.list(space).ok_or("not_found")?;
+    if let Some(requested) = args.get("testPolicy") {
+        let saved = list.task(id).and_then(|t| t.flow.as_ref()?.test_policy);
+        if json!(saved) != *requested {
+            return Err(format!("test_policy: Nothing started. Task #{id} already exists. Read its requirements and use task_update before changing checks"));
+        }
+    }
     flow::may_start(list, id, worker, phase(args), team.plan_first).map_err(tasks::error_code)
 }
 
@@ -71,7 +77,7 @@ pub(super) fn merge(
     let note = change.note.as_deref().map(str::trim).unwrap_or_default();
     let done = change.status == Some(Status::Done);
     if let Some(flow) = merged.as_ref().filter(|_| done) {
-        flow.check_plan(old).map_err(tasks::error_code)?;
+        flow.check_contract(old).map_err(tasks::error_code)?;
         if flow.needs_approval(team.plan_first) {
             return Err("plan_not_approved: Nothing was saved. Wait for the owner's answer or save the requested plan with task_update before done".into());
         }
@@ -89,28 +95,41 @@ pub(super) fn merge(
         }
         change.note.get_or_insert_with(|| summary.done.clone());
     }
-    change.flow = merged.filter(|flow| !args["plan"].is_null() || Some(flow) != old.flow.as_ref());
+    let explicit = !args["plan"].is_null() || !args["testPolicy"].is_null();
+    change.flow = merged.filter(|flow| explicit || Some(flow) != old.flow.as_ref());
     Ok(())
 }
 
 /// With "approve the plan first" a saved plan waits for the owner as one question.
 pub(super) fn ask(change: &mut Change, old: &Task, args: &Value, team: &Team) {
     let closing = change.status.is_some_and(Status::is_closed);
-    if !team.plan_first
-        || closing
-        || old.pending()
-        || change.ask.is_some()
-        || args["plan"].is_null()
-    {
+    if !team.plan_first || closing || change.ask.is_some() || args["plan"].is_null() {
         return;
     }
     let mut flow = change.flow.clone().or_else(|| old.flow.clone());
+    if flow.as_ref().is_some_and(|flow| flow.declined(old)) {
+        return;
+    }
     let revision = old.revision.saturating_add(1);
     if let Some(question) = flow.as_mut().and_then(|flow| flow.ask_for_plan(revision)) {
         change.flow = flow;
         change.ask = Some(question);
         change.status = Some(Status::NeedsYou);
         change.note = Some("No worker starts before you answer.".into());
+    }
+}
+
+pub(super) fn verification(task: &Task, receipt: &mut Value) {
+    let Some(flow) = &task.flow else { return };
+    if let Some(policy) = flow.test_policy {
+        receipt["testPolicy"] = json!(policy);
+    }
+    if let Some(outcome) = flow
+        .summary
+        .as_ref()
+        .and_then(|summary| summary.test_outcome)
+    {
+        receipt["testOutcome"] = json!(outcome);
     }
 }
 

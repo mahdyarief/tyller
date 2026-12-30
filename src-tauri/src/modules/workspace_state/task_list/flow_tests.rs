@@ -518,3 +518,116 @@ fn approval_survives_loading_a_pending_plan_from_an_older_build() {
     .unwrap();
     assert_eq!(task.flow.unwrap().plan.unwrap().approved, Some(true));
 }
+
+#[test]
+fn done_rules_require_a_green_run() {
+    for (passed, total, code) in [(3, 4, "tests_failed"), (0, 0, "tests_missing")] {
+        let mut list = with(json!({"kind":"fix","testPolicy":"must_pass"}));
+        let before = list.clone();
+        let mut result = summary(1);
+        result["passed"] = json!(passed);
+        result["total"] = json!(total);
+        let error = close(&mut list, json!({"summary":result})).unwrap_err();
+        assert_eq!(error.code, code);
+        assert_eq!(list, before);
+        close(&mut list, json!({"summary":summary(1)})).unwrap();
+    }
+}
+
+#[test]
+fn audits_and_unchecked_work_never_invent_a_green_test() {
+    for (policy, passed, total, outcome) in [
+        ("investigation", 3, 4, TestOutcome::Failed),
+        ("investigation", 0, 0, TestOutcome::Untested),
+        ("not_applicable", 0, 0, TestOutcome::NotApplicable),
+        ("must_pass", 4, 4, TestOutcome::Passed),
+    ] {
+        let mut list = with(json!({"kind":"fix","testPolicy":policy}));
+        let mut result = summary(1);
+        result["passed"] = json!(passed);
+        result["total"] = json!(total);
+        result["unchecked"] = json!("Only the report was requested");
+        let task = close(&mut list, json!({"summary":result})).unwrap().task;
+        assert_eq!(task.status, Status::Done);
+        assert_eq!(
+            task.flow.unwrap().summary.unwrap().test_outcome,
+            Some(outcome)
+        );
+        let bytes = encode_list(&list).unwrap();
+        assert_eq!(serde_json::from_slice::<TaskList>(&bytes).unwrap(), list);
+    }
+}
+
+#[test]
+fn a_saved_requirement_cannot_be_relaxed_to_close_work() {
+    let mut list = with(json!({"kind":"fix"}));
+    let before = list.clone();
+    for policy in ["investigation", "not_applicable"] {
+        let args = json!({"testPolicy":policy,"summary":summary(1)});
+        assert_eq!(close(&mut list, args).unwrap_err().code, "test_policy");
+        assert_eq!(
+            merge(&list.tasks[0], &json!({"testPolicy":policy}))
+                .unwrap_err()
+                .code,
+            "test_policy"
+        );
+    }
+    assert_eq!(
+        close(&mut list, json!({"kind":"question"}))
+            .unwrap_err()
+            .code,
+        "kind_fixed"
+    );
+    assert_eq!(list, before);
+    let mut exempt = with(json!({"kind":"fix","testPolicy":"not_applicable"}));
+    assert_eq!(
+        close(&mut exempt, json!({"summary":summary(1)}))
+            .unwrap_err()
+            .code,
+        "test_policy"
+    );
+    let mut result = summary(1);
+    result["passed"] = json!(0);
+    result["total"] = json!(0);
+    result["unchecked"] = json!(" ");
+    assert_eq!(
+        close(&mut exempt, json!({"summary":result}))
+            .unwrap_err()
+            .code,
+        "test_policy"
+    );
+}
+
+#[test]
+fn required_checks_survive_restart_and_only_the_owner_can_skip_them() {
+    let mut list = with(json!({"kind":"fix"}));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("list.json");
+    std::fs::write(&path, encode_list(&list).unwrap()).unwrap();
+    list = load(&path).unwrap();
+    assert_eq!(
+        list.tasks[0].flow.as_ref().unwrap().test_policy,
+        Some(TestPolicy::MustPass)
+    );
+    let revision = list.tasks[0].revision;
+    let done = Change {
+        status: Some(Status::Done),
+        note: Some("Looks good".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        agent_update(
+            &mut list,
+            1,
+            revision,
+            done.clone(),
+            WorkerView::default(),
+            2
+        )
+        .unwrap_err()
+        .code,
+        "phase_open"
+    );
+    let closed = person_update(&mut list, 1, revision, done, 3).unwrap().task;
+    assert!(closed.closed_by_person() && !closed.checked);
+}
