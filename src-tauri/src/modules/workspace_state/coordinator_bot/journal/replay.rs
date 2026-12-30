@@ -95,6 +95,20 @@ impl Index {
         self.index_tool(r);
         self.index_spent(r);
         self.restart.track(r, &self.choices, &self.routes);
+        match &r.item {
+            ChatItem::EngineChanged { .. } => {
+                self.choices.handover = r.source.strip_prefix("handover/").map(str::to_owned)
+            }
+            ChatItem::NewConversation => self.choices.handover = None,
+            ChatItem::Turn {
+                state: Running | Cancelled,
+                reason: Some(reason),
+                ..
+            } if matches!(reason.as_str(), "handover" | "handover_expired") => {
+                self.choices.handover = None
+            }
+            _ => (),
+        }
         if matches!(r.item, ChatItem::NewConversation) {
             self.choices.conversation.start_at(
                 r.seq,

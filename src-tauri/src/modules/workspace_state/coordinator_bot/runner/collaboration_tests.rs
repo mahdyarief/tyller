@@ -292,3 +292,180 @@ fn activity_finds_an_answer_image_in_the_archived_chat_after_handoff() {
     assert!(call(&f, &source, true, read()).is_err());
     assert_eq!(f.starts.load(SeqCst), 2);
 }
+
+fn confirm_side(f: &Arc<Fixture>, forget: bool) -> (String, String) {
+    fs::write(f.dir.path().join("chats"), "").unwrap();
+    let side = create(f);
+    if forget {
+        memory_edit(f, &side, FACT);
+    }
+    sent(f, &side, false, "side", FACT);
+    f.idle();
+    let engine = f
+        .catalog()
+        .into_iter()
+        .find(|e| *e != snapshot(f, &side).engine)
+        .unwrap();
+    let ChatReply::Preview {
+        review,
+        without_notes,
+        ..
+    } = call(
+        f,
+        &side,
+        false,
+        ChatAction::SelectEngine {
+            generation: 1,
+            engine,
+        },
+    )
+    .unwrap()
+    else {
+        panic!()
+    };
+    assert!(without_notes.contains(FACT));
+    call(
+        f,
+        &side,
+        false,
+        ChatAction::ConfirmEngine {
+            engine,
+            generation: 1,
+            review,
+            sharing: Sharing::WithoutNotes,
+        },
+    )
+    .unwrap();
+    (side, without_notes)
+}
+
+fn next_send(key: &str) -> ChatAction {
+    let mut a = send(key, "follow up");
+    if let ChatAction::SendMessage { generation, .. } = &mut a {
+        *generation = 2;
+    }
+    a
+}
+
+fn next_context(f: &Arc<Fixture>, room: &str, key: &str) -> String {
+    let ChatReply::Accepted { turn, .. } = call(f, room, room == BASE, next_send(key)).unwrap()
+    else {
+        panic!()
+    };
+    f.idle();
+    fs::read_to_string(f.dir.path().join(&turn)).unwrap()
+}
+
+#[test]
+fn approved_preview_survives_another_room_and_is_rebuilt_exactly_once() {
+    for restart in [false, true] {
+        let f = Fixture::new();
+        let (side, preview) = confirm_side(&f, false);
+        let mut clear = send("clear", "/clear");
+        if let ChatAction::SendMessage { generation, .. } = &mut clear {
+            *generation = 2;
+        }
+        call(&f, BASE, true, clear).unwrap();
+        assert!(!next_context(&f, BASE, "elsewhere").contains(FACT));
+        if restart {
+            reopen(&f);
+        }
+        let view = snapshot(&f, &side);
+        assert_eq!(view.change.generation, 2);
+        assert!(view
+            .page
+            .records
+            .iter()
+            .all(|r| !r.source.starts_with("handover/")));
+        assert_eq!(next_context(&f, &side, "first"), preview);
+        reopen(&f);
+        assert!(!next_context(&f, &side, "second").contains(FACT));
+        assert_eq!(f.starts.load(SeqCst), 4);
+    }
+}
+
+#[test]
+fn a_cancelled_send_does_not_consume_the_approved_context() {
+    let f = Fixture::new();
+    let (side, preview) = confirm_side(&f, false);
+    {
+        // Hold admission under the same writer lock until the owner cancels.
+        let mut guard = f.slot.lock().unwrap();
+        let w = guard.as_mut().unwrap();
+        let ChatReply::Accepted { turn, .. } = w
+            .route(
+                Some(side.clone()),
+                &*f,
+                f.context(true),
+                next_send("cancel"),
+            )
+            .unwrap()
+            .0
+        else {
+            panic!()
+        };
+        w.route(
+            Some(side.clone()),
+            &*f,
+            f.context(false),
+            ChatAction::Stop {
+                turn,
+                generation: 2,
+            },
+        )
+        .unwrap();
+    }
+    reopen(&f);
+    assert_eq!(next_context(&f, &side, "real"), preview);
+    assert_eq!(f.starts.load(SeqCst), 2);
+}
+
+#[test]
+fn archived_or_forgotten_previews_cannot_cross_the_new_boundary() {
+    for forget in [false, true] {
+        let f = Fixture::new();
+        let (side, _) = confirm_side(&f, forget);
+        if forget {
+            let c = f.context(false);
+            let dir = journal::directory(&c.workspace, &c.space).unwrap();
+            let revision = memory::Document::load(&dir, "index").unwrap().revision;
+            call(
+                &f,
+                BASE,
+                false,
+                ChatAction::MemorySave {
+                    generation: 2,
+                    document: "index".into(),
+                    text: String::new(),
+                    revision,
+                },
+            )
+            .unwrap();
+        } else {
+            let revision = snapshot(&f, &side).chats.unwrap().revision;
+            call(
+                &f,
+                &side,
+                false,
+                ChatAction::HandoffChat {
+                    revision,
+                    target: BASE.into(),
+                },
+            )
+            .unwrap();
+        }
+        reopen(&f);
+        if forget {
+            let ChatReply::Accepted { turn, .. } =
+                call(&f, &side, false, next_send("old")).unwrap()
+            else {
+                panic!()
+            };
+            f.idle();
+            assert!(!f.dir.path().join(turn).exists());
+            reopen(&f);
+        }
+        let dest = if forget { side.as_str() } else { BASE };
+        assert!(!next_context(&f, dest, "fresh").contains(FACT));
+    }
+}

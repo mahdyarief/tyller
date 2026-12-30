@@ -169,6 +169,7 @@ impl Writer {
         self.route_notice(source, text)?;
         self.windows = Default::default();
         self.selection.invalidate_checkpoint();
+        self.selection.discard_archived(&*self.journal.routes()?);
         Ok((ChatReply::Located { chat_id }, true))
     }
 

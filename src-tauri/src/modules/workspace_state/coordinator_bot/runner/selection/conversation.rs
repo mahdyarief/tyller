@@ -28,7 +28,8 @@ impl Writer {
                 ));
             }
             self.route_notice(format!("chat/clear/{id}"), "New conversation".into())?;
-            self.selection.clear();
+            self.selection.discard_review();
+            self.selection.discard_archived(&*self.journal.routes()?);
             return Ok((
                 ChatReply::Changed {
                     change: self.change.clone(),

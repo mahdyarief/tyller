@@ -24,6 +24,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
     if !w.blocked && !w.draining {
         if let Some(mut job) = w.next_job()? {
             w.park();
+            let handover = w.takes_handover(&job);
             if !job.authorized(host)
                 || w.prepare(host, &mut job).is_err()
                 || host.begin(&job).is_err()
@@ -33,7 +34,14 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                     w.state(
                         &job.key.turn,
                         TurnState::Cancelled,
-                        Some("not_delivered".into()),
+                        Some(
+                            if handover && !w.selection.handing_over() {
+                                "handover_expired"
+                            } else {
+                                "not_delivered"
+                            }
+                            .into(),
+                        ),
                     )?;
                 }
             } else {
@@ -57,7 +65,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                     },
                     Durability::Sync,
                 )?;
-                w.selection.clear();
+                w.selection.discard_review();
                 w.change.context = None;
                 w.change.activity = None;
                 w.change.activity_at = Some(activity_time());

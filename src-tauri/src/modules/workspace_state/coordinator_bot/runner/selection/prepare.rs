@@ -26,17 +26,9 @@ impl Writer {
             self.memory
                 .cut(&memory::dir(&job.context)?, job.seq.saturating_sub(1), None)?;
         }
-        if let Some((policy, text, expected, include, _)) =
-            self.selection.frozen.as_ref().filter(|f| f.4 == chat)
-        {
-            if expected != &digest || policy != &job.policy {
-                // Discard the obsolete handoff. A subsequent manual send starts
-                // fresh at the marker and cannot include old notes or history.
-                self.selection.clear();
-                return Err(STALE.into());
-            }
-            job.extra = text.clone();
-            job.include_memory = *include;
+        self.selection.discard_archived(&routes);
+        if self.takes_handover(job) {
+            self.prepare_handover(host, job, &notes, &digest)?;
         } else {
             let crossed = job.continuing && routes.cleared.contains(&job.key.turn);
             let previous = job.seq <= self.selection.conversation.start;

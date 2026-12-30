@@ -22,6 +22,7 @@ pub struct Recovery {
 /// One writer per Space. Assign sequence, revision and timestamp inside the writer.
 #[derive(Clone, Default)]
 pub struct Choices {
+    pub handover: Option<String>,
     pub revision: u64,
     pub effort: Option<String>,
     pub remembered: HashMap<ChatEngine, Option<String>>,

@@ -22,7 +22,9 @@ impl Writer {
             revision: 0,
             turn: turn.map(String::from),
             request: None,
-            source: if matches!(
+            source: if matches!(item, ChatItem::EngineChanged { .. }) {
+                self.selection.engine_source()?
+            } else if matches!(
                 item,
                 ChatItem::NewConversation
                     | ChatItem::MemoryUpdated {
@@ -30,11 +32,10 @@ impl Writer {
                         ..
                     }
             ) {
-                "you"
+                "you".into()
             } else {
-                "bot"
-            }
-            .into(),
+                "bot".into()
+            },
             engine: self.selection.engine,
             model: self.selection.model.clone(),
             item,
@@ -54,6 +55,11 @@ impl Writer {
         state: TurnState,
         reason: Option<String>,
     ) -> Result<(), String> {
+        if state == TurnState::Running && reason.is_none() && self.selection.starts_handover(turn) {
+            self.finish_state(turn, state, Some("handover".into()), None, None)?;
+            self.selection.clear();
+            return Ok(());
+        }
         self.finish_state(turn, state, reason, None, None)
     }
 

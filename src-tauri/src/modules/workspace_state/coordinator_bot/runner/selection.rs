@@ -2,8 +2,10 @@ use super::*;
 use context::Policy;
 
 mod conversation;
+mod handover;
 mod prepare;
 pub(super) use conversation::is_clear;
+use handover::Frozen;
 
 pub(super) struct Job {
     pub(super) continuing: bool,
@@ -76,6 +78,8 @@ struct Review {
     caller: String,
     engine: ChatEngine,
     cursor: u64,
+    floor: u64,
+    delivered: u64,
     policy: Policy,
     full: String,
     without_notes: String,
@@ -99,7 +103,7 @@ pub(super) struct Selection {
     conversation: journal::Conversation,
     delivered: u64,
     review: Option<Review>,
-    frozen: Option<(Policy, String, String, bool, String)>,
+    frozen: Option<Frozen>,
 }
 
 impl Selection {
@@ -123,7 +127,7 @@ impl Selection {
             conversation: saved.conversation,
             delivered: 0,
             review: None,
-            frozen: None,
+            frozen: Frozen::recover(saved.handover, snapshot, &*journal.routes()?, saved.floor)?,
         };
         selection.delivered = snapshot
             .page
@@ -155,8 +159,7 @@ impl Selection {
         self.checkpoint = None;
     }
     pub fn clear(&mut self) {
-        self.checkpoint = None;
-        self.review = None;
+        self.discard_review();
         self.frozen = None;
     }
 }
@@ -194,15 +197,10 @@ impl Writer {
         engine: ChatEngine,
         model: Option<String>,
     ) -> Result<ChatReply, String> {
-        let mut snapshot = self.idle_snapshot(c)?;
+        let snapshot = self.idle_snapshot(c)?;
         let policy = policy(host, c, engine, model)?;
         let routes = self.journal.routes()?;
         let chat = self.address().to_owned();
-        snapshot.page = self.journal.page_in(None, &chat)?;
-        let mut work = host.work(c)?;
-        work.follow = self.wake.open_ends();
-        Self::task_work(&routes, &chat, &mut work);
-        work.models = host.worker_models(c);
         let (digest, notes) = self.memory.snapshot(c, host)?;
         let floor = if self.memory.external(&digest) {
             snapshot.change.revision
@@ -212,36 +210,21 @@ impl Writer {
                 .max(self.selection.floor)
                 .max(routes.floor(&chat))
         };
-        snapshot
-            .page
-            .records
-            .retain(|r| r.turn.as_ref().is_none_or(|t| !routes.cleared.contains(t)));
-        self.memory.filter(&mut snapshot.page);
-        self.selection.filter_conversation(&mut snapshot.page);
-        let goal = self.goal(floor, &chat)?;
-        self.memory.sanitize_work(&mut work);
-        let goal = self.memory.redact(&goal);
+        let cursor = snapshot.change.revision;
+        let delivered = routes.delivered(&chat, self.selection.delivered);
+        let (page, work, goal) = self.review_window(host, c, &chat, cursor, floor)?;
         let empty = context::empty(&policy, &notes);
         let empty_without_memory = context::empty(&policy, "");
-        let make = |n| {
-            context::build(
-                &policy,
-                n,
-                &goal,
-                &snapshot.page,
-                &work,
-                floor,
-                routes.delivered(&chat, self.selection.delivered),
-            )
-        };
+        let make = |n| context::build(&policy, n, &goal, &page, &work, floor, delivered);
         let full = make(&notes);
         let without_notes = make("");
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
         let review = format!("{:032x}", u128::from_be_bytes(bytes));
-        let cursor = snapshot.change.revision;
         self.selection.review = Some(Review {
             chat,
+            floor,
+            delivered,
             effort: None,
             id: review.clone(),
             caller: context::principal(c)?,
@@ -301,12 +284,12 @@ impl Writer {
             return Err(STALE.into());
         }
         let generation = self.change.generation.checked_add(1).ok_or(BLOCKED)?;
-        let review = self.selection.review.take().ok_or(STALE)?;
+        let mut review = self.selection.review.take().ok_or(STALE)?;
         let text = match sharing {
-            Sharing::Full => review.full,
-            Sharing::WithoutNotes => review.without_notes,
-            Sharing::Empty => review.empty,
-            Sharing::EmptyWithoutMemory => review.empty_without_memory,
+            Sharing::Full => std::mem::take(&mut review.full),
+            Sharing::WithoutNotes => std::mem::take(&mut review.without_notes),
+            Sharing::Empty => std::mem::take(&mut review.empty),
+            Sharing::EmptyWithoutMemory => std::mem::take(&mut review.empty_without_memory),
         };
         let handover = Some(context::handover(
             &text,
@@ -320,13 +303,7 @@ impl Writer {
         self.selection.next_effort = review.effort.clone();
         self.selection.model = review.policy.model.clone();
         self.selection.delivered = review.cursor;
-        self.selection.frozen = Some((
-            review.policy,
-            text,
-            review.digest,
-            matches!(sharing, Sharing::Full | Sharing::Empty),
-            review.chat,
-        ));
+        self.selection.frozen = Some(Frozen::new(c, &review, text, sharing)?);
         self.append(
             None,
             ChatItem::EngineChanged {
@@ -338,7 +315,9 @@ impl Writer {
         )?;
         self.selection.floor = self.journal.page(None)?.records.last().ok_or(BLOCKED)?.seq;
         self.selection.revision = self.selection.floor;
-        if matches!(sharing, Sharing::WithoutNotes | Sharing::EmptyWithoutMemory) {
+        if !self.journal.routes()?.many()
+            && matches!(sharing, Sharing::WithoutNotes | Sharing::EmptyWithoutMemory)
+        {
             self.memory.omit_once(c, self.selection.floor)?;
         }
         self.selection

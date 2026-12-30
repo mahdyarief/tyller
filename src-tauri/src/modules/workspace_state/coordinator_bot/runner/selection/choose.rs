@@ -33,7 +33,7 @@ impl Writer {
             self.selection.review.as_mut().ok_or(STALE)?.effort = effort;
             return Ok((preview, false));
         }
-        let selected = policy(host, c, engine, model.clone())?;
+        policy(host, c, engine, model.clone())?;
         let action = ChatAction::SetChoice {
             choice_revision: None,
             effort: effort.clone(),
@@ -77,10 +77,6 @@ impl Writer {
                 model_id: model,
             });
         } else {
-            if let Some((frozen, ..)) = &mut s.frozen {
-                // Preserve the confirmed context, without relaxing the policy checks.
-                frozen.model = selected.model;
-            }
             s.effort = effort.clone();
             s.next_effort = effort;
             s.model = model.clone();
