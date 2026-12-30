@@ -92,6 +92,8 @@ impl Writer {
             } else {
                 String::new()
             };
+            self.memory.sanitize_work(&mut work);
+            let goal = self.memory.redact(&goal);
             job.extra = context::build(
                 &job.policy,
                 if job.include_memory { &notes } else { "" },
@@ -113,7 +115,8 @@ impl Writer {
         {
             self.selection.history = history::Window::at(job, self.change.revision);
         }
-        self.memory.begin(job, host, digest, job.include_memory);
+        let bound = self.wake.is_answer(&job.key.turn);
+        self.memory.begin(job, host, digest, bound);
         Ok(())
     }
 }

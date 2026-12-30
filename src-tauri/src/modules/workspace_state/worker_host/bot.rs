@@ -56,6 +56,7 @@ pub(in super::super) fn bot_read(
     let Owner::Bot(key, _) = &owner else {
         return Err("not granted".into());
     };
+    let recall = key.recall(&session.path)?;
     let registry = app.state::<Mutex<Workers>>();
     let host = registry.lock().map_err(|_| "unavailable")?;
     let state = app.state::<PtyState>();
@@ -71,7 +72,9 @@ pub(in super::super) fn bot_read(
             })
     });
     if tool == ReadTool::AgentList {
-        return agents(runs, &owner, None);
+        let mut rows = agents(runs, &owner, None)?;
+        recall.project(&mut rows);
+        return Ok(rows);
     }
     let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
     let saved;
@@ -92,11 +95,17 @@ pub(in super::super) fn bot_read(
         finished,
     };
     if tool == ReadTool::TaskList {
-        return host.tasklists.bot_tasks(&key.id, &path, &attempts);
+        return host
+            .tasklists
+            .bot_tasks(&key.id, &path, &attempts, &|s| recall.redact(s), |v| {
+                recall.project(v)
+            });
     }
     let name = args["name"].as_str().ok_or("invalid_params")?;
     let tasks = host.tasklists.peek(&key.id, &path)?;
-    worker(&attempts, &tasks, &owner, name)
+    let mut row = worker(&attempts, &tasks, &owner, name)?;
+    recall.project(&mut row);
+    Ok(row)
 }
 
 /// One worker by name with its whole report, also after it ended.
@@ -401,7 +410,7 @@ mod tests {
             live: &live,
             finished: &[],
         };
-        let read = || lists.bot_tasks("s", &path, &attempts);
+        let read = || lists.bot_tasks("s", &path, &attempts, &str::to_owned, |_| {});
         assert_eq!(read().unwrap(), json!({"tasks":[]}));
         std::fs::write(&path, b"bad").unwrap();
         assert!(read().is_err());

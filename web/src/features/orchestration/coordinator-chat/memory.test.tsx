@@ -63,6 +63,9 @@ it("reads on demand, cancels a line deletion and saves with the document revisio
   await screen.findByText("Hello");
   expect(request).toHaveBeenCalledTimes(1);
   await menu();
+  await click("What Forget changes");
+  expect(screen.getByText(/Reworded facts/)).toBeTruthy();
+  expect(screen.getByText(/skips notes once/)).toBeTruthy();
   await click("Edit");
   expect(request).toHaveBeenLastCalledWith({
     spaceId: "a",

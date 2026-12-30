@@ -4,7 +4,7 @@ use super::*;
 use memory::{fact, normalize, review};
 use std::collections::BTreeSet;
 
-/// How many forgotten notes are recognized when the bot adds them again.
+/// Rolling compatibility window for hosts predating the separate index.
 const KNOWN: usize = 100;
 
 fn facts(text: &str) -> BTreeSet<&str> {
@@ -59,6 +59,12 @@ impl Writer {
     /// to forget again.
     pub(super) fn forget(&mut self, dir: &Path, facts: BTreeSet<String>) -> Result<(), String> {
         let gone = review::forget(dir, facts)?;
+        let mut recall = self.memory.recall.clone();
+        for note in &gone {
+            recall.set(note, true);
+        }
+        recall.save(dir)?;
+        self.memory.recall = recall;
         for note in &gone {
             let mark = mark(note)?;
             self.memory.seen.forgotten.retain(|m| *m != mark);
@@ -69,12 +75,9 @@ impl Writer {
         self.memory.persist(dir)?;
         for name in memory::topics(dir)? {
             let doc = Document::load(dir, &name)?;
-            let lines = doc.text.lines();
-            let kept: Vec<_> = lines
-                .filter(|line| !gone.iter().any(|note| review::same(note, line)))
-                .collect();
-            if kept.len() < doc.text.lines().count() {
-                let saved = doc.save(dir, &kept.join("\n"))?;
+            let kept = self.memory.redact(&doc.text);
+            if kept != doc.text {
+                let saved = doc.save(dir, &kept)?;
                 if let Some((revision, _)) = self.memory.seen.authors.get_mut(&name) {
                     *revision = saved.revision;
                 }
@@ -92,13 +95,11 @@ impl Writer {
         let owner = words(&self.memory.owner_text);
         for note in facts(new).difference(&before) {
             let own = words(note);
-            // An automatic turn can only save what the owner wrote since then.
-            let asked = self.memory.automatic
-                || (!own.is_empty() && own.intersection(&owner).count() * 2 >= own.len());
-            let known = self.memory.seen.forgotten.contains(&mark(note)?);
+            let asked = !own.is_empty() && own.intersection(&owner).count() * 2 >= own.len();
+            let known = self.memory.seen.forgotten.contains(&mark(note)?)
+                || self.memory.redact(note) != *note;
             // The request to forget it holds the same words.
-            let now = self.memory.removed.iter().any(|gone| words(gone) == own);
-            if known && (now || !asked) {
+            if known && (!asked || self.memory.automatic || !self.memory.removed.is_empty()) {
                 return Err("memory_forgotten".into());
             }
         }
@@ -106,10 +107,17 @@ impl Writer {
     }
 
     /// A note that is saved again counts as wanted again.
-    pub(super) fn wanted(&mut self, text: &str) -> Result<(), String> {
-        for note in facts(text) {
+    pub(super) fn wanted(&mut self, dir: &Path, old: &str, text: &str) -> Result<(), String> {
+        let mut changed = false;
+        let mut recall = self.memory.recall.clone();
+        for note in facts(text).difference(&facts(old)) {
             let mark = mark(note)?;
             self.memory.seen.forgotten.retain(|m| *m != mark);
+            changed |= recall.set(note, false);
+        }
+        if changed {
+            recall.save(dir)?;
+            self.memory.recall = recall;
         }
         Ok(())
     }
@@ -143,5 +151,69 @@ impl Writer {
         };
         self.append(turn.as_deref(), row, Durability::Sync)?;
         self.refresh().map(|_| ())
+    }
+}
+
+impl State {
+    /// Only the fresh words typed directly by the owner can restore a note.
+    /// Comments and decisions include a task title and earlier questions. Never
+    /// send that copy unfiltered, or count it as a request to remember it.
+    pub(in super::super) fn begin(
+        &mut self,
+        job: &mut Job,
+        host: &dyn Host,
+        digest: String,
+        bound: bool,
+    ) {
+        self.removed.clear();
+        self.include = job.include_memory;
+        self.allowed = self.include && host.current(&job.context, &job.memory_permission());
+        self.automatic = job.automatic;
+        if bound || job.automatic || job.continuing || job.restored || job.review.is_some() {
+            job.input = self.redact(&job.input);
+        } else {
+            let own = own_words(&job.input);
+            if own.len() < job.input.len() {
+                let quote = &job.input[..job.input.len() - own.len()];
+                job.input = self.redact(quote) + own;
+            }
+        }
+        self.owner_text = if job.automatic || job.continuing {
+            String::new()
+        } else {
+            own_words(&job.input).into()
+        };
+        self.changed = false;
+        self.expected = digest;
+    }
+
+    pub(in super::super) fn redact(&self, text: &str) -> String {
+        self.recall.redact(text)
+    }
+
+    pub(super) fn sanitize_page(&self, page: &mut ChatPage) {
+        for record in &mut page.records {
+            let s = match &mut record.item {
+                ChatItem::User { text, .. } | ChatItem::Assistant { text, .. } => text,
+                ChatItem::Worker { summary, .. } | ChatItem::Tool { summary, .. } => summary,
+                ChatItem::MindMap { title, .. } => title,
+                _ => continue,
+            };
+            *s = self.redact(s);
+        }
+    }
+
+    pub(in super::super) fn sanitize_work(&self, work: &mut context::Work) {
+        for row in work.tasks.iter_mut().chain(&mut work.follow) {
+            self.recall.project(row);
+        }
+        self.recall.project(&mut work.workers);
+    }
+
+    #[cfg(any(unix, test))]
+    pub(super) fn visible_topics(&self, dir: &Path) -> Result<Value, String> {
+        let mut topics = memory::topics(dir)?;
+        topics.retain(|name| self.redact(name) == *name);
+        Ok(json!({"topics":topics}))
     }
 }

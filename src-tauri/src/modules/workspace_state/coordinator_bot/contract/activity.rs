@@ -9,6 +9,18 @@ pub struct TaskActivity {
     pub entries: Vec<Entry>,
     /// What came before was not recorded, or is not kept any more.
     pub earlier: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub sources: Vec<TaskMessageSource>,
+}
+
+/// An address in the Space journal, never a copy of the image or its contents.
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskMessageSource {
+    pub entry: u32,
+    pub turn: String,
+    pub seq: u64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Type, PartialEq, Eq)]

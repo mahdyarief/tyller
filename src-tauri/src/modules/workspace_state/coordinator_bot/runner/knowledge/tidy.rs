@@ -30,6 +30,13 @@ impl Writer {
     pub(super) fn undo_tidy(&mut self, dir: &Path, id: &str) -> Result<Document, String> {
         let known = runs(dir)?.into_iter().find(|r| r.id == id && !r.undone);
         let mut run = known.filter(|r| !r.gone.is_empty()).ok_or(CONFLICT)?;
+        run.gone.retain(|(pair, _)| {
+            self.memory.redact(&pair.older) == pair.older
+                && self.memory.redact(&pair.newer) == pair.newer
+        });
+        if run.gone.is_empty() {
+            return Err(CONFLICT.into());
+        }
         let doc = Document::load(dir, "index")?;
         let text = restore(&doc.text, &run);
         let saved = self.save_document(dir, doc, &text, By::Undo)?;
