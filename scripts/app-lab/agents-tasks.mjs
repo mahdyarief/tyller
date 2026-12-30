@@ -10,6 +10,8 @@
 // --case monitor watches a Freebuff worker and one typed by hand: running,
 // quiet and ended, without a byte from Tyller.
 // --case reuse gives several tasks to the same workers: one tab, one session.
+// --case split lets a worker split its task over two levels; split-real, with
+// BRIEF_REAL_CLAUDE, lets one real program do it once.
 // --case approval proposes a worker and looks for the question everywhere; approval-cli
 // does it with a coordinator that has only the CLI, approval-space with the coordinator
 // in a Space a web page made. All over plain HTTP.
@@ -38,6 +40,7 @@ import { check, note } from "./lab-common.mjs";
 import { PLAIN_HOST, TMP, parseArgs } from "./agents-tasks-helpers.mjs";
 import { Run } from "./agents-tasks-run.mjs";
 import { briefFlow, briefRealFlow } from "./brief-flow.mjs";
+import { splitFlow, splitRealFlow } from "./split-flow.mjs";
 import { flow } from "./tasks-flow.mjs";
 import { freebuffFlow } from "./freebuff-flow.mjs";
 import { monitorFlow } from "./monitor-flow.mjs";
@@ -54,7 +57,7 @@ try {
   await run.startApp();
   if (["freebuff", "approval", "approval-cli", "approval-space"].includes(options.case)) run.base = run.base.replace("127.0.0.1", PLAIN_HOST);
   await run.openWindows();
-  await ({ freebuff: freebuffFlow, monitor: monitorFlow, names: namesFlow, stopped: stoppedFlow, reuse: reuseFlow, brief: briefFlow, "brief-real": briefRealFlow, groups: groupsFlow, "groups-walk": walkFlow, "groups-walk-phone": (...all) => walkFlow(...all, { phone: true }), approval: approvalFlow, install: installFlow, small: smallFlow, "approval-cli": (...all) => approvalFlow(...all, { cli: true }), "approval-space": (...all) => approvalFlow(...all, { own: true }) }[options.case] ?? flow)(run, check);
+  await ({ freebuff: freebuffFlow, monitor: monitorFlow, names: namesFlow, stopped: stoppedFlow, reuse: reuseFlow, brief: briefFlow, "brief-real": briefRealFlow, split: splitFlow, "split-real": splitRealFlow, groups: groupsFlow, "groups-walk": walkFlow, "groups-walk-phone": (...all) => walkFlow(...all, { phone: true }), approval: approvalFlow, install: installFlow, small: smallFlow, "approval-cli": (...all) => approvalFlow(...all, { cli: true }), "approval-space": (...all) => approvalFlow(...all, { own: true }) }[options.case] ?? flow)(run, check);
   console.log("ALL PASS");
 } catch (error) {
   console.log(`FAIL case tasks: ${error.message}`);

@@ -1,0 +1,108 @@
+// Scenario "split": a worker splits its task, one of its parts splits again, and
+// the last level may not. "rows" and "deep" work through the command line, the
+// others through tools. Scenario "split-real" gives the task to the real program.
+
+// The command line puts its answer into "result".
+const json = (text) => {
+  try {
+    const answer = JSON.parse(text);
+    return answer.result ?? answer;
+  } catch { return {}; }
+};
+
+export async function splitCoordinator({ call, event, gate, sleep, real }) {
+  const once = async (name, state) => {
+    for (let round = 0; round < 3000; round++) {
+      const run = await call("agent_status", { name });
+      if (run.reportState === state) return run;
+      if (["failed", "done"].includes(run.reportState)) break;
+      await sleep(200);
+    }
+    event("error", { reason: `${name} was never ${state}` });
+    return {};
+  };
+  await gate("begin", 240_000);
+  const brief = real
+    ? "Two files are needed in the folder parts of this Space: parts/red.txt with the single word red, and parts/blue.txt with the single word blue. This is a check of how work is split, so do not write either file yourself: start one worker for each file, at the same time, each with placement shared. Then read both files."
+    : "lead first";
+  const { task } = await call("task_create", { title: "Export the report", requestId: "sp-task" });
+  await call("agent_spawn", { name: "lead", provider: "claude", task, brief, placement: real ? "shared" : undefined, doneMeans: real ? "Both files hold their one word, each written by its own worker." : undefined, requestId: "sp-1" });
+  await gate("look", 240_000);
+  event("seen", { agents: await call("agent_list", {}), tasks: await call("task_list", {}) });
+  const run = await once("lead", "done");
+  event("read", { label: "lead", run, tasks: await call("task_list", {}) });
+  await gate("again", 240_000);
+  event("answer", { label: "again", answer: await call("agent_assign", { name: "lead", task, brief: "lead second", requestId: "sp-2" }) });
+  await sleep(300_000);
+}
+
+export async function splitWorker({ call, event, gate, sleep, head, brief, hook }) {
+  event("brief", { head, text: brief });
+  const say = async (label, op, args) => {
+    const text = await call(op, args);
+    event("said", { head, label, text });
+    return text;
+  };
+  const spawn = (name, provider, more = {}) => say(`start ${name}`, "agent_spawn", {
+    name, provider, title: `Part ${name}`, brief: name, doneMeans: `${name} is ready.`, requestId: "same-id", placement: "shared", ...more,
+  });
+  const parts = async () => {
+    const found = json(await call("agent_list", {}));
+    return Array.isArray(found) ? found : [];
+  };
+  // Until each of these parts is done; answers what they ask on the way.
+  const settle = async (names) => {
+    for (let round = 0; round < 1500; round++) {
+      const runs = await parts();
+      for (const run of runs.filter((r) => r.status === "question"))
+        await say("answered", "task_send", { id: run.runId, requestId: `answer-${run.runId}`, questionRevision: run.revision, message: "All columns" });
+      if (names.every((name) => runs.some((r) => r.name === name && r.reportState === "done"))) return runs;
+      await sleep(200);
+    }
+    event("error", { reason: `${names} never ended` });
+    return [];
+  };
+  const close = async (names) => {
+    for (const run of (await parts()).filter((r) => names.includes(r.name)))
+      await say(`closed ${run.name}`, "task_complete", { name: run.name, revision: run.revision });
+  };
+  const done = (label = "done") => say(label, "task_report", { message: `Result of ${head}`, state: "done", verified: "Read it twice.", files: "none" });
+
+  if (head === "lead first") {
+    await spawn("rows", "opencode");
+    await done("refused");
+    await gate("ask", 240_000);
+    await spawn("header", "claude", { requestId: "second-id" });
+    await gate("fifth", 240_000);
+    await spawn("fifth", "claude", { requestId: "third-id", newWorker: true });
+    await say("foreign", "agent_spawn", { name: "x", provider: "claude", brief: "x", doneMeans: "x", task: 1, requestId: "fourth-id" });
+    await settle(["rows", "header"]);
+    await say("inbox", "task_inbox", {});
+    await say("tasks", "task_list", {});
+    await gate("close", 240_000);
+    await close(["rows", "header"]);
+    await done();
+  } else if (head === "rows") {
+    await spawn("deep", "opencode");
+    await settle(["deep"]);
+    await done("refused");
+    await close(["deep"]);
+    await done();
+  } else if (head === "deep") {
+    await spawn("deeper", "opencode");
+    await gate("deep", 240_000);
+    await done();
+  } else if (head === "header") {
+    await say("asked", "task_report", { message: "Which columns?", state: "question", recipient: "coordinator" });
+    for (let round = 0; round < 600; round++) {
+      const text = await call("task_inbox", {});
+      if (text.includes("All columns")) break;
+      await sleep(200);
+    }
+    await done();
+  } else if (head === "lead second") {
+    await say("reused", "agent_assign", { name: "rows", title: "Part again", brief: "rows stays", doneMeans: "It stays.", requestId: "fifth-id" });
+  }
+  hook("Stop");
+  await sleep(600_000);
+}

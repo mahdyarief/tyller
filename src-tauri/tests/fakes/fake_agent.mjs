@@ -17,6 +17,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { splitCoordinator, splitWorker } from "./split.mjs";
 
 const NAME = process.env.REACH_FAKE_NAME || path.basename(process.argv[1]);
 const ARGV = process.argv.slice(2);
@@ -880,6 +881,7 @@ async function reuseWorker(report, call) {
   hook("UserPromptSubmit");
   event("task", { role, head, session, resumed: !!p.resume, pid: process.pid, oldAlive });
   if (scenario() === "brief") await briefWorker(call, hook, head);
+  if (scenario() === "split") await splitWorker({ call, event: (name, data) => event(name, { role, ...data }), gate, sleep, head, brief, hook });
   await gate(`report-${head.replaceAll(" ", "-")}`, 240_000);
   if (head === "cc one" || head === "oc one") {
     // A file outside is refused with the way out, one inside by its full path is kept.
@@ -1038,7 +1040,11 @@ async function runMcp() {
   }
   if (scenario() === "stopped") await (role === "coordinator" ? stoppedCoordinator : stoppedWorker)(session);
   if (scenario().startsWith("brief") && role === "coordinator") await briefCoordinator(session);
-  if (/^(brief|reuse|groups.*)$/.test(scenario())) {
+  if (scenario().startsWith("split") && role === "coordinator") await splitCoordinator({
+    call: async (name, args) => (await session.callTool(name, args, 15_000)).json ?? {},
+    event: (name, data) => event(name, { role, ...data }), gate, sleep, real: scenario() === "split-real",
+  });
+  if (/^(brief|reuse|split|groups.*)$/.test(scenario())) {
     await (role === "coordinator" ? reuseCoordinator(session)
       : reuseWorker(async (message, artifact) =>
         (await session.callTool("task_report", { message, state: "done", ...(artifact ? { artifact } : {}) })).text,
@@ -1185,12 +1191,12 @@ async function runCliAgent() {
     event("error", { role, reason: "no CLI program in the report line" });
     process.exit(1);
   }
-  if (/^(brief|reuse|groups.*)$/.test(scenario())) {
+  if (/^(brief|reuse|split|groups.*)$/.test(scenario())) {
     await reuseWorker((message, file) => {
       const sent = shellRun(`${program} task report --message ${shq(message)} --state done ${DONE_FLAGS}${file ? ` --artifact ${shq(file)}` : ""}`);
       return sent.out + sent.err;
     }, (op, args) => {
-      const flags = Object.entries(whole(op, args)).map(([key, value]) => ` --${key} ${shq(value)}`).join("");
+      const flags = Object.entries(whole(op, args)).map(([key, value]) => ` --${{ name: "tab", doneMeans: "done-means", requestId: "request-id", questionRevision: "question-revision" }[key] ?? key} ${shq(value)}`).join("");
       const sent = shellRun(`${program} ${op.replace("_", " ")}${flags}`);
       return sent.out + sent.err;
     });

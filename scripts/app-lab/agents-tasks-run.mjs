@@ -107,6 +107,7 @@ exec "$(dirname "$0")/claude" "$@"
       monitor: { freebuff: { brief: { kind: "manual" } } },
       // The real program keeps its own permission questions.
       "brief-real": { claude: { workers: "ask" } },
+      "split-real": { claude: { workers: "ask" } },
     }[this.options.case];
     if (asked) {
       for (const id of ["io.github.mahdyarief.tyller", BASE_ID]) {
@@ -134,7 +135,7 @@ exec "$(dirname "$0")/claude" "$@"
       REACH_FAKE_C: "0",
       REACH_FAKE_SCENARIO: this.options.case,
     };
-    if (this.options.case === "brief-real") {
+    if (this.options.case.endsWith("-real")) {
       // The real program with the login of this computer. With the folders of this run
       // it would move its own launcher into them, so it gets none, and no updates.
       const real = process.env.BRIEF_REAL_CLAUDE || fail("BRIEF_REAL_CLAUDE is the path of the real program");
