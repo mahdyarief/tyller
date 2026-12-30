@@ -80,7 +80,7 @@ function DecisionContext(props: { task: TaskItem }) {
     <>
       <Show when={plan()}>
         <span class="text-xs font-semibold text-amber-800 dark:text-amber-300">
-          Plan approval
+          {props.task.decision?.planApproval ? "Plan approval" : "Plan"}
         </span>
       </Show>
       <strong class="text-[0.9375rem]/5 font-semibold">{question()}</strong>
@@ -160,9 +160,7 @@ function Answer(props: {
   };
   // Only the explicit choice carries the pending plan question's revision.
   const plan = () =>
-    !!approvalPlan(props.task) &&
-    decision()?.choices[0] === "Start with this plan" &&
-    decision()?.choices[1] === "Change the plan";
+    decision()?.planApproval === true && !!approvalPlan(props.task);
   const typing = () => !!field() || !ordered().length;
   const disabled = () => props.disabled || busy();
 

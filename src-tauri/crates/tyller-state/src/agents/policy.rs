@@ -183,6 +183,7 @@ pub struct NotificationState {
     /// Leaf to durable pane id: tab and leaf numbers are new after each start.
     panes: BTreeMap<u32, String>,
     sequence: u64,
+    #[serde(serialize_with = "work::saved_rows")]
     work: Vec<WorkNotice>,
     /// The last state read of each task and chat, by Space.
     work_seen: BTreeMap<String, BTreeMap<String, String>>,

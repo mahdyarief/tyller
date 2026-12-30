@@ -17,7 +17,15 @@ const MAX_WORK: usize = 200;
 
 /// The open question of a task, so the person can answer it from the row.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkQuestion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub created_at: Option<u64>,
+    /// Only the host's current plan question has this context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub approval: Option<WorkPlan>,
     pub revision: u64,
     pub question: String,
     pub choices: Vec<String>,
@@ -26,6 +34,22 @@ pub struct WorkQuestion {
     /// The finished task this follows. The last choice stops, the others start work.
     #[serde(default)]
     pub next: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkPlan {
+    pub goal: String,
+    pub parts: Vec<WorkPlanPart>,
+    pub verify: String,
+    pub done_means: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+pub struct WorkPlanPart {
+    pub work: String,
+    pub worker: String,
+    pub files: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
@@ -51,6 +75,26 @@ pub struct WorkNotice {
     pub leaf_id: Option<u32>,
     pub at: u64,
     pub read: bool,
+}
+
+// Persist the bell row, but rebuild the actionable plan from the task on refresh.
+// Never store another copy of its file list in notification history.
+pub(super) fn saved_rows<S: serde::Serializer>(
+    rows: &[WorkNotice],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    let mut out = serializer.serialize_seq(Some(rows.len()))?;
+    for row in rows {
+        if row.question.as_ref().is_some_and(|q| q.approval.is_some()) {
+            let mut saved = row.clone();
+            saved.question = None;
+            out.serialize_element(&saved)?;
+        } else {
+            out.serialize_element(row)?;
+        }
+    }
+    out.end()
 }
 
 impl WorkNotice {

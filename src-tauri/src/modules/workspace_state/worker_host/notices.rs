@@ -7,7 +7,9 @@ use super::super::coordinator_bot::{
 use super::super::task_list::{SetBy, Status, Task as ListTask};
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
-use tyller_state::agents::policy::work::{WorkItem, WorkNotice, WorkPart, WorkQuestion, WorkRead};
+use tyller_state::agents::policy::work::{
+    WorkItem, WorkNotice, WorkPart, WorkPlan, WorkPlanPart, WorkQuestion, WorkRead,
+};
 use tyller_state::agents::policy::{NotificationGroup, NotificationKind as Kind};
 
 const TITLE_CHARS: usize = 80;
@@ -264,6 +266,26 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
         }
     }
     notice.question = question.map(|asked| WorkQuestion {
+        created_at: Some(task.created_at),
+        approval: task
+            .flow
+            .as_ref()
+            .filter(|flow| flow.asks_approval(asked))
+            .and_then(|flow| flow.plan.as_ref())
+            .map(|plan| WorkPlan {
+                goal: plan.goal.clone(),
+                verify: plan.verify.clone(),
+                done_means: task.done_means.clone(),
+                parts: plan
+                    .parts
+                    .iter()
+                    .map(|part| WorkPlanPart {
+                        work: part.work.clone(),
+                        worker: part.worker.clone(),
+                        files: part.files.clone(),
+                    })
+                    .collect(),
+            }),
         revision: asked.revision,
         question: asked.question.clone(),
         choices: asked.choices.clone(),

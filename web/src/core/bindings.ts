@@ -5218,11 +5218,36 @@ export type WorkNotice_Serialize = {
 	read: boolean,
 };
 
+export type WorkPlan = WorkPlan_Serialize | WorkPlan_Deserialize;
+
+export type WorkPlanPart = {
+	work: string,
+	worker: string,
+	files: string,
+};
+
+export type WorkPlan_Deserialize = {
+	goal: string,
+	parts: WorkPlanPart[],
+	verify: string,
+	doneMeans?: string | null,
+};
+
+export type WorkPlan_Serialize = {
+	goal: string,
+	parts: WorkPlanPart[],
+	verify: string,
+	doneMeans: string | null,
+};
+
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion = WorkQuestion_Serialize | WorkQuestion_Deserialize;
 
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion_Deserialize = {
+	createdAt?: number | null,
+	/**  Only the host's current plan question has this context. */
+	approval?: WorkPlan_Deserialize | null,
 	revision: number,
 	question: string,
 	choices: string[],
@@ -5234,6 +5259,9 @@ export type WorkQuestion_Deserialize = {
 
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion_Serialize = {
+	createdAt?: number,
+	/**  Only the host's current plan question has this context. */
+	approval?: WorkPlan_Serialize,
 	revision: number,
 	question: string,
 	choices: string[],

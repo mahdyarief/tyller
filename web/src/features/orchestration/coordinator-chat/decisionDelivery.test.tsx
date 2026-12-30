@@ -328,6 +328,7 @@ it("never approves a replacement plan while feedback is waiting for a snapshot",
     plan,
     decision: {
       ...task.decision,
+      planApproval: true,
       choices: ["Start with this plan", "Change the plan"],
     },
   });
@@ -442,6 +443,7 @@ it("requires explicit plan approval even when the draft matches the approval lab
     plan,
     decision: {
       ...task.decision,
+      planApproval: true,
       choices: ["Start with this plan", "Change the plan"],
     },
   });

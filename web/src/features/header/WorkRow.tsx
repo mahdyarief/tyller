@@ -1,4 +1,8 @@
-import type { AgentAcknowledgement, WorkNotice } from "@/core/commands";
+import type {
+  AgentAcknowledgement,
+  WorkNotice,
+  WorkQuestion,
+} from "@/core/commands";
 import { displayAgent } from "@/features/agents";
 import { relativeNotificationTime } from "@/features/agents/lib/notify";
 import { workNotices } from "@/features/agents/workNotices";
@@ -14,6 +18,16 @@ const OwnerQuestion = lazy(
   () => import("@/features/orchestration/coordinator-chat/OwnerQuestion"),
   { export: "OwnerQuestion" },
 );
+
+function decisionContext(question: WorkQuestion) {
+  const { approval, createdAt, ...decision } = question;
+  return {
+    createdAt: createdAt ?? undefined,
+    decision: { ...decision, planApproval: !!approval },
+    plan: approval ? { ...approval, approved: false } : undefined,
+    doneMeans: approval?.doneMeans ?? undefined,
+  };
+}
 
 /** One task or Coordinator chat: what it is, where, and what it wants. */
 export function WorkRow(props: {
@@ -109,7 +123,7 @@ export function WorkRow(props: {
                   note: row().note,
                   revision: row().revision,
                   status: "needs_you",
-                  decision: question(),
+                  ...decisionContext(question()),
                 }}
               />
             </Loading>

@@ -57,6 +57,8 @@ fn snapshot(space: &str, tasks: &[u32]) -> WorkRead {
                 at: 10,
                 read: false,
                 question: Some(WorkQuestion {
+                    approval: None,
+                    created_at: Some(1),
                     revision: 4,
                     question: "Which?".into(),
                     choices: vec![],

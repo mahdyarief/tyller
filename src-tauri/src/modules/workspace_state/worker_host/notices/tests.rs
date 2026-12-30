@@ -262,3 +262,36 @@ fn a_finished_turn_shows_the_first_words_of_the_request() {
         assert!(turn_item(&place(), &snapshot(state, "r", "x")).is_none());
     }
 }
+
+#[test]
+fn bell_plan_context_is_bound_to_the_current_approval_question() {
+    use super::super::super::task_list::flow;
+    use serde_json::{json, Value};
+    let contract: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../web/src/features/orchestration/tests/fixtures/work.json"
+    )))
+    .unwrap();
+    let (host, _dir) = host(&["Release"]);
+    let mut task = host.tasklists.tasks("a")[0].clone();
+    task.status = Status::NeedsYou;
+    task.created_at = 1;
+    task.revision = 3;
+    task.done_means = Some("All rows present".into());
+    let args = json!({"kind":"feature","plan":{"goal":"Export CSV","verify":"Open file","parts":[{"work":"Export","worker":"oak","files":"src"}]}});
+    let mut flow = flow::merge(&task, &args).unwrap().unwrap();
+    task.decision = flow.ask_for_plan(2);
+    task.flow = Some(flow);
+    let question = |task: &ListTask| {
+        let notice = row(&place(), Some(1), task.title.clone(), 1);
+        let item = task_item(task, Some("question"), notice).unwrap();
+        json!(item.notice.question)
+    };
+    assert_eq!(question(&task), contract["planQuestion"]);
+    task.decision.as_mut().unwrap().revision = 3;
+    let unrelated = question(&task);
+    assert_eq!(unrelated["choices"], contract["planQuestion"]["choices"]);
+    assert!(unrelated.get("approval").is_none());
+    task.decision.as_mut().unwrap().answer = Some("Wait".into());
+    assert!(question(&task).is_null());
+}

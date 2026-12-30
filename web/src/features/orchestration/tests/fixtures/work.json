@@ -36,6 +36,21 @@
     "text": "Tomorrow",
     "close": false
   },
+  "planQuestion": {
+    "revision": 2,
+    "createdAt": 1,
+    "question": "Should the work start with this plan?",
+    "choices": ["Start with this plan", "Change the plan"],
+    "recommended": "Start with this plan",
+    "confirm": false,
+    "next": null,
+    "approval": {
+      "goal": "Export CSV",
+      "verify": "Open file",
+      "parts": [{ "work": "Export", "worker": "oak", "files": "src" }],
+      "doneMeans": "All rows present"
+    }
+  },
   "approval": {
     "kind": "answerTask",
     "task": 1,

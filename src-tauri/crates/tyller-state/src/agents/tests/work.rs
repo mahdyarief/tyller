@@ -269,3 +269,23 @@ fn upgrading_an_old_decision_sign_preserves_read_and_dismissed_rows() {
     changed.notice.activation_epoch += 1;
     assert_eq!(tell(&mut restored, vec![changed]), ["Needs your answer"]);
 }
+
+#[test]
+fn only_a_live_work_read_can_offer_the_plan() {
+    let mut item = asks(1);
+    item.notice.question = Some(
+        serde_json::from_value(serde_json::json!({
+            "revision":2,"question":"Start?","recommended":null,"choices":[],"confirm":false,
+            "approval":{"goal":"Private plan","parts":[],"verify":"Open file","doneMeans":null}
+        }))
+        .unwrap(),
+    );
+    let mut bell = NotificationState::default();
+    tell(&mut bell, vec![item.clone()]);
+    let saved = serde_json::to_string(&bell).unwrap();
+    assert!(!saved.contains("Private plan"));
+    let mut restored: NotificationState = serde_json::from_str(&saved).unwrap();
+    assert!(restored.work()[0].question.is_none());
+    assert!(tell(&mut restored, vec![item]).is_empty());
+    assert_eq!(restored.work()[0].question, bell.work()[0].question);
+}
