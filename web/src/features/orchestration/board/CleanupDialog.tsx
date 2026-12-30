@@ -61,8 +61,9 @@ export default function CleanupDialog(props: {
               </Show>
               <Show when={row().preview}>
                 {(preview) => (
-                  <label class="flex min-w-0 items-center gap-2 text-koma-dim">
+                  <label class="flex min-w-0 items-center gap-2 text-koma-dim pointer-coarse:relative pointer-coarse:min-h-11">
                     <Switch
+                      class="pointer-coarse:static pointer-coarse:[&>input]:inset-0 pointer-coarse:[&>input]:size-full"
                       size="sm"
                       checked={preview().auto}
                       disabled={cleanup.busy()}

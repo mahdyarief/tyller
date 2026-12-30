@@ -104,6 +104,30 @@ it("removes nothing in a Space that changed, counts it again and goes on with th
   await ready("Remove 11 tasks");
 });
 
+it("uses the whole touch label for its own automatic cleanup switch", async () => {
+  open();
+  await ready("Remove 14 tasks");
+  const toggle = within(item("Beta")).getByRole("switch");
+  const label = toggle.closest("label");
+  expect(label?.control).toBe(toggle);
+  expect(label?.classList.contains("pointer-coarse:min-h-11")).toBe(true);
+  expect(label?.classList.contains("pointer-coarse:relative")).toBe(true);
+  expect(
+    toggle.parentElement?.classList.contains("pointer-coarse:static"),
+  ).toBe(true);
+  expect(
+    toggle.parentElement?.classList.contains(
+      "pointer-coarse:[&>input]:size-full",
+    ),
+  ).toBe(true);
+  if (!label) throw new Error("Missing automatic cleanup label");
+  fireEvent.click(label);
+  await vi.waitFor(() =>
+    expect(sent("setCleanup")).toMatchObject([{ spaceId: "b", on: false }]),
+  );
+  expect(sent("applyCleanup")).toEqual([]);
+});
+
 it("turns the automatic cleanup of one Space off", async () => {
   open();
   await ready("Remove 14 tasks");

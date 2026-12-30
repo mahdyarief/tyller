@@ -305,6 +305,30 @@ it("shows Coordinator replies from just after local midnight and filters by them
   expect(view.container.textContent).toContain("without a price");
 });
 
+it("gives the range buttons and both custom dates room for touch", async () => {
+  const { view } = setup();
+  const range = await view.findByRole("group", { name: "Date range" });
+  expect(range.classList.contains("pointer-coarse:[&>button]:min-w-11")).toBe(
+    true,
+  );
+  expect(range.classList.contains("pointer-coarse:[&>button]:min-h-11")).toBe(
+    true,
+  );
+  for (const name of ["Day", "Week", "Month", "Custom"]) {
+    const button = view.getByRole("button", { name });
+    expect(button.parentElement).toBe(range);
+    fireEvent.click(button);
+    flush();
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+  }
+  for (const label of ["From date", "To date"]) {
+    const date = view.getByLabelText(label);
+    expect(
+      date.closest('[class~="pointer-coarse:[&_input]:min-h-11"]'),
+    ).toBeTruthy();
+  }
+});
+
 it("filters rows by provider, model, session, worker and local date range", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 5, 15, 12).getTime());

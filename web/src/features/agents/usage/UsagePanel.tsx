@@ -135,7 +135,7 @@ export default function UsagePanel(props: UsagePanelProps) {
               class="flex flex-col gap-2 border-t border-koma-border pt-2"
             >
               <div
-                class="flex flex-wrap items-center gap-1"
+                class="flex flex-wrap items-center gap-1 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11"
                 role="group"
                 aria-label="Date range"
               >
@@ -164,7 +164,7 @@ export default function UsagePanel(props: UsagePanelProps) {
                 <span class="text-koma-dim">Local time</span>
               </div>
               <Show when={range() === "custom"}>
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 pointer-coarse:[&_input]:min-h-11">
                   <div class="flex items-center gap-1">
                     <span class="min-w-7">From</span>
                     <DateInput label="From date" value={customFrom()} max={customTo()} onChange={setCustomFrom} />
