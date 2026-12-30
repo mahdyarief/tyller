@@ -363,6 +363,26 @@ mod tests {
     }
 
     #[test]
+    fn recall_hides_a_phrase_across_the_report_cut_before_shortening() {
+        let list = list(&["new"]);
+        let text = format!("{} violet272 map", "x".repeat(MAX_REPORT - 11));
+        let finished = [past("new", "done", Some(&text))];
+        let attempts = Attempts {
+            seen: HashMap::new(),
+            live: &HashMap::new(),
+            finished: &finished,
+        };
+        let original = attempts.describe(&list.tasks[0]);
+        assert!(original["attempt"]["report"]
+            .as_str()
+            .unwrap()
+            .contains("violet272"));
+        let row = attempts.filtered(&list.tasks[0], &|s| s.replace("violet272 map", "…"));
+        assert!(!row.to_string().contains("violet272"));
+        assert_eq!(finished[0].report.as_deref(), Some(text.as_str()));
+    }
+
+    #[test]
     fn the_report_of_a_worker_that_is_gone_stays_readable_in_full() {
         // The worker reported, a follow-up of the same name was lost in a restart.
         let list = list(&["told", "lost"]);

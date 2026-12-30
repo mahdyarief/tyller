@@ -318,11 +318,8 @@ fn recall_copy_is_filtered_before_matching_and_offsets_after_restart() {
     )
     .unwrap();
     finish(&mut w, j);
-    let j = start(&mut w, &h, p, "b", "Forget it");
-    call(&mut w, "forget", json!({"fact":note})).unwrap();
-    finish(&mut w, j);
-    let closure = Closure {
-        task: 9,
+    let closure = |task| Closure {
+        task,
         revision: 1,
         title: format!("Export {copy}"),
         result: format!("Success {}{note}. Retain 27", "x ".repeat(800)),
@@ -332,7 +329,16 @@ fn recall_copy_is_filtered_before_matching_and_offsets_after_restart() {
         decision: Some(format!("Approved {copy}")),
         follow_up: None,
     };
-    w.append(None, ChatItem::Closed(closure), Durability::Sync)
+    w.append(None, ChatItem::Closed(closure(8)), Durability::Sync)
+        .unwrap();
+    let j = start(&mut w, &h, p, "b", "Forget it");
+    assert!(w
+        .history(json!({"closed":true,"query":"orchid7921"}))
+        .unwrap()["messages"][0]
+        .is_object());
+    call(&mut w, "forget", json!({"fact":note})).unwrap();
+    finish(&mut w, j);
+    w.append(None, ChatItem::Closed(closure(9)), Durability::Sync)
         .unwrap();
     let j = start(&mut w, &h, p, "c", "Keep track");
     says(&mut w, &j.key.turn, &format!("Status: {copy}"), false);
@@ -349,6 +355,12 @@ fn recall_copy_is_filtered_before_matching_and_offsets_after_restart() {
         );
         let query = if closed { "retain" } else { "status" };
         let hit = history(json!({"closed":closed,"query":query}));
+        if closed {
+            assert_eq!(hit.as_array().unwrap().len(), 2);
+            let old = history(json!({"closed":true,"seq":hit[1]["seq"],"offset":5}));
+            assert!(old[0]["text"].as_str().unwrap().contains("Retain 27"));
+            assert!(!old.to_string().to_lowercase().contains("orchid7921"));
+        }
         let row = history(json!({"closed":closed,"seq":hit[0]["seq"]}));
         assert!(row[0]["text"]
             .as_str()
@@ -471,3 +483,6 @@ fn recall_filters_goal_and_open_title_in_preview_and_next_engine() {
     let j = start(&mut w, &h, p, "b", "Continue");
     assert_eq!(j.extra, full);
 }
+
+#[path = "recall_input_tests.rs"]
+mod input;

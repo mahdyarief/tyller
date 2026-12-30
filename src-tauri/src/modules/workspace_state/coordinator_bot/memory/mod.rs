@@ -268,6 +268,7 @@ pub(super) fn digest(dir: &Path) -> Result<String, String> {
             meta.modified().map_err(|_| IO)?,
         ))?);
     }
+    revisions.extend(Recall::revision(dir)?);
     fingerprint(revisions)
 }
 

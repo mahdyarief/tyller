@@ -68,6 +68,10 @@ impl Recall {
         Ok(this)
     }
 
+    pub(super) fn revision(dir: &Path) -> Result<Option<String>, String> {
+        read(&dir.join(FILE), MAX)?.map(fingerprint).transpose()
+    }
+
     pub(in super::super) fn save(&self, dir: &Path) -> Result<(), String> {
         let raw = serde_json::to_string(self).map_err(|_| IO)?;
         if raw.len() > MAX {

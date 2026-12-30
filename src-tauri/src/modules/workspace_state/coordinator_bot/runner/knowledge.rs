@@ -124,7 +124,7 @@ impl State {
         self.sanitize_page(page);
     }
     pub(super) fn snapshot(
-        &self,
+        &mut self,
         c: &Context,
         host: &dyn Host,
     ) -> Result<(String, String), String> {
@@ -134,6 +134,7 @@ impl State {
         } else {
             String::new()
         };
+        self.recall = memory::Recall::load(&dir)?;
         let mut notes = host.notes(c)?;
         if !digest.is_empty() && digest != memory::digest(&dir)? {
             return Err(CONFLICT.into());
@@ -145,19 +146,6 @@ impl State {
             );
         }
         Ok((digest, self.redact(&notes)))
-    }
-    pub(super) fn begin(&mut self, job: &Job, host: &dyn Host, digest: String, include: bool) {
-        self.removed.clear();
-        self.include = include;
-        self.allowed = include && host.current(&job.context, &job.memory_permission());
-        self.automatic = job.automatic;
-        self.owner_text = if job.automatic || job.continuing {
-            String::new()
-        } else {
-            own_words(&job.input).into()
-        };
-        self.changed = false;
-        self.expected = digest;
     }
     pub(super) fn delivered(&mut self, c: &Context) -> Result<(), String> {
         let dir = memory::dir(c)?;
