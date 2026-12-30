@@ -208,6 +208,16 @@ export default function MemoryEditor(props: {
                   this bot’s agents.
                 </p>
               </Show>
+              <Show when={id() === "index"}>
+                <Disclosure summary="What Forget changes" summaryClass="pointer-coarse:min-h-11">
+                  <p class="text-xs text-koma-dim">
+                    Deleting a note hides the same sequence of words from future Coordinator history and task excerpts in this Space, regardless of case or spacing. Reworded facts can still appear.
+                  </p>
+                  <p class="mt-1 text-xs text-koma-dim">
+                    Your chats and tasks stay intact. Forget cannot recall text already sent to a model. A handoff without memory skips notes once and keeps them saved.
+                  </p>
+                </Disclosure>
+              </Show>
               <Show when={compare()}>
                 <div class="max-h-32 overflow-auto">
                   <strong>Latest saved version</strong>
@@ -261,7 +271,7 @@ export default function MemoryEditor(props: {
                 <Show when={id() === "index" && draft() && m.writable()}>
                   <Disclosure summary="Delete a line">
                     <p class="text-xs text-koma-dim">
-                      After you save, a deleted note is gone from memory and cannot be undone. The chat stays as it is.
+                      Save to forget a deleted note. You cannot undo this deletion. A correction can still be undone.
                     </p>
                     <div class="max-h-36 overflow-auto">
                       <For each={draft().split("\n")}>

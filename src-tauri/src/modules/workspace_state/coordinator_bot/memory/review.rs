@@ -178,11 +178,15 @@ pub(in super::super) fn forget(
         }
         facts.extend(more);
     }
+    let mut recall = Recall::default();
+    for note in &facts {
+        recall.set(note, true);
+    }
     let mut changed = false;
     for run in &mut all {
         let had = run.gone.len();
         run.gone.retain(|(p, _)| {
-            let known = |line| facts.iter().any(|f| same(f, line));
+            let known = |line: &str| recall.redact(line) != line;
             !known(&p.older) && !known(&p.newer)
         });
         changed |= run.gone.len() < had;

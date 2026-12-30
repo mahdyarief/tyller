@@ -26,7 +26,7 @@ pub(in super::super) struct Attempts<'a> {
 }
 
 impl Attempts<'_> {
-    fn row(&self, task: &ListTask) -> Option<Value> {
+    fn row(&self, task: &ListTask, redact: &impl Fn(&str) -> String) -> Option<Value> {
         let id = task.runs.last()?;
         let mut row = json!({"runId":id,"state":UNKNOWN,"at":UNKNOWN,"report":UNKNOWN,
             "older":task.runs.len() - 1});
@@ -48,15 +48,15 @@ impl Attempts<'_> {
         row["at"] = json!(at);
         if !task.status.is_closed() {
             match report.as_deref() {
-                Some(report) => shorten(&mut row, report),
-                None => row["lastReport"] = json!(self.told(task)),
+                Some(report) => shorten(&mut row, &redact(report)),
+                None => row["lastReport"] = json!(self.told(task, redact)),
             }
         }
         Some(row)
     }
 
     /// What an earlier worker reported, when the last one left without a report.
-    fn told(&self, task: &ListTask) -> Option<Value> {
+    fn told(&self, task: &ListTask, redact: &impl Fn(&str) -> String) -> Option<Value> {
         let told = |run: &String| {
             let past = self.finished.iter().find(|t| t.task_id == *run)?;
             Some((past, past.report.as_deref()?))
@@ -67,7 +67,7 @@ impl Attempts<'_> {
             .filter(|run| !self.live.contains_key(*run))
             .find_map(told)?;
         let mut row = json!({"runId":past.task_id,"name":past.tab_name,"at":past.ended_at});
-        shorten(&mut row, report);
+        shorten(&mut row, &redact(report));
         Some(row)
     }
 
@@ -112,7 +112,12 @@ impl Attempts<'_> {
         })
     }
 
+    #[cfg(test)]
     pub(in super::super) fn describe(&self, task: &ListTask) -> Value {
+        self.filtered(task, &str::to_owned)
+    }
+
+    fn filtered(&self, task: &ListTask, redact: &impl Fn(&str) -> String) -> Value {
         let mut row = json!({"id":task.id,"title":task.title,"status":task.status.as_str(),
             "revision":task.revision,"personRevision":task.person_revision,
             "doneMeans":task.done_means,"parentTask":task.parent_task,"decision":task.decision,
@@ -123,7 +128,7 @@ impl Attempts<'_> {
         if let Some(flow) = &task.flow {
             add_flow(&mut row, task, flow, true);
         }
-        if let Some(attempt) = self.row(task) {
+        if let Some(attempt) = self.row(task, redact) {
             row["attempt"] = attempt;
         }
         if let Some(next) = self.next(task) {
@@ -263,10 +268,12 @@ impl TaskLists {
         space: &str,
         path: &Path,
         attempts: &Attempts,
+        redact: &impl Fn(&str) -> String,
+        project: impl Fn(&mut Value),
     ) -> Result<Value, String> {
         let tasks = self.peek(space, path)?;
         let row = |task| {
-            let mut row = attempts.describe(task);
+            let mut row = attempts.filtered(task, redact);
             // Its report goes to the worker that split it off, so that one acts next.
             let leader = super::delegation::parts::leads(attempts.live, &tasks, task);
             if let Some(run) = leader.and_then(|id| attempts.live.get(&id)) {
@@ -275,6 +282,7 @@ impl TaskLists {
                     row["next"] = json!("worker");
                 }
             }
+            project(&mut row);
             row
         };
         let mut rows: Vec<_> = tasks.iter().map(row).collect();

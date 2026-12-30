@@ -78,6 +78,8 @@ impl Writer {
             } else {
                 String::new()
             };
+            self.memory.sanitize_work(&mut work);
+            let goal = self.memory.redact(&goal);
             job.extra = context::build(
                 &job.policy,
                 if job.include_memory { &notes } else { "" },

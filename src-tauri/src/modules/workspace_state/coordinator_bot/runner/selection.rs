@@ -205,6 +205,8 @@ impl Writer {
         self.memory.filter(&mut snapshot.page);
         self.selection.filter_conversation(&mut snapshot.page);
         let goal = self.goal(floor)?;
+        self.memory.sanitize_work(&mut work);
+        let goal = self.memory.redact(&goal);
         let empty = context::empty(&policy, &notes);
         let empty_without_memory = context::empty(&policy, "");
         let make = |n| {

@@ -13,7 +13,9 @@ pub(super) const IO: &str = "memory_unavailable";
 const LIMIT: usize = super::MEMORY_BYTES;
 const TOPICS: usize = 16;
 pub(super) const STATE: &str = "memory-state.json";
+mod recall;
 pub(super) mod review;
+pub(super) use recall::Recall;
 mod validate;
 pub(super) use validate::{check, fact, normalize, today};
 
@@ -229,7 +231,8 @@ impl Document {
 // Keep whole lines, measuring escaped JSON bytes including the truncation notice.
 pub(super) fn notes(dir: &Path) -> Result<String, String> {
     let doc = Document::load(dir, "index")?;
-    let mut out = format!("Topics: {}", topics(dir)?.join(", "));
+    let recall = Recall::load(dir)?;
+    let mut out = recall.redact(&format!("Topics: {}", topics(dir)?.join(", ")));
     if doc.legacy {
         return Ok(out);
     }
@@ -242,7 +245,7 @@ pub(super) fn notes(dir: &Path) -> Result<String, String> {
             break;
         }
         out.push('\n');
-        out.push_str(line);
+        out.push_str(&recall.redact(line));
     }
     Ok(out)
 }

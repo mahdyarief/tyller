@@ -46,6 +46,7 @@ pub(in super::super) fn read(
     let mut hits = Vec::new();
     let mut cursor = None;
     let mut bytes = 0;
+    let recall = space.recall(workspace)?;
     let handle = connect(workspace, space)?;
     let w = handle.lock()?;
     if w.read_only {
@@ -108,6 +109,7 @@ pub(in super::super) fn read(
             }
             _ => continue,
         };
+        let text = recall.redact(&text);
         let mut offset = req.offset.unwrap_or(0);
         if let Some(needle) = &query {
             let Some(found) = found(&text, needle) else {

@@ -19,6 +19,7 @@ fn memory_bytes(p: &Path) -> String {
         "SOUL.md",
         "memory-tidy.json",
         "memory-state.json",
+        "memory-recall.json",
     ];
     let mut files: Vec<_> = names.map(|name| dir.join(name)).into();
     if let Ok(topics) = std::fs::read_dir(dir.join("memory")) {
@@ -298,4 +299,175 @@ fn a_note_that_only_a_record_still_holds_can_be_forgotten() {
     std::fs::write(dir(p).join("memory-tidy.json"), format!("{{ {OLDER}")).unwrap();
     save(&mut w, &h, p, "Ship on Friday");
     assert!(!memory_bytes(p).contains("as csv"));
+}
+
+#[test]
+fn recall_copy_is_filtered_before_matching_and_offsets_after_restart() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    let note = "Orchid7921 amber lantern";
+    let copy = "ORCHID7921   Amber lantern";
+    let j = start(&mut w, &h, p, "a", note);
+    call(&mut w, "remember", json!({"fact":note})).unwrap();
+    call(
+        &mut w,
+        "write",
+        json!({"document":"exports","text":format!("Keep this. Example: {copy}. Keep that.")}),
+    )
+    .unwrap();
+    finish(&mut w, j);
+    let j = start(&mut w, &h, p, "b", "Forget it");
+    call(&mut w, "forget", json!({"fact":note})).unwrap();
+    finish(&mut w, j);
+    let closure = Closure {
+        task: 9,
+        revision: 1,
+        title: format!("Export {copy}"),
+        result: format!("Success {}{note}. Retain 27", "x ".repeat(800)),
+        links: vec![],
+        verdict: None,
+        report: None,
+        decision: Some(format!("Approved {copy}")),
+        follow_up: None,
+    };
+    w.append(None, ChatItem::Closed(closure), Durability::Sync)
+        .unwrap();
+    let j = start(&mut w, &h, p, "c", "Keep track");
+    says(&mut w, &j.key.turn, &format!("Status: {copy}"), false);
+    finish(&mut w, j);
+    let before = rest(p);
+    drop(w);
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "d", "Report");
+    for closed in [true, false] {
+        let history = |args| w.history(args).unwrap()["messages"].clone();
+        assert_eq!(
+            history(json!({"closed":closed,"query":"orchid7921"})),
+            json!([])
+        );
+        let query = if closed { "retain" } else { "status" };
+        let hit = history(json!({"closed":closed,"query":query}));
+        let row = history(json!({"closed":closed,"seq":hit[0]["seq"]}));
+        assert!(row[0]["text"]
+            .as_str()
+            .unwrap()
+            .to_lowercase()
+            .contains(query));
+        assert!(!row.to_string().to_lowercase().contains("orchid7921"));
+    }
+    assert!(!j.extra.to_lowercase().contains("orchid7921"));
+    let bytes = memory_bytes(p);
+    assert!(!bytes.contains("orchid7921"));
+    assert!(bytes.contains("keep this") && bytes.contains("keep that"));
+    untouched(&before, p);
+}
+
+#[test]
+fn recall_retains_first_and_last_of_101_removals() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    let notes = (0..101).map(|n| format!("lilac{n:04}")).collect::<Vec<_>>();
+    save(&mut w, &h, p, &notes.join("\n"));
+    for i in 1..=notes.len() {
+        save(&mut w, &h, p, &notes[i..].join("\n"));
+    }
+    assert!(!memory_bytes(p).contains("lilac"));
+    drop(w);
+    let mut w = reopen(p);
+    let _j = start(&mut w, &h, p, "a", "Status");
+    for fact in [&notes[0], &notes[100]] {
+        assert_eq!(
+            call(&mut w, "remember", json!({"fact":fact})).unwrap_err(),
+            "memory_forgotten"
+        );
+    }
+}
+
+#[test]
+fn recall_projection_covers_comments_questions_workers_and_another_space() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    let note = "Mauve342 orange";
+    let copy = "Keep: MAUVE342   orange, version two";
+    save(&mut w, &h, p, note);
+    save(&mut w, &h, p, "");
+    let row = json!({"title":note, "comment":copy, "decision":{"questions":[{"question":note, "answer":{"text":copy}}]}, "status":"needs_you"});
+    let mut work = context::Work {
+        tasks: vec![row.clone()],
+        follow: vec![json!({"summary":copy})],
+        workers: json!([{"report":copy}]),
+        ..Default::default()
+    };
+    w.memory.sanitize_work(&mut work);
+    let copy = json!([work.tasks, work.workers, work.follow]).to_string();
+    assert!(!copy.to_lowercase().contains("mauve342"));
+    assert!(copy.contains("version two") && copy.contains("needs_you"));
+    assert_eq!(row["title"], note);
+    let c = fresh(p);
+    let mut other = c.space.clone();
+    other.id.push('x');
+    assert_eq!(other.recall(&c.workspace).unwrap().redact(note), note);
+    let mut original = row.clone();
+    c.space.recall(&c.workspace).unwrap().project(&mut original);
+    assert_eq!(original, json!(work.tasks[0]));
+    let j = start(&mut w, &h, p, "a", "Report");
+    assert_eq!(
+        call(
+            &mut w,
+            "remember",
+            json!({"fact":"Example: Mauve342 orange."})
+        )
+        .unwrap_err(),
+        "memory_forgotten"
+    );
+    call(&mut w, "remember", json!({"fact":"Mauve342 oranges"})).unwrap();
+    finish(&mut w, j);
+    let ChatReply::Preview { review, full, .. } =
+        w.preview(&h, &c, ChatEngine::Claude, None).unwrap()
+    else {
+        panic!()
+    };
+    assert!(full.contains("Mauve342 oranges"));
+    w.confirm(&h, &c, ChatEngine::Claude, &review, Sharing::Full)
+        .unwrap();
+    let j = start(&mut w, &h, p, "b", "Continue");
+    assert!(j.extra.contains("Mauve342 oranges"));
+    assert_ne!(w.memory.redact(note), note);
+}
+
+#[test]
+fn recall_filters_goal_and_open_title_in_preview_and_next_engine() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    save(&mut w, &h, p, "open ticket\nAster192");
+    save(&mut w, &h, p, "");
+    w.new_conversation(&fresh(p)).unwrap();
+    let j = start(&mut w, &h, p, "a", "Go ahead with Aster192");
+    assert!(!j.extra.contains("open ticket"));
+    finish(&mut w, j);
+    let ChatReply::Preview {
+        review,
+        full,
+        without_notes,
+        ..
+    } = w.preview(&h, &fresh(p), ChatEngine::Claude, None).unwrap()
+    else {
+        panic!()
+    };
+    for text in [&full, &without_notes] {
+        assert!(!text.contains("Aster192") && !text.contains("open ticket"));
+        assert!(text.contains("Go ahead"));
+    }
+    w.confirm(&h, &fresh(p), ChatEngine::Claude, &review, Sharing::Full)
+        .unwrap();
+    let j = start(&mut w, &h, p, "b", "Continue");
+    assert_eq!(j.extra, full);
 }

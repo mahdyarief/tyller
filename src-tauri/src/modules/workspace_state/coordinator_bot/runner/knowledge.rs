@@ -1,5 +1,4 @@
-//! Memory uses the same writer and turn lifetime as the chat. Nothing here is
-//! passed to worker_host or to a terminal's public tool registry.
+//! Memory uses the same writer and turn lifetime as the chat.
 use super::*;
 use memory::{Document, CONFLICT, INVALID, IO};
 #[cfg(any(unix, test))]
@@ -48,6 +47,7 @@ struct Undo {
 #[derive(Default)]
 pub(super) struct State {
     seen: Seen,
+    recall: memory::Recall,
     undo: Option<Undo>,
     expected: String,
     pub(super) include: bool,
@@ -88,6 +88,7 @@ impl State {
             None => Seen::default(),
         };
         Ok(Self {
+            recall: memory::Recall::load(&dir)?,
             seen,
             ..Default::default()
         })
@@ -120,6 +121,7 @@ impl State {
         if let Some(turn) = &self.seen.excluded_turn {
             page.records.retain(|r| r.turn.as_ref() != Some(turn))
         }
+        self.sanitize_page(page);
     }
     pub(super) fn snapshot(
         &self,
@@ -142,7 +144,7 @@ impl State {
                 "Memory changed outside this chat since you last saw it. Use only the current notes.\n",
             );
         }
-        Ok((digest, notes))
+        Ok((digest, self.redact(&notes)))
     }
     pub(super) fn begin(&mut self, job: &Job, host: &dyn Host, digest: String, include: bool) {
         self.removed.clear();
@@ -260,7 +262,9 @@ impl Writer {
             self.forget(dir, gone)?;
         }
         let new = old.save(dir, text)?;
-        self.wanted(&new.text)?;
+        if new.name == "index" && !undo && !tidied {
+            self.wanted(dir, &old.text, &new.text)?;
+        }
         if old.revision == new.revision {
             return Ok(new);
         }
@@ -403,7 +407,7 @@ impl Writer {
             return Err(INVALID.into());
         }
         if op == "memory_list" {
-            return Ok(json!({"topics":memory::topics(&dir)?}));
+            return self.memory.visible_topics(&dir);
         }
         let name = if matches!(op, "memory_read" | "memory_write") {
             get("document")?
@@ -415,7 +419,7 @@ impl Writer {
             return Err("memory_review_required".into());
         }
         if op == "memory_read" {
-            return Ok(json!({"notes":doc.text}));
+            return Ok(json!({"notes":self.memory.redact(&doc.text)}));
         }
         if self.memory.automatic {
             // Automatic work can only carry an owner's recorded decision verbatim.
