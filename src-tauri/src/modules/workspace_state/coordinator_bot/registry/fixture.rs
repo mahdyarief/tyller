@@ -44,6 +44,8 @@ pub(in super::super) const ENTRY: Entry = Entry {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     profile: None,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    launcher: None,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     discover: |engine, _, _, _| models(engine),
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     full: acp::full,

@@ -116,7 +116,7 @@ fn commandcode_runs_without_questions_and_no_option_twice() {
 
 #[test]
 fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
-    let skip = super::CLAUDE_SKIP;
+    let skip = super::workers::SKIP;
     let codex = "--dangerously-bypass-approvals-and-sandbox";
     let added = |program: &str, args: &[&str]| {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();

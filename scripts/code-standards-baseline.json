@@ -231,14 +231,9 @@
     "web/src/web/transport/socketFetch.ts": 1
   },
   "brands": {
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/extra.py": 14,
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/extra.rs": 1,
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/mod.rs": 2,
-    "src-tauri/src/modules/workspace_state/coordinator_bot/launch/supervisor.py": 8,
-    "src-tauri/src/modules/workspace_state/worker_host/actions.rs": 1,
-    "src-tauri/src/modules/workspace_state/worker_host/coordinator/start.rs": 10,
-    "src-tauri/src/modules/workspace_state/worker_host/restart.rs": 2,
-    "src-tauri/src/modules/workspace_state/worker_tabs.rs": 3
+    "src-tauri/src/modules/agent_usage/adapters.rs": 2,
+    "src-tauri/src/modules/agent_usage/adapters/discovery.rs": 5,
+    "src-tauri/src/modules/agent_usage/scan.rs": 1
   },
   "naming": []
 }

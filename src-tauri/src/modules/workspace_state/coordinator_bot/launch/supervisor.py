@@ -1,5 +1,6 @@
 # Invoked as an isolated Python program. The Rust host prepends constants for
-# the pinned executable, profile directory, provider and selected launch mode.
+# the pinned executable, profile directory, provider, selected launch mode and
+# the sandbox of this engine (sandbox.rs). Nothing here depends on its name.
 import json
 import os
 import pathlib
@@ -11,16 +12,12 @@ import threading
 root = pathlib.Path(__file__).resolve().parent
 work = root / 'work'
 provider = root / 'home' / ('.' + ENGINE)
-login = 'auth.json' if ENGINE == 'codex' else '.credentials.json'
+# The host names the rules by their place in the sandbox.
+rules = root / 'rules'
+sandbox = json.loads(SANDBOX)
+login = sandbox['login']
 proxy = 'http://127.0.0.1:39964'
-endpoints = ({b'chatgpt.com:443', b'api.openai.com:443'} if ENGINE == 'codex'
-             else {b'api.anthropic.com:443', b'platform.claude.com:443'})
-
-
-# OpenCode uses only its built-in public catalogue, never a host profile.
-acp = ENGINE == 'opencode'
-if acp:
-    endpoints = {b'opencode.ai:443'}
+endpoints = {endpoint.encode() for endpoint in sandbox['endpoints']}
 
 
 def pipe(source, destination):
@@ -82,46 +79,33 @@ def listen(name, handler):
 
 def arguments():
     args = sys.argv[1:]
-    if acp:
-        if args[-1:] != ['acp']:
-            sys.exit(2)
-        return args
-    if ENGINE == 'claude':
-        # The host constructs the entire argument vector, including a validated model.
-        if args[:2] != ['-p', '--disable-slash-commands'] or '--continue' in args:
-            sys.exit(2)
-        return args
-    if args != ['app-server', '--stdio']:
+    [(place, words)] = sandbox['args'].items()
+    given = {'exactly': args, 'start': args[:len(words)], 'end': args[-len(words):]}[place]
+    if given != words or any(word in args for word in sandbox['refused']):
         sys.exit(2)
-    args.extend(['-c', 'web_search="disabled"', '-c', 'approval_policy="never"',
-                 '-c', 'sandbox_mode="read-only"', '-c', 'apps._default.enabled=false'])
-    for feature in (
-        'shell_tool shell_snapshot shell_snapshot_v2 unified_exec hooks plugins apps '
-        'multi_agent remote_plugin external_agent_memory_import mcp_connection_sharing '
-        'mcp_lazy_stdio_startup skill_mcp_dependency_install tool_call_mcp_elicitation '
-        'guardian_approval in_app_browser tool_suggest plugin_sharing code_mode '
-        'code_mode_only code_mode_only_strict_3p_tools code_mode_tool_search '
-        'non_prefixed_mcp_tool_names goals image_generation view_image incremental_tools '
-        'incremental_tools_legacy multi_agent_v2 multi_agent_v2_dynamic_tools '
-        'multi_agent_mode runtime_agent_instances'
-    ).split():
-        args.extend(['--disable', feature])
-    return args
+    return args + sandbox['added'].split()
+
+
+def settings(text, over_rules):
+    # The host's part may add an agent, never loosen what the sandbox sets.
+    added = rules / 'config.json'
+    base = json.loads(added.read_text()) if over_rules and added.exists() else {}
+    return json.dumps(base | json.loads(text))
+
+
+def settings_files():
+    for file in sandbox['files']:
+        path = root / file['name']
+        path.write_text(settings(file['json'], file['over_rules']))
+        yield from ('--ro-bind', str(path), file['path'])
 
 
 def command(confined, probe):
+    if not confined and not sandbox['bare']:
+        sys.exit(2)
     env = {'LANG': 'C.UTF-8'}
-    if acp:
-        if not confined:
-            sys.exit(2)
-        env.update(OPENCODE_DISABLE_AUTOUPDATE='true', OPENCODE_DISABLE_MODELS_FETCH='true')
-    if ENGINE == 'claude':
-        for key in ('CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-                    'DISABLE_AUTOUPDATER', 'DISABLE_ERROR_REPORTING'):
-            env[key] = '1'
+    env.update(sandbox['env'])
     args = ['--version'] if probe else arguments()
-    # The host names the rules by their place in the sandbox.
-    rules = root / 'rules'
     if not confined:
         args = [arg.replace('/etc/tyller/', f'{rules}/') for arg in args]
         env.update(HOME=str(provider.parent), PATH=str(root), TMPDIR=str(root / 'tmp'))
@@ -139,37 +123,22 @@ def command(confined, probe):
            '--symlink', 'usr/lib64', 'lib64', '--dir', '/home/test/.' + ENGINE]
     for name, value in env.items():
         cmd.extend(['--setenv', name, value])
-    # Never expose host procfs to the Bun runtime or its standalone child.
-    cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'] if acp
+    # A Bun runtime or its standalone child never sees the host's procfs.
+    cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'] if sandbox['private_proc']
                else ['--ro-bind', '/proc', '/proc'])
     for path in ('/usr/lib', '/usr/lib64', '/usr/bin/bwrap', '/etc/ssl/certs', str(work)):
         cmd.extend(['--ro-bind', path, '/bin/bwrap' if path == '/usr/bin/bwrap' else path])
     for src, dest in ((root / 'guard', '/guard'), (root / 'guard', '/bin/tyller-bridge'),
-                      (BINARY, '/bin/' + ENGINE), (provider if acp else PROFILE, '/private'),
+                      (BINARY, '/bin/' + ENGINE), (PROFILE if login else provider, '/private'),
                       (root / 'bridge', '/bridge'), (root / 'transport', '/transport')):
         cmd.extend(['--ro-bind', str(src), dest])
     if rules.is_dir():  # The guard lets the engine read /etc, not a new root folder.
         cmd.extend(['--ro-bind', str(rules), '/etc/tyller'])
-    if ENGINE == 'codex':
-        helper = pathlib.Path(BINARY).with_name('codex-code-mode-host')
-        cmd.extend(['--ro-bind', str(helper), '/bin/codex-code-mode-host'])
-    if acp:
-        config = root / 'opencode.json'
-        added = rules / 'config.json'
-        config.write_text(json.dumps((json.loads(added.read_text()) if added.exists() else {}) | {
-            'permissions': [
-                {'action': '*', 'resource': '*', 'effect': 'deny'},
-                {'action': 'tyller_*', 'resource': '*', 'effect': 'allow'},
-            ],
-            'policies': [
-                {'action': 'tool.use', 'resource': '*', 'effect': 'deny'},
-                {'action': 'tool.use', 'resource': 'tyller_*:*', 'effect': 'allow'},
-                {'action': 'provider.use', 'resource': '*', 'effect': 'deny'},
-                {'action': 'provider.use', 'resource': 'opencode', 'effect': 'allow'},
-            ],
-        }))
-        cmd.extend(['--ro-bind', str(config), '/etc/opencode/opencode.json'])
-    else:
+    if sandbox['helper']:
+        name = sandbox['helper']['name']
+        cmd.extend(['--ro-bind', str(pathlib.Path(BINARY).with_name(name)), '/bin/' + name])
+    cmd.extend(settings_files())
+    if login:
         cmd.extend(['--symlink', '/private/' + login, '/home/test/.' + ENGINE + '/' + login])
     return [*cmd, '--', '/guard', str(work), '/bin/' + ENGINE, *args], {}
 
@@ -185,7 +154,7 @@ def main():
         sockets = [socket.socket(socket.AF_UNIX) for _ in range(2)]
         for sock, name in zip(sockets, ('bridge', 'transport')):
             sock.bind(str(root / name))
-        for confined in ((True,) if acp else (True, False)):
+        for confined in ((True, False) if sandbox['bare'] else (True,)):
             if confined and not (root / 'guard').exists():
                 continue
             cmd, env = command(confined, True)
@@ -201,7 +170,7 @@ def main():
     if MODE == 'confined':
         listen('transport', tunnel)
     cmd, env = command(MODE == 'confined', False)
-    if ENGINE == 'openclaude' and (root / 'provider.env').exists():
+    if sandbox['route'] and (root / 'provider.env').exists():
         return run_profile(cmd, env)
     return subprocess.call(cmd, env=env, stderr=subprocess.DEVNULL, close_fds=True)
 

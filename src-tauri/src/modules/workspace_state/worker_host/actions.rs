@@ -349,7 +349,7 @@ pub(super) fn start_coordinator(
                  leaf: u32,
                  root: &std::path::Path,
                  launch: &crate::modules::agent_adapters::Launch| {
-        let snapshot = if provider == "freebuff" {
+        let snapshot = if crate::modules::agent_adapters::worker(provider).snapshot {
             use super::super::coordinator_bot::{freebuff_snapshot, SpaceKey};
             let space = SpaceKey {
                 id: req.space_id.clone(),

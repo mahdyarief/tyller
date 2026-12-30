@@ -151,7 +151,7 @@ fn only_a_lost_worker_whose_tab_is_still_open_names_it() {
         .unwrap();
     let entry = |id: &str, state: &str, tab: u32| {
         json!({"pane": [tab, leaf, 9], "taskId": id, "title": id, "tabName": id,
-            "provider": "codex", "state": state, "startedAt": 1, "endedAt": 2})
+            "provider": "test-agent", "state": state, "startedAt": 1, "endedAt": 2})
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tasks.json");
@@ -211,7 +211,7 @@ fn lost_work_goes_to_the_coordinator_and_only_the_rest_asks_the_owner() {
         "choices":["Sync"],"recommended":null,"confirm":false,"answer":"Sync","next":9});
     std::fs::write(&list_path, saved.to_string()).unwrap();
     let record = |id: &str, state: &str, report: Value| {
-        json!({"taskId":id,"title":id,"tabName":format!("w-{id}"),"provider":"codex",
+        json!({"taskId":id,"title":id,"tabName":format!("w-{id}"),"provider":"test-agent",
             "state":state,"report":report,"startedAt":1,"endedAt":2})
     };
     let dead = "Check the worker terminal before restarting this task.";

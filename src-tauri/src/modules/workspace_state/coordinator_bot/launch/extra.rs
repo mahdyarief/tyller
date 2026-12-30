@@ -1,6 +1,6 @@
 //! Only these engines can use the additional read-only mounts. There is no
 //! CLI-only mode, PATH search or host package manager in this launcher.
-use super::super::{engine, ChatReason};
+use super::super::ChatReason;
 use super::*;
 use std::{
     io,
@@ -15,14 +15,22 @@ pub(in super::super) fn shutdown() {
     package::clear()
 }
 
+// Both scripts together build this sandbox.
+fn audited() -> bool {
+    cfg!(engine_guard)
+        && verified_supervisor(include_bytes!("supervisor.py"))
+        && format!("{:x}", Sha256::digest(include_bytes!("extra.py")))
+            == "a940ce8b4aa41d924c793d9008d02d3d6e29dc372b1a7574da9c0bd8b6da510c"
+}
+
 pub(in super::super) static OPENCLAUDE: Spec = Spec {
     program: ".nvm/versions/node/v24.24.0/bin/node",
     version: "0.39.3-by-rayss (OpenClaude)",
     digest: "a1fe8ecc240253eb4169f5ae12b3a46a422d78a3fb236fe3dc1dbd9cedf152c0",
-    helper: false,
-    bare: false,
+    sandbox: &sandbox::OPENCLAUDE,
+    reviewed: "d35e8fab55c805d0c5e391d686b5e11e6d6bb8f459d4811293bad3644696ed9a",
     mounts: Some(&OPEN),
-    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    audit: audited,
     cache: OnceLock::new(),
 };
 
@@ -30,32 +38,39 @@ pub(in super::super) static KILO: Spec = Spec {
     program: ".local/lib/node_modules/@kilocode/cli/node_modules/@kilocode/cli-linux-x64/bin/kilo",
     version: "7.11.3",
     digest: "23e078201700e502e50d4662fcdb56ffb495dd0b6a378d8db561573542cdad0b",
-    helper: false,
-    bare: false,
+    sandbox: &sandbox::KILO,
+    reviewed: "70b1075826ac6236cb40f3274621c5b894b0e9910963e2858d7c9bee6f04f5b1",
     mounts: Some(&KILO_MOUNTS),
-    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    audit: audited,
     cache: OnceLock::new(),
 };
 static KILO_MOUNTS: Mounts = Mounts {
     package: None,
     login: None,
+    unified: None,
+    route: None,
     copied: true,
     packed: false,
     changed: AtomicBool::new(false),
 };
 pub(in super::super) static ANTIGRAVITY: Spec = Spec {
     program: ".local/bin/agy",
-    version: "1.6.4",
-    digest: "043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9",
-    helper: false,
-    bare: false,
+    version: "1.6.5",
+    digest: "effda63696d55f797d5035dcbb36337b02d74ac627c1d01ea2919feef2007056",
+    sandbox: &sandbox::ANTIGRAVITY,
+    reviewed: "de9d3c3e24f94cb055c1f091f5c7e4d9351fed9b85ef350ce57f8e59d12af55a",
     mounts: Some(&ANTIGRAVITY_MOUNTS),
-    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    audit: audited,
     cache: OnceLock::new(),
 };
 static ANTIGRAVITY_MOUNTS: Mounts = Mounts {
     package: None,
     login: Some(".gemini/antigravity-cli/antigravity-oauth-token"),
+    unified: Some((
+        ".gemini/antigravity-cli/antigravity-oauth-token-unified-session",
+        ".gemini/antigravity-cli/antigravity-oauth-token-unified",
+    )),
+    route: None,
     copied: false,
     packed: false,
     changed: AtomicBool::new(false),
@@ -64,22 +79,30 @@ pub(in super::super) static COMMANDCODE: Spec = Spec {
     program: "/usr/bin/node",
     version: "1.100.3",
     digest: "d6e3b49e52c457fad95969f71c002e87f39c354647a9648cedf43f99eca555c4",
-    helper: false,
-    bare: false,
+    sandbox: &sandbox::COMMANDCODE,
+    reviewed: "d3500db4e40b10e1a572cd3be63ae11e444518fdeb9c855c7b164359d747e571",
     mounts: Some(&COMMANDCODE_MOUNTS),
-    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    audit: audited,
     cache: OnceLock::new(),
 };
 static COMMANDCODE_MOUNTS: Mounts = Mounts {
     package: Some(".local/lib/node_modules/command-code"),
     login: Some(".commandcode/auth.json"),
+    unified: None,
+    route: None,
     copied: false,
     packed: false,
     changed: AtomicBool::new(false),
 };
+type Chosen = fn(&Path) -> Result<bool, ()>;
+
 pub(super) struct Mounts {
     package: Option<&'static str>,
     login: Option<&'static str>,
+    /// While the first file exists, the CLI uses the second one as its login.
+    unified: Option<(&'static str, &'static str)>,
+    /// Whether its owner chose another provider, which needs no login file.
+    route: Option<Chosen>,
     /// Its program is group-writable: only a verified private copy runs.
     pub(super) copied: bool,
     /// The same for its package.
@@ -89,6 +112,8 @@ pub(super) struct Mounts {
 static OPEN: Mounts = Mounts {
     package: Some(".local/lib/node_modules/@rayss-dev/openclaude"),
     login: Some(".openclaude/.credentials.json"),
+    unified: None,
+    route: Some(|home| provider::summary(home).map(|chosen| chosen.is_some())),
     copied: false,
     packed: true,
     changed: AtomicBool::new(false),
@@ -114,24 +139,20 @@ pub(super) fn private_binary(p: &Profile, root: &Path) -> io::Result<PathBuf> {
 }
 
 impl Mounts {
-    fn selected_login(&self, home: &Path) -> Option<&'static str> {
-        let login = self.login?;
-        if std::ptr::eq(self, &ANTIGRAVITY_MOUNTS)
-            && home.join(format!("{login}-unified-session")).is_file()
-        {
-            return Some(".gemini/antigravity-cli/antigravity-oauth-token-unified");
+    /// The login, and the marker that selects it.
+    fn selected_login(&self, home: &Path) -> (Option<&'static str>, Option<&'static str>) {
+        match self.unified {
+            Some((marker, login)) if home.join(marker).is_file() => (Some(login), Some(marker)),
+            _ => (self.login, None),
         }
-        Some(login)
     }
     fn login_ok(&self, home: &Path) -> bool {
-        if std::ptr::eq(self, &OPEN) {
-            match provider::summary(home) {
-                Ok(Some(_)) => return true,
-                Err(()) => return false,
-                Ok(None) => {}
-            }
+        match self.route.map(|route| route(home)) {
+            Some(Ok(true)) => return true,
+            Some(Err(())) => return false,
+            _ => {}
         }
-        self.selected_login(home).is_none_or(|login| {
+        self.selected_login(home).0.is_none_or(|login| {
             let path = home.join(login);
             path.symlink_metadata()
                 .is_ok_and(|m| m.is_file() && m.nlink() == 1)
@@ -179,12 +200,16 @@ impl Mounts {
             package = package::get(profile, &package).inspect_err(|_| self.mark_changed())?;
         }
         let base = include_str!("supervisor.py");
-        let (prefix, rest) = base.split_once("def arguments():").unwrap();
+        let (prefix, rest) = base.split_once("def command(").unwrap();
         let (_, main) = rest.split_once("def main():").unwrap();
-        let config =
-            serde_json::to_string(&(package, self.selected_login(home).unwrap_or_default()))?;
+        let (login, marker) = self.selected_login(home);
+        let config = serde_json::to_string(&(
+            package,
+            login.unwrap_or_default(),
+            marker.unwrap_or_default(),
+        ))?;
         Ok(format!(
-            "{prefix}\nPACKAGE, LOGIN = {config}\n{}\ndef main():{main}",
+            "{prefix}\nPACKAGE, LOGIN, MARKER = {config}\n{}\ndef main():{main}",
             include_str!("extra.py")
         ))
     }
@@ -218,35 +243,6 @@ pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
 
 pub(in super::super) fn available(engine: ChatEngine) -> bool {
     status(engine).is_some()
-}
-
-pub(in super::super) fn openclaude(
-    request: engine::Request,
-) -> Result<Box<dyn engine::Stream>, String> {
-    use codex::IsolatedLauncher;
-    let app = request.app.ok_or(ERROR)?;
-    if request.resume.is_some() {
-        return Err(ERROR.into());
-    }
-    let (program, dir) = Provider(ChatEngine::OpenClaude).prepare(&request.key)?;
-    if let Some(route) = provider::active(&dirs::home_dir().ok_or(ERROR)?).map_err(|_| ERROR)? {
-        if request.model.as_ref().is_some_and(|m| m != &route.model) {
-            return Err("model_unavailable".into());
-        }
-        route.stage(dir.path()).map_err(|_| ERROR)?;
-    }
-    let bridge = request
-        .bridge
-        .map(|proof| proof.launch(&app).map(codex::launcher::Bridge))
-        .transpose()?;
-    claude::process::launch_open(
-        &program,
-        dir,
-        bridge,
-        request.model,
-        request.context,
-        request.input,
-    )
 }
 
 // npm installed this tree group-writable. Copy only ordinary entries,

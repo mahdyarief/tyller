@@ -157,29 +157,37 @@ function nestedTernaries() {
   return counts;
 }
 
-const BOT = "src-tauri/src/modules/workspace_state/coordinator_bot/";
-// The shared Coordinator flow and the start of a worker. An engine's own files
-// and the registry may name it. Everything else asks its entry.
+const MODULES = "src-tauri/src/modules/";
+const BOT = `${MODULES}workspace_state/coordinator_bot/`;
+const WORKERS = `${MODULES}agent_adapters/workers.rs`;
+const USAGE = `${MODULES}agent_usage/`;
+// The shared Coordinator flow, the start of a worker and the Usage panel. The
+// registries and an engine's own files may name it. The rest asks its entry.
 const SHARED_FLOW = new RegExp(
-  `^(${BOT}|src-tauri/src/modules/workspace_state/(worker_host/|worker_tabs\\.rs))`,
+  `^(${BOT}|${USAGE}|${MODULES}agent_adapters/|${MODULES}workspace_state/(worker_host/|worker_tabs\\.rs))`,
 );
 
-/** Names come from the registry, so a new engine is covered without an edit here. */
+/** Names come from the registries, so a new engine is covered without an edit here. */
 function brandPattern(files) {
-  const registry = files[`${BOT}registry/mod.rs`] ?? "";
-  const engines = [...registry.matchAll(/pub const (\w+): Self = Self::new\("(\w+)"\)/g)];
-  if (!engines.length) return null;
-  const names = engines.map(([, name]) => name).join("|");
-  const ids = [...engines.map(([, , id]) => id), "agy", "freebuff"].join("|");
-  return new RegExp(`\\bChatEngine::(?:${names})\\b|(["'])(?:${ids})\\1`, "g");
+  const all = (path, pattern) => [...(files[path] ?? "").matchAll(pattern)];
+  const engines = all(`${BOT}registry/mod.rs`, /pub const (\w+): Self = Self::new\("(\w+)"\)/g);
+  const ids = new Set([
+    ...engines.map(([, , id]) => id),
+    ...all(WORKERS, /^ {8}(?:id|program): "([\w-]+)"/gm).map(([, id]) => id),
+    ...all(`${USAGE}agents.rs`, /^ {8}provider: "([\w-]+)"/gm).map(([, id]) => id),
+  ]);
+  if (!ids.size) return null;
+  const names = engines.map(([, name]) => `\\bChatEngine::${name}\\b`);
+  return new RegExp([...names, `(["'])(?:${[...ids].join("|")})\\1`].join("|"), "g");
 }
 
 function measureBrands(files) {
   const pattern = brandPattern(files);
-  // The last three hold only tests.
+  // The last three below BOT hold only tests.
   const own = new RegExp(
-    `^${BOT}(registry/|codex|claude/|acp/(?!mod|selection|activity|client|effort)|` +
-      "launch/extra/provider|launch/live|launch/fallback|runner/integration)",
+    `^(${BOT}(registry/|codex|claude/|acp/(?!mod|selection|activity|client|effort)|` +
+      "launch/sandbox|launch/extra/provider|launch/live|launch/fallback|runner/integration)|" +
+      `${WORKERS}|${USAGE}(agents[./]|quota/(claude|codex|agy|commandcode)\\.rs))`,
   );
   const counts = {};
   if (!pattern) return counts;
