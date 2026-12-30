@@ -188,3 +188,80 @@ fn cancelled_or_offline_ticket_cannot_create_a_success() {
         }
     }
 }
+
+#[test]
+fn manual_close_keeps_refresh_for_cleanup_but_never_arms_another_wait() {
+    use crate::modules::workspace_state::worker_host::Workers;
+    let (_dir, c, w, h) = setup(false);
+    let app = armed(&c, w, h.clone());
+    let scope = batch(&c).scope;
+    let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap();
+    let workers = Mutex::new(Workers::default());
+    let ask = PullAsk {
+        task: 1,
+        link: "#12".into(),
+    };
+    pr::refresh(&app, c.clone(), ask.clone()).unwrap();
+    let mut list = task_list::peek(&path).unwrap();
+    let change = task_list::Change {
+        status: Some(task_list::Status::Done),
+        ..Default::default()
+    };
+    task_list::person_update(&mut list, 1, 1, change, 5000).unwrap();
+    assert!(list.tasks[0].closed_by_person());
+    let closed = task_list::encode_list(&list).unwrap();
+    std::fs::write(&path, &closed).unwrap();
+    let (revision, links) = Workers::pull_task(&workers, &scope, 1).unwrap();
+    assert_eq!(revision, 2);
+    app.revision.store(revision as usize, SeqCst);
+    *app.links.lock().unwrap() = links;
+    {
+        let mut w = app.slot.lock().unwrap();
+        w.collect_waits(&*h, 6).unwrap();
+        let status = w.wake.waits.status().remove(0);
+        assert_eq!(status.state, WaitState::Cancelled);
+        let mut next = status.ask;
+        next.request = "new".into();
+        next.revision = revision;
+        let origin = waits::Origin {
+            via_mcp: false,
+            repository: Some("same".into()),
+        };
+        assert_eq!(
+            w.edit_wait(
+                &*h,
+                &c,
+                ChatAction::WaitTask(next),
+                7,
+                origin,
+                |_, _| panic!("closed task")
+            ),
+            Err(STALE.into())
+        );
+        assert!(w
+            .wake
+            .holds()
+            .iter()
+            .any(|hold| hold.kind == closing::HoldKind::Pull(12)));
+    }
+    app.source.states.lock().unwrap().insert(12, State::Merged);
+    let device = Principal::Device("phone".into(), 1).context(&app.slot.lock().unwrap());
+    h.revoked.store(true, SeqCst);
+    assert!(pr::refresh(&app, device, ask.clone()).is_err());
+    h.revoked.store(false, SeqCst);
+    app.links.lock().unwrap().retain(|link| link != "#12");
+    assert!(pr::refresh(&app, c.clone(), ask.clone()).is_err());
+    assert_eq!(app.source.reads.load(SeqCst), 1);
+    *app.links.lock().unwrap() = Workers::pull_task(&workers, &scope, 1).unwrap().1;
+    pr::refresh(&app, c.clone(), ask).unwrap();
+    assert_eq!(app.source.reads.load(SeqCst), 2);
+    drop(app);
+    let w = open(&c);
+    assert_eq!(w.wake.pulls.status()[0].state, State::Merged);
+    assert!(w.queue.is_empty());
+    let slot = Arc::new(Mutex::new(Some(w)));
+    chat_state::note(&slot, c.activation);
+    assert!(!chat_state::pull_open(&c.space.id, 1));
+    assert_eq!(std::fs::read(&path).unwrap(), closed);
+    assert_eq!(h.starts.load(SeqCst), 0);
+}

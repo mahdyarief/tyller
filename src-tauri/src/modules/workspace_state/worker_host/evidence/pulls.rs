@@ -191,6 +191,8 @@ impl Gate {
 }
 
 impl Workers {
+    /// An owner can refresh a linked PR after manual close for cleanup.
+    /// The wait scheduler separately requires an open task at that revision.
     /// A scheduled read may precede opening the board after restart. Never
     /// load disk state over live changes, or read another root with this ID.
     pub(in super::super::super) fn pull_task(
@@ -201,7 +203,6 @@ impl Workers {
         let path = task_list::tasklist_path(&scope.workspace, &scope.space, &scope.root)?;
         let find = |list: &task_list::TaskList| {
             list.task(id)
-                .filter(|t| !t.status.is_closed())
                 .map(|t| (t.revision, t.links.clone()))
                 .ok_or_else(|| STALE.to_owned())
         };
