@@ -125,7 +125,7 @@ fn stale_identity_revision_expiry_and_tool() {
     assert!(state
         .validate(&id, &key, &revision(), Some(ReadTool::TaskList))
         .is_err());
-    state.0.get_mut("s").unwrap().grant.expires = Instant::now();
+    state.0.get_mut(&key).unwrap().grant.expires = Instant::now();
     assert!(state.validate(&id, &key, &revision(), None).is_err());
     assert!(state
         .issue(
@@ -402,4 +402,23 @@ fn request_tracking_offers_a_private_read() {
         serde_json::json!({"operation":"agent_spawn","requestId":"id"})
     )
     .is_err());
+}
+
+#[test]
+fn parallel_turn_proofs_keep_their_scope_and_revoke_independently() {
+    let entries = Arc::new(Mutex::new(Entries::default()));
+    let left = connect(entries.clone(), grant(), 1);
+    let mut other = grant();
+    other.key.turn = "independent".into();
+    let right = connect(entries.clone(), other, 2);
+    assert_eq!(owner(&left).unwrap(), owner(&right).unwrap());
+    assert!(entries
+        .lock()
+        .unwrap()
+        .validate(&left, &right.key, &revision(), None)
+        .is_err());
+    entries.lock().unwrap().revoke(&left.key);
+    assert!(owner(&left).is_err());
+    drop(left);
+    assert!(owner(&right).is_ok());
 }

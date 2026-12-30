@@ -33,7 +33,8 @@ pub(in super::super::super::super) fn dispatch(
         .ok_or(STALE)?;
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     let w = guard.as_mut().ok_or(STALE)?;
-    if w.blocked
+    if !w.focus(&key.turn)
+        || w.blocked
         || w.space != key.space
         || w.change.activation_epoch != key.activation
         || !w

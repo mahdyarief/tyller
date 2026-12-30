@@ -562,7 +562,7 @@ fn grouped_dispatch_serializes_competing_rows_and_duplicate_clicks_in_full_and_l
         questions(&c, &mut task_list::TaskList::new(), &[args]);
         let mut writer = open(&c);
         // Hold the queue as if a previous turn were still running. No external engine.
-        writer.scheduled = true;
+        writer.scheduled = 1;
         *f.slot.lock().unwrap() = Some(writer);
         let send = |remote, id: &str, text: &str| {
             let action = serde_json::from_value(json!({

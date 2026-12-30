@@ -49,6 +49,7 @@ text=req['params']['input'][0]['text']
 assert text in ('hold','finish','crash') or text.startswith('Your reply stopped.') or '\nComment: finish\n' in text
 send(id=3,result=dict(turn=dict(id='turn')))
 send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn',itemId='a',delta='visible'))
+send(method='thread/tokenUsage/updated',params=dict(threadId='thread',turnId='turn',tokenUsage=dict(total=dict(outputTokens=7 if text=='hold' else 13))))
 if text=='crash':
     os.kill(os.getpid(),9)
 if text=='hold':

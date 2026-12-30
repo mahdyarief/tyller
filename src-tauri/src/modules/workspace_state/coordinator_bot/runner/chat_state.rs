@@ -142,7 +142,7 @@ pub(super) fn note(slot: &Slot, now: u64) -> bool {
         return false;
     };
     let activity = w.activity();
-    let turn = w.active.as_ref().map(|active| active.key.turn.clone());
+    let turn = w.turns().into_iter().map(|k| k.turn).min();
     let activation = w.change.activation_epoch;
     // Taken while the writer is held, so an older state never lands last.
     let Ok(mut seen) = SEEN.lock() else {

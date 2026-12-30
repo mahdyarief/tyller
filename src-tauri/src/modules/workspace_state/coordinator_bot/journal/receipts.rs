@@ -151,18 +151,18 @@ pub(in super::super) fn dispatch(
     let start = {
         let mut writer = handle.lock()?;
         if writer.read_only
-            || writer.index.active.as_ref() != Some(&key.turn)
+            || !writer.index.routes.running(&key.turn)
             || writer.index.generation != key.generation
         {
             return Err("stale_context".into());
         }
         if let Some(call) = writer.index.tool_calls.get(&id).cloned() {
+            let start = status::read_claim(&writer, call.start, key)?;
             let same = call.digest == digest;
             let Some(seq) = call.end else {
                 if !same {
                     return Err("request_conflict".into());
                 }
-                let start = status::read(&writer, call.start)?;
                 drop(writer);
                 return status::proof(workspace, key, &start)?.ok_or_else(|| UNKNOWN.into());
             };
@@ -189,7 +189,7 @@ pub(in super::super) fn dispatch(
             }
             writer = handle.lock()?;
             // The turn ended, or another call took this second try first.
-            if writer.index.active.as_ref() != Some(&key.turn)
+            if !writer.index.routes.running(&key.turn)
                 || writer.index.generation != key.generation
                 || writer.index.tool_calls.get(&id).and_then(|c| c.end) != Some(seq)
             {

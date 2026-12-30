@@ -60,6 +60,9 @@ pub trait Journal: Send {
     ) -> Result<ChatReply, String> {
         self.search(query, before)
     }
+    fn interruptions(&self) -> Result<Vec<restart::Break>, String> {
+        Ok(self.interruption()?.into_iter().collect())
+    }
     fn interruption(&self) -> Result<Option<restart::Break>, String> {
         Ok(None)
     }
@@ -140,6 +143,7 @@ pub(super) mod history;
 pub(super) mod media;
 #[cfg(unix)]
 pub(super) mod mindmap;
+mod page;
 pub(super) mod receipts;
 mod replay;
 pub(super) mod restart;
@@ -240,7 +244,7 @@ struct Index {
     #[serde(skip)]
     closed: HashMap<u32, (u64, u64)>,
     #[serde(skip)]
-    mapped_turn: Option<String>,
+    mapped_turn: std::collections::HashSet<String>,
     active: Option<String>,
     latest: Option<TurnState>,
     #[serde(skip)]
@@ -287,6 +291,9 @@ impl Journal for Handle {
         self.lock()?.search(query, before, Some(chat))
     }
     fn interruption(&self) -> Result<Option<restart::Break>, String> {
+        Ok(self.lock()?.index.restart.interrupted.last().cloned())
+    }
+    fn interruptions(&self) -> Result<Vec<restart::Break>, String> {
         Ok(self.lock()?.index.restart.interrupted.clone())
     }
     fn saved(&self, turn: &str) -> Result<Option<restart::Saved>, String> {

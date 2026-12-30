@@ -3,6 +3,7 @@
 //! wake cursor or message needs rewriting at the handoff boundary.
 use super::*;
 
+pub const CAPACITY: usize = 2;
 pub const BASE: &str = "base";
 const MARK: &str = "chat/";
 const MAX_CHATS: usize = 128;
@@ -13,6 +14,8 @@ struct Room {
     target: Option<(String, u64)>,
     floor: u64,
     latest: Option<TurnState>,
+    delivered: u64,
+    notice: Option<(String, u64, Option<u64>)>,
 }
 
 #[derive(Clone)]
@@ -20,6 +23,7 @@ pub struct Routes {
     revision: u64,
     home: String,
     latest_turn: Option<String>,
+    pub live: Vec<(String, TurnState)>,
     rooms: Vec<(String, Room)>,
     tasks: BTreeMap<u32, String>,
     // Only turns in flight at an archive boundary change destination.
@@ -32,6 +36,7 @@ impl Default for Routes {
             revision: 0,
             home: BASE.into(),
             latest_turn: None,
+            live: Vec::new(),
             rooms: vec![(BASE.into(), Room::default())],
             tasks: BTreeMap::new(),
             moved: HashMap::new(),
@@ -50,7 +55,7 @@ fn valid(id: &str) -> bool {
 }
 
 impl Routes {
-    fn number(&self, id: &str) -> Option<u8> {
+    pub(super) fn number(&self, id: &str) -> Option<u8> {
         self.rooms
             .iter()
             .position(|(s, _)| s == id)
@@ -73,6 +78,25 @@ impl Routes {
 
     pub fn active(&self, id: &str) -> bool {
         self.room(id).is_some_and(|r| r.target.is_none())
+    }
+
+    pub fn running(&self, turn: &str) -> bool {
+        self.live.iter().any(|(t, _)| t == turn)
+    }
+    pub(super) fn admits(&self, turn: &str) -> bool {
+        self.running(turn)
+            || (self.live.len() < CAPACITY
+                && !self
+                    .live
+                    .iter()
+                    .any(|(t, _)| self.turn(t) == self.turn(turn)))
+    }
+    pub fn delivered(&self, id: &str, legacy: u64) -> u64 {
+        if self.many() {
+            self.room(id).map_or(0, |r| r.delivered.max(r.floor))
+        } else {
+            legacy
+        }
     }
 
     pub fn latest(&self) -> &str {
@@ -251,8 +275,18 @@ impl Routes {
         else {
             return;
         };
+        if matches!(r.item, ChatItem::EffectStarted { .. }) && r.source != "tool" {
+            let chat = self.turn(turn).to_owned();
+            if let Some((_, room)) = self.rooms.iter_mut().find(|(id, _)| id == &chat) {
+                room.delivered = r.seq;
+            }
+        }
         if let ChatItem::Turn { state, .. } = r.item {
             self.latest_turn = Some(turn.to_owned());
+            self.live.retain(|(t, _)| t != turn);
+            if matches!(state, TurnState::Running | TurnState::AwaitingApproval) {
+                self.live.push((turn.to_owned(), state));
+            }
             let chat = self
                 .moved
                 .get(turn)
@@ -282,6 +316,12 @@ impl Routes {
         }
     }
 
+    pub fn notices(&self) -> impl Iterator<Item = (&str, u64, Option<u64>)> {
+        self.rooms.iter().filter_map(|(_, room)| {
+            let (turn, seq, input) = room.notice.as_ref()?;
+            Some((self.turn(turn), *seq, *input))
+        })
+    }
     pub fn list(
         &self,
         chat: &str,
@@ -291,17 +331,35 @@ impl Routes {
         self.room(chat).ok_or(STALE)?;
         let mut items = vec![];
         for (id, room) in &self.rooms {
-            let queued = queue.iter().filter(|t| self.turn(t) == id).count() as u32;
-            let state = if active.is_some_and(|turn| self.turn(turn) == id) {
-                match room.latest {
-                    Some(TurnState::AwaitingApproval) => Some(TurnState::AwaitingApproval),
-                    _ => Some(TurnState::Running),
-                }
-            } else if queued > 0 {
-                Some(TurnState::Queued)
-            } else {
-                room.latest
-            };
+            let pending: Vec<_> = queue
+                .iter()
+                .filter(|t| self.turn(t) == id)
+                .cloned()
+                .collect();
+            let queued = pending.len() as u32;
+            let running: Vec<_> = self
+                .live
+                .iter()
+                .rev()
+                .filter(|(t, _)| self.turn(t) == id)
+                .map(|(t, _)| t.clone())
+                .collect();
+            let state =
+                if !running.is_empty() {
+                    if self.live.iter().any(|(t, state)| {
+                        running.contains(t) && *state == TurnState::AwaitingApproval
+                    }) {
+                        Some(TurnState::AwaitingApproval)
+                    } else {
+                        Some(TurnState::Running)
+                    }
+                } else if active.is_some_and(|turn| self.turn(turn) == id) {
+                    Some(TurnState::Running)
+                } else if queued > 0 {
+                    Some(TurnState::Queued)
+                } else {
+                    room.latest
+                };
             items.push(SpaceChat {
                 id: id.clone(),
                 archived: room.target.is_some(),
@@ -309,6 +367,8 @@ impl Routes {
                     .target
                     .as_ref()
                     .map(|_| self.at(id, u64::MAX).to_owned()),
+                running,
+                pending,
                 queued,
                 state,
             });
@@ -323,6 +383,8 @@ impl Routes {
             })
             .collect();
         Ok(SpaceChats {
+            notices: vec![],
+            stop_generation: None,
             current: chat.into(),
             home: self.home.clone(),
             revision: self.revision,
@@ -338,13 +400,12 @@ impl Index {
     // can move. Turnless task notices still use the sequence-aware task lookup.
     pub(super) fn route(&mut self, r: &ChatRecord, pos: &mut Position) {
         let cut = self.restart.interrupted.iter().map(|b| &b.turn);
-        let pending = self
-            .active
-            .iter()
-            .chain(self.queued.iter())
-            .chain(cut)
-            .cloned();
-        Arc::make_mut(&mut self.routes).track(r, pending);
+        let mut pending = vec![];
+        if r.source.starts_with("chat/move/") {
+            pending.extend(self.routes.live.iter().map(|(t, _)| t.clone()));
+            pending.extend(self.queued.iter().chain(cut).cloned());
+        }
+        Arc::make_mut(&mut self.routes).track(r, pending.into_iter());
         if r.source.starts_with("chat/move/") {
             for (turn, seqs) in &self.pending_rows {
                 let room = self.routes.number(self.routes.turn(turn));
@@ -355,22 +416,45 @@ impl Index {
                 }
             }
         }
-        if matches!(
-            r.item,
-            ChatItem::EngineChanged { .. }
-                | ChatItem::Turn {
-                    state: TurnState::Running,
-                    ..
-                }
-        ) {
-            if let Some(cut) = &self.restart.interrupted {
-                if r.turn.as_ref() != Some(&cut.turn) {
+        if matches!(r.item, ChatItem::EngineChanged { .. })
+            || matches!(&r.item,ChatItem::Turn{state:TurnState::Running, reason,..} if reason.as_deref()!=Some("continuing"))
+        {
+            for cut in &self.restart.interrupted {
+                if r.turn.as_ref().is_none_or(|t| {
+                    t != &cut.turn && self.routes.turn(t) == self.routes.turn(&cut.turn)
+                }) {
                     self.pending_rows.remove(&cut.turn);
                 }
             }
         }
         let Some(turn) = &r.turn else { return };
         pos.room = self.routes.number(self.routes.turn(turn));
+        if let ChatItem::Turn { state, .. } = r.item {
+            // One row per origin, even when two in-flight replies move together.
+            if let Some((_, room)) = Arc::make_mut(&mut self.routes)
+                .rooms
+                .iter_mut()
+                .find(|(id, _)| id == origin(turn))
+            {
+                if matches!(
+                    state,
+                    TurnState::Completed
+                        | TurnState::Failed
+                        | TurnState::Uncertain
+                        | TurnState::AwaitingApproval
+                ) {
+                    room.notice = Some((
+                        turn.clone(),
+                        r.seq,
+                        self.pending_rows
+                            .get(turn)
+                            .and_then(|rows| rows.first().copied()),
+                    ));
+                } else if room.notice.as_ref().is_some_and(|(old, _, _)| old == turn) {
+                    room.notice = None;
+                }
+            }
+        }
         if matches!(
             r.item,
             ChatItem::Turn {
@@ -387,81 +471,5 @@ impl Index {
         } else if let Some(rows) = self.pending_rows.get_mut(turn) {
             rows.push(r.seq);
         }
-    }
-}
-
-impl Writer {
-    pub(super) fn page_in(
-        &self,
-        before: Option<u64>,
-        chat: Option<&str>,
-    ) -> Result<ChatPage, String> {
-        let room = chat.and_then(|id| self.index.routes.number(id));
-        let mut records = Vec::new();
-        let mut next_before = None;
-        let mut bytes = 64;
-        for (_, pos) in self
-            .index
-            .positions
-            .range(..before.unwrap_or(u64::MAX))
-            .rev()
-        {
-            if room
-                .zip(pos.room)
-                .is_some_and(|(expected, entry)| expected != entry)
-            {
-                continue;
-            }
-            if records.len() == PAGE_RECORDS || bytes + pos.len > PAGE_BYTES {
-                next_before = records.last().map(|r: &ChatRecord| r.seq);
-                break;
-            }
-            let mut record = self.disk.read(*pos).map_err(|_| ERROR)?;
-            if chat.is_some_and(|id| self.index.routes.destination(&record) != id) {
-                continue;
-            }
-            if record.source.starts_with("chat/clear/") {
-                record.item = ChatItem::NewConversation;
-            }
-            restart::show_tracking(&mut record);
-            if let ChatItem::Turn {
-                state: TurnState::Queued,
-                reason,
-                ..
-            } = &mut record.item
-            {
-                *reason = None;
-            }
-            if record.source == "tool" {
-                if let ChatItem::EffectStarted { operation }
-                | ChatItem::EffectEnded { operation, .. } = &mut record.item
-                {
-                    if let Some(n) = operation.find(' ') {
-                        operation.truncate(n);
-                    }
-                }
-            }
-            if matches!(record.item, ChatItem::Choice { .. }) {
-                continue;
-            }
-            if let (
-                Some(turn),
-                ChatItem::Assistant {
-                    batch: Some(batch), ..
-                },
-            ) = (&record.turn, &record.item)
-            {
-                if self.index.latest_answer.get(turn) != Some(batch) {
-                    continue;
-                }
-            }
-            bytes += pos.len;
-            records.push(record);
-        }
-        records.reverse();
-        Ok(ChatPage {
-            records,
-            next_before,
-        })
     }
 }

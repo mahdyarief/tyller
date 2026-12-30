@@ -162,13 +162,13 @@ fn create(workspace: &Path, key: &TurnKey, map: Map) -> Result<(String, ChatChan
     let handle = connect(workspace, &key.space)?;
     let mut writer = handle.lock()?;
     if writer.read_only
-        || writer.index.active.as_ref() != Some(&key.turn)
+        || !writer.index.routes.running(&key.turn)
         || writer.index.states.get(&key.turn) != Some(&TurnState::Running)
         || writer.index.generation != key.generation
     {
         return Err(STALE.into());
     }
-    if writer.index.mapped_turn.as_ref() == Some(&key.turn) {
+    if writer.index.mapped_turn.contains(&key.turn) {
         return Err("mindmap_duplicate".into());
     }
     let file = save(&key.space.root, &map)?;

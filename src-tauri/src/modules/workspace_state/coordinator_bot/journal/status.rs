@@ -9,6 +9,15 @@ pub(super) fn read(w: &Writer, seq: u64) -> Result<ChatRecord, String> {
         .map_err(|_| ERROR.into())
 }
 
+pub(super) fn read_claim(w: &Writer, seq: u64, key: &TurnKey) -> Result<ChatRecord, String> {
+    let start = read(w, seq)?;
+    let turn = start.turn.as_deref().ok_or(ERROR)?;
+    if w.index.routes.turn(turn) != w.index.routes.turn(&key.turn) {
+        return Err("request_conflict".into());
+    }
+    Ok(start)
+}
+
 pub(super) fn claim(start: &ChatRecord) -> Result<String, String> {
     fingerprint((&start.request, &start.turn, start.seq))
 }
@@ -140,7 +149,7 @@ pub(in super::super) fn lookup(
         let w = handle.lock()?;
         if w.read_only
             || w.space != key.space
-            || w.index.active.as_ref() != Some(&key.turn)
+            || !w.index.routes.running(&key.turn)
             || w.index.generation != key.generation
         {
             return Err("stale_context".into());
@@ -155,7 +164,7 @@ pub(in super::super) fn lookup(
         };
         (
             call.clone(),
-            read(&w, call.start)?,
+            read_claim(&w, call.start, key)?,
             call.end.map(|seq| read(&w, seq)).transpose()?,
         )
     };

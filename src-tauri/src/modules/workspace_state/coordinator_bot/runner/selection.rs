@@ -227,7 +227,7 @@ impl Writer {
                 &snapshot.page,
                 &work,
                 floor,
-                self.selection.delivered,
+                routes.delivered(&chat, self.selection.delivered),
             )
         };
         let full = make(&notes);

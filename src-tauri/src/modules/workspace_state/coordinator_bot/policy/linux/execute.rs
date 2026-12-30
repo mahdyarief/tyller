@@ -64,9 +64,7 @@ fn record(
 ) -> Result<(), String> {
     let mut j = journal::open(&scope.workspace, &scope.space)?;
     let snapshot = j.snapshot(scope.activation)?;
-    if snapshot.change.generation != scope.generation
-        || snapshot.active_turn.as_ref() != Some(&key.turn)
-    {
+    if snapshot.change.generation != scope.generation || !j.routes()?.running(&key.turn) {
         return Err(DENY.into());
     }
     j.append(

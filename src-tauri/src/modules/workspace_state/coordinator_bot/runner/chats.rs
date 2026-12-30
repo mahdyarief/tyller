@@ -54,6 +54,7 @@ impl Writer {
         action: ChatAction,
     ) -> Result<(ChatReply, bool), String> {
         let routes = self.journal.routes()?;
+        let bell = id.as_deref() == Some("latest");
         let task = task_of(&action);
         let chat = match (id, task) {
             (Some(id), None) if id == "latest" && matches!(action, ChatAction::Snapshot {}) => {
@@ -100,8 +101,38 @@ impl Writer {
             }
             _ => (),
         }
+        if matches!(
+            action,
+            ChatAction::Snapshot {}
+                | ChatAction::Updates { .. }
+                | ChatAction::MemorySave { .. }
+                | ChatAction::MemoryUndo { .. }
+        ) {
+            if let Some((turn, _)) = routes
+                .live
+                .iter()
+                .rev()
+                .find(|(t, _)| routes.turn(t) == chat)
+            {
+                self.focus(turn);
+            }
+        }
         drop(routes);
-        self.in_room(chat, host, c, action)
+        let mut result = self.in_room(chat, host, c, action)?;
+        if bell {
+            if let ChatReply::Snapshot { snapshot, .. } = &mut result.0 {
+                let chats = snapshot.chats.as_mut().ok_or(STALE)?;
+                for (room, seq, input) in self.journal.routes()?.notices() {
+                    let mut records = Vec::new();
+                    if let Some(seq) = input {
+                        records.extend(self.journal.read(seq)?);
+                    }
+                    records.push(self.journal.read(seq)?.ok_or(STALE)?);
+                    chats.notices.push((room.to_owned(), records));
+                }
+            }
+        }
+        Ok(result)
     }
 
     pub(super) fn route_notice(&mut self, source: String, summary: String) -> Result<(), String> {
@@ -175,23 +206,27 @@ impl Writer {
         let routes = self.journal.routes()?;
         let id = self.address();
         let queued: Vec<_> = self.queue.iter().map(|j| j.key.turn.clone()).collect();
-        let chats = routes.list(id, snapshot.active_turn.as_deref(), &queued)?;
+        let mut chats = routes.list(id, snapshot.active_turn.as_deref(), &queued)?;
         if routes.many() {
             snapshot.page = self.journal.page_in(None, id)?;
-            if !snapshot
-                .active_turn
-                .as_ref()
-                .is_some_and(|turn| routes.turn(turn) == id)
-            {
-                snapshot.active_turn = None;
+            let room = chats.items.iter().find(|i| i.id == id).ok_or(STALE)?;
+            snapshot.active_turn = room.running.first().cloned();
+            snapshot.state = room.state;
+            if snapshot.active_turn.is_none() {
+                if let Some(access) = access {
+                    let selection = &self.selection;
+                    access.active.model_id = selection
+                        .remembered
+                        .get(&selection.engine)
+                        .cloned()
+                        .flatten();
+                    access.active.effort = selection.next_effort.clone();
+                    access.pending = selection.pending.clone();
+                }
+                snapshot.change.turn = None;
                 snapshot.change.activity = None;
                 snapshot.change.activity_at = None;
                 snapshot.change.context = None;
-                snapshot.state = chats
-                    .items
-                    .iter()
-                    .find(|i| i.id == id)
-                    .and_then(|i| i.state);
             }
             if !routes.active(id) {
                 snapshot.read_only = true;
@@ -203,6 +238,10 @@ impl Writer {
                     a.rights.stop = false;
                 }
             }
+        }
+        if snapshot.can_stop && !snapshot.read_only && access.as_ref().is_none_or(|a| a.rights.stop)
+        {
+            chats.stop_generation = Some(snapshot.change.generation);
         }
         snapshot.chats = Some(chats);
         Ok(())
@@ -228,24 +267,6 @@ impl Writer {
             return Ok(format!("{random:032x}"));
         }
         Ok(format!("{id}.{random:032x}"))
-    }
-
-    // Preserve FIFO within a conversation while giving an independent backlog
-    // a turn at the Space's single execution slot. Continue always goes first.
-    pub(super) fn next_job(&mut self) -> Result<Option<Job>, String> {
-        let Some(first) = self.queue.front() else {
-            return Ok(None);
-        };
-        if first.continuing || self.queue.len() == 1 {
-            return Ok(self.queue.pop_front());
-        }
-        let routes = self.journal.routes()?;
-        let next = self
-            .queue
-            .iter()
-            .position(|job| routes.turn(&job.key.turn) != self.context_chat)
-            .unwrap_or(0);
-        Ok(self.queue.remove(next))
     }
 
     pub(super) fn task_notice(&mut self, task: u32, summary: String) -> Result<(), String> {

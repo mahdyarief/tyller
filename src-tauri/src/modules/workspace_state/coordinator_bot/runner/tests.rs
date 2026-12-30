@@ -344,7 +344,7 @@ pub(super) fn wait_for(condition: &str, check: impl Fn() -> bool) {
 #[track_caller]
 pub(super) fn idle(slot: &Slot) {
     wait_for("runner to drain", || {
-        !slot.lock().unwrap().as_ref().unwrap().scheduled
+        slot.lock().unwrap().as_ref().unwrap().scheduled == 0
     })
 }
 fn switch() -> ChatAction {
@@ -368,7 +368,7 @@ fn reads_do_not_schedule_or_require_executable() {
     )
     .unwrap();
     assert!(h.data.lock().unwrap().calls.is_empty());
-    assert!(!s.lock().unwrap().as_ref().unwrap().scheduled);
+    assert!(s.lock().unwrap().as_ref().unwrap().scheduled == 0);
 }
 #[test]
 fn retries_and_authoritative_final_text() {

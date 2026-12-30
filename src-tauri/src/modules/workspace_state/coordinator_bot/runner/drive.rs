@@ -21,9 +21,14 @@ fn with_writer<T>(
 }
 
 fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
-    if !w.blocked && !w.draining && !w.awaiting_continue() {
+    if !w.blocked && !w.draining {
         if let Some(mut job) = w.next_job()? {
-            if !job.authorized(host) || w.prepare(host, &mut job).is_err() {
+            w.park();
+            if !job.authorized(host)
+                || w.prepare(host, &mut job).is_err()
+                || host.begin(&job).is_err()
+            {
+                w.retire();
                 if !job.continuing {
                     w.state(
                         &job.key.turn,
@@ -36,6 +41,10 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 if job.restored {
                     w.resume_follow(&job);
                 }
+                w.active = Some(Active {
+                    key: job.key.clone(),
+                    stopped: false,
+                });
                 w.state(
                     turn,
                     TurnState::Running,
@@ -48,24 +57,20 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                     },
                     Durability::Sync,
                 )?;
-                host.begin(&job)?;
                 w.selection.clear();
                 w.change.context = None;
                 w.change.activity = None;
                 w.change.activity_at = Some(activity_time());
-                w.active = Some(Active {
-                    key: job.key.clone(),
-                    stopped: false,
-                });
             }
             return Ok(Some(job));
         }
     }
-    w.scheduled = false;
+    w.release();
     Ok(None)
 }
 
 pub(super) fn live(w: &mut Writer, job: &Job, host: &dyn Host) -> Result<bool, String> {
+    w.focus(&job.key.turn);
     let active = w.active.as_ref().ok_or(STALE)?;
     if active.key != job.key || w.change.generation != job.key.generation {
         return Err(STALE.into());
@@ -86,7 +91,8 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             let Some(job) = take(w, &*host)? else {
                 return Ok(None);
             };
-            Ok(Some((job, w.refresh()?, w.active.is_some())))
+            let started = w.active.as_ref().is_some_and(|a| a.key == job.key);
+            Ok(Some((job, w.refresh()?, started)))
         });
         let (job, change, active) = match next {
             Ok(Some(next)) => next,
@@ -162,6 +168,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             outcome = Outcome::Uncertain
         }
         let result = with_writer(&slot, |w| {
+            w.focus(&job.key.turn);
             if w.active.as_ref().map(|a| &a.key) != Some(&job.key) {
                 return Err(STALE.into());
             }
@@ -251,7 +258,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             if reset {
                 w.selection.revision = w.journal.choices()?.revision;
             }
-            w.active = None;
+            w.retire();
             w.settle_comments(&*host);
             if resume {
                 let _ = w.continue_reply(&*host, None);
@@ -260,6 +267,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             if state == TurnState::Completed
                 && job.images.is_empty()
                 && job.review.is_none()
+                && w.active.is_none()
                 && w.queue.is_empty()
                 && !w.memory.changed
                 && job.include_memory
@@ -275,9 +283,8 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
         }
     }
     let _ = with_writer(&slot, |w| {
-        let _ = w.stop(&*host);
-        w.active = None;
-        w.scheduled = false;
+        let _ = w.stop_all(&*host);
+        w.release();
         w.blocked = true;
         Ok(())
     });
@@ -338,7 +345,12 @@ fn pump(
             Ok(Some(Event::Started { thread, turn }))
                 if !started && !thread.is_empty() && !turn.is_empty() =>
             {
-                with_writer(slot, |w| w.memory.delivered(&job.context))?;
+                with_writer(slot, |w| {
+                    if !live(w, job, host)? {
+                        return Err(STALE.into());
+                    }
+                    w.memory.delivered(&job.context)
+                })?;
                 output.thread = Some(thread);
                 phase = Some("working");
                 started = true

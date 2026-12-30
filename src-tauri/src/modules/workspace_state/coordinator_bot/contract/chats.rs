@@ -4,6 +4,13 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SpaceChats {
+    /// Internal bell projection. Never return other conversations in a snapshot.
+    #[serde(skip)]
+    #[specta(skip)]
+    pub(crate) notices: Vec<(String, Vec<ChatRecord>)>,
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_generation: Option<u64>,
     pub current: String,
     pub home: String,
     pub revision: u64,
@@ -19,6 +26,12 @@ pub struct SpaceChat {
     pub id: String,
     pub archived: bool,
     pub target: Option<String>,
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub running: Vec<String>,
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<String>,
     pub queued: u32,
     pub state: Option<TurnState>,
 }

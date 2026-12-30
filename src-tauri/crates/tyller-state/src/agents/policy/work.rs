@@ -63,7 +63,9 @@ pub struct WorkNotice {
     pub space_id: String,
     pub space_name: String,
     pub activation_epoch: u64,
-    /// `None` is the Coordinator chat of the Space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub chat_id: Option<String>,
     pub task: Option<u32>,
     pub revision: u64,
     pub title: String,
@@ -223,9 +225,8 @@ impl NotificationState {
         }
         let known = self.work_seen.contains_key(&space);
         let seen = self.work_seen.entry(space.clone()).or_default();
-        let chat = WorkNotice::key(&space, None);
         let before = seen.clone();
-        seen.retain(|id, _| (*id == chat) != (part == WorkPart::Chat));
+        seen.retain(|id, _| id.starts_with("chat:") != (part == WorkPart::Chat));
         let old_rows = self.work.clone();
         let mut old: BTreeMap<String, WorkNotice> = BTreeMap::new();
         self.work.retain(|row| {
@@ -314,9 +315,15 @@ impl NotificationState {
     }
 
     /// The person opened the chat or the tasks: what finished there is no news.
-    pub fn saw_work(&mut self, space: &str, part: WorkPart) -> bool {
+    pub fn saw_work(
+        &mut self,
+        space: &str,
+        part: WorkPart,
+        visible: impl Fn(&WorkNotice) -> bool,
+    ) -> bool {
         self.drop_work(|row| {
             row.in_part(space, part)
+                && visible(row)
                 && row.kind != NotificationKind::Attention
                 && (part == WorkPart::Chat || row.group == NotificationGroup::New)
         })
@@ -456,43 +463,7 @@ impl NotificationState {
     }
 }
 
-impl WorkNotice {
-    /// How the person hears about it when nobody looks at it.
-    pub fn effect(
-        &self,
-        focus: NotificationFocus,
-        settings: NotificationSettings,
-    ) -> NotificationEffect {
-        let delivery = if focus.focused && focus.visible {
-            NotificationDelivery::Bell
-        } else if focus.focused {
-            NotificationDelivery::Toast
-        } else {
-            NotificationDelivery::Native
-        };
-        NotificationEffect {
-            notification: AgentNotification {
-                target: NotificationTarget {
-                    source: AgentSource::Work,
-                    agent: self.provider.clone().unwrap_or_default(),
-                    kind: self.kind,
-                    tab_id: None,
-                    leaf_id: 0,
-                },
-                id: self.id.clone(),
-                at: self.at,
-                read: self.read,
-                group: self.group,
-                muted: false,
-                title: format!("{} · {}", self.label, self.space_name),
-                body: Some(self.title.clone()),
-            },
-            delivery,
-            sound: settings.sound && delivery != NotificationDelivery::Bell,
-        }
-    }
-}
-
+mod effect;
 #[cfg(test)]
 #[path = "../tests/work.rs"]
 mod tests;

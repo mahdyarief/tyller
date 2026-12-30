@@ -107,9 +107,9 @@ fn nothing_runs_without_rights_room_or_a_quiet_chat() {
     h.manage_revoked.store(true, SeqCst);
     assert!(w.tidy_due(&*h, now()).unwrap().is_none());
     h.manage_revoked.store(false, SeqCst);
-    w.scheduled = true;
+    w.scheduled = 1;
     assert!(w.tidy_due(&*h, now()).unwrap().is_none());
-    w.scheduled = false;
+    w.scheduled = 0;
     w.wake.daily = 0;
     assert!(w.tidy_due(&*h, now()).unwrap().is_none());
     w.wake.daily = 48;

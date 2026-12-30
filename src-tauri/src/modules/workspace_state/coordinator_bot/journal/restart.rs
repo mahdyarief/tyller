@@ -74,11 +74,11 @@ pub struct Break {
 
 #[derive(Default)]
 pub(super) struct History {
-    pub interrupted: Option<Break>,
-    pub stopping: bool,
-    claimed: bool,
+    pub interrupted: Vec<Break>,
+    pub stopping: std::collections::HashSet<String>,
+    claimed: std::collections::HashSet<String>,
     direct: HashMap<String, (String, String, bool)>,
-    last: Option<u64>,
+    last: HashMap<String, u64>,
     queued: HashMap<String, (u64, Option<String>, u64)>,
 }
 
@@ -104,27 +104,23 @@ impl History {
     ) -> bool {
         match (next, reason) {
             (TurnState::Running, Some("continuing")) => {
-                state == TurnState::Uncertain
-                    && self
-                        .interrupted
-                        .as_ref()
-                        .is_some_and(|cut| cut.turn == turn)
+                state == TurnState::Uncertain && self.interrupted.iter().any(|cut| cut.turn == turn)
             }
             (TurnState::Uncertain, Some("image_unavailable")) => {
                 state == TurnState::Uncertain
                     && self
                         .interrupted
-                        .as_ref()
-                        .is_some_and(|cut| cut.turn == turn && cut.automatic)
+                        .iter()
+                        .any(|cut| cut.turn == turn && cut.automatic)
             }
             (TurnState::Running, Some("stopping")) => state == TurnState::Running,
             _ => false,
         }
     }
-    pub(super) fn track(&mut self, r: &ChatRecord, choices: &Choices) {
+    pub(super) fn track(&mut self, r: &ChatRecord, choices: &Choices, routes: &chats::Routes) {
         use TurnState::*;
         if matches!(r.item, ChatItem::EngineChanged { .. }) {
-            self.interrupted = None;
+            self.interrupted.clear();
         }
         if let (Some(turn), ChatItem::Tool { name, summary, .. }, Some((phase, id))) = (
             &r.turn,
@@ -155,15 +151,24 @@ impl History {
                 );
             }
             Running => {
-                self.interrupted = None;
-                self.stopping = reason.as_deref() == Some("stopping");
-                if reason.as_deref() != Some("review_finished") {
-                    self.claimed = reason.as_deref() == Some("continuing");
+                self.interrupted.retain(|cut| {
+                    cut.turn != *turn
+                        && (reason.as_deref() == Some("continuing")
+                            || routes.turn(&cut.turn) != routes.turn(turn))
+                });
+                if reason.as_deref() == Some("stopping") {
+                    self.stopping.insert(turn.clone());
+                } else {
+                    self.stopping.remove(turn);
+                }
+                if reason.as_deref() == Some("continuing") {
+                    self.claimed.insert(turn.clone());
                 }
             }
             Uncertain => {
+                self.interrupted.retain(|cut| cut.turn != *turn);
                 if reason.as_deref() == Some("image_unavailable") {
-                    self.interrupted = Some(Break {
+                    self.interrupted.push(Break {
                         turn: turn.clone(),
                         automatic: false,
                     });
@@ -171,13 +176,13 @@ impl History {
                 }
                 let repeated = self
                     .last
-                    .replace(r.timestamp_ms)
+                    .insert(routes.turn(turn).into(), r.timestamp_ms)
                     .is_some_and(|t| r.timestamp_ms.saturating_sub(t) < 600_000);
-                self.interrupted = Some(Break {
+                self.interrupted.push(Break {
                     turn: turn.clone(),
                     automatic: !repeated
-                        && !self.claimed
-                        && !self.stopping
+                        && !self.claimed.contains(turn)
+                        && !self.stopping.contains(turn)
                         && !self
                             .direct
                             .values()
@@ -189,8 +194,12 @@ impl History {
                             )),
                 });
             }
-            AwaitingApproval => self.stopping = true,
+            AwaitingApproval => {
+                self.stopping.insert(turn.clone());
+            }
             _ => {
+                self.claimed.remove(turn);
+                self.stopping.remove(turn);
                 self.queued.remove(turn);
             }
         }

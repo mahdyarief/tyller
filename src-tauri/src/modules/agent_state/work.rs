@@ -145,10 +145,24 @@ pub struct WorkDecisionFocus {
     question_revision: Option<u64>,
 }
 
+#[derive(Deserialize, PartialEq, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VisibleChat {
+    id: String,
+    activation_epoch: u64,
+    revision: u64,
+}
 impl WorkFocus {
     fn sees(&self, row: &WorkNotice) -> bool {
         let Some(task) = row.task else {
-            return self.chat && self.space_id == row.space_id;
+            let room = row.chat_id.as_deref().unwrap_or("base");
+            return self.chat
+                && self.space_id == row.space_id
+                && self.visible_chat.as_ref().map_or(room == "base", |chat| {
+                    chat.id == room
+                        && chat.activation_epoch == row.activation_epoch
+                        && chat.revision >= row.revision
+                });
         };
         if row.group == NotificationGroup::New {
             return self.tasks && self.space_id == row.space_id;
@@ -193,8 +207,8 @@ pub(super) fn take(
 
 /// Opening a view settles routine results. Only visible decisions are read.
 pub(super) fn saw(bell: &mut NotificationState, view: &WorkFocus) -> bool {
-    let chat = view.chat && bell.saw_work(&view.space_id, WorkPart::Chat);
-    let tasks = view.tasks && bell.saw_work(&view.space_id, WorkPart::Tasks);
+    let chat = view.chat && bell.saw_work(&view.space_id, WorkPart::Chat, |row| view.sees(row));
+    let tasks = view.tasks && bell.saw_work(&view.space_id, WorkPart::Tasks, |_| true);
     let decisions = bell.mark_work_read(|row| {
         row.task.is_some() && row.group == NotificationGroup::Needs && view.sees(row)
     });

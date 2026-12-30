@@ -13,7 +13,7 @@ pub(super) fn quiesce(slot: &Slot, target: Option<(&Path, &SpaceKey)>) -> Result
         }) {
             return Ok(());
         }
-        if !writer.scheduled {
+        if writer.scheduled == 0 {
             *guard = None;
             return Ok(());
         }
@@ -61,13 +61,15 @@ pub(crate) fn permissions_changed(app: &AppHandle) {
     for slot in slots() {
         let Ok(mut guard) = slot.lock() else { continue };
         let Some(w) = guard.as_mut() else { continue };
-        if w.active.is_some()
-            && !app
+        for key in w.turns() {
+            if !app
                 .state::<WorkspaceService>()
-                .with_session(|s| Ok(lifecycle::current_turn(app, s, &w.space).is_some()))
+                .with_session(|s| Ok(lifecycle::current_turn(app, s, &key).is_some()))
                 .unwrap_or(false)
-        {
-            let _ = w.stop(app);
+            {
+                w.focus(&key.turn);
+                let _ = w.stop(app);
+            }
         }
         let mut cancelled = Vec::new();
         w.queue.retain(|job| {
@@ -117,23 +119,23 @@ pub(super) fn drain(all: &[Slot], grace: Duration) {
     for slot in all {
         let Ok(mut guard) = slot.lock() else { continue };
         let Some(w) = guard.as_mut() else { continue };
-        let Some(active) = w.active.take() else {
-            continue;
-        };
-        if let Some(host) = w.host.as_ref().and_then(|h| h.upgrade()) {
-            let _ = host.revoke(&active.key);
-        }
-        let result = if active.stopped {
-            w.state(&active.key.turn, TurnState::Cancelled, None)
-        } else {
-            w.state(
-                &active.key.turn,
-                TurnState::Uncertain,
-                Some("restart".into()),
-            )
-        };
-        if result.is_err() {
-            log::warn!("Could not record Coordinator restart");
+        while let Some(active) = w.active.take() {
+            if let Some(host) = w.host.as_ref().and_then(|h| h.upgrade()) {
+                let _ = host.revoke(&active.key);
+            }
+            let result = if active.stopped {
+                w.state(&active.key.turn, TurnState::Cancelled, None)
+            } else {
+                w.state(
+                    &active.key.turn,
+                    TurnState::Uncertain,
+                    Some("restart".into()),
+                )
+            };
+            if result.is_err() {
+                log::warn!("Could not record Coordinator restart");
+            }
+            w.retire();
         }
     }
 }

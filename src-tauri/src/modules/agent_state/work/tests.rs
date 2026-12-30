@@ -40,6 +40,7 @@ fn snapshot(space: &str, tasks: &[u32]) -> WorkRead {
             sign: "Needs your answer:4:run".into(),
             weak: false,
             notice: WorkNotice {
+                chat_id: None,
                 id: WorkNotice::key(space, Some(task)),
                 space_id: space.into(),
                 space_name: space.into(),
@@ -273,4 +274,39 @@ fn busy_reads_keep_restored_rows_navigable_without_choices_until_the_task_is_rea
     assert_eq!(rows[0].question.as_ref().unwrap().revision, 4);
     assert_eq!(rows[0].restored_question_revision, None);
     assert!(!rows[0].read);
+}
+
+#[test]
+fn another_chat_or_earlier_snapshot_does_not_dismiss_unseen_results() {
+    let mut r = Registry::default();
+    let mut results = snapshot("a", &[1, 2]);
+    results.part = WorkPart::Chat;
+    for (item, id) in results.items.iter_mut().zip(["base", "side"]) {
+        let row = &mut item.notice;
+        row.task = None;
+        row.question = None;
+        row.chat_id = Some(id.into());
+        row.id = format!("chat:a:{id}");
+        row.set(NotificationKind::Finished, "Replied");
+    }
+    let again = WorkRead {
+        space: "a".into(),
+        part: WorkPart::Chat,
+        items: results.items.clone(),
+        panes: Default::default(),
+    };
+    read(&mut r, results);
+    read(&mut r, snapshot("a", &[]));
+    assert!(read(&mut r, again).is_empty());
+    let bell = r.notifications.as_mut().unwrap();
+    assert_eq!(bell.work().len(), 2);
+    let view = |id: &str, epoch, revision| {
+        serde_json::from_value(json!({"spaceId":"a","chat":true,"tasks":false,"visibleChat":{"id":id,"activationEpoch":epoch,"revision":revision}})).unwrap()
+    };
+    assert!(!saw(bell, &view("side", 2, 5)));
+    assert!(!saw(bell, &view("base", 3, 4)));
+    assert!(saw(bell, &view("side", 3, 5)));
+    assert_eq!(bell.work().len(), 1);
+    assert_eq!(bell.work()[0].chat_id.as_deref(), Some("base"));
+    assert!(!bell.work()[0].read);
 }

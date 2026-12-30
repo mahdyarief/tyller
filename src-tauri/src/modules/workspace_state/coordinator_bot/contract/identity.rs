@@ -8,7 +8,7 @@ pub enum Owner {
     Terminal(u32),
     Bot(SpaceKey, u64),
 }
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct TurnKey {
     pub space: SpaceKey,
     pub activation: u64,

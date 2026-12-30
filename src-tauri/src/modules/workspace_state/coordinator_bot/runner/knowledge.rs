@@ -49,15 +49,11 @@ pub(super) struct State {
     seen: Seen,
     recall: memory::Recall,
     undo: Option<Undo>,
-    expected: String,
-    pub(super) include: bool,
-    pub(super) changed: bool,
-    pub(super) automatic: bool,
-    owner_text: String,
-    allowed: bool,
-    removed: std::collections::HashSet<String>,
+    session: Session,
 }
 
+mod session;
+pub(super) use session::Session;
 impl Job {
     // Tools can change documents. Apply the same manage gate as editor saves,
     // even when a paired browser can send messages or inspect memory.
@@ -157,6 +153,10 @@ impl State {
             return Ok(());
         }
         if self.expected.is_empty() || self.seen.digest == self.expected {
+            return Ok(());
+        }
+        if memory::digest(&dir)? != self.expected {
+            self.changed = true;
             return Ok(());
         }
         let external = !self.seen.digest.is_empty();
@@ -286,7 +286,12 @@ impl Writer {
             .seen
             .authors
             .insert(new.name.clone(), (new.revision.clone(), author));
-        let turn = self.active.as_ref().map(|a| a.key.turn.clone());
+        let routes = self.journal.routes()?;
+        let turn = self
+            .active
+            .as_ref()
+            .filter(|a| bot || routes.turn(&a.key.turn) == self.address())
+            .map(|a| a.key.turn.clone());
         let first = index && !new.text.is_empty() && !self.memory.seen.first_saved;
         self.memory.seen.first_saved |= first;
         // A newer note still says what a tidied one said, so the chat keeps its past.

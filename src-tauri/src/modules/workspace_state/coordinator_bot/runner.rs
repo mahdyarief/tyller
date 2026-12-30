@@ -19,6 +19,7 @@ mod first_run;
 #[cfg(unix)]
 pub(super) mod history;
 mod host;
+mod parallel;
 use host::Host;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
@@ -48,6 +49,7 @@ struct Active {
     stopped: bool,
 }
 struct Writer {
+    parallel: Option<Box<parallel::Session>>,
     address: Option<String>,
     context_chat: String,
     context_floor: u64,
@@ -61,7 +63,7 @@ struct Writer {
     change: ChatChanged,
     queue: VecDeque<Job>,
     active: Option<Active>,
-    scheduled: bool,
+    scheduled: usize,
     host: Option<std::sync::Weak<dyn Host>>,
     blocked: bool,
     draining: bool,
@@ -69,98 +71,8 @@ struct Writer {
     reviews: Vec<String>,
 }
 
+mod records;
 impl Writer {
-    fn append(
-        &mut self,
-        turn: Option<&str>,
-        item: ChatItem,
-        durability: Durability,
-    ) -> Result<(), String> {
-        self.append_seq(turn, item, durability).map(|_| ())
-    }
-
-    fn append_seq(
-        &mut self,
-        turn: Option<&str>,
-        item: ChatItem,
-        durability: Durability,
-    ) -> Result<u64, String> {
-        let record = ChatRecord {
-            version: 1,
-            seq: 0,
-            timestamp_ms: 0,
-            revision: 0,
-            turn: turn.map(String::from),
-            request: None,
-            source: if matches!(
-                item,
-                ChatItem::NewConversation
-                    | ChatItem::MemoryUpdated {
-                        author: Some(MemoryAuthor::You),
-                        ..
-                    }
-            ) {
-                "you"
-            } else {
-                "bot"
-            }
-            .into(),
-            engine: self.selection.engine,
-            model: self.selection.model.clone(),
-            item,
-        };
-        match self.journal.append(record, durability) {
-            Ok(seq) => Ok(seq),
-            Err(_) => {
-                self.blocked = true;
-                Err(BLOCKED.into())
-            }
-        }
-    }
-
-    fn state(
-        &mut self,
-        turn: &str,
-        state: TurnState,
-        reason: Option<String>,
-    ) -> Result<(), String> {
-        self.finish_state(turn, state, reason, None, None)
-    }
-
-    fn refresh(&mut self) -> Result<ChatChanged, String> {
-        let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
-        if self.active.is_some() {
-            change.context = self.change.context.take();
-            change.activity = self.change.activity.take();
-            change.activity_at = self.change.activity_at;
-        }
-        self.change = change;
-        Ok(self.change.clone())
-    }
-
-    fn stop(&mut self, host: &dyn Host) -> Result<(), String> {
-        if let Some(active) = &mut self.active {
-            if !active.stopped {
-                active.stopped = true;
-                #[cfg(target_os = "linux")]
-                policy::cancel_reviews(&mut self.reviews);
-                if host.revoke(&active.key).is_err() {
-                    self.blocked = true;
-                    return Err(BLOCKED.into());
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn invalidate(&mut self, host: &dyn Host) -> Result<(), String> {
-        self.stop(host)?;
-        while let Some(job) = self.queue.pop_front() {
-            self.state(&job.key.turn, TurnState::Cancelled, None)?;
-        }
-        Ok(())
-    }
-
     fn apply(
         &mut self,
         host: &dyn Host,
@@ -292,10 +204,11 @@ impl Writer {
             return Err(STALE.into());
         }
         if let ChatAction::Stop { turn, .. } = &action {
-            if self
-                .active
-                .as_ref()
-                .is_some_and(|a| a.key.turn == *turn && a.key.activation == c.activation)
+            if self.focus(turn)
+                && self
+                    .active
+                    .as_ref()
+                    .is_some_and(|a| a.key.activation == c.activation)
             {
                 self.mark_stopping(turn)?;
                 self.stop(host)?;
@@ -439,7 +352,7 @@ fn dispatch_in(
     if let Some(writer) = guard.as_mut() {
         if writer.workspace != c.workspace || writer.space != c.space {
             writer.invalidate(&*host)?;
-            if writer.scheduled {
+            if writer.scheduled > 0 {
                 return Err("turn_busy".into());
             }
             *guard = None;

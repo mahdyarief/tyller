@@ -1,8 +1,8 @@
 //! What the bell tells about a Space: its tasks as the board shows them and the
-//! last turn of its Coordinator. Only reads.
+//! latest result or approval from each conversation. Only reads.
 
 use super::super::coordinator_bot::{
-    self, ChatAction, ChatItem, ChatReply, ChatRequest, ChatSnapshot, TurnState,
+    self, ChatAction, ChatItem, ChatRecord, ChatReply, ChatRequest, TurnState,
 };
 use super::super::task_list::{SetBy, Status, Task as ListTask};
 use super::*;
@@ -41,7 +41,7 @@ pub(crate) fn spaces(app: &AppHandle) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The tasks of a Space, and with `chat` also the last turn of its Coordinator.
+/// The tasks of a Space, and with `chat` also its Coordinator replies.
 pub(crate) async fn read(app: &AppHandle, space: &str, chat: bool) -> Reads {
     let (reader, id) = (app.clone(), space.to_owned());
     let found = fs::blocking(move || read_tasks(&reader, &id)).await;
@@ -125,6 +125,7 @@ fn read_tasks(app: &AppHandle, id: &str) -> Result<Option<(Place, Option<Tasks>)
 
 fn row(place: &Place, task: Option<u32>, title: String, at: u64) -> WorkNotice {
     WorkNotice {
+        chat_id: None,
         id: WorkNotice::key(&place.id, task),
         space_id: place.id.clone(),
         space_name: place.name.clone(),
@@ -313,7 +314,7 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
     })
 }
 
-/// The last turn, whether the bot leaves reports alone, and the tasks it gave up.
+/// Each chat’s latest result, whether the bot leaves reports alone, and the tasks it gave up.
 async fn read_chat(app: &AppHandle, place: &Place) -> Option<(WorkRead, bool, BTreeSet<u32>)> {
     let request = ChatRequest {
         chat_id: Some("latest".into()),
@@ -335,12 +336,13 @@ async fn read_chat(app: &AppHandle, place: &Place) -> Option<(WorkRead, bool, BT
         .map(|review| review.task)
         .collect();
     let mut read = empty(place, WorkPart::Chat);
-    read.items.extend(turn_item(place, &snapshot));
+    for (chat, records) in snapshot.chats?.notices {
+        read.items.extend(chat_item(place, &chat, &records));
+    }
     Some((read, off, paused))
 }
 
-fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
-    let records = &snapshot.page.records;
+fn chat_item(place: &Place, chat: &str, records: &[ChatRecord]) -> Option<WorkItem> {
     let (last, state) = records.iter().rev().find_map(|record| match &record.item {
         ChatItem::Turn { state, .. } => Some((record, *state)),
         _ => None,
@@ -370,6 +372,11 @@ fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
     });
     let title = asked.unwrap_or_else(|| "Coordinator update".into());
     let mut notice = row(place, None, title, last.timestamp_ms);
+    let origin = coordinator_bot::journal::chats::origin(turn);
+    if origin != coordinator_bot::journal::chats::BASE {
+        notice.id = format!("chat:{}:{origin}", place.id);
+    }
+    notice.chat_id = Some(chat.into());
     notice.revision = last.seq;
     notice.set(kind, label);
     notice.agent = Some("Coordinator".into());

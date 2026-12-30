@@ -9,7 +9,7 @@ pub(super) fn activity(
 ) -> Result<Option<ChatChanged>, String> {
     with_writer(slot, |w| {
         let now = activity_time();
-        if !due(&w.change, phase, context, now) || !live(w, job, host)? {
+        if !live(w, job, host)? || !due(&w.change, phase, context, now) {
             return Ok(None);
         }
         if w.change.context.as_ref() != context {

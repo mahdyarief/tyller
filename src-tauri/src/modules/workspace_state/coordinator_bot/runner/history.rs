@@ -14,9 +14,10 @@ pub(in super::super) fn dispatch(
         .get(&key.space.id)
         .cloned()
         .ok_or(STALE)?;
-    let guard = slot.lock().map_err(|_| BLOCKED)?;
-    let writer = guard.as_ref().ok_or(STALE)?;
-    if writer.blocked
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    let writer = guard.as_mut().ok_or(STALE)?;
+    if !writer.focus(&key.turn)
+        || writer.blocked
         || writer.space != key.space
         || !writer
             .active
@@ -47,14 +48,16 @@ pub(in super::super) fn dispatch(
 // visible, but never expose later queued inputs or this turn's live output.
 #[derive(Default)]
 pub(super) struct Window {
+    routes: Arc<journal::chats::Routes>,
     before: u64,
     input: u64,
     continued: Option<String>,
 }
 
 impl Window {
-    pub(super) fn at(job: &Job, revision: u64) -> Self {
+    pub(super) fn at(job: &Job, revision: u64, routes: Arc<journal::chats::Routes>) -> Self {
         Self {
+            routes,
             before: revision.saturating_add(1),
             input: job.seq,
             continued: job.continuing.then(|| job.key.turn.clone()),
@@ -83,7 +86,7 @@ impl Writer {
         if window.input <= self.selection.floor {
             return Err(STALE.into());
         }
-        let routes = self.journal.routes()?;
+        let routes = &window.routes;
         journal::history::read(
             &self.workspace,
             &self.space,

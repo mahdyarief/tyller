@@ -3,7 +3,7 @@ use super::*;
 use std::{collections::HashMap, sync::Mutex};
 
 #[derive(Default)]
-pub(crate) struct Running(Mutex<HashMap<SpaceKey, (TurnKey, Caller, bool)>>);
+pub(crate) struct Running(Mutex<HashMap<TurnKey, (Caller, bool)>>);
 
 pub(super) fn begin(
     app: &AppHandle,
@@ -16,14 +16,16 @@ pub(super) fn begin(
     }
     let state = app.state::<Running>();
     let mut map = state.0.lock().map_err(|_| "chat unavailable")?;
-    if map.contains_key(&key.space) {
+    if map.contains_key(key)
+        || map.keys().filter(|k| k.space == key.space).count() >= journal::chats::CAPACITY
+    {
         return Err("turn_busy".into());
     }
     let caller = match caller {
         Caller::Desktop(label) => Caller::Desktop(label.clone()),
         Caller::Browser(scope) => Caller::Browser(scope.clone()),
     };
-    map.insert(key.space.clone(), (key.clone(), caller, automatic));
+    map.insert(key.clone(), (caller, automatic));
     Ok(())
 }
 
@@ -31,8 +33,7 @@ pub(super) fn begin(
 pub(super) fn caller(app: &AppHandle, key: &TurnKey) -> Option<Caller> {
     let running = app.state::<Running>();
     let map = running.0.lock().ok()?;
-    let (current, caller, _) = map.get(&key.space)?;
-    (current == key).then(|| caller.clone())
+    map.get(key).map(|(caller, _)| caller.clone())
 }
 
 pub(super) fn end(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
@@ -40,7 +41,7 @@ pub(super) fn end(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
         .0
         .lock()
         .map_err(|_| "chat unavailable")?
-        .retain(|_, (current, _, _)| current != key);
+        .remove(key);
     grant::revoke(app, key)
 }
 
@@ -48,14 +49,15 @@ pub(super) fn end(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
 pub(crate) fn current_turn(
     app: &AppHandle,
     session: &Session,
-    space: &SpaceKey,
+    key: &TurnKey,
 ) -> Option<(TurnKey, u64)> {
     if session_ending() {
         return None;
     }
     let state = app.try_state::<Running>()?;
     let active = state.0.lock().ok()?;
-    let (key, caller, automatic) = active.get(space)?;
+    let (caller, automatic) = active.get(key)?;
+    let space = &key.space;
     let (meta, root) = local_root(&session.model, &space.id).ok()?;
     let pref = meta.orchestration.unwrap_or_default();
     if (meta.orchestration.is_some() && !pref.enabled)

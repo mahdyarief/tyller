@@ -150,7 +150,7 @@ fn a_receipt_binds_the_turn_to_its_task_across_pages() {
     let (slot, send) = setup_with(vec![], Outcome::Interrupted);
     let turn = send("fix the bug");
     wait_for("turn to end", || {
-        !slot.lock().unwrap().as_ref().unwrap().scheduled
+        slot.lock().unwrap().as_ref().unwrap().scheduled == 0
     });
     let mut guard = slot.lock().unwrap();
     let w = guard.as_mut().unwrap();
@@ -184,7 +184,7 @@ fn a_refused_call_still_names_the_task_the_turn_was_about() {
     let (slot, send) = setup_with(vec![], Outcome::Interrupted);
     let turn = send("lanjut P2");
     wait_for("turn to end", || {
-        !slot.lock().unwrap().as_ref().unwrap().scheduled
+        slot.lock().unwrap().as_ref().unwrap().scheduled == 0
     });
     let mut guard = slot.lock().unwrap();
     let w = guard.as_mut().unwrap();

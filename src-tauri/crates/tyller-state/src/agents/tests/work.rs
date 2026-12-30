@@ -9,6 +9,7 @@ const CLOCK: WorkClock = WorkClock {
 
 fn notice(task: Option<u32>, kind: NotificationKind, label: &str, at: u64) -> WorkNotice {
     let mut row = WorkNotice {
+        chat_id: None,
         id: WorkNotice::key("s", task),
         space_id: "s".into(),
         space_name: "Space".into(),
@@ -130,8 +131,8 @@ fn the_view_on_screen_gets_no_news_and_settles_what_finished_there() {
     assert!(news.is_empty());
     assert_eq!(labels(&bell), ["Needs your answer"]);
     tell(&mut bell, vec![asks(1), done(3)]);
-    assert!(!bell.saw_work("s", WorkPart::Chat));
-    assert!(bell.saw_work("s", WorkPart::Tasks));
+    assert!(!bell.saw_work("s", WorkPart::Chat, |_| true));
+    assert!(bell.saw_work("s", WorkPart::Tasks, |_| true));
     assert_eq!(labels(&bell), ["Needs your answer"]);
 }
 

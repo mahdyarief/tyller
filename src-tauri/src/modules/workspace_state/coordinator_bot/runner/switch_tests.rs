@@ -415,7 +415,7 @@ fn removed_agent_opens_as_unavailable_and_preserves_the_journal() {
         state: TurnState::Cancelled, reason: Some(reason),..
     } if reason == "manual_terminal"));
     assert!(matches!(&records[4].item, ChatItem::Worker {summary, ..} if summary == "report"));
-    assert!(w.queue.is_empty() && w.active.is_none() && !w.scheduled);
+    assert!(w.queue.is_empty() && w.active.is_none() && w.scheduled == 0);
     assert!(matches!(
         choose(&mut w, path, registry::fixture::ENTRY.id, None).unwrap(),
         ChatReply::Preview { .. }

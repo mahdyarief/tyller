@@ -385,7 +385,7 @@ pub(super) fn process(id: &str) -> Result<(), String> {
         register(&slot, w, &host, false);
         return Ok(());
     }
-    if w.scheduled {
+    if w.scheduled > 0 {
         // Completion publishes another hint. Cover the short gap before drive releases the slot.
         if w.active.is_none() && w.queue.is_empty() {
             signal(id);

@@ -1,6 +1,10 @@
 use super::super::super::task_list::{Change, WorkerView};
 use super::super::tests::{host_view, live};
 use super::*;
+use coordinator_bot::ChatSnapshot;
+fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
+    chat_item(place, "base", &snapshot.page.records)
+}
 
 fn place() -> Place {
     Place {
@@ -320,4 +324,27 @@ fn grouped_question_has_one_target_with_remaining_count_and_no_cached_choices() 
     let question = notice.question.as_ref().unwrap();
     assert!(question.choices.is_empty() && question.remaining == Some(2));
     assert_eq!(notice.group, NotificationGroup::Needs);
+}
+
+#[test]
+fn two_replies_keep_distinct_keys_even_after_moving_to_one_destination() {
+    let side = "a".repeat(32);
+    let base = snapshot(TurnState::Completed, "one", "Same");
+    let mut second = snapshot(TurnState::AwaitingApproval, "two", "Same");
+    for row in &mut second.page.records {
+        row.turn = Some(format!("{side}.{}", "b".repeat(32)));
+        row.seq += 3;
+    }
+    let a = chat_item(&place(), &side, &base.page.records)
+        .unwrap()
+        .notice;
+    let b = chat_item(&place(), &side, &second.page.records)
+        .unwrap()
+        .notice;
+    assert_eq!(a.title, b.title);
+    assert_eq!(a.id, "chat:a");
+    assert_ne!(a.id, b.id);
+    assert_eq!(a.chat_id, b.chat_id);
+    assert_eq!((a.revision, b.revision), (2, 5));
+    assert_eq!(b.kind, Kind::Attention);
 }

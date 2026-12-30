@@ -30,7 +30,7 @@ pub(super) fn restrict(
     let entries = identity.entries.lock().map_err(|_| DENIED)?;
     let grant = &entries
         .0
-        .get(&identity.key.space.id)
+        .get(&identity.key)
         .filter(|e| identity.matches(e))
         .ok_or(DENIED)?
         .grant;
@@ -114,7 +114,7 @@ impl VerifiedConnection {
             return;
         }
         let own = self.entries.lock().ok().and_then(|entries| {
-            let grant = &entries.0.get(&self.key.space.id)?.grant;
+            let grant = &entries.0.get(&self.key)?.grant;
             let review = grant.review.as_ref().map(|(task, _)| *task);
             Some((review, grant.about))
         });

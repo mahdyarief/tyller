@@ -42,6 +42,9 @@ pub struct AgentFocus {
 pub struct WorkFocus {
     space_id: String,
     chat: bool,
+    #[serde(default)]
+    #[specta(optional)]
+    visible_chat: Option<work::VisibleChat>,
     tasks: bool,
     #[serde(default)]
     #[specta(optional)]

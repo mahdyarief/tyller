@@ -36,19 +36,16 @@ pub(super) fn finish(
 ) {
     let writer = guard.as_mut().unwrap();
     scheduler::register(&slot, writer, &host, false);
-    let schedule = !writer.scheduled
-        && !writer.queue.is_empty()
-        && !writer.blocked
-        && !writer.awaiting_continue();
-    if schedule {
+    let slots = writer.reserve_drivers();
+    if slots > 0 {
         writer.host = Some(Arc::downgrade(&host));
     }
-    writer.scheduled |= schedule;
     drop(guard);
     if changed {
         host.notify(&space, &change)
     }
-    if schedule {
+    for _ in 0..slots {
+        let (slot, host, space) = (slot.clone(), host.clone(), space.clone());
         let run = move |slot: Slot, host: Arc<dyn Host>| {
             drive::run(slot, host.clone());
             host.settled(&space);
@@ -128,7 +125,7 @@ pub(super) struct State {
     #[serde(skip)]
     pending: Option<String>,
     #[serde(skip)]
-    review: Option<String>,
+    reviews: HashMap<String, String>,
 }
 #[cfg(test)]
 pub(super) fn saved_path(c: &Context) -> PathBuf {
@@ -229,6 +226,7 @@ impl State {
 impl Writer {
     pub(super) fn snapshot_reply(&self, host: &dyn Host, c: &Context) -> Result<ChatReply, String> {
         let mut snapshot = self.journal.snapshot(c.activation)?;
+        snapshot.change.turn.clone_from(&self.change.turn);
         snapshot.change.activity.clone_from(&self.change.activity);
         snapshot.change.activity_at = self.change.activity_at;
         snapshot.change.context.clone_from(&self.change.context);
@@ -422,10 +420,10 @@ impl Writer {
             self.wake.pending = None;
             self.state(&job.key.turn, TurnState::Cancelled, None)?;
         }
-        if self.wake.review.is_some() && self.active.is_some() {
+        if !self.wake.reviews.is_empty() && self.active.is_some() {
             return Err("turn_busy".into());
         }
-        self.wake.review = None;
+        self.wake.reviews.clear();
         let mut next = self.wake.clone();
         let summary = match action {
             ChatAction::ConfigureWake {

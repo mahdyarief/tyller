@@ -101,7 +101,7 @@ impl Writer {
                 &page,
                 &work,
                 floor,
-                self.selection.delivered,
+                routes.delivered(chat, self.selection.delivered),
             );
             if !previous && job.review.is_none() && job.policy.mcp && host.bridge_available() {
                 context::history_hint(&mut job.extra);
@@ -113,7 +113,7 @@ impl Writer {
         }
         #[cfg(unix)]
         {
-            self.selection.history = history::Window::at(job, self.change.revision);
+            self.selection.history = history::Window::at(job, self.change.revision, routes);
         }
         let bound = self.wake.is_answer(&job.key.turn);
         self.memory.begin(job, host, digest, bound);

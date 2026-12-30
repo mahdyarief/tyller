@@ -48,7 +48,7 @@ impl Writer {
         let why = next_move::stops::ended(state, reason).filter(|_| over);
         self.hear_refusals(turn, &refusals)?;
         self.move_transition(turn, state, why.as_ref(), &refusals)?;
-        if self.wake.review.is_some()
+        if self.wake.reviews.values().any(|t| t == turn)
             && matches!(
                 state,
                 TurnState::Cancelled
@@ -61,7 +61,7 @@ impl Writer {
                 .as_ref()
                 .is_some_and(|active| active.key.turn == turn)
         {
-            self.wake.review = None;
+            self.wake.reviews.retain(|_, t| t != turn);
             return self.pause("Review expired or interrupted. Check the request before resuming");
         }
         self.follow_transition(turn, state, reason, (why.as_ref(), &refusals))?;

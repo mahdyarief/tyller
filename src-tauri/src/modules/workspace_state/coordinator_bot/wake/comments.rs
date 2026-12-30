@@ -67,7 +67,7 @@ impl Writer {
             let (Some(key), Some(turn), false) = (&p.comment, &p.turn, p.told) else {
                 continue;
             };
-            let open = self.active.as_ref().is_some_and(|a| a.key.turn == *turn)
+            let open = self.turns().iter().any(|k| k.turn == *turn)
                 || self.queue.iter().any(|j| j.key.turn == *turn);
             if open {
                 continue;

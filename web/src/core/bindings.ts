@@ -975,6 +975,7 @@ export type ChatAgent_Serialize = {
 export type ChatChanged = ChatChanged_Serialize | ChatChanged_Deserialize;
 
 export type ChatChanged_Deserialize = {
+	turn?: string | null,
 	context?: TurnContext_Deserialize | null,
 	activity?: string | null,
 	activityAt?: number | null,
@@ -986,6 +987,7 @@ export type ChatChanged_Deserialize = {
 };
 
 export type ChatChanged_Serialize = {
+	turn?: string,
 	context?: TurnContext_Serialize,
 	activity?: string,
 	activityAt?: number,
@@ -4369,6 +4371,8 @@ export type SpaceChat_Deserialize = {
 	id: string,
 	archived: boolean,
 	target?: string | null,
+	running?: string[],
+	pending?: string[],
 	queued: number,
 	state?: TurnState | null,
 };
@@ -4377,6 +4381,8 @@ export type SpaceChat_Serialize = {
 	id: string,
 	archived: boolean,
 	target: string | null,
+	running?: string[],
+	pending?: string[],
 	queued: number,
 	state: TurnState | null,
 };
@@ -4384,6 +4390,7 @@ export type SpaceChat_Serialize = {
 export type SpaceChats = SpaceChats_Serialize | SpaceChats_Deserialize;
 
 export type SpaceChats_Deserialize = {
+	stopGeneration?: number | null,
 	current: string,
 	home: string,
 	revision: number,
@@ -4394,6 +4401,7 @@ export type SpaceChats_Deserialize = {
 };
 
 export type SpaceChats_Serialize = {
+	stopGeneration?: number,
 	current: string,
 	home: string,
 	revision: number,
@@ -5205,6 +5213,12 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 /**  Server-issued per-document attachment id (frozen contract: `ViewId`). */
 export type ViewId = string;
 
+export type VisibleChat = {
+	id: string,
+	activationEpoch: number,
+	revision: number,
+};
+
 export type WaitState = "waiting" | "retrying" | "event" | "elapsed" | "checked" | "failed" | "cancelled";
 
 /**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
@@ -5322,6 +5336,7 @@ export type WorkFocus = WorkFocus_Serialize | WorkFocus_Deserialize;
 export type WorkFocus_Deserialize = {
 	spaceId: string,
 	chat: boolean,
+	visibleChat?: VisibleChat | null,
 	tasks: boolean,
 	decisions?: WorkDecisionFocus_Deserialize[] | null,
 };
@@ -5330,6 +5345,7 @@ export type WorkFocus_Deserialize = {
 export type WorkFocus_Serialize = {
 	spaceId: string,
 	chat: boolean,
+	visibleChat?: VisibleChat | null,
 	tasks: boolean,
 	decisions?: WorkDecisionFocus_Serialize[] | null,
 };
@@ -5341,7 +5357,7 @@ export type WorkNotice_Deserialize = {
 	spaceId: string,
 	spaceName: string,
 	activationEpoch: number,
-	/**  `None` is the Coordinator chat of the Space. */
+	chatId?: string | null,
 	task?: number | null,
 	revision: number,
 	title: string,
@@ -5366,7 +5382,7 @@ export type WorkNotice_Serialize = {
 	spaceId: string,
 	spaceName: string,
 	activationEpoch: number,
-	/**  `None` is the Coordinator chat of the Space. */
+	chatId?: string,
 	task: number | null,
 	revision: number,
 	title: string,

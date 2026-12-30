@@ -15,6 +15,7 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            parallel: Default::default(),
             address: None,
             context_chat: journal::chats::BASE.into(),
             context_floor: 0,
@@ -28,7 +29,7 @@ impl Writer {
             change: snapshot.change,
             queue: VecDeque::new(),
             active: None,
-            scheduled: false,
+            scheduled: 0,
             host: None,
             blocked: recovery.read_only,
             draining: false,
@@ -75,12 +76,16 @@ impl Writer {
     /// An interrupted reply that only the owner continues. A turn that Tyller started
     /// itself leaves an open task instead, and that gets its check again.
     pub(super) fn cut_for_owner(&self) -> Result<Option<journal::restart::Break>, String> {
-        let Some(cut) = self.journal.interruption()? else {
-            return Ok(None);
-        };
-        let saved = self.journal.saved(&cut.turn)?;
-        let own = saved.is_some_and(|s| s.record.source == "automatic");
-        Ok((!own).then_some(cut))
+        for cut in self.journal.interruptions()?.into_iter().rev() {
+            if self
+                .journal
+                .saved(&cut.turn)?
+                .is_none_or(|s| s.record.source != "automatic")
+            {
+                return Ok(Some(cut));
+            }
+        }
+        Ok(None)
     }
 
     pub(super) fn awaiting_continue(&self) -> bool {
@@ -198,13 +203,33 @@ impl Writer {
         host: &dyn Host,
         manual: Option<(Context, &str)>,
     ) -> Result<(), String> {
-        let Some(cut) = self.journal.interruption()? else {
-            return Err(STALE.into());
-        };
+        let cut = match &manual {
+            Some((_, turn)) => self
+                .journal
+                .interruptions()?
+                .into_iter()
+                .find(|cut| cut.turn == *turn),
+            None => self.journal.interruption()?,
+        }
+        .ok_or(STALE)?;
+        self.continue_cut(host, manual, cut)
+    }
+
+    fn continue_cut(
+        &mut self,
+        host: &dyn Host,
+        manual: Option<(Context, &str)>,
+        cut: journal::restart::Break,
+    ) -> Result<(), String> {
+        let routes = self.journal.routes()?;
+        let chat = routes.turn(&cut.turn);
         if (manual.is_none() && self.selection.before_clear(&cut.turn))
-            || self.active.is_some()
+            || routes.live.iter().any(|(t, _)| routes.turn(t) == chat)
             || self.draining
-            || self.queue.iter().any(|j| j.continuing)
+            || self
+                .queue
+                .iter()
+                .any(|j| j.continuing && routes.turn(&j.key.turn) == chat)
             || manual
                 .as_ref()
                 .map_or(!cut.automatic, |(_, t)| *t != cut.turn)
@@ -246,7 +271,7 @@ impl Writer {
         }
         self.resume_answers(host)?;
         self.queue.make_contiguous().sort_by_key(|job| job.seq);
-        if let Some(cut) = self.journal.interruption()? {
+        for cut in self.journal.interruptions()? {
             #[cfg(any(unix, test))]
             journal::status::reconcile(
                 &self.workspace,
@@ -261,7 +286,7 @@ impl Writer {
             if claimed {
                 self.track_waiting(host, &cut.turn)?;
             }
-            if self.continue_reply(host, None).is_err() && !claimed {
+            if self.continue_cut(host, None, cut.clone()).is_err() && !claimed {
                 self.track_waiting(host, &cut.turn)?;
             }
         }
@@ -285,22 +310,29 @@ pub(super) fn launch(
     job: &Job,
     host: &dyn Host,
 ) -> Result<Option<Box<dyn Stream>>, String> {
-    let guard = if job.restored {
-        Some(LAST.lock().map_err(|_| BLOCKED)?)
-    } else {
-        None
-    };
-    if let Some(Some(last)) = guard.as_deref() {
-        std::thread::sleep(Duration::from_millis(300).saturating_sub(last.elapsed()));
+    if job.restored {
+        // Reserve a launch time. Neither the delay nor the engine startup may
+        // keep a different recovering conversation under the shared lock.
+        let at = {
+            let mut last = LAST.lock().map_err(|_| BLOCKED)?;
+            let now = Instant::now();
+            let at = last.map_or(now, |t| now.max(t + Duration::from_millis(300)));
+            *last = Some(at);
+            at
+        };
+        if !wait(
+            slot,
+            job,
+            host,
+            at.saturating_duration_since(Instant::now()),
+        ) {
+            return Ok(None);
+        }
     }
     if !current(slot, job, host)? {
         return Ok(None);
     }
-    let result = host.start(job);
-    if let Some(mut time) = guard {
-        *time = Some(Instant::now());
-    }
-    result.map(Some)
+    host.start(job).map(Some)
 }
 
 fn current(slot: &Slot, job: &Job, host: &dyn Host) -> Result<bool, String> {

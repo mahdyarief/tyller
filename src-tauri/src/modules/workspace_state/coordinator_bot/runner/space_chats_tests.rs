@@ -195,7 +195,7 @@ fn second_device_queues_while_streaming_and_cannot_stop_another_chat() {
     gate.lock().unwrap();
     let turn = f.send(false, "one", "finish");
     f.streaming();
-    let side = create(&f);
+    let side = parallel::fill_and_create(&f);
     let second = sent(&f, &side, true, "two", "finish");
     let view = snapshot(&f, &side);
     assert!(view.active_turn.is_none());
@@ -215,10 +215,10 @@ fn second_device_queues_while_streaming_and_cannot_stop_another_chat() {
         }
     )
     .is_err());
-    assert_eq!(f.starts.load(SeqCst), 1);
+    assert_eq!(f.starts.load(SeqCst), 2);
     drop(gate);
     f.idle();
-    assert_eq!(f.starts.load(SeqCst), 2);
+    assert_eq!(f.starts.load(SeqCst), 3);
     for (chat, own) in [(BASE, turn), (side.as_str(), second)] {
         let view = snapshot(&f, chat);
         assert_eq!(view.state, Some(TurnState::Completed));
@@ -460,7 +460,7 @@ fn queued_device_loses_authority_after_move_and_cannot_run_in_new_space() {
     gate.lock().unwrap();
     f.send(false, "hold", "finish");
     f.streaming();
-    let side = create(&f);
+    let side = parallel::fill_and_create(&f);
     let waiting = sent(&f, &side, true, "from-device", "finish");
     let revision = snapshot(&f, &side).chats.unwrap().revision;
     call(
@@ -476,7 +476,7 @@ fn queued_device_loses_authority_after_move_and_cannot_run_in_new_space() {
     f.revoked.store(true, SeqCst);
     drop(gate);
     reopen(&f);
-    assert_eq!(f.starts.load(SeqCst), 1);
+    assert_eq!(f.starts.load(SeqCst), 2);
     assert!(snapshot(&f, BASE)
         .page
         .records
@@ -496,3 +496,5 @@ fn queued_device_loses_authority_after_move_and_cannot_run_in_new_space() {
 
 #[path = "collaboration_tests.rs"]
 mod collaboration;
+#[path = "parallel_tests.rs"]
+mod parallel;

@@ -30,9 +30,7 @@ impl Index {
                 && document.len() <= 40
                 && fact.len() <= 512
                 && undo.len() <= 32
-                && r.turn
-                    .as_ref()
-                    .is_none_or(|t| self.active.as_ref() == Some(t));
+                && r.turn.as_ref().is_none_or(|t| self.routes.running(t));
         }
         if matches!(
             r.item,
@@ -65,7 +63,7 @@ impl Index {
                     && (state.allows(*next)
                         || (r.source == "bot"
                             && self.restart.permits(*state, *next, reason.as_deref(), t)))
-                    && (*next != Running || self.active.as_ref().is_none_or(|a| a == t))
+                    && (*next != Running || self.routes.admits(t))
             }
             ChatItem::EffectEnded { operation, .. } => self
                 .effects
@@ -74,8 +72,8 @@ impl Index {
             ChatItem::MindMap { title, file } => {
                 r.source == "tool"
                     && *state == Running
-                    && self.active.as_ref() == Some(t)
-                    && self.mapped_turn.as_ref() != Some(t)
+                    && self.routes.running(t)
+                    && !self.mapped_turn.contains(t)
                     && !title.is_empty()
                     && title.len() <= 480
                     && file.ends_with(".mm.md")
@@ -84,11 +82,9 @@ impl Index {
                     && !file.starts_with('.')
             }
             ChatItem::Tool { summary, .. } | ChatItem::Worker { summary, .. } => {
-                summary.len() <= TOOL_BYTES && self.active.as_ref() == Some(t)
+                summary.len() <= TOOL_BYTES && self.routes.running(t)
             }
-            ChatItem::Assistant { .. } | ChatItem::EffectStarted { .. } => {
-                self.active.as_ref() == Some(t)
-            }
+            ChatItem::Assistant { .. } | ChatItem::EffectStarted { .. } => self.routes.running(t),
             _ => false,
         }
     }
@@ -98,12 +94,12 @@ impl Index {
         self.route(r, &mut pos);
         self.index_tool(r);
         self.index_spent(r);
-        self.restart.track(r, &self.choices);
+        self.restart.track(r, &self.choices, &self.routes);
         if matches!(r.item, ChatItem::NewConversation) {
             self.choices.conversation.start_at(
                 r.seq,
                 self.choices.floor,
-                self.restart.interrupted.as_ref(),
+                self.restart.interrupted.last(),
             );
             self.choices.floor = r.seq;
         }
@@ -160,7 +156,9 @@ impl Index {
             return;
         };
         match &r.item {
-            ChatItem::MindMap { .. } => self.mapped_turn = Some(turn.clone()),
+            ChatItem::MindMap { .. } => {
+                self.mapped_turn.insert(turn.clone());
+            }
             ChatItem::Assistant {
                 batch: Some(batch), ..
             } => {
@@ -190,11 +188,7 @@ impl Index {
                 } else {
                     self.queued.retain(|t| t != turn)
                 }
-                if matches!(state, Running | AwaitingApproval) {
-                    self.active = Some(turn.clone())
-                } else if self.active.as_ref() == Some(turn) {
-                    self.active = None
-                }
+                self.active = self.routes.live.last().map(|(t, _)| t.clone());
             }
             ChatItem::EffectStarted { operation } => self
                 .effects
@@ -275,8 +269,9 @@ impl Writer {
         if self.disk.checkpoint(&self.index).is_err() {
             self.read_only = true;
         }
-        if let Some(t) = self.index.active.clone() {
-            let (source, reason) = if self.index.restart.stopping {
+        let parallel = self.index.routes.live.len() > 1;
+        for (t, _) in self.index.routes.live.clone() {
+            let (source, reason) = if self.index.restart.stopping.contains(&t) || parallel {
                 ("host", "manual")
             } else {
                 ("restart", "interrupted")

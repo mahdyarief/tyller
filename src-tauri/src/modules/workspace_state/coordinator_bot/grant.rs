@@ -72,7 +72,7 @@ const DENIED: &str = "not granted";
 
 /// Integration supplies a live runner lookup. Return None on permission loss,
 /// cancellation or a non-running turn. Never acquire the workspace lock here.
-pub type CurrentTurn = fn(&AppHandle, &super::super::Session, &SpaceKey) -> Option<(TurnKey, u64)>;
+pub type CurrentTurn = fn(&AppHandle, &super::super::Session, &TurnKey) -> Option<(TurnKey, u64)>;
 
 pub struct Registry {
     current: CurrentTurn,
@@ -119,7 +119,7 @@ enum Binding {
 }
 
 #[derive(Default)]
-struct Entries(HashMap<String, Entry>);
+struct Entries(HashMap<TurnKey, Entry>);
 
 pub struct LaunchProof([u8; 32]);
 
@@ -154,14 +154,20 @@ impl VerifiedConnection {
 impl Entries {
     fn issue(&mut self, grant: Grant, revision: Revision) -> Result<LaunchProof, String> {
         let now = Instant::now();
-        self.0.retain(|_, e| e.grant.expires > now);
+        self.0.retain(|k, e| {
+            e.grant.expires > now
+                && (k.space.id != grant.key.space.id
+                    || (k.space == grant.key.space
+                        && k.activation == grant.key.activation
+                        && k.generation == grant.key.generation))
+        });
         if grant.expires <= now || grant.tools.is_empty() || grant.key.turn.is_empty() {
             return Err(DENIED.into());
         }
         let mut proof = [0; 32];
         getrandom::fill(&mut proof).map_err(|_| DENIED)?;
         self.0.insert(
-            grant.key.space.id.clone(),
+            grant.key.clone(),
             Entry {
                 grant,
                 revision,
@@ -194,7 +200,7 @@ impl Entries {
         tool: Option<ReadTool>,
     ) -> Result<Owner, String> {
         self.0
-            .get(&current.space.id)
+            .get(current)
             .filter(|e| {
                 identity.matches(e)
                     && &e.grant.key == current
@@ -207,7 +213,7 @@ impl Entries {
     }
 
     fn revoke(&mut self, key: &TurnKey) {
-        self.0.retain(|_, e| &e.grant.key != key);
+        self.0.remove(key);
     }
 }
 
@@ -229,8 +235,7 @@ fn scoped<T>(
                 return Err(DENIED.into());
             }
             let team = team_store::load(&team_store::path(&session.path, &meta.id, &root)?)?;
-            let (current, authorization) =
-                (registry.current)(app, session, &key.space).ok_or(DENIED)?;
+            let (current, authorization) = (registry.current)(app, session, key).ok_or(DENIED)?;
             if &current != key {
                 return Err(DENIED.into());
             }
@@ -307,7 +312,7 @@ pub(super) fn authorized<T>(
             };
             drop(entries);
             let (current, authorization) =
-                (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
+                (registry.current)(app, session, &identity.key).ok_or(DENIED)?;
             if authorization != revision.authorization {
                 return Err(DENIED.into());
             }
@@ -352,7 +357,7 @@ pub(crate) fn operations(identity: &VerifiedConnection) -> Vec<&'static str> {
     };
     let Some(entry) = entries
         .0
-        .get(&identity.key.space.id)
+        .get(&identity.key)
         .filter(|e| identity.matches(e) && e.grant.expires > Instant::now())
     else {
         return vec![];
@@ -404,7 +409,7 @@ impl AutoPermit {
         team: u32,
     ) -> Result<(), String> {
         let registry = app.try_state::<Registry>().ok_or(DENIED)?;
-        let (current, authorization) = (registry.current)(app, s, &self.key.space).ok_or(DENIED)?;
+        let (current, authorization) = (registry.current)(app, s, &self.key).ok_or(DENIED)?;
         let (meta, _) = local_root(&s.model, &current.space.id)?;
         let policy = meta.orchestration.ok_or(DENIED)?.revision;
         if owner != &Owner::Bot(current.space.clone(), current.activation) {
@@ -429,7 +434,7 @@ impl AutoPermit {
     ) -> Result<(), String> {
         entries
             .0
-            .get(&current.space.id)
+            .get(current)
             .filter(|entry| {
                 current == &self.key
                     && entry.grant.key == self.key

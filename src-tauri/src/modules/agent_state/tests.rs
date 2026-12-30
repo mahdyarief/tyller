@@ -410,6 +410,7 @@ fn confirmed_end_clears_only_a_match_and_quit_keeps_identity() {
 fn work_read(space: &str, label: &str) -> tyller_state::agents::policy::work::WorkRead {
     use tyller_state::agents::policy::{work::*, NotificationGroup, NotificationKind};
     let row = WorkNotice {
+        chat_id: None,
         id: WorkNotice::key(space, Some(1)),
         space_id: space.into(),
         space_name: space.into(),

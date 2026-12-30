@@ -261,10 +261,10 @@ fn a_scheduled_look_waits_for_the_person_and_for_holds() {
         w.wake.look.due = Some(due);
         w.look_due(&*h, due, due).unwrap()
     };
-    w.scheduled = true;
+    w.scheduled = 1;
     assert!(slot(&mut w).is_none());
     assert_eq!(last(&w), "Skipped. The Coordinator was busy");
-    w.scheduled = false;
+    w.scheduled = 0;
     w.wake.paused = Some("Login required".into());
     assert!(slot(&mut w).is_none());
     assert_eq!(last(&w), "Skipped. Login required");

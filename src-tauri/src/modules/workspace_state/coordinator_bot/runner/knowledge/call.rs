@@ -17,7 +17,8 @@ pub(in super::super::super) fn dispatch(
         .ok_or(STALE)?;
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     let writer = guard.as_mut().ok_or(STALE)?;
-    if writer.blocked
+    if !writer.focus(&key.turn)
+        || writer.blocked
         || !writer
             .active
             .as_ref()

@@ -238,7 +238,7 @@ impl Writer {
         let engine = self.selection.engine;
         if self.wake.look.running.is_some()
             || self.wake.tidy.busy()
-            || self.scheduled
+            || self.scheduled > 0
             || self.active.is_some()
             || !self.queue.is_empty()
         {

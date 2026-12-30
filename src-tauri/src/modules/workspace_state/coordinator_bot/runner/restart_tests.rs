@@ -60,7 +60,7 @@ fn kill_at_launch(job: &Job) -> bool {
     }
 }
 
-fn kill_self() -> ! {
+pub(super) fn kill_self() -> ! {
     Command::new("/bin/kill")
         .args(["-9", &std::process::id().to_string()])
         .status()
@@ -68,7 +68,7 @@ fn kill_self() -> ! {
     panic!("SIGKILL not delivered")
 }
 
-fn child(f: &Fixture, phase: &str) {
+pub(super) fn child(f: &Fixture, phase: &str) {
     use std::os::unix::process::ExitStatusExt;
     let mut cmd = Command::new(std::env::current_exe().unwrap());
     cmd.args(["--exact", std::thread::current().name().unwrap()])
