@@ -70,16 +70,24 @@ async function open(initial = row) {
   return update;
 }
 
+// jsdom dispatches the key events but does not synthesize a native button click.
+function activate(button: HTMLButtonElement, key: "Enter" | " ") {
+  button.focus();
+  expect(document.activeElement).toBe(button);
+  expect(button.type).toBe("button");
+  expect(fireEvent.keyDown(button, { key })).toBe(true);
+  if (key === "Enter") button.click();
+  fireEvent.keyUp(button, { key });
+  if (key === " ") button.click();
+}
+
 it("shows the pending plan and sends its revision exactly once on activation", async () => {
   await open();
   const option = screen.getByRole<HTMLButtonElement>("button", {
     name: /^Start with this plan/,
   });
-  option.focus();
-  expect(document.activeElement).toBe(option);
   expect(answers()).toHaveLength(0);
-  // Native buttons activate with a click for both pointer and keyboard.
-  option.click();
+  activate(option, "Enter");
   option.click();
   flush();
   await screen.findByText(/You · Start with this plan/);
@@ -87,7 +95,10 @@ it("shows the pending plan and sends its revision exactly once on activation", a
 });
 it("opens the plan and waits for requested changes before answering", async () => {
   await open();
-  fireEvent.click(screen.getByText("Change the plan"));
+  activate(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Change the plan" }),
+    " ",
+  );
   flush();
   await vi.dynamicImportSettled();
   expect(answers()).toHaveLength(0);

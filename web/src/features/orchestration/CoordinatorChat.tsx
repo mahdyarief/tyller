@@ -99,7 +99,8 @@ function Conversation(props: CoordinatorChatProps) {
   const replies = answerReplies(scope, remote, { log: () => log, rows: displayed, search, notify: setNotice,
     locked: () => busy() || retry(), focus: () => composer?.focus() });
   onCleanup(() => { disposed = true; serial++; });
-  const active = () => media.inContext() && !!connection() && ready() && !failed();
+  const active = () =>
+    media.inContext() && !!connection() && ready() && !failed();
   const change = () => topic()?.value;
   const progress = () => latestActivity(snapshot(), change());
   function refresh() {
