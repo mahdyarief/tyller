@@ -172,6 +172,19 @@ function ChecksPanel(props: CheckProps) {
                     ? `Last successful read ${reminderTime(latest())}`
                     : "No successful read yet"}
                 </p>
+                <Show
+                  when={
+                    !repo() &&
+                    props.wake?.canReadPull &&
+                    props.canAct &&
+                    count()
+                  }
+                >
+                  <p>
+                    Refresh a linked PR to check which repository this Space
+                    uses.
+                  </p>
+                </Show>
                 <Show when={!props.canAct}>
                   <p>View only. Ask the Space owner to make changes.</p>
                 </Show>

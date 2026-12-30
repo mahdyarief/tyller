@@ -1,4 +1,4 @@
-import type { ChatAction, ChatReply_Serialize } from "@/core/bindings";
+import type { ChatAction, ChatReply_Serialize, ChatSnapshot_Serialize } from "@/core/bindings";
 import { Show } from "solid-js";
 import { TaskPullRequest } from "../TaskPullRequest";
 import { TaskWait } from "../TaskWait";
@@ -28,7 +28,9 @@ export function FollowUps(props: Around) {
 }
 
 /** The Space, and on a line of its own what is still open: waiting tasks, pull requests and running workers. */
-export function ChatTitle(props: Around & { ready?: object }) {
+export function ChatTitle(
+  props: Around & { ready?: ChatSnapshot_Serialize; canCheck: boolean },
+) {
   return (
     <>
       <strong class="min-w-0 grow basis-0 truncate">{props.session?.props.name || "Coordinator"}</strong>
@@ -40,9 +42,16 @@ export function ChatTitle(props: Around & { ready?: object }) {
             seen={props.wake?.pulls ?? []}
             reminders={reminders(props)}
             wake={props.wake}
-            context={props.session?.key}
+            context={JSON.stringify([
+              props.session?.key,
+              props.ready?.change.generation,
+            ])}
             space={props.session?.props.name}
-            canAct={props.canAct}
+            canAct={
+              props.canAct ||
+              (props.canCheck &&
+                !!(props.wake?.canWait || props.wake?.canReadPull))
+            }
             request={props.request}
             refresh={props.refresh}
           />

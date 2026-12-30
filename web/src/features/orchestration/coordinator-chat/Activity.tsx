@@ -50,3 +50,31 @@ export function QueueHint(props: {
     </Show>
   );
 }
+
+// Passive receipts and pending worker requests may update without a journal row.
+export function watchChat(
+  epoch: number,
+  change: () => ChatChanged | undefined,
+  snapshot: () => ChatSnapshot_Serialize | undefined,
+  refresh: () => void,
+) {
+  createEffect(
+    () =>
+      [
+        change()?.activationEpoch,
+        change()?.revision,
+        change()?.generation,
+        change()?.asks,
+      ] as const,
+    ([activation, revision, generation, asks], old) => {
+      if (activation !== epoch) return;
+      const current = snapshot()?.change;
+      if (
+        revision !== current?.revision ||
+        generation !== current?.generation ||
+        (asks != null && asks !== old?.[3])
+      )
+        refresh();
+    },
+  );
+}

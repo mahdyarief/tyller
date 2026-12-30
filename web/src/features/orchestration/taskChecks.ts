@@ -1,63 +1,25 @@
 import type {
   ChatAction,
   ChatReply_Serialize,
+  PullRead_Serialize as PullRead,
   PullStatus,
+  WaitStatus_Serialize as WaitStatus,
   WakeStatus_Serialize,
 } from "@/core/bindings";
 import { nameOf } from "@/features/github/lib/links";
 import { stateName } from "@/features/github/lib/words";
 import { readLink } from "./taskLinks";
 
-// Optional fields keep snapshots from older hosts usable. The only pending
-// binding extension is here, at the coordinatorChat boundary.
-type Wait = {
-  request: string;
-  task: number;
-  revision: number;
-  due: number;
-  trigger: "taskChanged" | "pull";
-  link?: string | null;
-};
-export type WaitStatus = Wait & {
-  state:
-    | "waiting"
-    | "retrying"
-    | "event"
-    | "elapsed"
-    | "checked"
-    | "failed"
-    | "cancelled";
-  at?: number | null;
-  next?: number | null;
-  attempts: number;
-};
-type PullRead = {
-  task: number;
-  link: string;
-  repo?: string | null;
-  number: number;
-  attemptedAt: number;
-  stale: boolean;
-  lastSuccess?: number | null;
-};
-export type Checks = Pick<WakeStatus_Serialize, "pulls"> & {
-  canWait?: boolean | null;
-  waits?: readonly WaitStatus[] | null;
-  canReadPull?: boolean | null;
-  pullRepo?: string | null;
-  pullReads?: readonly PullRead[] | null;
-};
-type WaitAction =
-  | ({ kind: "waitTask" } & Wait)
-  | ({ kind: "cancelWait" } & Pick<Wait, "task" | "request">);
+export type { WaitStatus };
+export type Checks = Pick<
+  WakeStatus_Serialize,
+  "pulls" | "canWait" | "waits" | "canReadPull" | "pullRepo" | "pullReads"
+>;
 export type ChecksRequest = (
   action: ChatAction,
 ) => Promise<ChatReply_Serialize>;
-export async function sendCheck(
-  request: ChecksRequest,
-  action: ChatAction | WaitAction,
-) {
-  const reply = await request(action as ChatAction);
+export async function sendCheck(request: ChecksRequest, action: ChatAction) {
+  const reply = await request(action);
   if (reply.kind !== "changed") throw Error("unconfirmed");
 }
 
@@ -123,14 +85,37 @@ export function pullRows(
       const foreign = !!here && !!repo && !local;
       const matches = (item: { task: number; link: string; number: number }) =>
         item.task === task.id && item.link === link && item.number === number;
-      const read = wake?.pullReads?.find(matches);
-      const result = seen.find(matches);
+      // The host stores one observation per PR. Reuse it after an alias
+      // disappears only when the saved repository is still the local one.
+      const reads = wake?.pullReads;
+      const read =
+        reads?.find(matches) ??
+        (local
+          ? reads?.find(
+              (item) =>
+                item.task === task.id &&
+                item.number === number &&
+                repository(item.repo) === here,
+            )
+          : undefined);
+      const result = read
+        ? seen.find(
+            (item) =>
+              item.task === task.id &&
+              item.number === number &&
+              item.link === read.link,
+          )
+        : seen.find(matches);
       const mismatch = read?.repo && repository(read.repo) !== repo;
       const key = JSON.stringify([repo, number]);
       const row: PullRow = { task, link, number, repo, local, foreign };
       if (!foreign && !mismatch) {
         row.read = read;
-        if (!read || read.lastSuccess === result?.at) row.seen = result;
+        if (
+          !read ||
+          (read.lastSuccess === result?.at && (read.repo || ref.repo))
+        )
+          row.seen = result;
       }
       const prev = known.get(key);
       if (

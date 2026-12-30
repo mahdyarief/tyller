@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -13,10 +14,14 @@ import { reply } from "../coordinator-chat/fixtures";
 import type { WaitStatus } from "../taskChecks";
 import type { WorkerSession } from "../WorkerPanel";
 
-const api = vi.hoisted(() => ({ call: vi.fn(), remote: false }));
+const api = vi.hoisted(() => ({
+  call: vi.fn(),
+  remote: false,
+  topic: {} as object,
+}));
 vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat: api.call } }));
 vi.mock("@/core/state", () => ({
-  useTopic: () => ({}),
+  useTopic: () => api.topic,
   useStateStreamToken: () => () => "current",
 }));
 vi.mock("@/core/remoteWorkspace", async (importOriginal) => ({
@@ -27,6 +32,7 @@ afterEach(() => {
   cleanup();
   api.call.mockReset();
   api.remote = false;
+  api.topic = {};
 });
 const task = {
   id: 5,
@@ -143,3 +149,64 @@ it.each([false, true])(
     });
   },
 );
+
+it("updates passive receipts without a journal revision and drops replies from old generations", async () => {
+  const [change, set] = createSignal({ ...reply().snapshot.change, asks: 0 });
+  api.topic = {
+    get value() {
+      return change();
+    },
+  };
+  let reject!: (reason: string) => void;
+  api.call.mockImplementation(async ({ action }) => {
+    if (action.kind === "readPull")
+      return new Promise((_, fail) => {
+        reject = fail;
+      });
+    return {
+      ...reply({ change: change() }),
+      wake: {
+        canReadPull: true,
+        canWait: true,
+        pullRepo: "github.com/o/r",
+        waits: change().asks
+          ? [
+              {
+                task: 5,
+                revision: 3,
+                request: "once",
+                due: 600,
+                trigger: "pull",
+                link: "#12",
+                state: "checked",
+                at: 601,
+                attempts: 1,
+                next: null,
+              },
+            ]
+          : [],
+      },
+    };
+  });
+  const current = session("Atlas");
+  render(() => (
+    <CoordinatorChat spaceId="Atlas" activationEpoch={4} session={current} />
+  ));
+  const open = async () =>
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Checks and waits/ }),
+    );
+  await open();
+  await screen.findByText(/No GitHub events/);
+  set({ ...change(), asks: 1 });
+  flush();
+  await screen.findByText("Recent results (1)");
+  fireEvent.click(screen.getByRole("button", { name: /Refresh pull request/ }));
+  set({ ...change(), generation: 3 });
+  flush();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  reject("offline");
+  await open();
+  await screen.findByText(/No GitHub events/);
+  expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
+});

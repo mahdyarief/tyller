@@ -7,7 +7,7 @@ import { ImageFilePicker } from "@/ui/image-file-picker";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { DecisionSlot } from "./ApprovalBar";
 import { errorText } from "./approveGroup";
-import { latestActivity, QueueHint } from "./coordinator-chat/Activity";
+import { latestActivity, QueueHint, watchChat } from "./coordinator-chat/Activity";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { intake } from "./coordinator-chat/attachments/intake";
 import { ImageStrip } from "./coordinator-chat/attachments/Photo";
@@ -160,13 +160,7 @@ function Conversation(props: CoordinatorChatProps) {
     }
     refresh();
   });
-  createEffect(
-    () => [change()?.activationEpoch, change()?.revision, change()?.generation],
-    ([epoch, revision, generation]) => {
-      const current = snapshot()?.change;
-      if (epoch === scope.activationEpoch && (revision !== current?.revision || generation !== current?.generation)) refresh();
-    },
-  );
+  watchChat(scope.activationEpoch, change, snapshot, refresh);
   // Space access can change without a chat record.
   createEffect(() => [props.session?.catalog?.()?.mcp, props.session?.catalog?.()?.access] as const, ([mcp, mode], old) => {
     if (old && (mcp !== old[0] || mode !== old[1])) refresh();
@@ -286,6 +280,7 @@ function Conversation(props: CoordinatorChatProps) {
     session: props.session,
     wake: wake(),
     canAct: active() && canSend(),
+    canCheck: !!(active() && writable() && snapshot()?.canAssign),
     request,
     refresh,
     ready: snapshot(),

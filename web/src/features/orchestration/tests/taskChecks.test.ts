@@ -73,3 +73,33 @@ it("preserves the previous head on failure, without calling a closed PR merged",
   expect(pullSummary(rows[0])).toMatch(/out of date/);
   expect(pullSummary(rows[1])).toMatch(/without merging/);
 });
+
+it("keeps a verified success when only its short alias remains", () => {
+  const read = { ...open, repo, stale: true, attemptedAt: 49, lastSuccess: 42 };
+  const short = { ...task, links: ["#12"] };
+  const status = { ...wake, pullReads: [read] };
+  const [row] = pullRows([short], [open], status);
+  expect(row.seen?.head).toBe(open.head);
+  expect(row.read?.stale).toBe(true);
+  expect(row.link).toBe("#12");
+  for (const pullRepo of [null, "github.com/team/new"]) {
+    const [other] = pullRows([short], [open], { ...status, pullRepo });
+    expect(other.seen).toBeUndefined();
+  }
+});
+
+it("keeps identical PR numbers separate for each task and unverified repository", () => {
+  const short = { ...open, link: "#12" };
+  const old = {
+    ...short,
+    repo: null,
+    stale: true,
+    attemptedAt: 42,
+    lastSuccess: 42,
+  };
+  const rows = pullRows([task, { ...task, id: 4 }], [short], {
+    ...wake,
+    pullReads: [old],
+  });
+  expect(rows.every((r) => !r.seen)).toBe(true);
+});

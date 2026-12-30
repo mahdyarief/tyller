@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { CheckProps } from "../checkActions";
 import { TaskPullRequest } from "../TaskPullRequest";
 import type { Checks, WaitStatus } from "../taskChecks";
+import retrying from "./retrying.json?raw";
 
 const task = {
   id: 5,
@@ -73,6 +74,8 @@ const watch: WaitStatus = {
   link: "#12",
   due: 1800003600,
   state: "waiting",
+  next: 1800003600,
+  at: null,
   attempts: 0,
 };
 const reminder = {
@@ -410,5 +413,26 @@ it("keeps the chosen task across reordering and requires a new choice if it disa
         trigger: "taskChanged",
       }),
     ),
+  );
+});
+
+it("shows the Rust timer receipt after restart and cancels just that request", async () => {
+  const { request } = await panel({
+    tasks: [{ ...task, id: 1, revision: 1, links: ["#12"] }],
+    wake: {
+      ...wake,
+      ...JSON.parse(retrying),
+    },
+  });
+  expect(screen.getByText(/Read failed · retry/)).toBeTruthy();
+  expect(screen.getByText(/Read failed · no successful check/)).toBeTruthy();
+  expect(button(/Check pull request #12 once/).disabled).toBe(true);
+  fireEvent.click(button(/Cancel wait for Task #1/));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledExactlyOnceWith({
+      kind: "cancelWait",
+      task: 1,
+      request: "one",
+    }),
   );
 });
