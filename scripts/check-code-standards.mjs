@@ -157,6 +157,41 @@ function nestedTernaries() {
   return counts;
 }
 
+const BOT = "src-tauri/src/modules/workspace_state/coordinator_bot/";
+// The shared Coordinator flow and the start of a worker. An engine's own files
+// and the registry may name it. Everything else asks its entry.
+const SHARED_FLOW = new RegExp(
+  `^(${BOT}|src-tauri/src/modules/workspace_state/(worker_host/|worker_tabs\\.rs))`,
+);
+
+/** Names come from the registry, so a new engine is covered without an edit here. */
+function brandPattern(files) {
+  const registry = files[`${BOT}registry/mod.rs`] ?? "";
+  const engines = [...registry.matchAll(/pub const (\w+): Self = Self::new\("(\w+)"\)/g)];
+  if (!engines.length) return null;
+  const names = engines.map(([, name]) => name).join("|");
+  const ids = [...engines.map(([, , id]) => id), "agy", "freebuff"].join("|");
+  return new RegExp(`\\bChatEngine::(?:${names})\\b|(["'])(?:${ids})\\1`, "g");
+}
+
+function measureBrands(files) {
+  const pattern = brandPattern(files);
+  // The last three hold only tests.
+  const own = new RegExp(
+    `^${BOT}(registry/|codex|claude/|acp/(?!mod|selection|activity|client|effort)|` +
+      "launch/extra/provider|launch/live|launch/fallback|runner/integration)",
+  );
+  const counts = {};
+  if (!pattern) return counts;
+  for (const [path, text] of Object.entries(files)) {
+    if (!/\.(rs|py)$/.test(path) || !SHARED_FLOW.test(path)) continue;
+    if (own.test(path) || TEST.test(path)) continue;
+    const found = productionSource(path, text).match(pattern);
+    if (found) counts[path] = found.length;
+  }
+  return counts;
+}
+
 function measure(files) {
   const size = {};
   const tokens = {};
@@ -187,7 +222,7 @@ function measure(files) {
     const problem = folderNameProblem(folder);
     if (problem) naming[`${folder}/`] = problem;
   }
-  return { size, tokens, commands, naming };
+  return { size, tokens, commands, naming, brands: measureBrands(files) };
 }
 
 export function checkStandards(files, baseline, ternaries = {}) {
@@ -201,6 +236,7 @@ export function checkStandards(files, baseline, ternaries = {}) {
     ["tokens", "tokens", MAX_TOKENS],
     ["commands", "direct native calls in a view", 0],
     ["ternaries", "nested ternaries", 0],
+    ["brands", "engine names in the shared flow", 0],
   ]) {
     const current = metrics[key];
     const previous = baseline[key] ?? {};

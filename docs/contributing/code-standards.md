@@ -2,7 +2,7 @@
 
 How files are sized, named and shared. `CONTRIBUTING.md` has the quality bar and code style, `TYLLER.md` the conventions, [testing.md](testing.md) what needs a test; this page does not repeat them.
 
-`pnpm check:standards` checks file size, naming, nested ternaries and native calls in views, locally and in CI (`scripts/check-code-standards.mjs`).
+`pnpm check:standards` checks file size, naming, nested ternaries, native calls in views and engine names in the shared Coordinator flow, locally and in CI (`scripts/check-code-standards.mjs`).
 
 Rust code is formatted with `cargo fmt --all` in `src-tauri`, and CI checks it with `cargo fmt --all -- --check`.
 
@@ -22,6 +22,10 @@ Not counted:
 In TypeScript, JSX and Rust, keep each decision at one level. A single `if/else` or ternary is fine. Avoid nested `if/else` blocks and chained ternaries. Return early, name a condition, extract a function or use a lookup, `switch` or `match`. Reviewers check Rust and nested blocks. Biome checks web ternaries with `noNestedTernary`.
 
 Run `pnpm lint:fix` to organize imports. Keep side-effect imports in execution order.
+
+## Coordinator engines
+
+An engine is one entry in `coordinator_bot/registry/mod.rs` that declares what it can do. What only that engine needs lives in its own file. The shared flow and the start of a worker ask the entry and never compare a name or `ChatEngine::X`.
 
 ## Naming
 
@@ -43,7 +47,7 @@ Run `pnpm lint:fix` to organize imports. Keep side-effect imports in execution o
 
 ## The baseline
 
-`scripts/code-standards-baseline.json` records per-file line and token overages (as measured totals), nested ternary counts, direct native call counts and naming exceptions. It only shrinks:
+`scripts/code-standards-baseline.json` records per-file line and token overages (as measured totals), nested ternary counts, direct native call counts, engine names in the shared Coordinator flow and naming exceptions. It only shrinks:
 
 - A listed file must not grow. When it shrinks, or no longer needs its entry, run `pnpm check:standards --update` and commit the result.
 - `--update` never adds an entry or raises a number. A new file has to fit.
