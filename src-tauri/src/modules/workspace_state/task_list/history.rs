@@ -19,6 +19,8 @@ const MAX_REPORT: usize = 600;
 pub enum EntryKind {
     Created,
     Status,
+    /// With a worker: what it was told. Kinds are not added: an older build then
+    /// reads no task at all.
     Note,
     Criteria,
     Worker,
@@ -59,7 +61,11 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn new(kind: EntryKind, by: SetBy, at: u64, text: &str) -> Self {
+    /// A message to a worker, not a new note.
+    pub fn told(&self) -> bool {
+        self.kind == EntryKind::Note && self.worker.is_some()
+    }
+    pub fn new(kind: EntryKind, by: SetBy, at: u64, text: &str) -> Self {
         Self {
             id: 0,
             at,
@@ -225,6 +231,17 @@ pub fn report(
             )
         });
     }
+}
+
+/// A message to the worker of this run. A repeated request adds nothing.
+pub fn message(task: &mut Task, sent: Entry) {
+    let known = |e: &Entry| e.told() && e.run == sent.run && e.key == sent.key;
+    if task.history.iter().any(known) {
+        return;
+    }
+    let snoozed = task.snoozed;
+    task.push(sent);
+    task.snoozed = snoozed;
 }
 
 /// Like `one_line`, but the lines stay.

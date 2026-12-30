@@ -91,6 +91,10 @@ function Bar(props: ApprovalBarProps) {
   };
   const activeGroup = () => session.group() ?? proposed();
   const shown = () => activeGroup()?.shown ?? [];
+  const why = () => {
+    const ids = activeGroup()?.ids;
+    return proposals().find((p) => p.why && ids?.includes(p.id))?.why;
+  };
   const more = () => {
     const held = session.group();
     if (!held) return Math.max(0, proposals().length - MAX_WORKERS);
@@ -204,6 +208,7 @@ function Bar(props: ApprovalBarProps) {
           <p>Workers can change files and use your paid quota.</p>
           <Show when={destination()?.follow()}><p>The Coordinator will automatically review this worker’s report if permitted.</p></Show>
         </Show>
+        <Show when={why()}>{(line) => <p class="break-words text-koma-dim">{line()}</p>}</Show>
         <For each={shown()}>
           {(member) => (
             <Show when={!member.placementError} fallback={<span role="alert">{errorText(member.placementError)}</span>}>

@@ -415,16 +415,9 @@ pub(super) fn dispatch_scoped(
             let run_id = item["runId"].as_str().ok_or("not_found")?.to_owned();
             if op == "agent_stop" {
                 let epoch = u64::from(pref.activation_epoch);
-                let host_session = Caller::host_session(meta)?;
                 let own = live.get(&run_id).is_some_and(|r| {
-                    allow::auto_stop(
-                        team.approval_mode(),
-                        r,
-                        &owner,
-                        &meta.id,
-                        epoch,
-                        &host_session,
-                    ) && current(r)
+                    allow::auto_stop(team.approval_mode(), r, &owner, &meta.id, epoch)
+                        && current(r)
                         && state.pane_target(r.pane, Some(r.pty)).is_some()
                 });
                 if own {
@@ -442,6 +435,7 @@ pub(super) fn dispatch_scoped(
                     if c.stops.len() >= 16 {
                         return Err("queue_full".into());
                     }
+                    Asks::AskFirst.log(&meta.id, &r.provider, op);
                     c.stops.insert(
                         key.clone(),
                         Stop {

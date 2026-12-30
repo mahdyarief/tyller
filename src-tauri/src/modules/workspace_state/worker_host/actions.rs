@@ -148,10 +148,20 @@ pub(super) fn list_response(
             .get(&req.space_id)
             .filter(|c| c.valid(app, &s.model, meta, &team))
         {
-            response["stops"]=json!(c.stops.iter().filter_map(|(id,p)|{
-                        let run=host.live.get(&p.run)?;
-                        (p.until>clock()&&p.matches(run,&session,c.pty)).then(||json!({"id":id,"tabName":run.name,"provider":run.provider,"runId":p.run}))
-                    }).collect::<Vec<_>>());
+            response["stops"] = json!(c
+                .stops
+                .iter()
+                .filter_map(|(id, p)| {
+                    let run = host.live.get(&p.run)?;
+                    (team.approval_mode() == Approval::Ask
+                        && p.until > clock()
+                        && p.matches(run, &session, c.pty))
+                    .then(|| {
+                        json!({"id":id,"tabName":run.name,"provider":run.provider,"runId":p.run,
+                            "why":delegation::Asks::AskFirst.line()})
+                    })
+                })
+                .collect::<Vec<_>>());
         }
     }
     if manage || permissions.allows(Permission::Assign) {

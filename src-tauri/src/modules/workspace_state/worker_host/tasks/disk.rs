@@ -2,25 +2,52 @@
 
 use super::*;
 
-pub(in super::super) fn read(path: &Path) -> Vec<Task> {
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct File {
+    pub tasks: Vec<Task>,
+    /// Only read, from one build that saved it here: an older one takes a file with
+    /// a field that it does not know for an empty one.
+    #[serde(default, skip_serializing)]
+    pub tabs: HashMap<String, String>,
+}
+
+pub(super) fn read_bytes(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
     let mut bytes = Vec::new();
-    if file
+    std::fs::File::open(path)
+        .ok()?
         .take((MAX_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return Vec::new();
+        .ok()?;
+    (bytes.len() <= MAX_BYTES).then_some(bytes)
+}
+
+pub(in super::super) fn read(path: &Path) -> Vec<Task> {
+    let file = read_bytes(path).and_then(|bytes| serde_json::from_slice::<File>(&bytes).ok());
+    file.map(|file| file.tasks).unwrap_or_default()
+}
+
+impl Tasks {
+    pub(super) fn encode(&self, finished: Vec<Task>, running: Vec<Task>) -> Vec<u8> {
+        let mut tasks = running;
+        tasks.extend(finished);
+        let mut file = File {
+            tasks,
+            tabs: HashMap::new(),
+        };
+        let mut bytes = serde_json::to_vec(&file).unwrap_or_default();
+        if bytes.len() > MAX_BYTES {
+            // Running records come first, followed by the newest outcomes.
+            let mut size = bytes.len();
+            while size > MAX_BYTES {
+                let Some(last) = file.tasks.pop() else { break };
+                size = size.saturating_sub(serde_json::to_vec(&last).unwrap_or_default().len() + 1);
+            }
+            bytes = serde_json::to_vec(&file).unwrap_or_default();
+        }
+        bytes
     }
-    if bytes.len() > MAX_BYTES {
-        return Vec::new();
-    }
-    serde_json::from_slice::<File>(&bytes)
-        .map(|file| file.tasks)
-        .unwrap_or_default()
 }
 
 pub(in super::super) fn flush(writes: Vec<(PathBuf, Vec<u8>)>) -> Vec<PathBuf> {

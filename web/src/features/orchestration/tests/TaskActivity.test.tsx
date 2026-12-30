@@ -94,6 +94,16 @@ it("offers another try when it cannot be read", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("shows what a worker was told", async () => {
+  request.mockResolvedValue(reply([
+    entry(1, { kind: "note", by: "agent", worker: "oak", text: "Use CSV" }),
+  ]));
+  show();
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(rows()[0]).toContain("wrote to oak");
+  expect(rows()[0]).toContain("Use CSV");
+});
+
 it("shows a comment, why it has no reply, and the reply as formatted text", async () => {
   request.mockResolvedValue(reply([
     entry(1, { kind: "comment", by: "person", text: "Use CSV", images: 2, key: "a" }),

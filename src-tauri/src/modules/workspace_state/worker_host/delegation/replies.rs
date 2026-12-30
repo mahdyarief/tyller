@@ -134,14 +134,12 @@ pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: 
 }
 
 /// The worker of this coordinator that can take a task for this agent: the one
-/// used last. In "always" mode only a worker Tyller started itself, because the
-/// next task of any other one waits for a person.
+/// used last. Who started it before does not count.
 pub(in super::super) fn free_worker<'a>(
     live: &'a HashMap<String, Live>,
     c: &Board,
     (space, epoch, root): (&str, u64, &str),
     agent: (&str, Option<&str>),
-    host_session: Option<&str>,
     taken: &std::collections::HashSet<u32>,
 ) -> Option<&'a Live> {
     let now = clock();
@@ -155,7 +153,6 @@ pub(in super::super) fn free_worker<'a>(
                 && (!matches!(c.owner, Owner::Bot(..)) || !r.taken_over && !r.manual && !r.hidden)
                 && (r.provider.as_str(), r.model.as_deref()) == agent
                 && (r.talk.ran_in(root) || r.talk.checkout.as_ref().is_some_and(|p| p.root == root))
-                && host_session.is_none_or(|host| r.owner_session == host)
                 && !c.follows(id, now)
         })
         .map(|(_, r)| r)

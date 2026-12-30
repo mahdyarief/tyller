@@ -22,6 +22,8 @@ pub(in super::super) struct Hands {
     pub(in super::super) sent_at: u64,
     /// When its turn ended, by its hooks; 0 while it works or without them.
     pub(super) over_at: u64,
+    /// It waits for a person to allow something, by its hooks.
+    pub(in super::super) asks: bool,
 }
 
 impl Hands {
@@ -48,6 +50,7 @@ impl Hands {
             || self.typed_at.saturating_add(TYPES_MS) > now
     }
     pub(in super::super) fn event(&mut self, kind: HookKind, now: u64) {
+        self.asks = kind == HookKind::PermissionRequest;
         self.idle_at = if matches!(kind, HookKind::Stop | HookKind::StopFailure) {
             now
         } else {

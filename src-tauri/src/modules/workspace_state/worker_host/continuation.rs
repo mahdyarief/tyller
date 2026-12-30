@@ -88,12 +88,6 @@ pub(super) struct Past {
 }
 
 impl Past {
-    /// The coordinator's own worker for a stop or follow-up; a worker a person
-    /// started or took over never is, also after it was returned.
-    pub(super) fn own_for(&self, host_session: &str) -> bool {
-        self.owner_session == host_session && !self.taken_over
-    }
-
     /// None for a worker that a person controls or that left its Space.
     pub(super) fn of(run_id: &str, run: &Live) -> Option<Self> {
         (!run.manual && !run.hidden).then(|| Self::any(run_id, run))
@@ -239,14 +233,19 @@ impl Workers {
         {
             // The chat goes on with its work, also when it comes back later.
             bound |= matches!(run.coordinator, Some(Owner::Bot(..)));
+            let task = self.tasklists.run_task(&run.space, run_id);
+            // Nothing is left to review once its task is closed.
+            let closed = task
+                .and_then(|id| self.tasklists.task(&run.space, id))
+                .is_some_and(|t| t.status.is_closed());
             if let Some(b) = self
                 .bots
                 .get_mut(&run.space)
-                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
+                .filter(|b| !closed && Some(&b.owner) == run.coordinator.as_ref())
             {
                 b.events.push(
                     run_id,
-                    self.tasklists.run_task(&run.space, run_id),
+                    task,
                     format!("{} · {}exited", run.name, delegation::of_part(led)),
                 );
             }

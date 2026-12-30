@@ -266,11 +266,7 @@ pub(super) fn start(
     let owner = c.owner.clone();
     let request = own_request(lead.who(), hold, &owner, task, op, args)?;
     let bot = matches!(owner, Owner::Bot(..));
-    let mut team = lead.team.clone();
-    // The rule of a Coordinator turn: with Full access its workers start by themselves.
-    if bot && team.full_access() {
-        team.approval = Some(Approval::Always);
-    }
+    let team = starts_all(&owner, lead.team.clone());
     let mut made = write::apply(
         lead.s,
         lead.app,
@@ -425,11 +421,9 @@ impl Workers {
                 && r.epoch == start.activation_epoch
                 && r.coordinator.as_ref() == Some(&start.owner)
         });
-        let bot = matches!(start.owner, Owner::Bot(..));
         let alone = start.allow_id.is_some()
             || start.clean_only
-            || bot && team.full_access()
-            || team.approval_mode() == Approval::Always;
+            || starts_all(&start.owner, team.clone()).approval_mode() == Approval::Always;
         if same && alone && team.mcp {
             Ok(())
         } else {

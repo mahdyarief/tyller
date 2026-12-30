@@ -4639,7 +4639,12 @@ export type TaskCreated_Serialize = {
  */
 export type TaskEntry = TaskEntry_Serialize | TaskEntry_Deserialize;
 
-export type TaskEntryKind = "created" | "status" | "note" | "criteria" | "worker" | "report" | "question" | "answer" | "comment" | "reply" | "links";
+export type TaskEntryKind = "created" | "status" |
+/**
+ *  With a worker: what it was told. Kinds are not added: an older build then
+ *  reads no task at all.
+ */
+"note" | "criteria" | "worker" | "report" | "question" | "answer" | "comment" | "reply" | "links";
 
 /**
  *  `outcome` is the verdict of a closing or an answer, the state of a report,

@@ -33,6 +33,29 @@ impl TaskLists {
         }
     }
 
+    /// Keeps the newest message of this run with its task, which it returns.
+    pub(in super::super) fn told(&mut self, run_id: &str, run: &Live, now: u64) -> Option<u32> {
+        let s = self.spaces.get_mut(&run.space)?;
+        let id = s.list.run_task(run_id)?;
+        let sent = run.inbox.list(run_id).ok()?.pop()?;
+        let by = match sent.sender.as_str() {
+            "user" => SetBy::Person,
+            _ => SetBy::Agent,
+        };
+        let file = sent.result.and_then(|r| r.path);
+        let text = file.map_or(sent.text.clone(), |path| format!("{}\n{path}", sent.text));
+        let task = s.list.tasks.iter_mut().find(|t| t.id == id)?;
+        let entry = task_list::Entry {
+            run: Some(run_id.to_owned()),
+            worker: Some(run.name.clone()),
+            key: Some(sent.request_id),
+            ..task_list::Entry::new(task_list::EntryKind::Note, by, now, &text)
+        };
+        task_list::message(task, entry);
+        s.dirty = true;
+        Some(id)
+    }
+
     pub(in super::super) fn emit(
         &mut self,
         space: &str,

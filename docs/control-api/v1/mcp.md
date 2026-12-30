@@ -294,9 +294,20 @@ the task numbers: while an answer has `nextAfter`, call again with it as `after`
   tab, also when it runs the same agent. Opening a worker brings nothing to the
   front, and `name` names the sub tab. The main tab goes with its last tab; the
   next worker of that agent then gets a new one at the end of the strip.
+- The tab of a worker that a coordinator started closes by itself once its task
+  is done or canceled, two quiet minutes later, on every device. The report, its
+  files and the messages stay with the task. The tab stays while another task of
+  that worker, a part of its task or the task it is a part of is open, while
+  more work for it waits, when a person opened it, took it over, split it or
+  typed there after the last report, when the worker never reported and still
+  runs, when the tasks could not be saved, and when it is the last tab of the
+  Space. A worker that only reported, failed or was stopped by the coordinator
+  keeps its tab while its task is open. When a person stops a worker that has
+  reported, its tab closes at once. After a restart of Tyller the same rule
+  goes on, with two new quiet minutes; typing in the tab still keeps it.
 - `agent_assign`/`task_create` target an existing worker and create a follow-up
-  run in that worker's tab, under its name; they require human review before
-  launch. The run takes the old one's place, so it also works with 4 workers
+  run in that worker's tab, under its name; with "Ask first" they require human
+  review before launch. The run takes the old one's place, so it also works with 4 workers
   open. Their result has `delivery`, `name`, `sameTab` and `conversation`, and
   `conversationReason` when a new conversation is started. See
   [Continuing a conversation](#continuing-a-conversation) for when it gets a tab
@@ -325,8 +336,7 @@ task is made, and the answer names it (the one used last, if several):
 Give it the work with `agent_assign`. When a second worker is really wanted,
 because parts must run at the same time or need a clean start, repeat the call
 with `newWorker: true` (`--new-worker`). A worker that already has a next task
-waiting does not count. In the approval mode "Always" only a worker Tyller
-started itself counts, because a next task for any other one waits for a person.
+waiting does not count. It does not matter who started the worker before.
 After a restart of Tyller there is no free worker.
 
 ### Continuing a conversation
@@ -506,9 +516,11 @@ binding commands.
 ## Limitations
 
 - **Local PTY required.** The MCP client runs inside the authorized host terminal. Browser sessions use the scoped relay for human controls. SSH and private terminals get no tools.
-- **Explicit human approvals.** Worker launch, follow-up runs, and stops always
-  wait for a human; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
-  seconds, and each queue caps at 16 per coordinator. There is no self-approval or bypass.
+- **Human approvals.** With "Always allow", worker launch, follow-up runs and stops
+  never wait for a human, whoever started the worker before, and what waits when it is
+  chosen starts then, or as soon as one of the 4 places is free. With "Ask first" they wait, except for what the owner allowed for the
+  session or for clean worktrees, and the card says why it asks; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
+  seconds, and each queue caps at 16 per coordinator. A coordinator cannot approve its own request or change this choice.
 - **Capability-filtered surface.** In addition to the workspace tools, a worker sees only
   `task_report`, `task_inbox` and `task_list`, and for parts of its own task the tools
   under [Parts](#parts-of-a-workers-task); a coordinator sees the other agent and task tools.

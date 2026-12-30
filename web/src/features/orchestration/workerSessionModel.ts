@@ -347,7 +347,8 @@ export type WorkerResult = {
   coordinator?: number;
   coordinatorName?: string;
   stops?: StopRequest[];
-  proposals?: { id: string; member: Member }[];
+  /** `why` says why the host asks. */
+  proposals?: { id: string; member: Member; why?: string | null }[];
   members?: Member[];
   path?: string;
   opened?: boolean;

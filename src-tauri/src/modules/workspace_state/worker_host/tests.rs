@@ -1588,15 +1588,13 @@ fn returning_a_taken_over_run_revives_nothing_older() {
         5,
         "sess"
     ));
-    assert!(!allow::auto_stop(
+    assert!(allow::auto_stop(
         Approval::Always,
         run,
         &Owner::Terminal(2),
         &space,
-        5,
-        "sess"
+        5
     ));
-    assert!(!continuation::Past::of(&a, run).unwrap().own_for("sess"));
     assert!(stoppable(run, &space, 5, 3));
     assert!(!stoppable(run, &space, 5, 1) && !stoppable(run, &space, 5, 2));
     assert!(run.inbox.list(&a).unwrap().iter().all(|m| m.withdrawn));
@@ -2190,6 +2188,7 @@ fn desktop_session(caller: &Caller) -> String {
     }
 }
 
+mod always_allow;
 #[cfg(unix)]
 mod bot_workers;
 mod by_hand;
@@ -2325,13 +2324,8 @@ impl AutoRig {
             .allow = Some(allowance);
     }
 
-    fn admit(
-        &self,
-        args: &Value,
-        followup_ends_live: bool,
-        followup_own: bool,
-    ) -> Option<delegation::PendingStart> {
-        self.admit_op("agent_spawn", args, followup_ends_live, followup_own)
+    fn admit(&self, args: &Value, followup_ends_live: bool) -> Option<delegation::PendingStart> {
+        self.admit_op("agent_spawn", args, followup_ends_live)
     }
 
     fn admit_op(
@@ -2339,7 +2333,6 @@ impl AutoRig {
         op: &str,
         args: &Value,
         followup_ends_live: bool,
-        followup_own: bool,
     ) -> Option<delegation::PendingStart> {
         let team = self.team();
         let meta = &self.meta;
@@ -2371,7 +2364,6 @@ impl AutoRig {
                 boot_id: "boot",
                 epoch: self.epoch,
                 followup_ends_live,
-                followup_own,
                 verify: &verify,
                 seq: auto_seq,
             },
@@ -2533,9 +2525,7 @@ fn four_completed_open_workers_give_limit_reached_and_no_proposal() {
         }
     }
     let args = spawn_args("fifth", "fifth");
-    let start = rig
-        .admit(&args, false, false)
-        .expect("decides before Reserve");
+    let start = rig.admit(&args, false).expect("decides before Reserve");
     let result = auto_start_with(
         &rig.workers,
         &start,
@@ -2578,9 +2568,7 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
         "name":"taken","provider":"claude","role":"review","brief":"Fix the import",
         "requestId":"used-tab"
     });
-    let start = rig
-        .admit(&args, false, false)
-        .expect("decides before Reserve");
+    let start = rig.admit(&args, false).expect("decides before Reserve");
     let result = auto_start_with(
         &rig.workers,
         &start,
@@ -2644,7 +2632,7 @@ fn a_failed_automatic_start_moves_the_topic_revision() {
     };
     assert_eq!(revision(), Some(1));
     let start = rig
-        .admit(&spawn_args("w", "failed"), false, false)
+        .admit(&spawn_args("w", "failed"), false)
         .expect("decides");
     rig.write_team(|team| team.instructions = "changed".into());
     let result = auto_start_with(
@@ -2668,7 +2656,7 @@ fn three_starts_failing_between_reserve_and_approve_leave_every_slot_free() {
     let rig = AutoRig::new(Approval::Always);
     for i in 0..3u32 {
         let args = spawn_args(&format!("w{i}"), &format!("r{i}"));
-        let start = rig.admit(&args, false, false).expect("decides");
+        let start = rig.admit(&args, false).expect("decides");
         let team_path = rig.team_path.clone();
         let result = auto_start_with(
             &rig.workers,
@@ -2699,9 +2687,7 @@ fn three_starts_failing_between_reserve_and_approve_leave_every_slot_free() {
 fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing() {
     // Stopped in "always".
     let rig = AutoRig::new(Approval::Always);
-    let start = rig
-        .admit(&spawn_args("w", "r"), false, false)
-        .expect("decides");
+    let start = rig.admit(&spawn_args("w", "r"), false).expect("decides");
     rig.workers
         .lock()
         .unwrap()
@@ -2726,9 +2712,7 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
 
     // Replaced by another valid coordinator.
     let rig = AutoRig::new(Approval::Always);
-    let start = rig
-        .admit(&spawn_args("w", "r"), false, false)
-        .expect("decides");
+    let start = rig.admit(&spawn_args("w", "r"), false).expect("decides");
     {
         let mut host = rig.workers.lock().unwrap();
         host.coordinators.insert(
@@ -2758,9 +2742,7 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
     // Allowance ended between the decision and Reserve.
     let rig = AutoRig::new(Approval::Ask);
     rig.install_allowance("claude", None);
-    let start = rig
-        .admit(&spawn_args("w", "r"), false, false)
-        .expect("decides");
+    let start = rig.admit(&spawn_args("w", "r"), false).expect("decides");
     rig.workers
         .lock()
         .unwrap()
@@ -2791,9 +2773,7 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
 
     // Team revision changed between the decision and Reserve.
     let rig = AutoRig::new(Approval::Always);
-    let start = rig
-        .admit(&spawn_args("w", "r"), false, false)
-        .expect("decides");
+    let start = rig.admit(&spawn_args("w", "r"), false).expect("decides");
     rig.write_team(|team| team.instructions = "changed".into());
     assert_eq!(rig.reserve_real(&start).unwrap_err(), "stale_context");
     let approve = std::cell::Cell::new(false);
@@ -2814,9 +2794,7 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
     // With the coordinator gone, nothing goes back to the bar.
     let rig = AutoRig::new(Approval::Ask);
     rig.install_allowance("claude", None);
-    let start = rig
-        .admit(&spawn_args("w", "r"), false, false)
-        .expect("decides");
+    let start = rig.admit(&spawn_args("w", "r"), false).expect("decides");
     rig.workers
         .lock()
         .unwrap()
@@ -2841,7 +2819,7 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
 fn the_same_request_id_answers_claimed_after_expiry_and_settings_save_and_starts_nothing() {
     let rig = AutoRig::new(Approval::Always);
     let args = spawn_args("w", "same-id");
-    let start = rig.admit(&args, false, false).expect("decides");
+    let start = rig.admit(&args, false).expect("decides");
     let result = auto_start_with(
         &rig.workers,
         &start,
@@ -2884,9 +2862,7 @@ fn the_same_request_id_answers_claimed_after_expiry_and_settings_save_and_starts
 #[test]
 fn switching_to_ask_does_not_stop_a_start_already_decided() {
     let rig = AutoRig::new(Approval::Always);
-    let start = rig
-        .admit(&spawn_args("w", "r"), false, false)
-        .expect("decides");
+    let start = rig.admit(&spawn_args("w", "r"), false).expect("decides");
     team_store::set_approval(&rig.team_path, Approval::Ask).unwrap();
     let approved = std::cell::Cell::new(false);
     let result = auto_start_with(
@@ -2947,7 +2923,7 @@ fn a_worker_that_reports_in_the_gap_is_not_ended() {
         "origin":"run-1"
     });
     let start = rig
-        .admit(&args, false, false)
+        .admit(&args, false)
         .expect("the busy follow-up fits the allowance first");
     rig.workers
         .lock()
@@ -3369,8 +3345,7 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         &host.live,
         &Owner::Terminal(2),
         &space,
-        5,
-        "sess"
+        5
     ));
 
     host.live.get_mut(&run_id).unwrap().complete = true;
@@ -3883,21 +3858,9 @@ fn a_done_report_counts_as_finished_for_the_allowance_limit() {
     run.report = Some("done".into());
     run.report_state = Some("done".into());
     let mut live = HashMap::from([("r".to_string(), run)]);
-    assert!(allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
     live.get_mut("r").unwrap().report_state = Some("question".into());
-    assert!(!allow::finished_own(
-        &live,
-        &Owner::Terminal(2),
-        "space",
-        5,
-        "host-session"
-    ));
+    assert!(!allow::finished_own(&live, &Owner::Terminal(2), "space", 5));
 }
 
 #[test]
@@ -5116,9 +5079,7 @@ fn a_failed_automatic_start_marks_the_proposed_task_failed() {
     let args = json!({
         "name":"taken","provider":"claude","brief":"Fix two","requestId":"auto-task","task":task.id
     });
-    let start = rig
-        .admit(&args, false, false)
-        .expect("decides before Reserve");
+    let start = rig.admit(&args, false).expect("decides before Reserve");
     assert_eq!(start.member.task, Some(task.id));
     let result = auto_start_with(
         &rig.workers,

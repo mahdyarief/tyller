@@ -99,7 +99,6 @@ fn launch_workers(with_terminal: bool) {
                         boot_id: "boot",
                         epoch: rig.epoch,
                         followup_ends_live: false,
-                        followup_own: false,
                         verify: &|_, _| panic!("no terminal allowance"),
                         seq: auto_seq,
                     },

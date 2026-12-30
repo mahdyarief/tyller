@@ -6,7 +6,11 @@
 //! panel asks how many of them are its own.
 use super::*;
 
+pub(super) mod closing;
 mod leaders;
+use closing::close_ended;
+#[cfg(test)]
+use closing::{close_tabs, Closing};
 
 /// Orders publications; the workers lock is never held while publishing.
 static PUBLISH: Mutex<()> = Mutex::new(());
@@ -342,37 +346,6 @@ pub(super) fn sync_host(
     }
 }
 
-/// Closes the tabs of workers that were stopped after their report. A tab that
-/// is the last of its Space stays.
-fn close_ended(app: &AppHandle, s: &mut Session, tabs: Vec<u32>) -> Result<(), String> {
-    if tabs.is_empty() {
-        return Ok(());
-    }
-    let before = view_bytes(&s.model);
-    let spaces = close_tabs(&mut s.model, tabs);
-    if s.commit_publish(&app.state::<StateStream>(), &spaces, &before)? {
-        app.state::<WorkspaceService>().changed(s);
-    }
-    Ok(())
-}
-
-fn close_tabs(model: &mut Workspace, tabs: Vec<u32>) -> Vec<String> {
-    // The processes are gone already: nothing is left to confirm.
-    let policy = ClosePolicy {
-        confirm_running_terminal: false,
-    };
-    let mut spaces = Vec::new();
-    for tab_id in tabs {
-        let closed = model
-            .close_plan(CloseTarget::Tab { tab_id }, policy, |_| false)
-            .and_then(|plan| model.apply_close(plan, policy, |_| false));
-        if let Ok(closed) = closed {
-            spaces.extend(closed.affected_space_ids);
-        }
-    }
-    spaces
-}
-
 /// Returns whether any Space still needs watching. Only the watcher itself
 /// may clear `watching`, so there is never a second one.
 fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
@@ -393,7 +366,8 @@ fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
         if active || watcher {
             host.watching = active;
         }
-        let found = leaders::look(app, &mut host, clock());
+        let later = closing::end_finished(app, &mut host, s);
+        let found = leaders::look(app, &mut host, later, clock());
         let events = host.bot_events(s);
         let closing = host.tasks.sweep_ended(&s.model);
         drop(host);

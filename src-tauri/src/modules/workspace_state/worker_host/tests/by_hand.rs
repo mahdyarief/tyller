@@ -24,7 +24,7 @@ fn started(rig: &AutoRig, name: &str) -> (u32, delegation::PendingStart) {
         .unwrap();
     let args =
         json!({"name":name,"provider":"pi","brief":"Check it","requestId":name,"task":task.id});
-    let start = rig.admit(&args, false, false).unwrap();
+    let start = rig.admit(&args, false).unwrap();
     (task.id, start)
 }
 

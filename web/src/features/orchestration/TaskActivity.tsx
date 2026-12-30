@@ -32,7 +32,8 @@ export function entryLine(entry: Entry): [who: string, what: string] {
   const worker = entry.worker ?? "A worker";
   switch (entry.kind) {
     case "created": return [who, "added this task"];
-    case "note": return [who, "updated the note"];
+    // A note that names a worker is what that worker was told.
+    case "note": return [who, entry.worker ? `wrote to ${entry.worker}` : "updated the note"];
     case "criteria": return [who, entry.text ? "set what done means" : "removed what done means"];
     case "worker": return [worker, entry.outcome === "failed" ? "could not start" : "started"];
     case "report": return [worker, REPORTS[entry.outcome ?? ""] ?? "reported"];

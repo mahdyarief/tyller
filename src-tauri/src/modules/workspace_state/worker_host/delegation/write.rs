@@ -21,11 +21,8 @@ pub(in super::super::super) fn bot_write(
     if !pref.enabled || root != key.root || u64::from(pref.activation_epoch) != *epoch {
         return Err("stale_context".into());
     }
-    let mut team = team_store::load(&team_store::path(&s.path, &key.id, &root)?)?;
-    // Apply the turn policy to this bot only. Keep the stored preference for Limited.
-    if team.full_access() {
-        team.approval = Some(Approval::Always);
-    }
+    let team = team_store::load(&team_store::path(&s.path, &key.id, &root)?)?;
+    let team = starts_all(&owner, team);
     if !team.mcp
         || !matches!(
             op,
@@ -365,7 +362,7 @@ pub(super) fn apply(
             }
             let mut reply = json!({"status":"delivered","runId":key});
             // The chat receipt keeps this, so a turn stays bound to its task.
-            if let Some(task) = tasklists.run_task(&meta.id, key) {
+            if let Some(task) = tasklists.told(key, run, clock()) {
                 reply["task"] = json!(task);
             }
             Ok(reply)
@@ -380,13 +377,9 @@ pub(super) fn apply(
             let known = c.known(args)?;
             if let Some(name) = args["provider"].as_str().filter(|_| !wants_new && !known) {
                 let id = settings.agent_id(name).unwrap_or_else(|| name.to_owned());
-                let host = match team.approval_mode() {
-                    Approval::Always => Some(Caller::host_session(meta)?),
-                    Approval::Ask => None,
-                };
                 let agent = (id.as_str(), args["model"].as_str());
                 let at = (meta.id.as_str(), epoch, root);
-                if let Some(run) = free_worker(live, c, at, agent, host.as_deref(), &taken) {
+                if let Some(run) = free_worker(live, c, at, agent, &taken) {
                     return Ok(worker_free(run, cli));
                 }
             }
@@ -430,8 +423,7 @@ pub(super) fn apply(
                 {
                     return None;
                 }
-                let finished = Caller::host_session(meta)
-                    .is_ok_and(|host| allow::finished_own(live, &owner, &meta.id, epoch, &host));
+                let finished = allow::finished_own(live, &owner, &meta.id, epoch);
                 Some(allow::worker_limit(&owner, finished, cli))
             };
             let (result, fresh) = submit_agent_task(
@@ -455,7 +447,6 @@ pub(super) fn apply(
                             boot_id: s.stamp.boot_id.as_str(),
                             epoch,
                             followup_ends_live: false,
-                            followup_own: false,
                             verify: &verify,
                             seq: auto_seq,
                         },

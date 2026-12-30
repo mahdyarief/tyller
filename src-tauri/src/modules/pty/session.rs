@@ -198,6 +198,10 @@ impl Drop for Session {
 }
 
 impl Session {
+    /// Changes when a person sends something, not only text.
+    pub(crate) fn touched(&self) -> watch::Receiver<bool> {
+        self.touched.subscribe()
+    }
     pub(crate) fn typed_at(&self) -> u64 {
         self.typed_at.load(std::sync::atomic::Ordering::Relaxed)
     }
