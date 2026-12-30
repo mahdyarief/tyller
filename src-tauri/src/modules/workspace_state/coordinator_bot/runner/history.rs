@@ -83,7 +83,13 @@ impl Writer {
 
     pub(super) fn history(&self, args: Value) -> Result<Value, String> {
         let window = &self.selection.history;
-        if window.input <= self.selection.floor {
+        if window.input
+            <= self
+                .selection
+                .floor
+                .max(self.context_floor)
+                .max(self.memory.floor())
+        {
             return Err(STALE.into());
         }
         let routes = &window.routes;

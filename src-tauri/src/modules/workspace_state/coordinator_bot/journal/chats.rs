@@ -420,7 +420,16 @@ impl Index {
         Arc::make_mut(&mut self.routes).track(r, pending.into_iter());
         if r.source.starts_with("chat/move/") {
             for (turn, seqs) in &self.pending_rows {
-                let room = self.routes.number(self.routes.turn(turn));
+                let chat = self.routes.turn(turn);
+                let room = self.routes.number(chat);
+                // A moved interruption can predate a clear in its new room.
+                // Keep its subsequent output outside that fresh conversation.
+                if seqs
+                    .first()
+                    .is_some_and(|seq| *seq <= self.routes.floor(chat))
+                {
+                    Arc::make_mut(&mut self.routes).cleared.insert(turn.clone());
+                }
                 for seq in seqs {
                     if let Some(old) = self.positions.get_mut(seq) {
                         old.room = room;

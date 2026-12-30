@@ -30,7 +30,6 @@ impl Writer {
         if self.takes_handover(job) {
             self.prepare_handover(host, job, &notes, &digest)?;
         } else {
-            let crossed = job.continuing && routes.cleared.contains(&job.key.turn);
             let previous = job.seq <= self.selection.conversation.start;
             let start = self.selection.turn_floor(job)?;
             job.include_memory = self.memory.included(start);
@@ -46,6 +45,8 @@ impl Writer {
                 })
                 .map(|cp| cp.thread);
             let floor = start.max(self.memory.floor()).max(self.context_floor);
+            let crossed =
+                job.continuing && (job.seq <= floor || routes.cleared.contains(&job.key.turn));
             let mut page = self
                 .journal
                 .page_in(previous.then_some(self.selection.conversation.start), chat)?;
@@ -77,9 +78,6 @@ impl Writer {
             Self::task_work(&routes, chat, &mut work);
             work.models = host.worker_models(&job.context);
             let goal = if job.continuing {
-                if job.seq <= floor && !crossed {
-                    return Err(STALE.into());
-                }
                 let saved = self.journal.saved(&job.key.turn)?.ok_or(STALE)?;
                 let ChatItem::User { text, .. } = saved.record.item else {
                     return Err(STALE.into());

@@ -498,3 +498,86 @@ fn withdrawing_a_waiting_continuation_keeps_both_decisions_and_the_writer() {
         pending[1..]
     );
 }
+
+#[test]
+fn moved_interruption_keeps_its_decision_across_forget_and_a_clean_destination() {
+    for forget in [false, true] {
+        let f = Fixture::new();
+        let side = crash_pair(&f, false);
+        let cut = |room: &str| {
+            snapshot(&f, room).chats.unwrap().interruptions.unwrap()[0]
+                .0
+                .clone()
+        };
+        let a = cut(BASE);
+        let b = cut(&side);
+        let resume = |turn: &String| ChatAction::ContinueReply {
+            turn: turn.clone(),
+            generation: 1,
+        };
+        let edit = |text: &str| {
+            let c = f.context(false);
+            let dir = journal::directory(&c.workspace, &c.space).unwrap();
+            let revision = memory::Document::load(&dir, "index").unwrap().revision;
+            call(
+                &f,
+                BASE,
+                false,
+                ChatAction::MemorySave {
+                    generation: 1,
+                    document: "index".into(),
+                    revision,
+                    text: text.into(),
+                },
+            )
+            .unwrap();
+        };
+        edit("Violet727 saved preference");
+        if forget {
+            edit("");
+        }
+        fs::write(f.dir.path().join("chats"), "").unwrap();
+        call(&f, &side, false, resume(&b)).unwrap();
+        f.idle();
+        assert!(wait_for(&f, &side, &b, TurnState::Completed));
+        call(&f, &side, true, send("clear", "/clear")).unwrap();
+        let revision = snapshot(&f, BASE).chats.unwrap().revision;
+        call(
+            &f,
+            BASE,
+            false,
+            ChatAction::HandoffChat {
+                revision,
+                target: side.clone(),
+            },
+        )
+        .unwrap();
+        let later = sent(&f, &side, true, "later", "future text");
+        reopen(&f);
+        assert_eq!(cut(&side), a);
+        assert!(call(&f, BASE, false, resume(&a)).is_err());
+        f.revoked.store(true, SeqCst);
+        assert!(call(&f, &side, true, resume(&a)).is_err());
+        assert_eq!(f.starts.load(SeqCst), 1);
+        f.revoked.store(false, SeqCst);
+        call(&f, &side, false, resume(&a)).unwrap();
+        assert!(wait_for(&f, &side, &later, TurnState::Completed));
+        reopen(&f);
+        let extra = |turn: &str| fs::read_to_string(f.dir.path().join(turn)).unwrap();
+        assert!(!extra(&a).contains("future text"));
+        assert!(!extra(&a).contains(&format!("Result {b}")));
+        assert!(!extra(&later).contains(&format!("Result {a}")));
+        if forget {
+            for t in [&a, &b, &later] {
+                assert!(!extra(t).contains("Violet727"));
+            }
+        }
+        assert!(snapshot(&f, &side)
+            .chats
+            .unwrap()
+            .interruptions
+            .unwrap()
+            .is_empty());
+        assert_eq!(f.starts.load(SeqCst), 3);
+    }
+}
