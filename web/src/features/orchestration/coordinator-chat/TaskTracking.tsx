@@ -2,6 +2,7 @@ import type { ChatAccess_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import { Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
+import { sessionKey } from "../workerSessionModel";
 import type { HistoryEntry } from "./history";
 import { replyOf } from "./replyQuote";
 
@@ -18,18 +19,15 @@ const refusals: Record<string, string> = {
 
 /** Names the task the host made for a request, or says why there is none. */
 export function TrackedRequest(props: { row: HistoryEntry; session?: WorkerSession }) {
-  const tasks = () => props.session?.catalog?.()?.tasks;
-  const id = () => {
-    const { tracked, state, record, user } = props.row;
-    if (tracked?.task) return tracked.auto ? tracked.task : undefined;
-    // A restart closed this turn before it had a receipt, only the list knows.
-    if (state !== "uncertain" || !user) return;
-    return tasks()?.find((task) =>
-      task.title === trackedTitle(user) && (task.createdAt ?? 0) >= record.timestampMs)?.id;
+  // While switching Spaces the session can still hold the previous catalog.
+  const current = () => {
+    const session = props.session;
+    if (session && session.key === sessionKey(session.props)) return session;
   };
-  const task = () => tasks()?.find((task) => task.id === id());
+  const id = () => props.row.tracked?.auto === true ? props.row.tracked.task : undefined;
+  const task = () => current()?.catalog()?.tasks?.find((task) => task.id === id());
   const label = () => `#${id()} ${task()?.title ?? trackedTitle(props.row.user ?? "")}`.trim();
-  const open = () => task() && props.session?.props.openChatTask;
+  const open = () => task() && current()?.props.openChatTask;
   const refusal = () => {
     const code = props.row.tracked?.untracked;
     return code && (refusals[code] ?? "Not tracked. The task list could not be saved.");
@@ -41,7 +39,7 @@ export function TrackedRequest(props: { row: HistoryEntry; session?: WorkerSessi
           <span class="shrink-0">Tracked as</span>
           <Show when={open()} fallback={<span class="truncate">{label()}</span>}>
             <Button size="sm" variant="ghost" class="min-w-0 shrink max-sm:min-h-11" title={label()}
-              onClick={() => props.session?.props.openChatTask?.(task())}>
+              onClick={() => open()?.(task())}>
               <span class="truncate">{label()}</span>
             </Button>
           </Show>

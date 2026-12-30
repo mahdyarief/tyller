@@ -135,11 +135,19 @@ export function visible(records: ChatRecord_Serialize[]) {
 /** The task of a turn. The host writes `auto` for one it made, or why it could not. */
 type Tracked = { task?: number; auto?: boolean; untracked?: string };
 
-function receipt(item: ChatItem_Serialize): Tracked | undefined {
+function receipt({ source, item }: RecordItem): Tracked | undefined {
   if (item.kind !== "effectEnded" || !item.receipt) return;
   try {
     const value = JSON.parse(item.receipt);
-    if (item.success ? Number.isInteger(value?.task) : typeof value?.untracked === "string") return value;
+    const tracking = source === "bot" && item.operation === "track_turn";
+    if (!item.success) {
+      if (tracking && typeof value?.untracked === "string") return { untracked: value.untracked };
+      return;
+    }
+    const task = value?.task;
+    if (!Number.isInteger(task) || task <= 0 || task > 0xffff_ffff) return;
+    if (tracking && value.auto === true) return { task, auto: true };
+    return { task };
   } catch { /* Older tools may have plain text receipts. */ }
 }
 
@@ -270,7 +278,7 @@ export function rows(records: RecordItem[]) {
   let interrupted: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
-    const bound = receipt(item);
+    const bound = receipt(record);
     if (turn && bound) tracked.set(turn, bound);
     if (record.source === "tool" && item.kind === "effectEnded" && ["task_update", "ask_owner"].includes(item.operation) && item.success && item.receipt) {
       try {

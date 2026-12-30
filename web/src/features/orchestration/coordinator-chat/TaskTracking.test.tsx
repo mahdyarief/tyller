@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { coordinatorReply } from "../tests/fixtures/coordinator";
 import type { WorkerSession } from "../WorkerPanel";
+import { sessionKey } from "../workerSessionModel";
 import { record } from "./fixtures";
 import { rows } from "./history";
 import { TrackedRequest, trackedTitle } from "./TaskTracking";
@@ -38,7 +39,8 @@ type Task = { id: number; title: string; createdAt: number };
 
 function show(records: Parameters<typeof rows>[0], initial: Task[] = [], openChatTask?: (id: number) => void) {
   const [tasks, setTasks] = createSignal(initial);
-  const session = { catalog: () => ({ tasks: tasks() }), props: { openChatTask } } as unknown as WorkerSession;
+  const scope = { bootId: "boot", spaceId: "a", activationEpoch: 1 };
+  const session = { scope, key: sessionKey(scope), catalog: () => ({ tasks: tasks() }), props: { ...scope, openChatTask } } as unknown as WorkerSession;
   render(() => <For each={rows(records)}>{(row) => <TrackedRequest row={row} session={session} />}</For>);
   return setTasks;
 }
@@ -85,11 +87,98 @@ it("stays silent for a question and for a task the Coordinator made itself", () 
   expect(screen.queryByLabelText("Tracked task")).toBeNull();
 });
 
-it("finds the task of a turn that a restart closed, but not an older one", async () => {
-  const setTasks = show([user(), turn("uncertain")], [{ id: 3, title: "Fix the parser", createdAt: 99 }]);
+it("never adopts a manual card with a matching title before, during or after the turn", () => {
+  const title = "Fix the parser";
+  const setTasks = show([user(), turn("uncertain")], [{ id: 3, title, createdAt: 99 }]);
   expect(screen.queryByLabelText("Tracked task")).toBeNull();
-  setTasks([{ id: 4, title: "Fix the parser", createdAt: 100 }]);
-  await waitFor(() => expect(screen.getByLabelText("Tracked task").textContent).toContain("#4"));
+  setTasks([{ id: 4, title, createdAt: 100 }, { id: 5, title, createdAt: 101 }]);
+  flush();
+  expect(screen.queryByLabelText("Tracked task")).toBeNull();
+});
+
+it("maps persisted recovery receipts to the original turns even when their labels match", async () => {
+  const title = `Fix ${"x".repeat(85)}`;
+  const label = trackedTitle(title);
+  const open = vi.fn();
+  const records = [
+    user(`${title}\nAndroid`), turn("uncertain"),
+    { ...user(`${title}\nDesktop`), seq: 10, turn: "two", request: "two" },
+    { ...turn("uncertain"), seq: 11, turn: "two" },
+  ];
+  const [history, setHistory] = createSignal<Parameters<typeof rows>[0]>(records);
+  const scope = { bootId: "boot", spaceId: "a", activationEpoch: 1 };
+  const session = {
+    scope, key: sessionKey(scope),
+    catalog: () => ({ tasks: [7, 8, 9].map((id) => ({ id, title: label, createdAt: 101 })) }),
+    props: { ...scope, openChatTask: open },
+  } as unknown as WorkerSession;
+  render(() => <For each={rows(history())}>{(row) => <TrackedRequest row={row} session={session} />}</For>);
+  expect(screen.queryByLabelText("Tracked task")).toBeNull();
+  const later = { ...ended(12, "track_turn", '{"auto":true,"task":9}'), turn: "two" };
+  setHistory([...records, later]);
+  await screen.findByRole("button", { name: /#9/ });
+  expect(screen.getAllByLabelText("Tracked task")).toHaveLength(1);
+  const saved = JSON.stringify([...records, later, ended(13, "track_turn", '{"auto":true,"task":7}')]);
+  setHistory(JSON.parse(saved));
+  await screen.findByRole("button", { name: /#7/ });
+  for (const button of screen.getAllByRole("button")) fireEvent.click(button);
+  expect(open.mock.calls).toEqual([[7], [9]]);
+});
+
+it("waits for a successful receipt for this turn while another task is being tracked", () => {
+  const pending = [
+    user(),
+    { ...record(2, ""), item: { kind: "effectStarted" as const, operation: "track_turn" } },
+    { ...ended(3, "track_turn", '{"auto":true,"task":7}'), turn: "earlier" },
+  ];
+  const [history, setHistory] = createSignal<Parameters<typeof rows>[0]>(pending);
+  render(() => <TrackedRequest row={rows(history())[0]} />);
+  expect(screen.queryByLabelText("Tracked task")).toBeNull();
+  setHistory([...pending, ended(4, "track_turn", '{"auto":true,"task":8}')]);
+  flush();
+  expect(screen.getByLabelText("Tracked task").textContent).toContain("#8");
+});
+
+it("ignores incomplete, unrelated or refused evidence", () => {
+  const data = '{"task":7,"auto":true}';
+  for (const event of [
+    ended(2, "task_create", data),
+    ended(2, "track_turn", '{"task":7,"auto":"true"}'),
+    ended(2, "track_turn", '{"task":-1,"auto":true}'),
+    ended(2, "track_turn", data, false),
+    ended(2, "track_turn", '{"task":7,"auto":true,"untracked":"queue_full"}', false),
+    { ...ended(2, "track_turn", data), turn: null },
+    { ...ended(2, "track_turn", data), source: "tool" },
+  ]) show([user(), event, turn("uncertain")]);
+  expect(screen.queryByLabelText("Tracked task")).toBeNull();
+});
+
+it("opens only the current Space and activation for equal task numbers", async () => {
+  const open = vi.fn();
+  const [active, setActive] = createSignal({ bootId: "boot", spaceId: "a", activationEpoch: 1 });
+  const entry = rows([user(), ended(2, "track_turn", '{"task":7,"auto":true}'), turn("completed")])[0];
+  function session(spaceId: string) {
+    const scope = { bootId: "boot", spaceId, activationEpoch: 1 };
+    return {
+      scope, key: sessionKey(scope),
+      props: {
+        bootId: "boot", get spaceId() { return active().spaceId; },
+        get activationEpoch() { return active().activationEpoch; },
+        openChatTask: (id: number) => open(spaceId, id),
+      },
+      catalog: () => ({ tasks: [{ id: 7, title: spaceId }] }),
+    } as unknown as WorkerSession;
+  }
+  const a = session("a");
+  const b = session("b");
+  render(() => <><TrackedRequest row={entry} session={a} /><TrackedRequest row={entry} session={b} /></>);
+  fireEvent.click(screen.getByRole("button", { name: "#7 a" }));
+  setActive({ ...active(), spaceId: "b" });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "#7 a" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "#7 b" }));
+  setActive({ ...active(), activationEpoch: 2 });
+  await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+  expect(open.mock.calls).toEqual([["a", 7], ["b", 7]]);
 });
 
 it.each([
