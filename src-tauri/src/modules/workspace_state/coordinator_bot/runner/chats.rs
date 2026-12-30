@@ -121,10 +121,11 @@ impl Writer {
                 summary,
             },
         };
-        self.journal.append(notice, Durability::Sync).map_err(|e| {
-            self.blocked = true;
-            e
-        })?;
+        self.journal
+            .append(notice, Durability::Sync)
+            .inspect_err(|_| {
+                self.blocked = true;
+            })?;
         self.refresh()?;
         Ok(())
     }
@@ -147,14 +148,18 @@ impl Writer {
     ) -> Result<(ChatReply, bool), String> {
         let record = self.journal.read(seq)?.ok_or(STALE)?;
         let turn = record.turn.as_deref().ok_or(STALE)?;
-        match (message, record.item) {
-            (None, ChatItem::Turn { .. }) => (),
-            (Some(expected), ChatItem::User { .. } | ChatItem::Assistant { .. })
-                if turn == expected =>
-            {
-                ()
+        let valid = match message {
+            None => matches!(record.item, ChatItem::Turn { .. }),
+            Some(expected) => {
+                turn == expected
+                    && matches!(
+                        record.item,
+                        ChatItem::User { .. } | ChatItem::Assistant { .. }
+                    )
             }
-            _ => return Err(STALE.into()),
+        };
+        if !valid {
+            return Err(STALE.into());
         }
         let chat_id = self.journal.routes()?.turn(turn).to_owned();
         Ok((ChatReply::Located { chat_id }, false))

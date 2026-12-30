@@ -19,7 +19,12 @@ export function chatSelection(place: Place) {
   const [error, setError] = createSignal("");
   let serial = 0;
   function select(next: string, automatic = false) {
-    if (automatic && serial) return;
+    // Initial Home can finish loading before the clicked turn is located.
+    // Only manual navigation supersedes a pending bell click.
+    if (automatic) {
+      setId((current) => current ?? next);
+      return;
+    }
     serial++;
     setError("");
     setId(next);
@@ -36,8 +41,8 @@ export function chatSelection(place: Place) {
     )
       return;
     publish(undefined);
-    const key = ++serial;
     if (!row.revision) return;
+    const key = ++serial;
     void chatRequest(row, { kind: "locateTurn", seq: row.revision })
       .then((reply) => {
         if (key !== serial) return;

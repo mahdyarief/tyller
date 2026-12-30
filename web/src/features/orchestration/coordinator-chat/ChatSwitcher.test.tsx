@@ -178,3 +178,24 @@ it("routes a bell click by exact turn sequence and ignores another activation", 
     action: { kind: "locateTurn", seq: 31 },
   });
 });
+
+it("keeps the pending bell destination when a different Home loads first", async () => {
+  let finish!: (value: { kind: "located"; chatId: string }) => void;
+  const pending = new Promise<{ kind: "located"; chatId: string }>(
+    (resolve) => {
+      finish = resolve;
+    },
+  );
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) => {
+    if (action.kind === "locateTurn") return pending;
+    const value = read(chatId ?? base);
+    if (value.kind === "snapshot" && value.snapshot.chats)
+      value.snapshot.chats.home = side;
+    return value;
+  });
+  openTurn({ spaceId: "switch", activationEpoch: 4, revision: 101 });
+  mount();
+  await screen.findByText("Right history");
+  finish({ kind: "located", chatId: base });
+  await screen.findByText("Left history");
+});
