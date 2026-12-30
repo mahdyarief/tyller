@@ -87,7 +87,17 @@ it("leaves out the view on screen and settles what finished there", () => {
   tell([row("t", 2), row("q", 2, { kind: "attention", group: "needs" })], view);
   expect(mocks.toast).not.toHaveBeenCalled();
   expect(mocks.acknowledge.mock.calls).toEqual([
-    [{ kind: "dismiss", id: "t" }],
+    [
+      {
+        kind: "seen-work",
+        id: "t",
+        spaceId: "a",
+        activationEpoch: 1,
+        revision: 2,
+        task: 1,
+        chatId: null,
+      },
+    ],
   ]);
 });
 
@@ -222,9 +232,39 @@ it("acknowledges only a result delivered to the visible chat", () => {
   };
   tell([result("left"), result("right")], current);
   expect(mocks.acknowledge).toHaveBeenCalledExactlyOnceWith({
-    kind: "dismiss",
+    kind: "seen-work",
     id: "left",
+    spaceId: "a",
+    activationEpoch: 1,
+    revision: 2,
+    task: null,
+    chatId: "left",
   });
   tell([result("right"), { ...result("left"), revision: 3 }], current);
   expect(mocks.acknowledge).toHaveBeenCalledTimes(1);
+});
+
+it("acknowledges each delivered revision once, including a change of destination", () => {
+  const tell = createWorkAlerts(vi.fn(), () => false);
+  const show = (id: string, revision: number) => {
+    const view = {
+      spaceId: "a",
+      chat: true,
+      tasks: false,
+      visibleChat: { id, activationEpoch: 1, revision },
+    };
+    const work = [row("chat:a", 10, { task: null, chatId: id, revision })];
+    tell(work, view);
+    tell(work, view);
+  };
+  show("base", 17);
+  show("side", 17);
+  show("side", 26);
+  expect(
+    mocks.acknowledge.mock.calls.map(([r]) => [r.id, r.chatId, r.revision]),
+  ).toEqual([
+    ["chat:a", "base", 17],
+    ["chat:a", "side", 17],
+    ["chat:a", "side", 26],
+  ]);
 });

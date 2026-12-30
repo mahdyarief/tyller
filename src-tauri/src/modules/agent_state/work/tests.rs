@@ -310,3 +310,34 @@ fn another_chat_or_earlier_snapshot_does_not_dismiss_unseen_results() {
     assert_eq!(bell.work()[0].chat_id.as_deref(), Some("base"));
     assert!(!bell.work()[0].read);
 }
+
+#[test]
+fn delayed_automatic_reads_match_the_exact_result_inside_the_bell_lock() {
+    for chat in [Some("side"), None] {
+        let mut r = Registry::default();
+        let mut work = snapshot("a", &[1]);
+        work.part = WorkPart::Chat;
+        let row = &mut work.items[0].notice;
+        row.task = None;
+        row.question = None;
+        row.chat_id = chat.map(str::to_string);
+        row.id = "chat:a".into();
+        row.set(NotificationKind::Finished, "Replied");
+        read(&mut r, work);
+        let bell = r.notifications.as_mut().unwrap();
+        let mut see = |room: &str, epoch, rev, allowed| {
+            let action=serde_json::from_value(json!({"kind":"seen-work","id":"chat:a","spaceId":"a","activationEpoch":epoch,"task":null,"chatId":room,"revision":rev})).unwrap();
+            super::super::bell::apply_action(bell, "phone", action, 22, |_| false, |_| allowed)
+                .unwrap()
+                .0
+        };
+        let destination = chat.unwrap_or("base");
+        assert!(!see("other", 3, 5, true));
+        assert!(!see(destination, 2, 5, true));
+        assert!(!see(destination, 3, 4, true));
+        assert!(!see(destination, 3, 5, false));
+        assert!(see(destination, 3, 5, true));
+        assert!(!see(destination, 3, 5, true));
+        assert!(bell.work().is_empty());
+    }
+}

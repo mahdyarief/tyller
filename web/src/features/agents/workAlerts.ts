@@ -45,8 +45,9 @@ export function createWorkAlerts(
 ) {
   // A replacement question can arrive in the same millisecond under the same id.
   const version = (row: WorkNotice) =>
-    `${row.activationEpoch}:${row.revision}:${row.at}:${questionRevision(row) ?? ""}`;
+    `${row.activationEpoch}:${row.chatId ?? ""}:${row.revision}:${row.at}:${questionRevision(row) ?? ""}`;
   let told: Map<string, string> | undefined;
+  const sent = new Map<string, string>();
   return (
     rows: readonly WorkNotice[],
     view: WorkFocus_Deserialize | undefined,
@@ -55,6 +56,8 @@ export function createWorkAlerts(
     const before = told;
     const current = new Map(rows.map((row) => [row.id, version(row)]));
     told = current;
+    for (const [id, value] of sent)
+      if (current.get(id) !== value) sent.delete(id);
     // A peer may have answered or replaced a question while its toast was up.
     for (const [id, previous] of before ?? [])
       if (!enabled || current.get(id) !== previous) toast.dismiss(id);
@@ -63,10 +66,25 @@ export function createWorkAlerts(
     for (const row of rows) {
       if (!focused || !onScreen(row, view)) continue;
       if (row.group === "needs") toast.dismiss(row.id);
-      if (row.group === "new" && row.kind !== "attention")
-        void commands
-          .agentAcknowledge({ kind: "dismiss", id: row.id })
-          .catch(console.error);
+      if (row.group !== "new" || row.kind === "attention") continue;
+      const { id, spaceId, activationEpoch, revision, task, chatId } = row;
+      const key = version(row);
+      if (sent.get(id) === key) continue;
+      sent.set(id, key);
+      void commands
+        .agentAcknowledge({
+          kind: "seen-work",
+          id,
+          spaceId,
+          activationEpoch,
+          revision,
+          task,
+          chatId: chatId ?? null,
+        })
+        .catch((error) => {
+          if (sent.get(id) === key) sent.delete(id);
+          console.error(error);
+        });
     }
     if (!before) return;
     const news = rows.filter(

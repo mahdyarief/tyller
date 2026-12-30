@@ -12,6 +12,18 @@ pub enum AgentAcknowledgement {
     Dismiss {
         id: String,
     },
+    /// An automatic read can arrive after the same bell slot has been reused.
+    SeenWork {
+        id: String,
+        #[serde(rename = "spaceId")]
+        space_id: String,
+        #[serde(rename = "activationEpoch")]
+        activation_epoch: u64,
+        #[serde(rename = "chatId")]
+        chat_id: Option<String>,
+        task: Option<u32>,
+        revision: u64,
+    },
     Mute {
         #[serde(rename = "tabId")]
         tab_id: u32,
@@ -104,6 +116,7 @@ pub(super) fn apply_bell_action(
         AgentAcknowledgement::ReadHistory => bell.mark_read(allows),
         AgentAcknowledgement::ClearHistory => bell.clear(allows),
         AgentAcknowledgement::Dismiss { id } => bell.dismiss(&id, allows),
+        AgentAcknowledgement::SeenWork { .. } => false,
         AgentAcknowledgement::Mute {
             tab_id,
             leaf_id,
@@ -149,6 +162,28 @@ pub(super) fn apply_action(
         AgentAcknowledgement::ReadHistory => bell.mark_work_read(&sees),
         AgentAcknowledgement::ClearHistory => bell.clear_work(&sees),
         AgentAcknowledgement::Dismiss { id } => bell.dismiss_work(id, &sees),
+        AgentAcknowledgement::SeenWork {
+            id,
+            space_id,
+            activation_epoch,
+            chat_id,
+            task,
+            revision,
+        } => {
+            use tyller_state::agents::policy::{NotificationGroup, NotificationKind};
+            bell.dismiss_work(id, |row| {
+                sees(row)
+                    && row.space_id == *space_id
+                    && row.activation_epoch == *activation_epoch
+                    && row.task == *task
+                    && row.chat_id.as_deref().unwrap_or("base")
+                        == chat_id.as_deref().unwrap_or("base")
+                    && row.revision == *revision
+                    && row.group == NotificationGroup::New
+                    && row.kind != NotificationKind::Attention
+                    && row.leaf_id.is_none()
+            })
+        }
         _ => false,
     };
     let skip = matches!(acknowledgement, AgentAcknowledgement::Skip);

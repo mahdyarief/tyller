@@ -41,7 +41,7 @@ export const commands = {
 	workspaceClose: (confirmed: ClosePlan_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloseOutcome>("workspace_close", { confirmed }, options),
 	workspaceFlush: (options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_flush", undefined, options),
 	agentFocus: (focus: AgentFocus_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_focus", { focus }, options),
-	agentAcknowledge: (acknowledgement: AgentAcknowledgement, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("agent_acknowledge", { acknowledgement }, options),
+	agentAcknowledge: (acknowledgement: AgentAcknowledgement_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("agent_acknowledge", { acknowledgement }, options),
 	agentSessionsList: (spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<AgentSessionsPage_Serialize>("agent_sessions_list", { spaceId }, options),
 	agentSessionsSearch: (spaceId: string, words: string, options?: InvokeOptions) => __TAURI_INVOKE<AgentSessionRow_Serialize[]>("agent_sessions_search", { spaceId, words }, options),
 	agentSessionContinue: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("agent_session_continue", { key }, options),
@@ -394,7 +394,17 @@ export type Activity = "idle" | "finished" | "working" | "attention";
 
 export type Agent = Agent_Serialize | Agent_Deserialize;
 
-export type AgentAcknowledgement = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
+export type AgentAcknowledgement = AgentAcknowledgement_Serialize | AgentAcknowledgement_Deserialize;
+
+export type AgentAcknowledgement_Deserialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
+/**  An automatic read can arrive after the same bell slot has been reused. */
+{ kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId?: string | null; task?: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
+/**  The updates about tasks and the Coordinator, for every Space. */
+{ kind: "mute-work"; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
+
+export type AgentAcknowledgement_Serialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
+/**  An automatic read can arrive after the same bell slot has been reused. */
+{ kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId: string | null; task: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
 /**  The updates about tasks and the Coordinator, for every Space. */
 { kind: "mute-work"; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
 
