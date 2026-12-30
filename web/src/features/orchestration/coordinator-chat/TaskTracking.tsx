@@ -3,10 +3,11 @@ import { Button } from "@/ui/button";
 import { Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
 import type { HistoryEntry } from "./history";
+import { replyOf } from "./replyQuote";
 
-/** The title the host gives the task of a request: its first line. */
+/** The title the host gives the task of a request: its first line after a quote. */
 export function trackedTitle(request: string) {
-  const line = [...request.trim().split("\n")[0].replace(/[\s\p{C}]+/gu, " ").trim()];
+  const line = [...(replyOf(request)?.rest ?? request).trim().split("\n")[0].replace(/[\s\p{C}]+/gu, " ").trim()];
   return line.length > 80 ? `${line.slice(0, 79).join("")}…` : line.join("");
 }
 

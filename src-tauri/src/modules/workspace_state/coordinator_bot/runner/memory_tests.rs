@@ -331,3 +331,41 @@ mod forget_tests;
 #[cfg(unix)]
 #[path = "history_tests.rs"]
 mod history_tests;
+
+#[test]
+fn a_reply_reaches_the_engine_whole_and_its_quote_is_no_word_of_the_owner() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../../web/src/features/orchestration/coordinator-chat/replyQuote.fixture.json"
+    ))
+    .unwrap();
+    let sent = fixture["sent"].as_str().unwrap();
+    // The cut rule of the page: 500 characters, the last one an ellipsis.
+    let quote = sent
+        .lines()
+        .skip(1)
+        .take_while(|line| line.starts_with('>'))
+        .map(|line| line[1..].strip_prefix(' ').unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(quote.chars().count(), 500);
+    assert!(quote.ends_with('…') && fixture["answer"].as_str().unwrap().chars().count() > 1000);
+
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let mut w = reopen(p);
+    let h = Fake::default();
+    let mut job = start(&mut w, &h, p, "reply/t/9/id", sent);
+    // Every engine gets this input as it is, see full/prompt_tests.rs.
+    assert_eq!(job.input, sent);
+    finish(&mut w, job);
+    // A later turn has it in the history, also after a restart.
+    drop(w);
+    let mut w = reopen(p);
+    job = start(&mut w, &h, p, "next", "go on");
+    assert!(job.extra.contains("Replying to the earlier message"));
+    w.memory.automatic = true;
+    let remember = |w: &mut Writer, fact: &str| call(w, "remember", json!({"fact":fact}));
+    assert!(remember(&mut w, "> first point").is_err());
+    remember(&mut w, "fix when full").unwrap();
+    finish(&mut w, job);
+}

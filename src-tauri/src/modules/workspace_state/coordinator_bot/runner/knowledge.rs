@@ -52,7 +52,7 @@ pub(super) struct State {
     expected: String,
     pub(super) include: bool,
     pub(super) changed: bool,
-    automatic: bool,
+    pub(super) automatic: bool,
     owner_text: String,
     allowed: bool,
     removed: std::collections::HashSet<String>,
@@ -152,7 +152,7 @@ impl State {
         self.owner_text = if job.automatic || job.continuing {
             String::new()
         } else {
-            job.input.clone()
+            own_words(&job.input).into()
         };
         self.changed = false;
         self.expected = digest;
@@ -427,7 +427,7 @@ impl Writer {
                 r.seq > self.memory.floor()
                     && matches!(r.source.as_str(), "desktop" | "browser")
                     && matches!(&r.item, ChatItem::User { text, .. }
-                        if text.lines().any(|s| s.trim() == value))
+                        if own_words(text).lines().any(|s| s.trim() == value))
             });
             if !from_owner {
                 return Err(INVALID.into());

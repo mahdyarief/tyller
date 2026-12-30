@@ -31,10 +31,12 @@ mod instructions;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
 mod memory;
+mod quote;
 mod reply_stats;
 mod triggers;
 pub use contract::*;
 pub(super) use journal::spent;
+pub use quote::own_words;
 pub use reply_stats::ReplyStats;
 
 /// Same bounded, validated index as a bot turn. Never expose the journal

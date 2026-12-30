@@ -71,15 +71,17 @@ export function historySearch(
     const id = cancel();
     try {
       const reply = await request({ kind: "page", before: seq + 1 });
-      if (id !== serial) return;
+      if (id !== serial) return false;
       if (reply.kind !== "page" || reply.page.records.at(-1)?.seq !== seq) throw Error();
       select(reply.page);
       setQuery("");
       show(false);
       queueMicrotask(scroll);
+      return true;
     } catch {
       if (id === serial) setMessage("Message unavailable. Search again.");
     }
+    return false;
   }
   function toggle() {
     if (page() || open()) return close();
@@ -108,5 +110,5 @@ export function historySearch(
       <Button variant="ghost" size="sm" onClick={toggle}>Latest</Button>
     </Show>
   );
-  return { page, select, close, Panel, Toggle };
+  return { page, select, close, jump, Panel, Toggle };
 }

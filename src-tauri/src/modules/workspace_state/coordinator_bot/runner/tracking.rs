@@ -288,13 +288,14 @@ impl Writer {
         let (Some(request), ChatItem::User { text, .. }) = (&record.request, &record.item) else {
             return Ok(None);
         };
+        let text = own_words(text);
         if wake::bound(request)
             || text.trim().is_empty()
             || self.task_of(turn, record.seq)?.is_some()
         {
             return Ok(None);
         }
-        Ok(Some(text.clone()))
+        Ok(Some(text.into()))
     }
 
     /// What a continued turn is told about its task. The turn may have begun
@@ -371,7 +372,7 @@ pub(super) fn about(request: &str, text: &str) -> Option<u32> {
     if wake::bound(request) || request.starts_with("wake/") {
         return None;
     }
-    let [task] = mentioned(text)[..] else {
+    let [task] = mentioned(own_words(text))[..] else {
         return None;
     };
     task.try_into().ok()
