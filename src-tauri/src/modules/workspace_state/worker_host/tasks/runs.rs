@@ -275,49 +275,67 @@ impl TaskLists {
         Ok(id)
     }
 
-    /// Why the result of this run may not close its task yet.
-    pub(in super::super) fn check_complete(&self, space: &str, run: &str) -> Result<(), String> {
-        let list = self.spaces.get(space).map(|s| &s.list);
-        let task = list.and_then(|l| Some((l, l.task(l.run_task(run)?)?)));
-        let Some((list, task)) = task.filter(|(_, t)| !t.status.is_closed()) else {
-            return Ok(());
-        };
-        task_list::check_success(list, task, &Change::default()).map_err(error_code)
-    }
-
+    /// The host lock covers both the card and the live run. A report already
+    /// settled its own phase, so accepting it never emits another worker event.
     pub(in super::super) fn complete_run(
         &mut self,
         space: &str,
         run_id: &str,
-        live: &HashMap<String, Live>,
+        live: &mut HashMap<String, Live>,
         now: u64,
-    ) -> bool {
-        let Some(s) = self.spaces.get_mut(space) else {
-            return false;
-        };
-        let Some(id) = s.list.run_task(run_id) else {
-            return false;
-        };
-        let Some(task) = s.list.task(id).cloned() else {
-            return false;
-        };
-        if task.status.is_closed() {
-            return false;
-        }
+    ) -> Result<(), String> {
+        let s = self.spaces.get_mut(space).ok_or("not_found")?;
+        let id = s.list.run_task(run_id).ok_or("not_found")?;
+        let task = s.list.task(id).ok_or("not_found")?;
         let worker = worker_view(&s.list, id, live, space);
+        let run = live.get_mut(run_id).ok_or("not_found")?;
+        if run.space != space
+            || run.hidden
+            || run.manual
+            || run.complete
+            || run.inbox.pending.is_some()
+            || run.report_state.as_deref() != Some("done")
+            || run
+                .report
+                .as_deref()
+                .is_none_or(|text| text.trim().is_empty())
+            || !task.reported()
+            || task.reported_run.as_deref() != Some(run_id)
+        {
+            return Err("stale_context".into());
+        }
+        if task.status.is_closed() {
+            return Err("task_closed".into());
+        }
+        // A late report cannot turn a failed or lost phase into a success.
+        let jobs = s
+            .list
+            .tasks
+            .iter()
+            .filter_map(|t| t.flow.as_ref())
+            .flat_map(|f| &f.jobs);
+        if jobs
+            .filter(|job| job.run == run_id)
+            .any(|job| job.state != task_list::flow::JobState::Done)
+        {
+            return Err("phase_open: This attempt did not finish its phase. Retry the part or settle it explicitly with task_update.".into());
+        }
+        let revision = task.revision;
         let change = Change {
             status: Some(Status::Done),
             note: (task.set_by == SetBy::Tyller).then(String::new),
             ..Default::default()
         };
-        let update = task_list::agent_update(&mut s.list, id, task.revision, change, worker, now);
-        match update {
-            Ok(update) if update.changed => {
-                s.dirty = true;
-                true
-            }
-            _ => false,
+        task_list::check_success(&s.list, task, &change).map_err(error_code)?;
+        let update = task_list::agent_update(&mut s.list, id, revision, change, worker, now)
+            .map_err(error_code)?;
+        if !update.changed {
+            return Err("stale_context".into());
         }
+        s.dirty = true;
+        run.complete = true;
+        run.updated_at = now;
+        Ok(())
     }
 
     pub(in super::super) fn link_failed(

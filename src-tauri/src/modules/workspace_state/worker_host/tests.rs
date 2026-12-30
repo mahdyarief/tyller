@@ -3348,9 +3348,10 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         5
     ));
 
-    host.live.get_mut(&run_id).unwrap().complete = true;
     host.tasklists
-        .complete_run(&space, &run_id, &host.live, now + 6);
+        .complete_run(&space, &run_id, &mut host.live, now + 6)
+        .unwrap();
+    assert!(host.live[&run_id].complete);
     let done = host.tasklists.task(&space, task_id).unwrap();
     assert_eq!(done.status, Status::Done);
     assert_eq!(done.note, "", "a note Tyller wrote is cleared on Done");
