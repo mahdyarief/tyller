@@ -1,0 +1,25 @@
+@reference "../../../app/styles/globals.css";
+
+.chat-prose p {
+  @apply w-full min-w-0;
+}
+
+.chat-prose a {
+  @apply underline;
+}
+
+.chat-prose blockquote {
+  @apply border-l-2 pl-2;
+}
+
+.chat-prose pre {
+  @apply max-w-full overflow-x-auto whitespace-pre;
+}
+
+.chat-prose table {
+  @apply block overflow-x-auto;
+}
+
+.chat-prose :is(td, th) {
+  @apply border px-2;
+}

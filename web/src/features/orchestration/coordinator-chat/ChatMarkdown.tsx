@@ -9,8 +9,16 @@ import {
   Copy01Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import { createEffect, createMemo, createSignal, getOwner, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  getOwner,
+  Show,
+} from "solid-js";
 import { shortenRefs } from "../PathText";
+import { waitForSelection } from "./selection";
+import "./chat-prose.css";
 
 const allowed = new Set(
   "p h1 h2 h3 h4 h5 h6 strong em del ul ol li pre code br hr blockquote table thead tbody tr th td".split(
@@ -24,7 +32,7 @@ function chatTree(node: HastNode, links: boolean): HastNode {
   if (node.type === "text") return node;
   if (node.tagName === "img")
     return { type: "text", value: String(node.properties?.alt ?? "") };
-  const children = node.children?.map(child => chatTree(child, links));
+  const children = node.children?.map((child) => chatTree(child, links));
   const href = String(node.properties?.href ?? "");
   if (links && node.tagName === "a" && /^https?:\/\//i.test(href))
     return { type: "element", tagName: "a", properties: { href }, children };
@@ -35,14 +43,19 @@ function chatTree(node: HastNode, links: boolean): HastNode {
   };
 }
 
-export function renderChatText(box: HTMLElement, text: string, signal: AbortSignal, links = false) {
+export function renderChatText(
+  box: HTMLElement,
+  text: string,
+  signal: AbortSignal,
+  links = false,
+) {
   try {
     const { fragment } = renderMarkdown(chatTree(parseMarkdown(text), links), {
-      path: "", boundary: "", signal,
+      path: "",
+      boundary: "",
+      signal,
     });
     if (links) {
-      for (const p of fragment.querySelectorAll("p"))
-        p.className = "w-full min-w-0";
       for (const code of fragment.querySelectorAll("code")) {
         code.classList.add("[overflow-wrap:anywhere]");
         if (!code.closest("pre")) code.classList.add("bg-koma-active");
@@ -54,14 +67,20 @@ export function renderChatText(box: HTMLElement, text: string, signal: AbortSign
   }
 }
 
-const prose = "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold";
+const prose =
+  "chat-prose min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold";
 
 /** Markdown without a copy button. */
 export function ChatProse(props: { text: string }) {
   let box!: HTMLDivElement;
-  createEffect(() => props.text, (text) => {
+  const markdown = createMemo(() => props.text);
+  createEffect(markdown, (text) => {
     const controller = new AbortController();
-    renderChatText(box, text, controller.signal, true);
+    function update() {
+      if (!waitForSelection(box, update, controller.signal))
+        renderChatText(box, text, controller.signal, true);
+    }
+    update();
     return () => controller.abort();
   });
   return <div ref={box} class={prose} />;

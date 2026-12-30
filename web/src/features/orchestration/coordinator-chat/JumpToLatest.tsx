@@ -4,6 +4,7 @@ import { Icon } from "@/ui/icon";
 import { ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import type { historySearch } from "./Search";
+import { waitForSelection } from "./selection";
 
 export function latestMessages(
   log: () => HTMLDivElement | undefined,
@@ -61,12 +62,8 @@ export function latestMessages(
   function resize() {
     const el = log();
     if (!el?.clientHeight || search.page()) return;
-    const selection = window.getSelection();
-    if (
-      following &&
-      !el.querySelector(":focus") &&
-      (selection?.isCollapsed || !el.contains(selection?.anchorNode ?? null))
-    ) {
+    if (waitForSelection(el, resize)) return;
+    if (following && !el.querySelector(":focus")) {
       el.scrollTop = target(el).end;
     } else measure();
   }
@@ -122,6 +119,7 @@ export function latestMessages(
       resize();
       return () => {
         el.removeEventListener("scroll", measure);
+        document.removeEventListener("selectionchange", resize);
         if (observer) observer.disconnect();
       };
     });
