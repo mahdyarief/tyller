@@ -25,7 +25,7 @@ import { wakeLabel, wakeText } from "./Wake";
 
 const MindMapCard = lazy(() => import("./MindMapCard"));
 
-function recovery(reason: string | null | undefined, agent: string) {
+export function recovery(reason: string | null | undefined, agent: string) {
   switch (reason) {
     case "The model could not process the attached images.":
     case "The model does not accept images.":
@@ -188,6 +188,7 @@ export function HistoryRow(
     liveContext?: import("@/core/bindings").TurnContext | null;
     activity?: string | null;
     resume?: (turn: string) => void;
+    resumeDisabled?: boolean;
     activityAt?: number | null;
     compose?: () => void;
     switchAgent?: () => void;
@@ -386,7 +387,7 @@ export function HistoryRow(
             : row().state === "uncertain" && !row().previousFailure && <>
               {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}
               {props.resume && row().record.turn &&
-                <Button size="sm" variant="outline" onClick={() => props.resume?.(row().record.turn!)}>Continue</Button>}
+                <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={props.resumeDisabled} onClick={() => props.resume?.(row().record.turn!)}>Continue</Button>}
             </>}
         </div>
       </Show>

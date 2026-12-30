@@ -384,6 +384,7 @@ impl Routes {
             .collect();
         Ok(SpaceChats {
             notices: vec![],
+            interruptions: None,
             stop_generation: None,
             current: chat.into(),
             home: self.home.clone(),

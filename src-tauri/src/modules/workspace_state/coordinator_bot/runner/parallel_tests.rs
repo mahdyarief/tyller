@@ -300,3 +300,56 @@ fn a_busy_chat_cannot_pin_the_free_slot_or_cancel_an_independent_turn() {
     f.idle();
     assert_eq!(f.starts.load(SeqCst), 3);
 }
+
+fn crash_pair(f: &Arc<Fixture>, merge: bool) -> String {
+    use super::super::restart_tests;
+    if std::env::var("TYLLER_TEST_PHASE").as_deref() == Ok("pair") {
+        let side = create(f);
+        for (chat, phone) in [(BASE, false), (side.as_str(), true)] {
+            sent(f, chat, phone, chat, "hold");
+            streaming(f, chat);
+        }
+        if merge {
+            let revision = snapshot(f, BASE).chats.unwrap().revision;
+            call(
+                f,
+                BASE,
+                false,
+                ChatAction::HandoffChat {
+                    revision,
+                    target: side,
+                },
+            )
+            .unwrap();
+        }
+        restart_tests::kill_self()
+    }
+    restart_tests::child(f, "pair");
+    snapshot(f, BASE).chats.unwrap().items[1].id.clone()
+}
+
+#[test]
+fn moved_replies_keep_distinct_owner_actions_until_each_has_finished() {
+    let f = Fixture::new();
+    let side = crash_pair(&f, true);
+    let cuts = |id: &str| snapshot(&f, id).chats.unwrap().interruptions.unwrap();
+    assert!(cuts(BASE).is_empty());
+    let mut pending = cuts(&side);
+    assert_eq!(pending.len(), 2);
+    let follower = sent(&f, &side, false, "later", "finish");
+    while let Some((turn, _, _)) = pending.pop() {
+        let resume = |generation| ChatAction::ContinueReply {
+            generation,
+            turn: turn.clone(),
+        };
+        assert!(call(&f, BASE, false, resume(1)).is_err());
+        assert!(call(&f, &side, false, resume(2)).is_err());
+        call(&f, &side, false, resume(1)).unwrap();
+        assert!(call(&f, &side, true, resume(1)).is_err());
+        assert!(wait_for(&f, &side, &turn, TurnState::Completed));
+        reopen(&f);
+        assert_eq!(cuts(&side), pending);
+    }
+    assert!(wait_for(&f, &side, &follower, TurnState::Completed));
+    assert_eq!(f.starts.load(SeqCst), 3);
+}

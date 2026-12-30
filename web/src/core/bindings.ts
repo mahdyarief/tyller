@@ -4391,6 +4391,11 @@ export type SpaceChats = SpaceChats_Serialize | SpaceChats_Deserialize;
 
 export type SpaceChats_Deserialize = {
 	stopGeneration?: number | null,
+	/**
+	 *  Owner decisions for this destination, independent of history pagination.
+	 *  Older hosts omit the list, while an empty list retires every old button.
+	 */
+	interruptions?: ([string, number, string | null])[] | null,
 	current: string,
 	home: string,
 	revision: number,
@@ -4402,6 +4407,11 @@ export type SpaceChats_Deserialize = {
 
 export type SpaceChats_Serialize = {
 	stopGeneration?: number,
+	/**
+	 *  Owner decisions for this destination, independent of history pagination.
+	 *  Older hosts omit the list, while an empty list retires every old button.
+	 */
+	interruptions?: ([string, number, string | null])[] | null,
 	current: string,
 	home: string,
 	revision: number,

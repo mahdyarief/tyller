@@ -243,6 +243,12 @@ impl Writer {
         {
             chats.stop_generation = Some(snapshot.change.generation);
         }
+        chats.interruptions = Some(
+            self.owner_interruptions(&routes, id)?
+                .into_iter()
+                .map(|cut| (cut.turn, cut.seq, cut.reason))
+                .collect(),
+        );
         snapshot.chats = Some(chats);
         Ok(())
     }

@@ -88,6 +88,25 @@ impl Writer {
         Ok(None)
     }
 
+    pub(super) fn owner_interruptions(
+        &self,
+        routes: &journal::chats::Routes,
+        chat: &str,
+    ) -> Result<Vec<journal::restart::Break>, String> {
+        let mut cuts = Vec::new();
+        for cut in self.journal.interruptions()? {
+            if routes.turn(&cut.turn) == chat
+                && self
+                    .journal
+                    .saved(&cut.turn)?
+                    .is_some_and(|s| s.record.source != "automatic")
+            {
+                cuts.push(cut);
+            }
+        }
+        Ok(cuts)
+    }
+
     pub(super) fn awaiting_continue(&self) -> bool {
         self.queue.front().is_some_and(|job| !job.continuing)
             && match self.cut_for_owner() {

@@ -420,3 +420,67 @@ it("keeps both live Stop targets and cancels only the selected queue entry", asy
     ),
   );
 });
+
+it("keeps one Continue per unresolved turn across a page boundary and a newer reply", async () => {
+  const data = read(base);
+  const list = chats(base);
+  data.snapshot.chats = list;
+  list.interruptions = [
+    ["old", 6, "effect_uncertain"],
+    ["t", 9, "effect_uncertain"],
+  ];
+  data.snapshot.change.revision = 12;
+  data.snapshot.page = {
+    nextBefore: 8,
+    records: [
+      {
+        ...record(9, ""),
+        item: { kind: "turn", state: "uncertain", reason: "effect_uncertain" },
+      },
+      {
+        ...record(12, ""),
+        turn: "done",
+        item: { kind: "turn", state: "completed", reason: null },
+      },
+    ],
+  };
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  api.request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "continueReply") {
+      await pending;
+      return { kind: "changed", change: data.snapshot.change };
+    }
+    return data;
+  });
+  mount();
+  await waitFor(() => expect(screen.getAllByText("Continue")).toHaveLength(2));
+  expect(screen.getAllByText(/Commands may already have run/)).toHaveLength(2);
+  const button = screen
+    .getByText(/Interrupted reply #6/)
+    .parentElement?.querySelector("button");
+  if (!button) throw Error("Missing action for the earlier reply");
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(
+    api.request.mock.calls
+      .map(([r]) => r.action)
+      .filter((a) => a.kind === "continueReply"),
+  ).toEqual([{ kind: "continueReply", generation: 2, turn: "old" }]);
+  finish();
+});
+
+it("retires an uncertain history action when the host reports no remaining cuts", async () => {
+  const data = read(base);
+  data.snapshot.chats = { ...chats(base), interruptions: [] };
+  data.snapshot.page.records.push({
+    ...record(2, ""),
+    item: { kind: "turn", state: "uncertain", reason: "manual" },
+  });
+  api.request.mockResolvedValue(data);
+  mount();
+  await screen.findByText("Left history");
+  expect(screen.queryByText("Continue")).toBeNull();
+});

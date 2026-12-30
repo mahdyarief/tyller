@@ -87,9 +87,20 @@ export function useChatWindow(
     () => composer,
   );
   const viewed = () => search.page() ?? history();
-  const displayed = createMemo(() =>
-    search.page() ? rows(viewed().records) : entries(),
-  );
+  const displayed = createMemo(() => {
+    const list = search.page() ? rows(viewed().records) : entries();
+    const cuts = snapshot()?.chats?.interruptions;
+    if (!cuts) return list;
+    const live = new Map(cuts.map(([turn, seq]) => [turn, seq]));
+    return list.map((row) => {
+      if (row.state !== "uncertain") return row;
+      const seq = live.get(row.record.turn ?? "");
+      return {
+        ...row,
+        previousFailure: !row.events.some((event) => event.seq === seq),
+      };
+    });
+  });
   onCleanup(() => {
     disposed = true;
     serial++;

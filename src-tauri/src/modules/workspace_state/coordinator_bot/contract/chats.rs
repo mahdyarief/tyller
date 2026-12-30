@@ -11,6 +11,10 @@ pub struct SpaceChats {
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop_generation: Option<u64>,
+    /// Owner decisions for this destination, independent of history pagination.
+    /// Older hosts omit the list, while an empty list retires every old button.
+    #[specta(optional)]
+    pub interruptions: Option<Vec<(String, u64, Option<String>)>>,
     pub current: String,
     pub home: String,
     pub revision: u64,

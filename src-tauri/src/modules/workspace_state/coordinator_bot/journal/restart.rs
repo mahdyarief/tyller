@@ -70,6 +70,8 @@ impl Origin {
 pub struct Break {
     pub turn: String,
     pub automatic: bool,
+    pub seq: u64,
+    pub reason: Option<String>,
 }
 
 #[derive(Default)]
@@ -170,6 +172,8 @@ impl History {
                 if reason.as_deref() == Some("image_unavailable") {
                     self.interrupted.push(Break {
                         turn: turn.clone(),
+                        seq: r.seq,
+                        reason: reason.clone(),
                         automatic: false,
                     });
                     return;
@@ -180,6 +184,8 @@ impl History {
                     .is_some_and(|t| r.timestamp_ms.saturating_sub(t) < 600_000);
                 self.interrupted.push(Break {
                     turn: turn.clone(),
+                    seq: r.seq,
+                    reason: reason.clone(),
                     automatic: !repeated
                         && !self.claimed.contains(turn)
                         && !self.stopping.contains(turn)
