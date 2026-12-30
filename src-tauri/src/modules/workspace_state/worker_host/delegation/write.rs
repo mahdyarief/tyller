@@ -41,8 +41,9 @@ pub(in super::super::super) fn bot_write(
     host.tasks
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
     host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
+    let roots = app.state::<workspace::WorkspaceRegistry>();
     let candidate = probe
-        .map(|p| p.confirm(&mut host.tasklists, meta, &team, app.state().inner()))
+        .map(|p| p.confirm(&mut host.tasklists, meta, &team, &roots))
         .transpose()?;
     let lost = host.lost_run(&key.id, args);
     let reviewed = flow::meant(&host.tasklists, &key.id, args);
@@ -346,10 +347,8 @@ pub(super) fn apply(
                 .filter(|r| current(r) && !r.complete && r.coordinator.as_ref() == Some(&owner))
                 .ok_or("not_found")?;
             let root = placement::file_root(run, root)?;
-            if !app
-                .state::<workspace::WorkspaceRegistry>()
-                .is_authorized(Path::new(root))
-            {
+            let roots = app.state::<workspace::WorkspaceRegistry>();
+            if !roots.is_authorized(Path::new(root)) {
                 return Err("permission_denied".into());
             }
             let file = args["artifact"]
