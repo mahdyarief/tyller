@@ -6,12 +6,13 @@ use super::*;
 #[serde(deny_unknown_fields)]
 pub(super) struct File {
     pub tasks: Vec<Task>,
-    /// Pane ids of the tabs that may close with their task, by run.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    /// Only read, from one build that saved it here: an older one takes a file with
+    /// a field that it does not know for an empty one.
+    #[serde(default, skip_serializing)]
     pub tabs: HashMap<String, String>,
 }
 
-pub(super) fn read_file(path: &Path) -> Option<File> {
+pub(super) fn read_bytes(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -19,28 +20,22 @@ pub(super) fn read_file(path: &Path) -> Option<File> {
         .take((MAX_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() > MAX_BYTES {
-        return None;
-    }
-    serde_json::from_slice(&bytes).ok()
+    (bytes.len() <= MAX_BYTES).then_some(bytes)
 }
 
 pub(in super::super) fn read(path: &Path) -> Vec<Task> {
-    read_file(path).map(|file| file.tasks).unwrap_or_default()
+    let file = read_bytes(path).and_then(|bytes| serde_json::from_slice::<File>(&bytes).ok());
+    file.map(|file| file.tasks).unwrap_or_default()
 }
 
 impl Tasks {
     pub(super) fn encode(&self, finished: Vec<Task>, running: Vec<Task>) -> Vec<u8> {
         let mut tasks = running;
         tasks.extend(finished);
-        let own = |t: &Task| {
-            Some((
-                t.task_id.clone(),
-                self.tabs.by_run.get(&t.task_id)?.pane.clone(),
-            ))
+        let mut file = File {
+            tasks,
+            tabs: HashMap::new(),
         };
-        let tabs = tasks.iter().filter_map(own).collect();
-        let mut file = File { tasks, tabs };
         let mut bytes = serde_json::to_vec(&file).unwrap_or_default();
         if bytes.len() > MAX_BYTES {
             // Running records come first, followed by the newest outcomes.

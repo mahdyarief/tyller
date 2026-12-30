@@ -13,8 +13,20 @@ pub fn tasklist_path(workspace: &Path, space: &str, root: &str) -> Result<PathBu
 #[derive(Debug, PartialEq, Eq)]
 pub struct Unreadable;
 
-/// `None` is a missing file. A file above the limit is an error.
 pub(super) fn read_bounded(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    Ok(
+        read_raw(path)?.map(|bytes| match std::str::from_utf8(&bytes) {
+            // Never inside a text: its quotes are escaped.
+            Ok(text) if text.contains(OLD_KIND) => {
+                text.replace(OLD_KIND, "\"kind\":\"note\"").into_bytes()
+            }
+            _ => bytes,
+        }),
+    )
+}
+
+/// `None` is a missing file. A file above the limit is an error.
+fn read_raw(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     use std::io::Read;
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
@@ -35,6 +47,15 @@ pub fn peek(path: &Path) -> Result<TaskList, Unreadable> {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| Unreadable),
         None => Ok(TaskList::new()),
     }
+}
+
+/// Two builds saved a message to a worker as a kind of its own. An older build
+/// then reads no task at all.
+const OLD_KIND: &str = "\"kind\":\"message\"";
+
+pub fn unreadable_before(path: &Path) -> bool {
+    let bytes = read_raw(path).ok().flatten().unwrap_or_default();
+    String::from_utf8_lossy(&bytes).contains(OLD_KIND)
 }
 
 /// Unknown fields are accepted. A damaged file is kept as `.bad` before a

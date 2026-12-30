@@ -297,7 +297,7 @@ impl Tasks {
 
     fn retry_paths(&mut self, failed: &[PathBuf]) {
         for (space, path) in &self.paths {
-            if failed.contains(path) {
+            if failed.contains(path) || failed.contains(&tabs_path(path)) {
                 self.dirty.insert(space.clone());
             }
         }
@@ -344,8 +344,11 @@ impl Workers {
                     .map(|(id, run)| Task::running(id, run))
                     .collect();
                 let finished = self.tasks.finished(&space).to_vec();
-                Some((path, self.tasks.encode(finished, running)))
+                let runs = self.tasks.encode(finished, running);
+                let tabs = self.tasks.encode_tabs(&space, &path, &runs);
+                Some(std::iter::once((path, runs)).chain(tabs))
             })
+            .flatten()
             .collect();
         writes.extend(finished_writes);
         writes

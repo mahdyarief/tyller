@@ -96,7 +96,7 @@ it("offers another try when it cannot be read", async () => {
 
 it("shows what a worker was told", async () => {
   request.mockResolvedValue(reply([
-    entry(1, { kind: "message", by: "agent", worker: "oak", text: "Use CSV" }),
+    entry(1, { kind: "note", by: "agent", worker: "oak", text: "Use CSV" }),
   ]));
   show();
   await waitFor(() => expect(rows()).toHaveLength(1));

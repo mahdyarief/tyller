@@ -56,13 +56,13 @@ impl TaskLists {
         if self.spaces.get(space).is_some_and(|s| s.path == path) {
             return;
         }
+        let mut dirty = task_list::unreadable_before(&path);
         let Ok(mut list) = task_list::load(&path) else {
             self.spaces.remove(space);
             self.blocked.insert(space.to_owned());
             return;
         };
         self.blocked.remove(space);
-        let mut dirty = false;
         let live_ids: Vec<String> = live.iter().map(|record| record.run_id.clone()).collect();
         if task_list::after_restart(&mut list, &live_ids, coordinator_live, now) > 0 {
             dirty = true;
