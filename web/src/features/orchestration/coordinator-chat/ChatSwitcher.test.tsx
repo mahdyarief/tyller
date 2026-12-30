@@ -10,7 +10,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
-import { openTurn, visibleChat } from "../coordinatorTab";
+import { openTurn, pendingTurn, visibleChat } from "../coordinatorTab";
 import type { WorkerSession } from "../WorkerPanel";
 import { locateMessage } from "./chatRequest";
 import { record, reply } from "./fixtures";
@@ -563,3 +563,41 @@ it.each(["manage", "send", "stop"] as const)(
     expect(screen.queryByText(/End reply/)).toBeNull();
   },
 );
+
+it("retires a timed-out destination only on its own mount and lets a new click win", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    openTurn({ spaceId: "switch", activationEpoch: 4, revision: 9 });
+    now.mockReturnValue(12000);
+    const earlier = read(base);
+    earlier.snapshot.change.activationEpoch = 3;
+    api.request.mockResolvedValueOnce(earlier);
+    const old = render(() => (
+      <CoordinatorChat spaceId="switch" activationEpoch={3} />
+    ));
+    await screen.findByText("Left history");
+    expect(pendingTurn()?.activationEpoch).toBe(4);
+    old.unmount();
+    const current = mount();
+    await screen.findByText("Left history");
+    expect(pendingTurn()).toBeUndefined();
+    expect(visibleChat()?.locating).toBeFalsy();
+    expect(
+      api.request.mock.calls.some(([r]) => r.action.kind === "locateTurn"),
+    ).toBe(false);
+    current.unmount();
+    openTurn({ spaceId: "switch", activationEpoch: 4, revision: 10 });
+    now.mockReturnValue(23000);
+    openTurn({ spaceId: "switch", activationEpoch: 4, revision: 17 });
+    mount();
+    await screen.findByText("Right history");
+    expect(visibleChat()?.id).toBe(side);
+    expect(
+      api.request.mock.calls
+        .map(([r]) => r.action)
+        .filter((a) => a.kind === "locateTurn"),
+    ).toEqual([{ kind: "locateTurn", seq: 17 }]);
+  } finally {
+    now.mockRestore();
+  }
+});

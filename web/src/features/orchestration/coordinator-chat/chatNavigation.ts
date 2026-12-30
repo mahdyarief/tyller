@@ -25,20 +25,19 @@ export function chatSelection(place: Place) {
   createEffect(pendingTurn, (row) => {
     if (
       !row ||
-      row.until < Date.now() ||
       place.spaceId !== row.spaceId ||
       place.activationEpoch !== row.activationEpoch
     )
       return;
     publishTurn(undefined);
-    if (!row.revision) return;
+    if (!row.revision || row.until <= Date.now()) return;
     setLocating(true);
     setError("");
     const key = ++serial;
     void chatRequest(row, { kind: "locateTurn", seq: row.revision })
       .then((reply) => {
         if (key !== serial) return;
-        if (row.until < Date.now()) throw Error();
+        if (row.until <= Date.now()) throw Error();
         if (reply.kind !== "located" || !reply.chatId) throw Error();
         select(reply.chatId);
       })
