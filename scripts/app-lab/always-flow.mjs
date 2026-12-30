@@ -3,7 +3,7 @@ import { sleep } from "./agents-tasks-helpers.mjs";
 import { workerAction } from "./lab-common.mjs";
 // agents-tasks.mjs --case always: a worker that the owner once started by a click
 // goes on, gets another task and ends without a card once Always allow is chosen.
-// A card that is open at that moment starts too.
+// A card that is open at that moment starts too, as soon as there is a place.
 
 export async function alwaysFlow(run, check) {
   const { wide } = run;
@@ -52,16 +52,20 @@ export async function alwaysFlow(run, check) {
   const end = await answer("end");
   check("Always allow: it ends without a card", end.status === "stopped" && !(await cards()).length, JSON.stringify(end));
 
+  await works("full 4");
   await mode("ask");
   const late = await answer("card");
   check("Ask first asks again", late.status === "pending_review" && (await cards()).length === 1, JSON.stringify(late));
   await mode("always");
+  await sleep(2000);
+  check("with four workers open it waits without a card", !(await cards()).length && !run.events().some((e) => e.event === "task" && e.head === "four"));
+  await answer("room");
   await works("four");
-  check("the open card starts once Always allow is chosen", !(await cards()).length);
+  check("it starts by itself once there is a place", !(await cards()).length);
   await run.shot("always-2-no-card");
   const log = fs.readFileSync(run.appLog, "utf8");
   const reasons = [...log.matchAll(/workers: (?:asks first|starts by itself) .*reason=(\w+)/g)].map((m) => m[1]);
-  check("the log has the reason of each decision", reasons.join(" ") === "ask_first ask_first always always ask_first always", reasons.join(" "));
+  check("the log has the reason of each decision", reasons.join(" ") === "ask_first ask_first always always always always always always ask_first always", reasons.join(" "));
   const errors = run.events().filter((e) => e.event === "error");
   check("no stand-in had an error", errors.length === 0, JSON.stringify(errors));
   check("no page errors", run.pageErrors.length === 0, run.pageErrors.slice(0, 2).join(" | "));

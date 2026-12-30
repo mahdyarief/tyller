@@ -57,7 +57,10 @@ export async function alwaysCoordinator({ call, event, gate, sleep }) {
   await step("again", "agent_assign", { name: "eval", task, brief: "two", requestId: "al-2" });
   await step("other", "agent_assign", { name: "eval", brief: "three", title: "Fix the page", placement: "shared", requestId: "al-3" });
   await step("end", "agent_stop", { name: "eval", requestId: "al-4" });
+  for (const n of [1, 2, 3, 4])
+    await call("agent_spawn", { name: `full${n}`, provider: "claude", brief: `full ${n}`, title: `Full ${n}`, placement: "shared", newWorker: true, requestId: `al-full-${n}` });
   await step("card", "agent_spawn", { name: "late", provider: "opencode", brief: "four", title: "Late work", placement: "shared", requestId: "al-6" });
+  await step("room", "agent_stop", { name: "full1", requestId: "al-7" });
   await sleep(300_000);
 }
 
