@@ -1,5 +1,70 @@
 use super::*;
 
+impl Run {
+    fn phase(&self, expected: Option<&str>) {
+        let root = self.h.tasklists.task(S, 1).unwrap();
+        let panel = host::tasks::task_json(root, None, false);
+        let agent = host::tasks::task_json(root, None, true);
+        assert_eq!(agent["phase"], json!(expected), "{panel}");
+        let next = host::next_move::describe(root, None, None, 1);
+        assert_eq!(next.text["phase"], agent["phase"]);
+        let attempt = host::tasks::Attempts {
+            seen: Default::default(),
+            live: &self.h.live,
+            finished: &[],
+        }
+        .describe(root);
+        assert_eq!(attempt["phase"], agent["phase"]);
+        if expected == Some("execute")
+            && agent["combinedParts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|part| part["commit"].is_null())
+        {
+            assert_eq!(attempt["missing"], "current_part_commits");
+            assert_eq!(attempt["next"], "coordinator");
+        } else {
+            assert_ne!(attempt["missing"], "current_part_commits");
+        }
+        let phases = panel["phases"].as_array().unwrap();
+        let mut done = true;
+        for step in phases {
+            let current = step["name"].as_str() == expected;
+            done &= !current;
+            assert_eq!(step["now"], current, "{panel}");
+            assert_eq!(step["done"], done, "{panel}");
+        }
+    }
+
+    fn approve(&mut self, verify: &str) {
+        self.team.plan_first = true;
+        let lists = &mut self.h.tasklists;
+        let old = lists.task(S, 1).unwrap();
+        let args = json!({"kind":"feature","plan":{"goal":"Compatible endpoints","parts":[
+            {"work":"Serve","worker":"api-1","files":"api"},
+            {"work":"Call","worker":"client-1","files":"client"}
+        ],"verify":verify}});
+        let mut flow = flow::merge(old, &args).unwrap().unwrap();
+        let question = flow.ask_for_plan(old.revision + 1).unwrap();
+        let change = Change {
+            flow: Some(flow),
+            ask: Some(question),
+            status: Some(Status::NeedsYou),
+            note: Some("Approve the plan".into()),
+            ..Default::default()
+        };
+        let saved = lists
+            .agent_update_detail(S, None, 1, old.revision, change, Default::default(), 50)
+            .unwrap();
+        assert!(saved.pending());
+        lists.edit(S, |l| {
+            list::answer(l, 1, saved.revision, "Start with this plan", false, 51).unwrap();
+        });
+        assert_eq!(self.row()["plan"]["approved"], true);
+    }
+}
+
 #[test]
 fn investigation_retry_while_another_part_is_running() {
     let mut r = Run::new(CoordinatorAccess::Full);
@@ -57,4 +122,37 @@ fn investigation_retry_while_another_part_is_running() {
     r.restart();
     assert_eq!(r.close(1, 2), Ok(Status::Done));
     assert_eq!(r.row()["testOutcome"], "failed");
+}
+
+#[test]
+fn reapproved_plan_shows_execute_until_current_parts_are_ready() {
+    let mut r = Run::new(CoordinatorAccess::Limited);
+    r.approve("Test");
+    r.parts();
+    r.f.merge();
+    r.review("old-review");
+    r.approve("Test both versions");
+    r.phase(Some("execute"));
+    assert!(r.report("api-1", json!({})).is_err());
+    r.restart();
+    r.phase(Some("execute"));
+    assert!(r.begin(1, "early", Phase::Review).is_err());
+    assert!(r.row()["combinedParts"][0]["commit"].is_null());
+    assert!(r.row()["combinedParts"][1]["commit"].is_null());
+    r.part(2, "api-2");
+    r.phase(Some("execute"));
+    assert!(r.row()["combinedParts"][0]["commit"].is_string());
+    assert!(r.row()["combinedParts"][1]["commit"].is_null());
+    commit(Path::new(&r.f.client.path), "client", "2,1");
+    r.part(3, "client-2");
+    r.begin(1, "integrate", Phase::Execute).unwrap();
+    r.phase(Some("execute"));
+    r.f.git(&["merge", "--no-edit", "client-work"]);
+    r.report("integrate", json!({})).unwrap();
+    r.phase(Some("review"));
+    r.review("fresh-review");
+    r.phase(Some("test"));
+    r.test("fresh-test");
+    assert_eq!(r.close(2, 2), Ok(Status::Done));
+    r.phase(None);
 }

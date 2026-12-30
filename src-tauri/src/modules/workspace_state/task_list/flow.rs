@@ -191,6 +191,13 @@ impl Flow {
             .map(|job| job.worker.as_str())
     }
 
+    pub fn missing_parts(&self) -> bool {
+        let planned = self.plan.as_ref().map_or(1, |plan| plan.parts.len());
+        self.combined
+            .as_ref()
+            .is_some_and(|data| !data.ready(planned))
+    }
+
     fn executed(&self) -> bool {
         let settled = self
             .of(Phase::Execute)
@@ -199,6 +206,10 @@ impl Flow {
                 .of(Phase::Execute)
                 .last()
                 .is_some_and(|job| job.state == JobState::Done);
+        // A new plan keeps job history, but only current part runs can supply it.
+        if self.combined.is_some() {
+            return settled && !self.missing_parts();
+        }
         let named = self.plan.iter().flat_map(|plan| &plan.parts);
         let begun = named
             .map(|part| &part.worker)

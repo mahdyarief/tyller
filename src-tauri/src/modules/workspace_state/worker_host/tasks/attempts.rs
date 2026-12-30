@@ -154,6 +154,13 @@ fn missing(task: &ListTask) -> &'static str {
         Some(d) if d.confirm => "owner_confirmation",
         Some(_) => "owner_answer",
         None if task.proposed => "approval",
+        None if task
+            .flow
+            .as_ref()
+            .is_some_and(|flow| !flow.non_code() && flow.missing_parts()) =>
+        {
+            "current_part_commits"
+        }
         None if task.reported_run.is_some() && task.reported_run.as_ref() == task.runs.last() => {
             "check_against_done_means"
         }

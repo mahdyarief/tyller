@@ -70,16 +70,27 @@ impl Combined {
         self.unchanged.values().any(|saved| saved == run)
     }
 
+    fn source(&self, part: &u32, run: &str) -> Option<&str> {
+        self.proof
+            .sources
+            .get(part)
+            .filter(|(saved, _)| saved == run)
+            .map(|(_, source)| source.commit())
+    }
+
+    pub fn ready(&self, planned: usize) -> bool {
+        self.parts.len() >= planned
+            && self
+                .parts
+                .iter()
+                .all(|(id, run)| self.source(id, run).is_some())
+    }
+
     pub fn sources(&self) -> serde_json::Value {
         self.parts
             .iter()
             .map(|(id, run)| {
-                let commit = self
-                    .proof
-                    .sources
-                    .get(id)
-                    .filter(|(r, _)| r == run)
-                    .map(|(_, source)| source.commit());
+                let commit = self.source(id, run);
                 serde_json::json!({"task":id,"commit":commit})
             })
             .collect()
