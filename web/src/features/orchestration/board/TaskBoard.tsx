@@ -38,7 +38,6 @@ import {
   type SpaceBoard,
   scopeText,
   suggestTasks,
-  unseenSuggestions,
 } from "./boardState";
 import { CleanupNotice } from "./CleanupNotice";
 import "./board.css";
@@ -199,17 +198,20 @@ export default function TaskBoard(props: {
       minute(),
     ),
   );
-  const unseen = createMemo(() => {
+  const covered = createMemo(() => {
     const visible = narrow() ? [column()] : COLUMNS.map(({ id }) => id);
     const cards = visible.flatMap((id) =>
       columns()[id].slice(0, limits()[id] ?? (listView(id).limit || PAGE)),
     );
-    return unseenSuggestions(suggested(), cards);
+    return new Set(
+      cards.map(({ space, task }) => `${space.spaceId}:${task.id}`),
+    );
   });
   const suggestions = () => (
     <SuggestionList
       inline={!narrow()}
-      ranked={unseen()}
+      ranked={suggested()}
+      covered={({ space, task }) => covered().has(`${space}:${task.id}`)}
       spaceName={(id) =>
         shown().length > 1
           ? shown().find(({ space }) => space.spaceId === id)?.space.name

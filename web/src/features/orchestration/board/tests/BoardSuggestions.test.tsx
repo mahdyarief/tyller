@@ -324,3 +324,28 @@ it("shows no repeated suggestion when the desktop already displays every candida
   await button("Import");
   expect(strip()).toBeNull();
 });
+
+it("keeps both dismissals across tabs and distinguishes a matching task number in another Space", async () => {
+  replies.a = () => boardReply([asking(1, "Export"), task(2, "Build")]);
+  open();
+  await button("Open #1 Export in Alpha");
+  const select = (name: string) => {
+    fireEvent.click(screen.getByRole("radio", { name }));
+    flush();
+  };
+  select("Backlog 1");
+  fireEvent.click(await button("Dismiss #1 Export in Alpha"));
+  flush();
+  select("Needs you 1");
+  fireEvent.click(await button("Dismiss #2 Build in Alpha"));
+  flush();
+  select("Backlog 1");
+  expect(items()).toHaveLength(1);
+  await button("Open #1 Import in Beta");
+  select("Done 0");
+  expect(items()).toHaveLength(1);
+  replies.a = () => boardReply([asking(1, "Export", "r:2"), task(2, "Build")]);
+  publish("a", 2);
+  await button("Open #1 Export in Alpha");
+  expect(items()).toHaveLength(2);
+});

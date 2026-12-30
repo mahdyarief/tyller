@@ -253,14 +253,3 @@ export const suggestTasks = (boards: readonly Shown[], now: number) =>
   );
 
 export const PAGE = 50;
-
-/** Filter before picking the best few, so the next eligible suggestion can surface. */
-export function unseenSuggestions(
-  ranked: ReturnType<typeof suggestTasks>,
-  visible: readonly BoardCard[],
-) {
-  const ids = new Set(
-    visible.map(({ space, task }) => `${space.spaceId}:${task.id}`),
-  );
-  return ranked.filter(({ space, task }) => !ids.has(`${space}:${task.id}`));
-}
