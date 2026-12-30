@@ -41,7 +41,15 @@ function checkBar(percent: number, color: string) {
   expect(bar?.style.width).toBe(`${percent}%`);
   expect(bar?.classList.contains("bg-current")).toBe(true);
   expect(bar?.classList.contains(color)).toBe(true);
-  return screen.getByText(`${percent}% used`);
+  const label = screen.getByText(`${percent}% used`);
+  if (percent >= 80) {
+    const colors = Array.from(label.classList).filter((value) =>
+      value.startsWith("dark:text-"),
+    );
+    expect(colors).toHaveLength(1);
+    expect(bar?.classList.contains(colors[0])).toBe(true);
+  }
+  return label;
 }
 
 it("follows the window's used percentage through warning, limit and reset", () => {
@@ -50,7 +58,7 @@ it("follows the window's used percentage through warning, limit and reset", () =
     "destructive",
   );
   update(reading(80, "ok"));
-  expect(checkBar(80, "text-amber-600").className).toContain("text-amber-600");
+  expect(checkBar(80, "text-amber-800").className).toContain("text-amber-800");
   update(reading(90, "throttled"));
   expect(checkBar(90, "text-destructive").className).toContain(
     "text-destructive",

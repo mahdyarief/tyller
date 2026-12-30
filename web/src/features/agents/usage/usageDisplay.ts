@@ -1,7 +1,13 @@
 import { errorMessage } from "@/core/errorMessage";
 import { cn } from "@/core/utils";
 
-export type AccountState = "unknown" | "signedOut" | "stale" | "throttled" | "exhausted" | "ok";
+export type AccountState =
+  | "unknown"
+  | "signedOut"
+  | "stale"
+  | "throttled"
+  | "exhausted"
+  | "ok";
 
 /** What is known of one login of an agent. */
 export type Reading = {
@@ -79,7 +85,14 @@ export type UsageSnapshot = {
 };
 
 /** `follow` answers with the recorded rows only, without clients or quotas. */
-export type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear" | "account";
+export type Action =
+  | "read"
+  | "follow"
+  | "refresh"
+  | "enable"
+  | "disable"
+  | "clear"
+  | "account";
 
 export type Range = "day" | "week" | "month" | "custom";
 
@@ -140,10 +153,14 @@ export function formatWindow(minutes: number) {
   return `${minutes}-minute`;
 }
 
+const limitTone =
+  "text-destructive dark:text-[color-mix(in_srgb,var(--destructive)_80%,var(--foreground))]";
+const warningTone = "text-amber-800 dark:text-amber-400";
+
 /** Marks a quota that is nearly used up. */
 export function usedTone(used: number) {
-  if (used >= 90) return "font-semibold text-destructive";
-  return used >= 80 ? "font-medium text-amber-600 dark:text-amber-400" : "";
+  if (used >= 90) return `font-semibold ${limitTone}`;
+  return used >= 80 ? `font-medium ${warningTone}` : "";
 }
 
 const STATES: Partial<Record<AccountState, string>> = {
@@ -156,9 +173,9 @@ const STATES: Partial<Record<AccountState, string>> = {
 
 /** Stands out when the account needs the person before it works again. */
 export function stateTone(state?: AccountState) {
-  if (state === "exhausted") return "font-medium text-destructive";
+  if (state === "exhausted") return `font-medium ${limitTone}`;
   return state === "stale" || state === "signedOut"
-    ? "text-amber-600 dark:text-amber-400"
+    ? warningTone
     : "text-koma-dim";
 }
 
@@ -178,14 +195,22 @@ export function authLabel(
 
 /** The name the host declares for an agent, or its id. */
 export function providerName(provider: string, clients: Client[] = []) {
-  return clients.find((client) => client.provider === provider)?.name ?? provider;
+  return (
+    clients.find((client) => client.provider === provider)?.name ?? provider
+  );
 }
 
 /** "7-day · Gemini" for "Gemini weekly": the period is said once. */
-export function quotaLabel(quota: { windowMinutes: number; label?: string | null }) {
+export function quotaLabel(quota: {
+  windowMinutes: number;
+  label?: string | null;
+}) {
   const span = formatWindow(quota.windowMinutes);
-  const label = quota.label?.trim().split(/\s+/)
-    .filter((word) => word !== span && !(span === "7-day" && word === "weekly")).join(" ");
+  const label = quota.label
+    ?.trim()
+    .split(/\s+/)
+    .filter((word) => word !== span && !(span === "7-day" && word === "weekly"))
+    .join(" ");
   return label ? `${span} · ${label}` : span;
 }
 
@@ -201,10 +226,15 @@ export const DEFAULT_LOGIN = "Default login";
 export function limitAdvice(client: Client, now: number) {
   const accounts = client.accounts ?? [];
   const chosen = accounts.find((account) => account.selected);
-  if (!accounts.length || (chosen ?? client).accountState !== "exhausted") return undefined;
+  if (!accounts.length || (chosen ?? client).accountState !== "exhausted")
+    return undefined;
   const others = [
     { account: null, label: DEFAULT_LOGIN, reading: client as Reading },
-    ...accounts.map((a) => ({ account: a.account, label: a.label, reading: a as Reading })),
+    ...accounts.map((a) => ({
+      account: a.account,
+      label: a.label,
+      reading: a as Reading,
+    })),
   ].filter((other) => other.account !== (chosen?.account ?? null));
   const room = others
     .filter(
