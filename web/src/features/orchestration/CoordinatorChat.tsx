@@ -6,7 +6,7 @@ import { Button } from "@/ui/button";
 import { ImageFilePicker } from "@/ui/image-file-picker";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { DecisionSlot } from "./ApprovalBar";
-import { errorText, newRequestId } from "./approveGroup";
+import { errorText } from "./approveGroup";
 import { latestActivity, QueueHint } from "./coordinator-chat/Activity";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { intake } from "./coordinator-chat/attachments/intake";
@@ -16,6 +16,7 @@ import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/
 import { ConnectionStatus } from "./coordinator-chat/ConnectionStatus";
 import { acceptedTurn, chatRequest } from "./coordinator-chat/chatRequest";
 import { isClear, localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
+import { createdMaps } from "./coordinator-chat/createdMaps";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { rejectionReason } from "./coordinator-chat/draft";
 import { EngineSelector } from "./coordinator-chat/Engine";
@@ -29,6 +30,7 @@ import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { PasteWarning, pasteWarning } from "./coordinator-chat/PasteWarning";
 import { PolicyPanel } from "./coordinator-chat/Policy";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
+import { answerReplies } from "./coordinator-chat/Reply";
 import { recalledDraft } from "./coordinator-chat/recall";
 import { historySearch } from "./coordinator-chat/Search";
 import { StorageWarning } from "./coordinator-chat/StorageWarning";
@@ -82,8 +84,7 @@ function Conversation(props: CoordinatorChatProps) {
   const [hold, setHold] = createSignal(false);
   const [working, setBusy] = createSignal(false);
   const busy = () => working() || media.sending();
-  // Scope this capability to the sending page, never to persisted history.
-  const sent = new Set<string>();
+  const maps = createdMaps(() => props.session, () => !disposed && !!connection());
   let pending = false, disposed = false;
   let fetching = false, again = false;
   let serial = 0;
@@ -94,6 +95,8 @@ function Conversation(props: CoordinatorChatProps) {
   const latest = latestMessages(() => log, search, () => composer);
   const viewed = () => search.page() ?? history();
   const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
+  const replies = answerReplies(scope, remote, { log: () => log, rows: displayed, search, notify: setNotice,
+    locked: () => busy() || !!retry(), focus: () => composer?.focus() });
   onCleanup(() => { disposed = true; serial++; });
   const active = () => !!connection() && ready() && !failed();
   const change = () => topic()?.value;
@@ -126,19 +129,7 @@ function Conversation(props: CoordinatorChatProps) {
       setSnapshot(next);
       setWake(result.wake ?? undefined);
       setManager(result.policy_access === true);
-      for (const { seq, turn, item } of next.page.records) {
-        if (item.kind === "mindMap" && turn && props.session) {
-          if (previous && seq > previous.change.revision)
-            window.dispatchEvent(new CustomEvent("tyller:mind-map-created", { detail: props.session.props.worktreeRoot }));
-          if (sent.delete(turn)) {
-            const session = props.session;
-            void import("./coordinator-chat/MindMapCard").then(m =>
-              m.openCreatedMap(session, item.file, () => !disposed && !!connection() && props.session === session));
-          }
-        }
-        if (turn && item.kind === "turn" && ["completed", "failed", "cancelled", "uncertain"].includes(item.state))
-          sent.delete(turn);
-      }
+      maps.received(next.page.records, previous?.change.revision);
       setReady(true);
       setFailed(false);
     } catch {
@@ -159,7 +150,7 @@ function Conversation(props: CoordinatorChatProps) {
     again = false;
     search.close();
     cursor = undefined;
-    sent.clear();
+    maps.clear();
     setReady(false);
     if (remote) {
       setSnapshot(undefined);
@@ -218,7 +209,7 @@ function Conversation(props: CoordinatorChatProps) {
   const canApprove = () => !!(manager() && writable() && snapshot()?.canAssign && access()?.rights.approve !== false);
   const canSend = () => maySend(snapshot(), access());
   const canStop = () => writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
-  const warning = createMemo(() => pasteWarning(draft()));
+  const warning = createMemo(() => pasteWarning(replies.message(draft()).text));
   const stale = () => retry() && retry()?.generation !== generation();
   const attached = () => media.items().length > 0;
   const intakeFiles = intake(media, remote, () => generation() ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
@@ -232,6 +223,7 @@ function Conversation(props: CoordinatorChatProps) {
     (!attached() || (access()?.choiceRevision != null) &&
       (snapshot()?.imageSupport === "supported" || snapshot()?.imageSupport === "unknown") && media.items().every(i => i.id)) &&
     !localCommand(text) && !(text === draft() ? warning() : pasteWarning(text));
+  const answered = createMemo(() => entries().filter((row) => row.answer && !row.worker).at(-1));
   const newest = createMemo(() => newestReply(entries()));
   const next: NextStepActions = {
     request, refresh, generation, choice: () => access()?.choiceRevision ?? undefined,
@@ -252,9 +244,8 @@ function Conversation(props: CoordinatorChatProps) {
       action = retry() ?? {
         kind: "sendMessage",
         choiceRevision: access()?.choiceRevision ?? undefined,
-        request: newRequestId(),
+        ...replies.message(text),
         ...(attached() ? {images: media.items().map(i=>i.id ?? "")} : {}),
-        text,
         generation,
       };
     }
@@ -266,15 +257,15 @@ function Conversation(props: CoordinatorChatProps) {
       const result = await request(action);
       if (action.kind === "sendMessage") {
         const turn = acceptedTurn(action, result);
-        if (turn) sent.add(turn);
-        accepted(isClear(action.text) ? { text: "" } : action);
+        if (turn) maps.sent(turn);
+        accepted(isClear(action.text) ? { text: "" } : { ...action, text: replies.settle(action, true) });
         media.clear();
       } else if (result.kind !== "changed") throw Error();
     } catch (error) {
       if (action.kind === "sendMessage") {
         const reason = !retry() && (rejectionReason(error) ?? (isClear(action.text) && "Couldn’t start a new conversation."));
         if (reason) {
-          rejected(action.text);
+          rejected(replies.settle(action, false));
           setNotice(reason);
         } else setRetry(action);
       } else setNotice("Stop was not confirmed. Check the turn status.");
@@ -388,6 +379,7 @@ function Conversation(props: CoordinatorChatProps) {
                       resume={canSend() && !current().activeTurn ? (turn) => void request({ kind: "continueReply", turn, generation: current().change.generation })
                         .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
                       next={row() === newest() && !current().activeTurn && !retry() && enabled("next") ? next : undefined}
+                      newest={row() === answered()} reply={canSend() && !retry() ? () => replies.start(row()) : undefined} reveal={replies.reveal}
                       compose={canSend() ? () => composer?.focus() : undefined}
                       switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
                   </For>
@@ -428,10 +420,11 @@ function Conversation(props: CoordinatorChatProps) {
             <FollowUps {...around()} />
             <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
+                <replies.Strip />
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={generation() ?? 0} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
-                  context={{ recall, clear: attached() ? undefined : () => void mutate(false, "/clear"),
+                  context={{ recall: (key) => recall(key) || (key === "Escape" && replies.cancel()), clear: attached() ? undefined : () => void mutate(false, "/clear"),
                     manage: !!access()?.rights.manage, place: props.session?.props.rules,
                     tasks: props.toggleTasks, model: () => picker?.click(), search: () => openChatSearch(searchTrigger),
                     settings: () => openChatSettings(searchTrigger) }}

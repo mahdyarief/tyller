@@ -5,6 +5,9 @@ import { cleanup, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { record } from "./fixtures";
+import { HistoryRow } from "./HistoryRow";
+import { rows } from "./history";
 
 afterEach(() => {
   cleanup();
@@ -32,14 +35,13 @@ it("parses only the changed answer when history objects are replaced", () => {
 });
 
 it("matches bubble type and leaves room for double-digit markers", () => {
-  const { container } = render(() => <ChatMarkdown text={"## Results\n\n" +
-    Array.from({ length: 12 }, (_, i) => (i + 1) + ". Result").join("\n")} />);
+  const text = "## Results\n\n" + Array.from({ length: 12 }, (_, i) => (i + 1) + ". Result").join("\n");
+  const { container } = render(() => <HistoryRow row={rows([record(1, text)])[0]} />);
   const box = container.querySelector("ol")?.parentElement;
   expect(box?.querySelectorAll("li")).toHaveLength(12);
   expect(box?.parentElement?.className).toContain("text-[13px] leading-5 text-koma-fg");
   expect(box?.className).toContain("text-[1.05em]");
   expect(box?.className).toContain("[&_ol]:pl-8");
-  expect(container.querySelector("button")?.className).toContain("pointer-coarse:right-2");
 });
 
 it("highlights inline code without painting strips on fenced code", () => {

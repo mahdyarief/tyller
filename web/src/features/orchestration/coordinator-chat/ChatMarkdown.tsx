@@ -56,7 +56,7 @@ export function renderChatText(box: HTMLElement, text: string, signal: AbortSign
 
 const prose = "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold";
 
-/** The same Markdown without its own copy button. */
+/** Markdown without a copy button. */
 export function ChatProse(props: { text: string }) {
   let box!: HTMLDivElement;
   createEffect(() => props.text, (text) => {
@@ -67,13 +67,13 @@ export function ChatProse(props: { text: string }) {
   return <div ref={box} class={prose} />;
 }
 
-export function ChatMarkdown(props: { text: string; report?: boolean }) {
+/** A worker report: folded when long, with its own copy button. */
+export function ChatMarkdown(props: { text: string }) {
   const owner = getOwner();
   let box!: HTMLDivElement;
   const [expanded, setExpanded] = createSignal(false);
   const [copied, setCopied] = createSignal("");
-  const copyLabel = () =>
-    copied() || (props.report ? "Copy report" : "Copy answer");
+  const copyLabel = () => copied() || "Copy report";
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
   async function copy() {
@@ -96,24 +96,22 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
       const controller = new AbortController();
       setCopied("");
       renderChatText(box, text, controller.signal, true);
-      if (props.report) {
-        controller.signal.addEventListener("abort", shortenRefs(box, owner));
-        const measure = () =>
-          setLong(
-            box.scrollHeight > 96 ||
-              text.length > 360 ||
-              text.split("\n").length > 5,
-          );
-        measure();
-        const observer =
-          typeof ResizeObserver !== "undefined"
-            ? new ResizeObserver(measure)
-            : undefined;
-        observer?.observe(box);
-        controller.signal.addEventListener("abort", () =>
-          observer?.disconnect(),
+      controller.signal.addEventListener("abort", shortenRefs(box, owner));
+      const measure = () =>
+        setLong(
+          box.scrollHeight > 96 ||
+            text.length > 360 ||
+            text.split("\n").length > 5,
         );
-      }
+      measure();
+      const observer =
+        typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver(measure)
+          : undefined;
+      observer?.observe(box);
+      controller.signal.addEventListener("abort", () =>
+        observer?.disconnect(),
+      );
       return () => {
         attempt++;
         clearTimeout(resetTimer);
@@ -122,7 +120,7 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
     },
   );
   return (
-    <div class={`relative min-w-0 max-w-full pr-9 pointer-coarse:pr-11 ${props.report ? "text-xs" : "text-[13px] leading-5 text-koma-fg"}`}>
+    <div class="relative min-w-0 max-w-full pr-9 pointer-coarse:pr-11 text-xs">
       <div
         ref={box}
         class={

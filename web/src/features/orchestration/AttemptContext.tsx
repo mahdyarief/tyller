@@ -32,7 +32,7 @@ export function AttemptOutput(props: { session: WorkerSession; item: TaskRowData
       <Show when={props.report}>
         {(text) => (
           <Loading fallback={<p class="whitespace-pre-wrap break-words">{text()}</p>}>
-            <ChatMarkdown report text={text()} />
+            <ChatMarkdown text={text()} />
           </Loading>
         )}
       </Show>

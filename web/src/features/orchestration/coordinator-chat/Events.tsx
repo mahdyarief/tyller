@@ -190,7 +190,7 @@ export function TaskCard(
         {(report) => (
           <>
             <strong>Worker report</strong>
-            <ChatMarkdown report text={report()} />
+            <ChatMarkdown text={report()} />
           </>
         )}
       </Show>

@@ -7,7 +7,7 @@ import type { WorkerSession } from "../WorkerPanel";
 import { choiceLabel } from "./AgentPicker";
 import { SentImages } from "./attachments/Photo";
 import type { Scope } from "./attachments/transfer";
-import { ChatMarkdown } from "./ChatMarkdown";
+import { ChatProse } from "./ChatMarkdown";
 import { Compactions } from "./ContextUsage";
 import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { TaskCard } from "./Events";
@@ -15,7 +15,9 @@ import { describe, type HistoryEntry } from "./history";
 import { type Memory, MemoryRow } from "./Memory";
 import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
+import { AnswerActions, RepliedTo, type Reveal } from "./Reply";
 import { ReplyStats, replyStats } from "./ReplyStats";
+import { replyOf } from "./replyQuote";
 import { StepsRow } from "./StepsRow";
 import { action, failureLabel, groupedFailures, replySteps } from "./steps";
 import { TrackedRequest } from "./TaskTracking";
@@ -192,6 +194,9 @@ export function HistoryRow(
     memory?: Memory;
     /** Given only to the newest reply, while a message can be sent. */
     next?: NextStepActions;
+    newest?: boolean;
+    reply?: () => void;
+    reveal?: Reveal;
     row: HistoryEntry;
     session?: WorkerSession;
     agents?: Agent[];
@@ -200,6 +205,8 @@ export function HistoryRow(
   const row = () => props.row;
   const stats = createMemo(() => replyStats(row()));
   const work = createMemo(() => replySteps(row()));
+  const quote = createMemo(() => replyOf(row().user ?? ""));
+  const words = () => quote()?.rest ?? row().user;
   const stepped = () => work().parts.length > 0;
   // An automatic turn may end without a word. It then stays one line and its steps.
   const woken = () => row().user !== undefined && wakeLabel(row().record);
@@ -272,7 +279,7 @@ export function HistoryRow(
       return record.item.summary;
   };
   return (
-    <article data-last-seq={row().lastSeq} class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
+    <article data-last-seq={row().lastSeq} class={`group/row flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
       <Show when={row().record.item.kind === "newConversation"}>
         <div class="flex items-center gap-3 text-koma-dim before:flex-1 before:border-t before:border-koma-border after:flex-1 after:border-t after:border-koma-border">
           New conversation
@@ -315,8 +322,9 @@ export function HistoryRow(
       </Show>
       <Show when={row().user !== undefined && !woken()}>
           <div class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
-            <Show when={row().images && !!row().record.turn && props.scope} fallback={row().user}>
-              {(scope) => <SentImages text={row().user} scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
+            <Show when={quote()}>{(quote) => <RepliedTo excerpt={quote().excerpt} request={row().record.request} reveal={props.reveal} />}</Show>
+            <Show when={row().images && !!row().record.turn && props.scope} fallback={words()}>
+              {(scope) => <SentImages text={words()} scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
             </Show>
             <Show when={queued()}><span role="status" aria-live="off" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
           </div>
@@ -353,10 +361,11 @@ export function HistoryRow(
       <Show when={row().answer}>
         {(answer) => (
           <>
-            <ChatMarkdown text={answer().join("")} />
+            <div class="text-[13px] leading-5 text-koma-fg"><ChatProse text={answer().join("")} /></div>
             <Show when={row().truncated}>
               <p class="text-koma-dim">Reply shortened</p>
             </Show>
+            <AnswerActions row={row()} newest={props.newest} reply={props.reply} />
           </>
         )}
       </Show>

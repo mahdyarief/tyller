@@ -18,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("renders safe Markdown and copies the original reply", async () => {
+it("renders safe Markdown and copies the original report", async () => {
   vi.useFakeTimers();
   const text = [
     "## Result",
@@ -54,7 +54,7 @@ it("renders safe Markdown and copies the original reply", async () => {
   expect(
     container.querySelector("script,img,[onerror],a[href^='javascript:']"),
   ).toBeNull();
-  const button = screen.getByRole("button", { name: "Copy answer" });
+  const button = screen.getByRole("button", { name: "Copy report" });
   const icon = button.innerHTML;
   expect(button.textContent).toBe("");
   fireEvent.click(button);
@@ -65,13 +65,13 @@ it("renders safe Markdown and copies the original reply", async () => {
   expect(button.innerHTML).not.toBe(icon);
   await vi.advanceTimersByTimeAsync(1500);
   flush();
-  expect(button.title).toBe("Copy answer");
+  expect(button.title).toBe("Copy report");
   expect(button.innerHTML).toBe(icon);
 });
 
 it("shows a warning icon when copying a report fails", async () => {
   vi.mocked(writeClipboardText).mockRejectedValueOnce(new Error("denied"));
-  render(() => <ChatMarkdown report text="Report" />);
+  render(() => <ChatMarkdown text="Report" />);
   const button = screen.getByRole("button", { name: "Copy report" });
   const icon = button.innerHTML;
   fireEvent.click(button);
@@ -86,7 +86,7 @@ it("keeps an unfinished fence scrollable inside a phone column", () => {
   const [text, set] = createSignal("| heading |\n|--");
   const { container } = render(() => (
     <div style={{ width: "390px" }}>
-      <ChatMarkdown report text={text()} />
+      <ChatMarkdown text={text()} />
     </div>
   ));
   set("```js\n" + "x".repeat(800));
