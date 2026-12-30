@@ -9,6 +9,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import UsagePanel, { type UsageSnapshot } from "../UsagePanel";
+import type { UsageRequest } from "../usageSource";
 
 afterEach(() => {
   cleanup();
@@ -16,7 +17,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear";
+type Action = Parameters<UsageRequest>[1];
 type Request = (spaceId: string, action: Action) => Promise<UsageSnapshot>;
 
 const now = () => Date.now();

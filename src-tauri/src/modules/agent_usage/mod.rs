@@ -11,6 +11,7 @@ mod adapters;
 mod chat;
 mod inventory;
 mod ledger;
+pub(crate) mod profiles;
 mod quota;
 mod rate;
 mod scan;

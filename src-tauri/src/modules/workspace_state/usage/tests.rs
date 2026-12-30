@@ -32,6 +32,16 @@ fn request_is_strict() {
     }))
     .is_err());
     assert!(parse_request(serde_json::json!({"spaceId":" ","action":"read"})).is_err());
+    // An account change comes only with its own action, and never alone.
+    let forget = serde_json::json!({"type":"forget","account":"a"});
+    for (action, change, ok) in [
+        ("account", Some(&forget), true),
+        ("account", None, false),
+        ("read", Some(&forget), false),
+    ] {
+        let request = serde_json::json!({"spaceId":"sp","action":action,"change":change});
+        assert_eq!(parse_request(request).is_ok(), ok, "{action} {change:?}");
+    }
 }
 
 #[test]
@@ -1141,5 +1151,37 @@ async fn browser_full_access_with_usage_read_can_enable_disable_and_clear() {
         .await
         .unwrap();
         assert!(value.is_object(), "{action}: {value}");
+    }
+}
+
+#[test]
+fn only_a_device_that_may_type_and_see_quotas_changes_accounts() {
+    use crate::modules::web_remote::Grant;
+    let space = meta("sp-a");
+    let ask = |app: &tauri::App<_>, scope: &AccessScope, action| {
+        let caller = Caller::Browser(scope.clone());
+        authorize(app.handle(), &caller, &space, action)
+    };
+    // App access carries typing, so a device without typing has no App access.
+    for (input, tabs) in [(false, false), (false, true), (true, true)] {
+        let grant = Grant {
+            input,
+            tabs,
+            app: false,
+        };
+        let (app, scope) = authorize_fixture(grant, true, true);
+        assert!(ask(&app, &scope, Action::Account).is_err(), "{grant:?}");
+    }
+    for quota in [false, true] {
+        let (app, scope) = authorize_fixture(Grant::ALL, true, quota);
+        assert_eq!(ask(&app, &scope, Action::Account).is_ok(), quota);
+        // It still reads; the page then shows no account buttons.
+        let read = ask(&app, &scope, Action::Read).unwrap();
+        assert_eq!(read.change_accounts, quota);
+        let old = AccessScope {
+            grant_epoch: scope.grant_epoch + 1,
+            ..scope
+        };
+        assert!(ask(&app, &old, Action::Account).is_err());
     }
 }

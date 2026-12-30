@@ -366,6 +366,7 @@ pub(super) fn start_coordinator(
             leaf,
             root,
             launch,
+            None,
             snapshot.as_deref(),
         )
     };

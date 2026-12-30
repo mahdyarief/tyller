@@ -1,0 +1,187 @@
+import { IconButton } from "@/ui/icon-button";
+import { Add01Icon } from "@hugeicons/core-free-icons";
+import { createSignal, For, Show } from "solid-js";
+import { AccountForm, AccountRow } from "./AccountRow";
+import { QuotaList, QuotaRow, since } from "./QuotaRow";
+import {
+  type AccountChange,
+  authLabel,
+  type Client,
+  formatDateTime,
+  providerName,
+  quotaAsOf,
+  quotaLabel,
+  quotaSentence,
+  type Reading,
+  stateTone,
+} from "./usageDisplay";
+
+export type ChangeAccount = (change: AccountChange) => Promise<boolean>;
+
+/** How old the shown windows are. */
+export function Age(props: { reading: Reading; now: number; stale: boolean }) {
+  return (
+    <Show when={props.reading.quotas.length > 0}>
+      <span title={formatDateTime(quotaAsOf(props.reading.quotas))}>
+        {props.stale || props.reading.quotaNote ? "old reading, " : "updated "}
+        {since(quotaAsOf(props.reading.quotas), props.now)}
+      </span>
+    </Show>
+  );
+}
+
+/** The windows of one login, and why there are none or only old ones. */
+export function Windows(props: {
+  provider: string;
+  reading: Reading;
+  note?: string;
+  now: number;
+}) {
+  const note = () => props.note ?? props.reading.quotaNote?.trim();
+  const empty = () => props.reading.quotas.length === 0;
+  return (
+    <>
+      <Show when={!empty()}>
+        <QuotaList>
+          <For each={props.reading.quotas}>
+            {(quota) => (
+              <QuotaRow
+                label={quotaLabel(quota)}
+                usedPercent={quota.usedPercent}
+                resetsAt={quota.resetsAt}
+                now={props.now}
+              />
+            )}
+          </For>
+        </QuotaList>
+      </Show>
+      <Show when={note()}>
+        <p class="text-koma-dim">{note()}</p>
+      </Show>
+      <Show when={props.reading.quotaPending && empty()}>
+        <p class="text-koma-dim">Reading quota…</p>
+      </Show>
+      <Show when={!props.reading.quotaPending && !note() && empty()}>
+        <p class="text-koma-dim">{quotaSentence({ ...props.reading, provider: props.provider })}</p>
+      </Show>
+    </>
+  );
+}
+
+export function StateWord(props: { reading: Reading; auth?: string }) {
+  const label = () =>
+    authLabel(props.auth ?? "", props.reading.quotas.length > 0, props.reading.accountState);
+  return (
+    <Show when={label()}>
+      <span class={`shrink-0 ${stateTone(props.reading.accountState)}`}>{label()}</span>
+    </Show>
+  );
+}
+
+/** One agent of this computer: its own login, and the accounts added to it. */
+export function ClientCard(props: {
+  client: Client;
+  now: number;
+  stale: boolean;
+  busy: boolean;
+  /** Absent for a page that may only look. */
+  change?: ChangeAccount;
+}) {
+  const [adding, setAdding] = createSignal(false);
+  const name = () => providerName(props.client.provider);
+  const accounts = () => props.client.accounts ?? [];
+  const many = () => accounts().length > 0;
+  const version = () =>
+    props.client.version ??
+    (props.client.inventoryPending ? "Reading version…" : "Version unavailable");
+  const select = (account: string | null) =>
+    void props.change?.({ type: "select", provider: props.client.provider, account });
+
+  return (
+    <div class="grid min-w-0 grid-cols-subgrid gap-y-1! border border-koma-border px-2 py-1.5 *:col-span-4">
+      <div class="flex min-w-0 items-center gap-x-2 whitespace-nowrap">
+        <strong class="truncate">{name()}</strong>
+        <Show when={!many() && props.client.plan}>
+          <span class="shrink-0">{props.client.plan}</span>
+        </Show>
+        <span class="min-w-0 flex-1 truncate text-koma-dim">
+          <Show when={props.client.installed && !many()}>
+            <Age reading={props.client} now={props.now} stale={props.stale} />
+          </Show>
+        </span>
+        <Show when={props.client.installed} fallback={<span class="shrink-0">Not installed</span>}>
+          <span class="min-w-0 truncate">{version()}</span>
+          <Show when={!many()}>
+            <StateWord reading={props.client} auth={props.client.auth} />
+          </Show>
+          <Show when={props.change && props.client.accounts}>
+            <IconButton
+              label={`Add ${name()} account`}
+              icon={Add01Icon}
+              size="icon-xs"
+              class="pointer-coarse:size-11"
+              disabled={props.busy || adding()}
+              onClick={() => setAdding(true)}
+            />
+          </Show>
+        </Show>
+      </div>
+      <Show when={adding() && props.change}>
+        {(change) => (
+          <AccountForm
+            agent={name()}
+            busy={props.busy}
+            cancel={() => setAdding(false)}
+            add={async (label) => {
+              const added = await change()({ type: "add", provider: props.client.provider, label });
+              if (added) setAdding(false);
+            }}
+          />
+        )}
+      </Show>
+      <Show when={props.client.installed}>
+        <Show
+          when={many()}
+          fallback={<Windows provider={props.client.provider} reading={props.client} now={props.now} />}
+        >
+          <p class="text-koma-dim">
+            New {name()} workers use the chosen account. Running ones keep theirs.
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={`${name()} account for new workers`}
+            class="grid grid-cols-subgrid gap-y-2 *:col-span-4"
+          >
+            <AccountRow
+              agent={props.client.provider}
+              label="Default login"
+              reading={props.client}
+              auth={props.client.auth}
+              selected={!accounts().some((account) => account.selected)}
+              now={props.now}
+              stale={props.stale}
+              busy={props.busy}
+              select={props.change && (() => select(null))}
+            />
+            <For each={accounts()} keyed={(account) => account.account}>
+              {(account) => (
+                <AccountRow
+                  agent={props.client.provider}
+                  label={account().label}
+                  reading={account()}
+                  account={account()}
+                  selected={account().selected}
+                  now={props.now}
+                  stale={props.stale}
+                  busy={props.busy}
+                  select={props.change && (() => select(account().account))}
+                  change={props.change}
+                />
+              )}
+            </For>
+          </div>
+        </Show>
+      </Show>
+    </div>
+  );
+}

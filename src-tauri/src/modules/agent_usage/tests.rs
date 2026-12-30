@@ -2556,3 +2556,92 @@ fn a_log_quota_belongs_to_the_account_its_worker_ran_with() {
     quota_cache::forget_quotas("acct-a");
     assert!(cached_quotas(&path, &own).is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn the_snapshot_names_accounts_but_no_folder_login_or_cli_output() {
+    use profiles::{change, folder, Change, Profiles};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir("accounts-snapshot");
+    let (home, root) = (dir.join("home"), dir.join("root"));
+    let bin = home.join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&root).unwrap();
+    // It answers with the number in its own folder, and says too much.
+    fs::write(
+        bin.join("codex"),
+        "#!/bin/sh\necho \"SECRET $CODEX_HOME\" >&2\n\
+         while IFS= read -r line; do case \"$line\" in\n\
+         *'\"initialize\"'*) echo '{\"id\":1,\"result\":{\"codexHome\":\"SECRET\"}}' ;;\n\
+         *account/read*) echo '{\"id\":3,\"result\":{\"account\":{\"email\":\"SECRET@x.test\",\"planType\":\"plus\"}}}' ;;\n\
+         *rateLimits/read*) echo \"{\\\"id\\\":2,\\\"result\\\":{\\\"accountId\\\":\\\"SECRET\\\",\\\"rateLimits\\\":{\\\"primary\\\":{\\\"usedPercent\\\":$(cat \"$CODEX_HOME/used\" || echo 1),\\\"windowDurationMins\\\":300}}}}\" ;;\n\
+         esac; done\n",
+    )
+    .unwrap();
+    fs::set_permissions(bin.join("codex"), fs::Permissions::from_mode(0o755)).unwrap();
+    for label in ["Work", "Home"] {
+        let provider = "codex".to_owned();
+        let label = label.to_owned();
+        change(&dir, &Change::Add { provider, label }).unwrap();
+    }
+    let profiles = Profiles::load(&dir).unwrap();
+    let refs: Vec<String> = profiles.of("codex").map(|a| a.reference.clone()).collect();
+    for (reference, used) in refs.iter().zip(["30", "100"]) {
+        fs::create_dir_all(folder(&dir, reference)).unwrap();
+        fs::write(folder(&dir, reference).join("used"), used).unwrap();
+        fs::write(folder(&dir, reference).join("auth.json"), "SECRET").unwrap();
+    }
+    let account = Some(refs[0].clone());
+    let provider = "codex".to_owned();
+    change(&dir, &Change::Select { provider, account }).unwrap();
+
+    let clients = |_| vec![json!({"provider":"codex","installed":true,"auth":"Unknown"})];
+    let path = dir.join("ledger.json");
+    let ask = |action, show, at| {
+        execute_inner(
+            &path,
+            &root,
+            Some(&home),
+            vec![],
+            action,
+            show,
+            at,
+            &clients,
+        )
+        .unwrap()
+    };
+    let settled = |action, show, at| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let value = ask(action, show, at);
+            let accounts = value["clients"][0]["accounts"].as_array().cloned();
+            let waits = |a: &Value| a["quotaPending"] == json!(true);
+            if !accounts.unwrap_or_default().iter().any(waits) {
+                return value;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    // Looking asks only the account that is used next.
+    let seen = settled("read", true, ACTIVATION);
+    let accounts = &seen["clients"][0]["accounts"];
+    assert_eq!(accounts[0]["label"], json!("Work"));
+    assert_eq!(accounts[0]["selected"], json!(true));
+    assert_eq!(accounts[0]["quotas"][0]["usedPercent"], json!(30.0));
+    assert_eq!(accounts[1]["accountState"], json!("unknown"));
+    assert_eq!(accounts[1]["observedAt"], Value::Null);
+    // Refresh asks all of them.
+    let fresh = settled("refresh", true, ACTIVATION + 1);
+    let accounts = &fresh["clients"][0]["accounts"];
+    assert_eq!(accounts[1]["accountState"], json!("exhausted"));
+    assert_eq!(accounts[1]["plan"], json!("Plus"));
+    for value in [&seen, &fresh] {
+        let text = value.to_string();
+        assert!(!text.contains("SECRET"), "{text}");
+        assert!(!text.contains(&*dir.to_string_lossy()), "{text}");
+    }
+    // Names are private too: without the quota right there are none.
+    let denied = ask("refresh", false, ACTIVATION + 2);
+    assert!(denied["clients"][0].get("accounts").is_none());
+}

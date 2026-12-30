@@ -320,6 +320,7 @@ pub(super) fn approve_member(
             &staged.root,
             launch,
             None,
+            None,
         );
         let rollback = |pty: u32, target: Option<&Target>| {
             let ptys = app.state::<PtyState>();

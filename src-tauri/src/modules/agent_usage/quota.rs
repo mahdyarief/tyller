@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::inventory;
+use super::profiles::Profile;
 
 mod agy;
 mod claude;
@@ -27,6 +28,7 @@ mod notes;
 mod slots;
 mod status;
 
+pub(super) use agy::is_direction_char;
 use agy::*;
 use claude::*;
 use codex::*;
@@ -50,6 +52,8 @@ const MAX_CODEX_BYTES: usize = 1024 * 1024;
 const MAX_WINDOWS: usize = 8;
 const REUSE_MS: u64 = 5 * 60 * 1000;
 const REFRESH_GAP_MS: u64 = 60 * 1000;
+/// Someone may be signing in right now, and asking costs no request.
+const SIGN_IN_GAP_MS: u64 = 5 * 1000;
 const RATE_HOLD_MS: u64 = 15 * 60 * 1000;
 const MIN_RETRY_HOLD_MS: u64 = 5 * 60 * 1000;
 const MAX_RETRY_HOLD_MS: u64 = 24 * 60 * 60 * 1000;
@@ -222,14 +226,43 @@ fn age_ms(now: u64, at: u64) -> Option<u64> {
     }
 }
 
-/// Production entry point called from the usage snapshot path.
-pub(super) fn reading(provider: &str, force: bool, home: Option<&Path>, now: u64) -> Reading {
+fn deps_for(home: Option<&Path>) -> Deps {
     #[cfg(test)]
     if let Some(deps) = TEST_DEPS.lock().ok().and_then(|guard| guard.clone()) {
-        return reading_with(&deps, provider, force, now);
+        return deps;
     }
-    let deps = Deps::for_home(home);
-    reading_with(&deps, provider, force, now)
+    Deps::for_home(home)
+}
+
+/// Production entry point called from the usage snapshot path.
+pub(super) fn reading(provider: &str, force: bool, home: Option<&Path>, now: u64) -> Reading {
+    reading_with(&deps_for(home), provider, force, now)
+}
+
+/// The same for an added account. With `ask` off it only tells what is known,
+/// so looking at the panel does not start every account's CLI.
+pub(super) fn account_reading(
+    account: &Profile,
+    folder: PathBuf,
+    (ask, force): (bool, bool),
+    home: Option<&Path>,
+    now: u64,
+) -> Reading {
+    let mut deps = deps_for(home);
+    deps.account = Some(account.reference.clone());
+    if account.provider == "codex" {
+        deps.codex_home = Some(folder);
+    } else {
+        deps.config_dir = Some(folder);
+    }
+    if ask {
+        return reading_with(&deps, &account.provider, force, now);
+    }
+    let slots = slots();
+    let slot = slots.by_key.get(&slots.key(&deps, &account.provider));
+    let pending = slot.is_some_and(|slot| slot.in_flight);
+    let stored = slot.and_then(|slot| slot.reading.as_ref());
+    Reading::of(&account.provider, stored, pending, now)
 }
 
 pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -> Reading {
@@ -280,10 +313,15 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             return Reading::of(&provider, slot.reading.as_ref(), false, now);
         }
     }
+    let note = slot.reading.as_ref().and_then(|r| r.note.as_deref());
+    let gap = match state_of(&provider, note, &[], now) {
+        AccountState::SignedOut => SIGN_IN_GAP_MS,
+        _ => REFRESH_GAP_MS,
+    };
     if force
         && slot
             .last_attempt
-            .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < REFRESH_GAP_MS))
+            .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < gap))
     {
         return Reading::of(&provider, slot.reading.as_ref(), false, now);
     }

@@ -132,7 +132,7 @@ fn agy_known_label(id: &str, name: &str) -> Option<&'static str> {
         .map(|(_, label)| *label)
 }
 
-pub(super) fn is_direction_char(ch: char) -> bool {
+pub(in crate::modules::agent_usage) fn is_direction_char(ch: char) -> bool {
     matches!(
         ch as u32,
         0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069

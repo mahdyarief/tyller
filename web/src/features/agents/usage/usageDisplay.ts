@@ -3,32 +3,61 @@ import { cn } from "@/core/utils";
 
 export type AccountState = "unknown" | "signedOut" | "stale" | "throttled" | "exhausted" | "ok";
 
+/** What is known of one login of an agent. */
+export type Reading = {
+  quotas: {
+    windowMinutes: number;
+    usedPercent: number;
+    resetsAt: number | null;
+    at: number;
+    label?: string | null;
+  }[];
+  quotaNote?: string | null;
+  quotaPending?: boolean;
+  accountState?: AccountState;
+  /** The plan as the provider names it. */
+  plan?: string | null;
+  /** When the provider was last asked. */
+  observedAt?: number | null;
+};
+
+/** An account the person added beside the CLI's own login. */
+export type Account = Reading & {
+  account: string;
+  label: string;
+  /** The next start of this agent uses it. */
+  selected: boolean;
+  /** What to type in its terminal to sign in. */
+  loginCommand: string;
+};
+
+export type Client = Reading & {
+  provider: string;
+  installed: boolean;
+  version: string | null;
+  auth: string;
+  inventoryPending?: boolean;
+  /** Absent when this agent cannot have added accounts here. */
+  accounts?: Account[];
+};
+
+export type AccountChange =
+  | { type: "add"; provider: string; label: string }
+  | { type: "rename"; account: string; label: string }
+  | { type: "select"; provider: string; account: string | null }
+  | { type: "forget"; account: string }
+  | { type: "signIn"; account: string };
+
 export type UsageSnapshot = {
   enabled: boolean;
   partial: boolean;
   missing?: string[];
   updatedAt: number;
-  clients: {
-    provider: string;
-    installed: boolean;
-    version: string | null;
-    auth: string;
-    quotas: {
-      windowMinutes: number;
-      usedPercent: number;
-      resetsAt: number | null;
-      at: number;
-      label?: string | null;
-    }[];
-    quotaNote?: string | null;
-    quotaPending?: boolean;
-    accountState?: AccountState;
-    /** The plan as the provider names it. */
-    plan?: string | null;
-    /** When the provider was last asked. */
-    observedAt?: number | null;
-    inventoryPending?: boolean;
-  }[];
+  clients: Client[];
+  /** This page may add, choose, sign in and forget accounts. */
+  canChangeAccounts?: boolean;
+  /** The terminal a sign-in was opened in. */
+  openedTab?: number;
   rows: {
     at: number;
     provider: string;
@@ -47,7 +76,7 @@ export type UsageSnapshot = {
 };
 
 /** `follow` answers with the recorded rows only, without clients or quotas. */
-export type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear";
+export type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear" | "account";
 
 export type Range = "day" | "week" | "month" | "custom";
 

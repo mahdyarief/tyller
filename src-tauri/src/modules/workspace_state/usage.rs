@@ -3,6 +3,7 @@
 use super::coordinator_bot::SpaceKey;
 use super::worker_host::{Caller, Workers};
 use super::{workspace_app, WorkspaceService};
+use crate::modules::agent_usage::profiles::{self, Change};
 use crate::modules::agent_usage::{execute_at as run_ledger, Binding};
 use crate::modules::fs;
 use crate::modules::web_remote::WebRemoteState;
@@ -18,6 +19,9 @@ use tyller_state::workspace::{AgentSessionRef, SpaceMeta, TabKind, Workspace};
 struct Request {
     space_id: String,
     action: Action,
+    /// What an `account` action changes.
+    #[serde(default)]
+    change: Option<Change>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -30,12 +34,14 @@ enum Action {
     Enable,
     Disable,
     Clear,
+    /// Changes the extra accounts, then answers like `read`.
+    Account,
 }
 
 impl Action {
     fn name(self) -> &'static str {
         match self {
-            Action::Read => "read",
+            Action::Read | Action::Account => "read",
             Action::Follow => "follow",
             Action::Refresh => "refresh",
             Action::Enable => "enable",
@@ -52,6 +58,7 @@ impl Action {
 #[derive(Debug)]
 struct Auth {
     show_quota: bool,
+    change_accounts: bool,
 }
 
 struct Plan {
@@ -60,12 +67,15 @@ struct Plan {
     root: PathBuf,
     bindings: Vec<Binding>,
     show_quota: bool,
+    change_accounts: bool,
     at: u64,
 }
 
 fn parse_request(input: Value) -> Result<Request, String> {
     let request: Request = serde_json::from_value(input).map_err(|_| "invalid_request")?;
-    if request.space_id.trim().is_empty() {
+    if request.space_id.trim().is_empty()
+        || request.change.is_some() != (request.action == Action::Account)
+    {
         return Err("invalid_request".into());
     }
     Ok(request)
@@ -73,7 +83,9 @@ fn parse_request(input: Value) -> Result<Request, String> {
 
 /// Desktop callers must own the space's window; browsers need the per-device
 /// `usage_read` grant, and ledger writes also need full access. Quota
-/// visibility is separate (`usage_quota`) and always on for desktop.
+/// visibility is separate (`usage_quota`) and always on for desktop. An
+/// account decides who a terminal runs as, so changing one also needs the
+/// right to type in terminals.
 fn authorize<R: tauri::Runtime>(
     app: &AppHandle<R>,
     caller: &Caller,
@@ -85,7 +97,10 @@ fn authorize<R: tauri::Runtime>(
             if meta.window() != label {
                 return Err("wrong workspace window".into());
             }
-            Ok(Auth { show_quota: true })
+            Ok(Auth {
+                show_quota: true,
+                change_accounts: true,
+            })
         }
         Caller::Browser(scope) => {
             if !scope.space_ids.contains(&meta.id) {
@@ -99,8 +114,14 @@ fn authorize<R: tauri::Runtime>(
                 .orchestration_grant(&scope.device_id, scope.grant_epoch, &meta.id)
                 .filter(|g| g.usage_read)
                 .ok_or("usage permission required")?;
+            let change_accounts =
+                grant.usage_quota && devices.can_type(&scope.device_id, scope.grant_epoch);
+            if action == Action::Account && !change_accounts {
+                return Err("permission denied".into());
+            }
             Ok(Auth {
                 show_quota: grant.usage_quota,
+                change_accounts,
             })
         }
     }
@@ -133,6 +154,7 @@ pub(super) fn ledger_path(workspace: &Path, space_id: &str, root: &str) -> Resul
     Ok(workspace.with_file_name(format!("usage-{key}.json")))
 }
 
+mod accounts;
 mod bindings;
 use bindings::{ambiguous, collect_bindings, collect_occurrences, ending_leaf};
 #[cfg(test)]
@@ -355,10 +377,14 @@ fn execute_request<R: tauri::Runtime>(
             root: PathBuf::from(root),
             bindings,
             show_quota: auth.show_quota,
+            change_accounts: auth.change_accounts,
             at: change_time(),
         })
     })?;
     // The session lock is released for disk IO.
+    if let Some(change) = &request.change {
+        profiles::change(accounts::data_dir(&plan.workspace), change)?;
+    }
     if matches!(request.action, Action::Read | Action::Refresh) {
         // Also what was spent before this was recorded at the end of a reply.
         let space = SpaceKey {
@@ -369,7 +395,7 @@ fn execute_request<R: tauri::Runtime>(
             log::warn!("usage of the Coordinator not recorded: {e}");
         }
     }
-    let result = run_ledger(
+    let mut result = run_ledger(
         &plan.path,
         &plan.root,
         plan.bindings,
@@ -393,6 +419,9 @@ fn execute_request<R: tauri::Runtime>(
     if !still_valid {
         return Err("stale_context".into());
     }
+    if request.action != Action::Follow {
+        result["canChangeAccounts"] = plan.change_accounts.into();
+    }
     Ok(result)
 }
 
@@ -403,10 +432,29 @@ pub(crate) async fn agent_usage_snapshot(
 ) -> Result<Value, String> {
     let app = workspace_app(&webview)?;
     let caller = Caller::Desktop(webview.label().to_owned());
-    dispatch(app, caller, request).await
+    run(app, caller, request).await
 }
 
-pub(crate) async fn dispatch<R: tauri::Runtime>(
+/// What both the desktop and a paired browser call.
+pub(crate) async fn run(app: AppHandle, caller: Caller, input: Value) -> Result<Value, String> {
+    let request = parse_request(input.clone())?;
+    let opened = match request.change {
+        Some(Change::SignIn { account }) => {
+            let (app, caller) = (app.clone(), caller.clone());
+            let space = request.space_id;
+            let open = move || accounts::open_sign_in(&app, &caller, &space, &account);
+            Some(fs::blocking(open).await?)
+        }
+        _ => None,
+    };
+    let mut result = dispatch(app, caller, input).await?;
+    if let Some(tab) = opened {
+        result["openedTab"] = tab.into();
+    }
+    Ok(result)
+}
+
+async fn dispatch<R: tauri::Runtime>(
     app: AppHandle<R>,
     caller: Caller,
     input: Value,

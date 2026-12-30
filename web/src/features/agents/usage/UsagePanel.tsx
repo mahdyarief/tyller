@@ -3,9 +3,10 @@ import { IconButton } from "@/ui/icon-button";
 import { Select } from "@/ui/select";
 import { Cancel01Icon, Delete02Icon, RecordIcon, Refresh01Icon, StopCircleIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { QUOTA_COLUMNS, QuotaList, QuotaRow, since } from "./QuotaRow";
+import { ClientCard } from "./ClientCard";
+import { QUOTA_COLUMNS } from "./QuotaRow";
 import { costLabel, costNote, SessionRow, Split } from "./UsageSessions";
-import { authLabel, button, chosenButton, formatDateTime, partialLabel, plural, providerName, quotaAsOf, quotaLabel, quotaSentence, stateTone } from "./usageDisplay";
+import { button, chosenButton, partialLabel, plural } from "./usageDisplay";
 import { createUsagePanel } from "./usagePanelState";
 import type { UsageRequest, UsageSource } from "./usageSource";
 
@@ -40,11 +41,12 @@ export type UsagePanelProps = {
   close: () => void;
   request: UsageRequest;
   source?: UsageSource;
+  openTab?: (tabId: number) => void;
 };
 
 export default function UsagePanel(props: UsagePanelProps) {
   const usageState: ReturnType<typeof createUsagePanel> = createUsagePanel(props);
-  const { busy, denied, act, error, snapshot, now, range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, chosen, provider, choices, setProvider, model, setModel, session, setSession, worker, setWorker, filtered, sessions, totals, canCollect, confirmClear, setConfirmClear } = usageState;
+  const { busy, denied, act, changeAccount, error, snapshot, now, range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, chosen, provider, choices, setProvider, model, setModel, session, setSession, worker, setWorker, filtered, sessions, totals, canCollect, confirmClear, setConfirmClear } = usageState;
 
   return (
     <aside
@@ -116,73 +118,13 @@ export default function UsagePanel(props: UsagePanelProps) {
               >
                 <For each={snap().clients}>
                   {(client) => (
-                    <div class="grid min-w-0 grid-cols-subgrid gap-y-1! border border-koma-border px-2 py-1.5 *:col-span-4">
-                      <div class="flex min-w-0 items-center gap-x-2 whitespace-nowrap">
-                        <strong class="truncate">{providerName(client.provider)}</strong>
-                        <Show when={client.plan}>
-                          <span class="shrink-0">{client.plan}</span>
-                        </Show>
-                        <span class="min-w-0 flex-1 truncate text-koma-dim">
-                          <Show when={client.installed && client.quotas.length > 0}>
-                            <span title={formatDateTime(quotaAsOf(client.quotas))}>
-                              {usageState.stale() || client.quotaNote ? "old reading, " : "updated "}
-                              {since(quotaAsOf(client.quotas), now())}
-                            </span>
-                          </Show>
-                        </span>
-                        <Show
-                          when={client.installed}
-                          fallback={<span class="shrink-0">Not installed</span>}
-                        >
-                          <span class="min-w-0 truncate">
-                            {client.version ??
-                              (client.inventoryPending
-                                ? "Reading version…"
-                                : "Version unavailable")}
-                          </span>
-                          <Show when={authLabel(client.auth, client.quotas.length > 0, client.accountState)}>
-                            {(label) => (
-                              <span class={`shrink-0 ${stateTone(client.accountState)}`}>{label()}</span>
-                            )}
-                          </Show>
-                        </Show>
-                      </div>
-                      <Show when={client.installed}>
-                        <Show when={client.quotas.length > 0}>
-                          <QuotaList>
-                            <For each={client.quotas}>
-                              {(quota) => (
-                                <QuotaRow
-                                  label={quotaLabel(quota)}
-                                  usedPercent={quota.usedPercent}
-                                  resetsAt={quota.resetsAt}
-                                  now={now()}
-                                />
-                              )}
-                            </For>
-                          </QuotaList>
-                        </Show>
-                        <Show when={client.quotaNote?.trim()}>
-                          <p class="text-koma-dim">{client.quotaNote}</p>
-                        </Show>
-                        <Show
-                          when={
-                            client.quotaPending && client.quotas.length === 0
-                          }
-                        >
-                          <p class="text-koma-dim">Reading quota…</p>
-                        </Show>
-                        <Show
-                          when={
-                            !client.quotaPending &&
-                            !client.quotaNote?.trim() &&
-                            client.quotas.length === 0
-                          }
-                        >
-                          <p class="text-koma-dim">{quotaSentence(client)}</p>
-                        </Show>
-                      </Show>
-                    </div>
+                    <ClientCard
+                      client={client}
+                      now={now()}
+                      stale={usageState.stale()}
+                      busy={!!busy()}
+                      change={snap().canChangeAccounts ? changeAccount : undefined}
+                    />
                   )}
                 </For>
               </Show>
