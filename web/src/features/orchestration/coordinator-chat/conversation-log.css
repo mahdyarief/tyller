@@ -52,3 +52,35 @@
 .chat-search > button > span:last-child {
   @apply block wrap-anywhere;
 }
+
+/* The shared search clear icon expands beyond a compact input on touch.
+   Give it its own column so the first result owns its entire top edge. */
+@media (pointer: coarse), (width < 40rem), (any-pointer: coarse) {
+  .chat-search {
+    max-height: max(88px, 38%);
+    overflow-wrap: anywhere;
+  }
+
+  .chat-search > div {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .chat-search :is(input, button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .chat-search > div > input {
+    flex: 1;
+    padding-right: 8px;
+  }
+
+  .chat-search > div > button {
+    position: static;
+  }
+
+  .chat-search > div > button::after {
+    content: none;
+  }
+}
