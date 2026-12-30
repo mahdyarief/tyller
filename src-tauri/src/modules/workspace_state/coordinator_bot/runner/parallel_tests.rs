@@ -671,6 +671,15 @@ fn unavailable_agent_requires_explicit_queue_and_interruption_decisions_before_s
     assert!(call(&f, &side, true, end(0)).is_err());
     f.revoked.store(false, SeqCst);
     fs::write(f.dir.path().join("full"), "").unwrap();
+    let phone_access = || {
+        let ChatReply::Snapshot { snapshot, .. } =
+            call(&f, &side, true, ChatAction::Snapshot {}).unwrap()
+        else {
+            panic!()
+        };
+        snapshot.chats.unwrap().end_generation
+    };
+    assert_eq!(phone_access(), None);
     assert!(call(&f, &side, true, end(0)).is_err());
     call(&f, &side, false, end(0)).unwrap();
     assert!(call(&f, &side, false, end(0)).is_err());
@@ -689,6 +698,7 @@ fn unavailable_agent_requires_explicit_queue_and_interruption_decisions_before_s
     reopen(&f);
     assert_eq!(cuts(), pending[1..]);
     fs::write(f.dir.path().join("terminal"), "").unwrap();
+    assert_eq!(phone_access(), Some(1));
     call(&f, &side, true, end(1)).unwrap();
     reopen(&f);
     assert!(cuts().is_empty());
@@ -725,4 +735,39 @@ fn unavailable_agent_requires_explicit_queue_and_interruption_decisions_before_s
         b"once"
     );
     assert_eq!(f.starts.load(SeqCst), 1);
+}
+
+#[test]
+fn reactivation_leaves_unavailable_interruptions_for_current_owner_decisions() {
+    let f = Fixture::new();
+    let side = crash_pair(&f, true);
+    reopen(&f);
+    fs::remove_file(f.dir.path().join("fake")).unwrap();
+    let request = |action| {
+        let mut c = f.context(false);
+        c.activation = 2;
+        dispatch_in(f.slot.clone(), f.clone(), c, action, Some(side.clone()))
+    };
+    let ChatReply::Snapshot { snapshot, .. } = request(ChatAction::Snapshot {}).unwrap() else {
+        panic!()
+    };
+    assert_eq!(snapshot.change.activation_epoch, 2);
+    let list = snapshot.chats.unwrap();
+    assert_eq!(list.end_generation, Some(1));
+    let cuts = list.interruptions.unwrap();
+    assert_eq!(cuts.len(), 2);
+    for (turn, seq, _) in cuts {
+        request(ChatAction::EndReply {
+            turn,
+            seq,
+            generation: 1,
+        })
+        .unwrap();
+    }
+    reopen(&f);
+    let ChatReply::Snapshot { snapshot, .. } = request(ChatAction::Snapshot {}).unwrap() else {
+        panic!()
+    };
+    assert!(snapshot.chats.unwrap().interruptions.unwrap().is_empty());
+    assert_eq!(f.starts.load(SeqCst), 0);
 }
