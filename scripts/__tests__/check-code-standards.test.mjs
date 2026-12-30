@@ -251,3 +251,22 @@ test("the shared Coordinator flow does not name an engine", () => {
   const listed = { ...empty, brands: { [flow]: 1 } };
   assert.match(checkStandards({ ...files, [flow]: code }, listed).errors[0], /grew from 1 to 2/);
 });
+
+test("workers and the Usage panel name an agent only in their lists", () => {
+  const modules = "src-tauri/src/modules";
+  const files = {
+    [`${modules}/agent_adapters/workers.rs`]:
+      '    Worker {\n        id: "nova",\n        program: "nova-cli",\n    },\n',
+    [`${modules}/agent_usage/agents.rs`]: '    Agent {\n        provider: "vega",\n    },\n',
+  };
+  assert.deepEqual(checkStandards(files, empty).errors, []);
+  for (const [path, name] of [
+    [`${modules}/agent_adapters/reach.rs`, "nova-cli"],
+    [`${modules}/agent_usage/scan.rs`, "nova"],
+    [`${modules}/workspace_state/worker_tabs.rs`, "vega"],
+  ]) {
+    assert.deepEqual(checkStandards({ ...files, [path]: `const A: &str = "${name}";\n` }, empty).errors, [
+      `${path}: 1 engine names in the shared flow, the limit is 0`,
+    ]);
+  }
+});

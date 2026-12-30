@@ -2,7 +2,7 @@
 
 How files are sized, named and shared. `CONTRIBUTING.md` has the quality bar and code style, `TYLLER.md` the conventions, [testing.md](testing.md) what needs a test; this page does not repeat them.
 
-`pnpm check:standards` checks file size, naming, nested ternaries, native calls in views and engine names in the shared Coordinator flow, locally and in CI (`scripts/check-code-standards.mjs`).
+`pnpm check:standards` checks file size, naming, nested ternaries, native calls in views and engine names in the shared agent code, locally and in CI (`scripts/check-code-standards.mjs`).
 
 Rust code is formatted with `cargo fmt --all` in `src-tauri`, and CI checks it with `cargo fmt --all -- --check`.
 
@@ -25,7 +25,9 @@ Run `pnpm lint:fix` to organize imports. Keep side-effect imports in execution o
 
 ## Coordinator engines
 
-An engine is one entry in `coordinator_bot/registry/mod.rs` that declares what it can do. What only that engine needs lives in its own file. The shared flow and the start of a worker ask the entry and never compare a name or `ChatEngine::X`.
+An engine is one entry in `coordinator_bot/registry/mod.rs` that declares what it can do. What only that engine needs lives in its own file. The shared flow asks the entry and never compares a name or `ChatEngine::X`.
+
+The same holds for the other two lists: `agent_adapters/workers.rs` says how an agent runs in a terminal, `agent_usage/agents.rs` how the Usage panel reads it. The sandbox of an engine is data in `coordinator_bot/launch/sandbox.rs`. A change there also changes its digest and `launch/extra/tests/resolved.json`; review that file as the sandbox it describes.
 
 ## Naming
 
@@ -47,7 +49,7 @@ An engine is one entry in `coordinator_bot/registry/mod.rs` that declares what i
 
 ## The baseline
 
-`scripts/code-standards-baseline.json` records per-file line and token overages (as measured totals), nested ternary counts, direct native call counts, engine names in the shared Coordinator flow and naming exceptions. It only shrinks:
+`scripts/code-standards-baseline.json` records per-file line and token overages (as measured totals), nested ternary counts, direct native call counts, engine names in the shared agent code and naming exceptions. It only shrinks:
 
 - A listed file must not grow. When it shrinks, or no longer needs its entry, run `pnpm check:standards --update` and commit the result.
 - `--update` never adds an entry or raises a number. A new file has to fit.

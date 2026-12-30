@@ -77,20 +77,14 @@ pub fn tools(id: &str, agent: &ResolvedAgent, cli: Option<&str>) -> Option<Vec<S
     }
     let stem = Path::new(&agent.program).file_stem()?.to_str()?;
     let quoted = serde_json::to_string(cli).ok()?;
-    match id {
-        "codex"
-            if stem == "codex"
-                && !has_flag(&agent.args, "--remote")
-                && !has_flag(&agent.args, "--cloud") =>
-        {
-            Some(codex_args(&quoted))
-        }
-        "claude" | "openclaude" if stem == id => Some(claude_args(&quoted)),
-        _ => None,
-    }
+    let worker = super::worker(id);
+    let tools = worker.tools.as_ref().filter(|_| stem == worker.program)?;
+    let elsewhere = tools.unless.iter().any(|flag| has_flag(&agent.args, flag));
+    (!elsewhere).then(|| (tools.args)(&quoted))
 }
 
-fn codex_args(cli: &str) -> Vec<String> {
+/// The server as one setting of the command line.
+pub(super) fn config_args(cli: &str) -> Vec<String> {
     vec![
         "-c".to_owned(),
         format!(
@@ -99,7 +93,8 @@ fn codex_args(cli: &str) -> Vec<String> {
     ]
 }
 
-fn claude_args(cli: &str) -> Vec<String> {
+/// The server and its allowed tools as two options.
+pub(super) fn option_args(cli: &str) -> Vec<String> {
     vec![
         format!(
             "--mcp-config={{\"mcpServers\":{{\"{SERVER}\":{{\"command\":{cli},\"args\":[\"mcp\"]}}}}}}"

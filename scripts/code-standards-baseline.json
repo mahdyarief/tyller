@@ -230,6 +230,10 @@
     "web/src/web/transport/fetchEventSource.ts": 2,
     "web/src/web/transport/socketFetch.ts": 1
   },
-  "brands": {},
+  "brands": {
+    "src-tauri/src/modules/agent_usage/adapters.rs": 2,
+    "src-tauri/src/modules/agent_usage/adapters/discovery.rs": 5,
+    "src-tauri/src/modules/agent_usage/scan.rs": 1
+  },
   "naming": []
 }

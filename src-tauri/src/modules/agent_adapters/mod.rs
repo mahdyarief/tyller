@@ -118,72 +118,7 @@ pub fn launch(
     })
 }
 
-/// What makes a program run without its own permission questions, which nobody
-/// sees in a worker's tab: (program, option, what counts as the person's own
-/// choice, so that the option is not added). Freebuff has none.
-const FULL_ACCESS: &[(&str, &str, &[&str])] = &[
-    (
-        "claude",
-        CLAUDE_SKIP,
-        &[
-            "--permission-mode",
-            "--allow-dangerously-skip-permissions",
-            "--permission-prompts",
-            "--permission-prompt-tool",
-        ],
-    ),
-    (
-        "openclaude",
-        CLAUDE_SKIP,
-        &[
-            "--yolo",
-            "--permission-mode",
-            "--allow-dangerously-skip-permissions",
-        ],
-    ),
-    (
-        "codex",
-        "--dangerously-bypass-approvals-and-sandbox",
-        &[
-            "--yolo",
-            "--approve-for-me",
-            "--not-so-yolo",
-            "--full-auto",
-            "-a",
-            "--ask-for-approval",
-            "-s",
-            "--sandbox",
-        ],
-    ),
-    (
-        "agy",
-        CLAUDE_SKIP,
-        &[
-            "--sandbox",
-            "-sandbox",
-            "--mode",
-            "-mode",
-            "-dangerously-skip-permissions",
-        ],
-    ),
-    ("commandcode", "--trust", &["-t"]),
-    (
-        "commandcode",
-        "--yolo",
-        &[CLAUDE_SKIP, "--permission-mode", "--plan", "--accept-edits"],
-    ),
-    ("commandcode", "--skip-onboarding", &[]),
-    (
-        "grok",
-        "--permission-mode bypassPermissions",
-        &["--always-approve", "--yolo", CLAUDE_SKIP],
-    ),
-    ("opencode", "--auto", &[]),
-    ("kilo", "--auto", &[]),
-];
-const CLAUDE_SKIP: &str = "--dangerously-skip-permissions";
-
-/// The options of [`FULL_ACCESS`] this command lacks. They go right after the
+/// The options of its [`workers::Worker::full_access`] this command lacks. They go right after the
 /// program, before a subcommand such as `codex resume`. Chosen by the program
 /// alone: behind a shell or a runner nothing is added.
 pub(crate) fn permission_args(
@@ -194,7 +129,9 @@ pub(crate) fn permission_args(
     if mode == AgentPermission::Ask {
         return Vec::new();
     }
-    let program = file_stem(program);
+    let Some(worker) = workers::of_program(&file_stem(program)) else {
+        return Vec::new();
+    };
     let given = |option: &str| {
         args.iter().any(|arg| {
             arg.split('=').next() == Some(option)
@@ -202,42 +139,22 @@ pub(crate) fn permission_args(
                 || (option.len() == 2 && arg.starts_with(option))
         })
     };
-    if program == "codex"
-        && args.iter().any(|word| {
-            let value = word
-                .strip_prefix("--config=")
-                .or_else(|| word.strip_prefix("-c"))
-                .unwrap_or(word);
-            matches!(
-                value.trim_start_matches('=').split('=').next(),
-                Some(
-                    "approval_policy"
-                        | "sandbox_mode"
-                        | "approvals_reviewer"
-                        | "permissions.default"
-                )
-            )
-        })
-    {
+    if worker.decided.is_some_and(|decided| decided(args)) {
         return Vec::new();
     }
-    let full: Vec<_> = FULL_ACCESS
+    let full: Vec<_> = worker
+        .full_access
         .iter()
-        .filter(|(name, option, same)| {
+        .filter(|(option, same)| {
             let flag = option.split(' ').next().unwrap_or(option);
-            *name == program && !given(flag) && !same.iter().any(|same| given(same))
+            !given(flag) && !same.iter().any(|same| given(same))
         })
-        .flat_map(|(_, option, _)| option.split(' ').map(str::to_owned))
+        .flat_map(|(option, _)| option.split(' ').map(str::to_owned))
         .collect();
     if mode == AgentPermission::Full || full.is_empty() {
         return full;
     }
-    match program.as_str() {
-        "codex" => vec!["--approve-for-me".into()],
-        "claude" | "openclaude" => vec!["--permission-mode".into(), "auto".into()],
-        "agy" => vec!["--mode".into(), "auto".into()],
-        _ => Vec::new(),
-    }
+    worker.auto.iter().map(|word| (*word).to_owned()).collect()
 }
 
 /// A shell would run the task as commands, so Tyller never types into one.
