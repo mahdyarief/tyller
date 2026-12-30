@@ -15,6 +15,10 @@ use std::collections::BTreeMap;
 pub struct Combined {
     generation: u64,
     parts: BTreeMap<u32, String>,
+    // Retain the run for a lost reply while sibling work is pending. These
+    // receipts are never sources and disappear with the last pending part.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    unchanged: BTreeMap<u32, String>,
     #[serde(default)]
     proof: Evidence,
     target: Option<Summary>,
@@ -24,6 +28,7 @@ pub struct Combined {
 impl Combined {
     pub fn replan(&mut self, revision: u64) {
         self.generation = revision;
+        self.unchanged.clear();
         for run in self.parts.values_mut() {
             run.clear();
         }
@@ -59,6 +64,10 @@ impl Combined {
 
     pub fn counts(&self) -> Option<(u32, u32)> {
         self.tested
+    }
+
+    pub fn acknowledged(&self, run: &str) -> bool {
+        self.unchanged.values().any(|saved| saved == run)
     }
 
     pub fn sources(&self) -> serde_json::Value {
@@ -216,7 +225,9 @@ impl Frame {
         let mut next = self.data().clone();
         if job.phase == Phase::Execute {
             let part = checkout.task.ok_or("stale_context")?;
-            if next.parts.get(&part).is_none_or(|r| r != run) {
+            let retry =
+                self.flow.non_code() && next.unchanged.get(&part).is_some_and(|saved| saved == run);
+            if !retry && next.parts.get(&part).is_none_or(|r| r != run) {
                 return Err("stale_context".into());
             }
             let source = next.proof.record(
@@ -228,6 +239,7 @@ impl Frame {
             match source {
                 Err(Retry::Git(super::Problem::NoChanges)) if self.flow.non_code() => {
                     next.parts.remove(&part);
+                    next.unchanged.insert(part, run.to_owned());
                 }
                 Ok(()) if self.flow.non_code() => return Err("test_policy: This part changed code. Save must_pass on the parent and check the combined result before done.".into()),
                 other => other.map_err(failure)?,
@@ -342,6 +354,7 @@ pub(in super::super) fn track(
         let combined = flow.combined.get_or_insert_with(Default::default);
         combined.invalidate();
         if id != root {
+            combined.unchanged.remove(&id);
             combined.parts.insert(id, run);
         }
     });

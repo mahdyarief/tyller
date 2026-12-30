@@ -144,6 +144,9 @@ impl Report {
             saved.frame.save(lists, next);
             return Err(reason);
         }
+        if saved.frame.data().acknowledged(&saved.run) {
+            return Ok(None);
+        }
         Ok(Some((saved.frame, next)))
     }
 }

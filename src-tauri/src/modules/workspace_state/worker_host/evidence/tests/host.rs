@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 mod results;
+mod retry;
 
 const S: &str = "space";
 struct Run {
@@ -111,7 +112,7 @@ impl Run {
         }
         Ok(())
     }
-    fn report(&mut self, name: &str, mut args: Value) -> Result<(), String> {
+    fn report(&mut self, name: &str, mut args: Value) -> Result<Value, String> {
         args["state"] = json!("done");
         args["message"] = json!("result");
         args["verified"] = json!("checked compatibility");
@@ -120,7 +121,6 @@ impl Run {
         } else {
             json!("api, client")
         };
-        let args = delegation::report::whole("task_report", &args)?;
         let h = &mut self.h;
         let run = h.live.get_mut(name).unwrap();
         let read = || Report::read(&h.tasklists, &self.meta, &self.team, name, run);
@@ -128,8 +128,9 @@ impl Run {
             Some(saved) => saved.probe(&self.f.repo.registry, &args)?,
             None => None,
         };
+        let args = delegation::report::whole("task_report", &args)?;
         let check = Report::confirm(read()?, prepared, &mut h.tasklists)?;
-        delegation::worker_call(
+        let receipt = delegation::worker_call(
             "task_report",
             &args,
             &self.meta,
@@ -141,7 +142,7 @@ impl Run {
         if let Some((frame, next)) = check {
             frame.save(&mut h.tasklists, next);
         }
-        Ok(())
+        Ok(receipt)
     }
     fn non_code(&self) -> bool {
         self.h
@@ -156,6 +157,9 @@ impl Run {
     fn part(&mut self, id: u32, name: &str) {
         self.begin(id, name, Phase::Execute).unwrap();
         self.report(name, json!({})).unwrap();
+        self.close_part(id);
+    }
+    fn close_part(&mut self, id: u32) {
         let l = &mut self.h.tasklists;
         let rev = l.task(S, id).unwrap().revision;
         let worker = l.worker(S, id, &self.h.live);

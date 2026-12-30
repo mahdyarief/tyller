@@ -48,6 +48,10 @@ pub fn record_report(
     else {
         return Ok(());
     };
+    // Identical deliveries already returned the original receipt in worker_call.
+    if state == "done" && flow.combined.as_ref().is_some_and(|c| c.acknowledged(run)) {
+        return Err("stale_context".into());
+    }
     let Some(job) = flow
         .jobs
         .iter_mut()
