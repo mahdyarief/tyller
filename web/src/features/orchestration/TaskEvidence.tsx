@@ -12,7 +12,7 @@ const REVIEW = {
   failed: "Review failed",
   unchecked: "Review incomplete",
 };
-const SUCCESS = "font-medium text-emerald-800 dark:text-emerald-300";
+const SUCCESS = "font-medium text-(--status-emerald)";
 const FAILURE = "font-medium text-destructive";
 
 // Live Board rows may supply a verdict without a summary. Combined checks
@@ -59,8 +59,10 @@ type Seen = {
   space?: string;
   combined?: boolean;
   id: number;
-  tests: boolean;
-  review: boolean;
+  createdAt?: number;
+  revision: number;
+  testsAt?: number;
+  reviewAt?: number;
 };
 
 /** A combined check can disappear when the host retires an earlier result. */
@@ -70,27 +72,36 @@ export function TaskEvidence(props: {
   outdated?: boolean;
 }) {
   const seen = createMemo((last: Seen | undefined): Seen => {
-    const { id, combined, testCounts, reviewResult } = props.task;
+    const { id, combined, createdAt, revision, testCounts, reviewResult } =
+      props.task;
     const space = props.space;
     const same =
       space !== undefined &&
       combined &&
       last?.combined &&
-      last?.space === space &&
-      last.id === id;
+      last.space === space &&
+      last.id === id &&
+      revision >= last.revision &&
+      (createdAt === undefined ||
+        last.createdAt === undefined ||
+        createdAt === last.createdAt);
+    const previous = same ? last : undefined;
+    // A partial reply at the same revision cannot establish withdrawal.
+    const testsAt = testCounts ? revision : previous?.testsAt;
+    const reviewAt = reviewResult ? revision : previous?.reviewAt;
     return {
       id,
       space,
       combined,
-      tests: testCounts ? testCounts.total > 0 : !!(same && last?.tests),
-      review: reviewResult
-        ? reviewResult !== "unchecked"
-        : !!(same && last?.review),
+      revision,
+      createdAt: createdAt ?? previous?.createdAt,
+      testsAt: testCounts?.total === 0 ? undefined : testsAt,
+      reviewAt: reviewResult === "unchecked" ? undefined : reviewAt,
     };
   });
-  const result = createMemo(() =>
-    tests(props.task, seen().tests && !props.task.testCounts),
-  );
+  const withdrawn = (at?: number) => at !== undefined && seen().revision > at;
+  const result = createMemo(() => tests(props.task, withdrawn(seen().testsAt)));
+  const reviewWithdrawn = () => withdrawn(seen().reviewAt);
   const policy = createMemo(() => {
     const { combined, testPolicy } = props.task;
     return [combined && "Combined", testPolicy && POLICY[testPolicy]]
@@ -117,7 +128,7 @@ export function TaskEvidence(props: {
         <Show
           when={props.task.reviewResult}
           fallback={
-            <Show when={seen().review}>
+            <Show when={reviewWithdrawn()}>
               <span> · Previous review no longer current</span>
             </Show>
           }
@@ -134,7 +145,7 @@ export function TaskEvidence(props: {
             (!props.outdated || result().tone === FAILURE) && result().tone,
           )}
         >
-          {(policy() || props.task.reviewResult || seen().review) && " · "}
+          {(policy() || props.task.reviewResult || reviewWithdrawn()) && " · "}
           {result().text}
         </span>
       </p>

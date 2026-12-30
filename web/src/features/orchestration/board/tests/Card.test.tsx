@@ -59,6 +59,9 @@ it("puts the current phase first without repeating Running or clipping a long ti
   expect(
     item.getByText("Review").closest("li")?.getAttribute("aria-current"),
   ).toBe("step");
+  expect(
+    item.getByText("Review").classList.contains("text-(--status-phase)"),
+  ).toBe(true);
   expect(item.queryByText("Execute")).toBeNull();
   expect(item.queryByText("Running")).toBeNull();
   expect(item.getByText(/oak · codex · gpt-5/i)).toBeTruthy();

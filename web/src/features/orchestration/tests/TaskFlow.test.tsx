@@ -470,3 +470,61 @@ it("measures a changed preview again after collapsing an expanded result", () =>
     height.mockRestore();
   }
 });
+
+it.each([
+  { revision: 1, createdAt: 1000, space: "a" },
+  { revision: 9, createdAt: 2000, space: "a" },
+  { revision: 9, createdAt: 1000, space: "b" },
+])("forgets previous checks when task #2 is replaced by %j", (next) => {
+  const base: TaskItem = {
+    id: 2,
+    title: "Export",
+    revision: 8,
+    createdAt: 1000,
+    status: "in_progress",
+    combined: true,
+    phases: at("test"),
+  };
+  const [current, update] = createSignal<TaskItem>({
+    ...base,
+    testCounts: { passed: 4, total: 4 },
+    reviewResult: "passed",
+  });
+  const [space, select] = createSignal("a");
+  const view = render(() => <TaskPhases task={current()} space={space()} />);
+  expect(view.container.textContent).toContain("4/4 tests passed");
+  select(next.space);
+  update({ ...base, revision: next.revision, createdAt: next.createdAt });
+  flush();
+  const results = view.container.querySelectorAll("[data-task-evidence]");
+  expect(results).toHaveLength(1);
+  expect(results[0].textContent).toBe("Combined · Not checked");
+});
+
+it("waits for a newer revision and remembers creation across partial replies", () => {
+  const base: TaskItem = {
+    id: 2,
+    title: "Export",
+    revision: 8,
+    status: "in_progress",
+    combined: true,
+  };
+  const [current, update] = createSignal<TaskItem>({
+    ...base,
+    createdAt: 1000,
+    reviewResult: "passed",
+    testCounts: { passed: 4, total: 4 },
+  });
+  const view = render(() => <TaskPhases task={current()} space="work" />);
+  update(base);
+  flush();
+  expect(view.container.textContent).toBe("Combined · Not checked");
+  update({ ...base, revision: 9 });
+  flush();
+  expect(view.container.textContent).toBe(
+    "Combined · Previous review no longer current · Previous tests no longer current",
+  );
+  update({ ...base, revision: 10, createdAt: 2000 });
+  flush();
+  expect(view.container.textContent).toBe("Combined · Not checked");
+});

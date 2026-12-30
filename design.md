@@ -32,10 +32,13 @@ Start with 4 px between related lines, 8 px between controls or columns and 12�
 | Context | `text-koma-dim` / `--muted-foreground` | #656565 | #ABABAB |
 | Selected surface | `bg-koma-active` / `--sidebar-accent` | #E5E5E5 | #343434 |
 | Focus line | `border-koma-accent` / `--sidebar-ring` | #147442 | #8BDBA1 |
-| Failed check or exhausted quota | `text-destructive` / `--destructive` | #C0392F | #E35D5D |
+| Destructive base color | `text-destructive` / `--destructive` | #C0392F | #E35D5D |
 
-- Mark the current step by name and `aria-current="step"`. [TaskSteps](web/src/features/orchestration/TaskFlow.tsx) mixes 70% `--terminal-ansi-blue` with foreground over the muted surface. Use the same step treatment across Board, Tasks and Coordinator.
-- Give an active decision a short attention mark and its question. [Board](web/src/features/orchestration/board/board.css) mixes 62% `--terminal-ansi-yellow` with foreground. [Task controls](web/src/features/orchestration/panel-controls.css) use the amber palette. Leave an empty queue neutral.
+Board, task cards, questions, evidence and Usage use local aliases of the base colors. The `--status-*` tokens in [theme.css](web/src/app/styles/theme.css) mix the theme's original colors toward black on light surfaces and white on dark surfaces. A theme with only one card variant keeps that variant's contrast direction when the requested mode is missing. These rules leave the terminal palette intact.
+
+- Mark the current step by name and `aria-current="step"`. [TaskSteps](web/src/features/orchestration/TaskFlow.tsx) uses `--status-phase` over muted. Use the same step treatment across Board, Tasks and Coordinator.
+- Give an active decision a short attention mark and its question. [Board](web/src/features/orchestration/board/board.css) uses `--status-decision` for the leading edge, label and action fill. The action and count use the workspace background color as their text. Leave an empty queue neutral. [Task controls](web/src/features/orchestration/panel-controls.css) keep the answer number and recommendation opaque on pressed rows.
+- Use `--status-failure` for failures, `--status-emerald` for verified counts and `--status-focus` for the local focus line. Keep the action label and fill legible together on hover. Check [contrast estimates](web/src/features/theme/tests/statusColors.test.ts) for Default, Nord, Solarized, Everforest and Catppuccin in both modes, then inspect rendered colors, including custom overrides.
 - Pair color with words, weight, a line or a distinct icon. Check each foreground against the surface it actually touches, including hover and selection. Aim for 4.5:1 for ordinary text and 3:1 for essential graphics and focus indicators in both themes.
 - Distinguish loading, empty, stale, denied and failed states. Keep the last reading and its age when available. Say what failed, what remains available and whether retry is possible. A missing reading cannot establish zero usage or success.
 
@@ -60,9 +63,11 @@ Use “Review options” for an unanswered decision and “Review request” for
 
 ### Decisions and Coordinator
 
-In [QuestionChoices](web/src/features/orchestration/QuestionChoices.tsx) and [CoordinatorChat](web/src/features/orchestration/CoordinatorChat.tsx), lead with the question and its known impact. Use [View plan and checks](web/src/features/orchestration/coordinator-chat/OwnerQuestion.tsx) to inspect a proposed plan before a response. Show all active options. [OptionList](web/src/ui/option-list.tsx) moves Recommended to a separate line below 21 rem of available width or for labels longer than 36 characters. Keep revision, free input, attachments and retry where supported. Preserve drafts through errors and prevent duplicate submission while pending.
+In [QuestionChoices](web/src/features/orchestration/QuestionChoices.tsx) and [CoordinatorChat](web/src/features/orchestration/CoordinatorChat.tsx), lead with the question and its known impact. Use [View plan and checks](web/src/features/orchestration/coordinator-chat/OwnerQuestion.tsx) to inspect a proposed plan before a response. Show all active options. [OptionList](web/src/ui/option-list.tsx) moves Recommended to a separate line below 21 rem of available width or for labels longer than 36 characters. Keep revision, free input, attachments and retry where supported.
 
 For example, “Include archived rows?” followed by “This changes which records appear in the export” makes the scope clear. “Approve” alone leaves the effect unclear. Opening the options must never grant approval. In the conversation, summarize routine technical updates and keep their details accessible. Keep unresolved questions visible.
+
+**Pending response target for integration review.** Suppose the person sends “Wait for QA” to “Ship?” on revision 3. While the request is pending, keep Back and competing answers unavailable. If “Archive instead?” arrives on revision 4 during the snapshot read, stop the old submission. Keep its draft and attachments out of the new question. A failure on the unchanged question should restore the draft, focus and an explicit retry.
 
 ### Results and retained worktrees
 
@@ -70,7 +75,7 @@ Keep lifecycle, verification and cleanup separate in [TaskFlow](web/src/features
 
 [TaskEvidence](web/src/features/orchestration/TaskEvidence.tsx) also works without phases. Keep the policy, review and tests distinct. Show “Untested” or “Not applicable” for those explicit outcomes. Use “Not checked” when no result is available. A host verdict without counts on a regular Board task may read “Tests passed” in neutral text. Reserve emerald emphasis for a nonzero passing count with no contrary review. Combined results require a passing review for that emphasis. A current failure takes precedence over a previous passing summary, including inside View evidence.
 
-Use “Last known result” when a Board reply is no longer fresh. Reserve “Previous tests no longer current” and “Previous review no longer current” for observed removal of combined evidence from the same task in the same Space. Never carry those labels to a different task with a matching number.
+Use “Last known result” when a Board reply is no longer fresh. Show “Previous tests no longer current” or “Previous review no longer current” only when a later revision of the same combined task in the same Space loses previously observed evidence. An incomplete reply at the same revision cannot establish withdrawal. Reset that history on a change of Space or task number, a revision rollback, or different known creation times. Keep the last known creation time when a reply omits it. A replacement with no evidence reads “Not checked”, even if it reuses the previous number.
 
 For a completed task with no checks and a retained worktree, use separate labels such as “Done”, “Not checked” and “Worktree retained”. [TaskCheckout](web/src/features/orchestration/TaskCheckout.tsx) identifies the owning task. Describe cleanup history in the past tense. If another task blocks cleanup, identify it explicitly.
 
@@ -84,7 +89,7 @@ The card tab bar reserves 29 px on desktop and 45 px in phone layout, including 
 
 ### Usage
 
-[QuotaRow](web/src/features/agents/usage/QuotaRow.tsx) measures the fraction **used** for each window. Align window, fill, percentage and reset time. [usedTone](web/src/features/agents/usage/usageDisplay.ts) applies warning emphasis from 80% and destructive emphasis from 90%. At 100% used, match the full bar to the percentage. On dark surfaces, mix the destructive color with 20% foreground for legibility. A green full bar beside a red percentage sends conflicting signals.
+[QuotaRow](web/src/features/agents/usage/QuotaRow.tsx) measures the fraction **used** for each window. Align window, fill, percentage and reset time. [usedTone](web/src/features/agents/usage/usageDisplay.ts) applies amber to the fill and percentage from 80% up to 90%. At 90% and above, both use the local destructive color, including when the bar is full at 100%. Check the fill against the track and the digits against the panel. A green full bar beside a red percentage sends conflicting signals.
 
 Keep “Status limited” distinct from “Limit reached”. The account state controls that label. Preserve the age, reset and unavailable-data explanation. Offer a switch only when supported, authorized and backed by a recent reading with room. Wait for the person's choice and explain that running workers keep their accounts.
 

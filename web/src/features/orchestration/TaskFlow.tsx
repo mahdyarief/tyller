@@ -55,7 +55,7 @@ export function TaskSteps(props: { phases?: TaskPhase[]; compact?: boolean }) {
                 class={cn(
                   "flex items-center gap-0.5",
                   phase().now &&
-                    "rounded bg-muted px-1.5 font-semibold text-[color:color-mix(in_srgb,var(--terminal-ansi-blue)_70%,var(--foreground))]",
+                    "rounded bg-muted px-1.5 font-semibold text-(--status-phase)",
                 )}
               >
                 <Show when={phase().done}>
@@ -176,7 +176,10 @@ export function SummaryText(props: {
   const summary = () => props.summary;
   const result = () => summaryTests(summary(), props.task);
   return (
-    <section aria-label="Summary" class="flex min-w-0 flex-col gap-1.5 pt-1">
+    <section
+      aria-label="Summary"
+      class="task-summary flex min-w-0 flex-col gap-1.5 pt-1"
+    >
       <Show when={summary().done !== props.said}>
         <ClampedText
           class="text-[13px] leading-5 font-medium text-koma-fg"

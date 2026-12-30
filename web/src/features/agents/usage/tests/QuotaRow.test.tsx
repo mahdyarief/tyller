@@ -43,11 +43,13 @@ function checkBar(percent: number, color: string) {
   expect(bar?.classList.contains(color)).toBe(true);
   const label = screen.getByText(`${percent}% used`);
   if (percent >= 80) {
-    const colors = Array.from(label.classList).filter((value) =>
-      value.startsWith("dark:text-"),
-    );
-    expect(colors).toHaveLength(1);
-    expect(bar?.classList.contains(colors[0])).toBe(true);
+    const tones = (element?: HTMLElement | null) =>
+      Array.from(element?.classList ?? []).filter(
+        (token) => token.startsWith("dark:text-") || token === color,
+      );
+    const expected = percent < 90 ? [color, "dark:text-amber-400"] : [color];
+    expect(tones(label)).toEqual(expected);
+    expect(tones(bar)).toEqual(tones(label));
   }
   return label;
 }
@@ -57,14 +59,20 @@ it("follows the window's used percentage through warning, limit and reset", () =
   expect(checkBar(42.5, "text-koma-accent").className).not.toContain(
     "destructive",
   );
+  update(reading(79.9, "ok"));
+  checkBar(79.9, "text-koma-accent");
   update(reading(80, "ok"));
   expect(checkBar(80, "text-amber-800").className).toContain("text-amber-800");
+  update(reading(89.9, "ok"));
+  checkBar(89.9, "text-amber-800");
   update(reading(90, "throttled"));
   expect(checkBar(90, "text-destructive").className).toContain(
     "text-destructive",
   );
   expect(screen.getByText("Status limited")).toBeTruthy();
   expect(screen.queryByText("Limit reached")).toBeNull();
+  update(reading(99.9, "throttled"));
+  checkBar(99.9, "text-destructive");
   update(reading(100, "exhausted"));
   expect(checkBar(100, "text-destructive").className).toContain(
     "text-destructive",
