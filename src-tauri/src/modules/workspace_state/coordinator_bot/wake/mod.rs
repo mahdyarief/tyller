@@ -21,7 +21,7 @@ use principal::Principal;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
 pub(crate) use scheduler::{permissions_changed, remember, shutdown};
-pub(in super::super) use scheduler::{read_pull, remind};
+pub(in super::super) use scheduler::{read_pull, remind, wait_pull};
 pub(in super::super::super) use scheduler::{report, signal};
 
 pub(super) fn finish(
@@ -360,7 +360,7 @@ impl Writer {
                     ImageSupport::resolve(agent.id, choice.model_id.as_deref(), &agent.models)
                 }),
         );
-        let wake = Some(self.wake.status(host, c, self.selection.engine));
+        let wake = Some(Box::new(self.wake.status(host, c, self.selection.engine)));
         let policy_access = Some(host.current(
             c,
             &ChatAction::Policy {

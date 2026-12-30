@@ -10,6 +10,16 @@ pub(in super::super::super::super) fn dispatch(
     args: Value,
 ) -> Result<Value, String> {
     let edit = parse(&args)?;
+    let repository = match &edit {
+        Edit::Set(ask) if ask.trigger == WaitTrigger::Pull => {
+            Some(repository(app, &key.space.root)?)
+        }
+        _ => None,
+    };
+    let origin = Origin {
+        via_mcp: true,
+        repository,
+    };
     let slot = SPACES
         .lock()
         .map_err(|_| BLOCKED)?
@@ -55,7 +65,7 @@ pub(in super::super::super::super) fn dispatch(
         }
     };
     access::check(app, &c, &action)?;
-    let changed = w.edit_wait(&*host, &c, action, at, true, |state, w| {
+    let changed = w.edit_wait(&*host, &c, action, at, origin, |state, w| {
         grant::authorized(app, identity, tool, |s, _| {
             if s.path != w.workspace {
                 return Err(STALE.into());

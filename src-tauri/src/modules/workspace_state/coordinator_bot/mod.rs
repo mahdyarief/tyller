@@ -59,6 +59,7 @@ pub(super) fn freebuff_snapshot(
     ))
 }
 
+#[derive(Clone)]
 pub struct Context {
     pub workspace: PathBuf,
     pub space: SpaceKey,
@@ -273,6 +274,9 @@ pub(crate) async fn dispatch(
                 activity: super::worker_host::task_activity(&app, &context, task)?,
             },
             ChatAction::Look(edit) => runner::wake::look(&app, context, edit)?,
+            ChatAction::WaitTask(ask) if ask.trigger == WaitTrigger::Pull => {
+                runner::wake::wait_pull(&app, context, ask)?
+            }
             ChatAction::ReadPull(ask) => runner::wake::read_pull(&app, context, ask)?,
             ChatAction::Remind(ask) => runner::wake::remind(&app, context, ask)?,
             action => runner::execute(&app, context, action)?,

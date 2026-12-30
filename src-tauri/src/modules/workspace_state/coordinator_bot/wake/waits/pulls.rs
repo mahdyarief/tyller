@@ -4,6 +4,7 @@ use super::*;
 pub(in super::super) struct Ticket {
     pub c: Context,
     pub ask: PullAsk,
+    repository: Option<String>,
     wait: WaitTask,
     attempt: u8,
 }
@@ -44,6 +45,7 @@ impl Writer {
                 c,
                 ask,
                 wait,
+                repository: entry.origin.repository.clone(),
                 attempt: entry.status.attempts,
             });
         }
@@ -66,6 +68,7 @@ impl Writer {
             ask,
             wait,
             attempt,
+            repository,
         } = ticket;
         if self.blocked
             || self.draining
@@ -77,6 +80,7 @@ impl Writer {
         }
         let found = self.wake.waits.0.iter_mut().position(|e| {
             e.reading
+                && e.origin.repository == repository
                 && e.status.ask == wait
                 && e.status.attempts == attempt
                 && e.by == Principal::from(&c)
@@ -113,8 +117,39 @@ impl Writer {
     }
 }
 
+/// A short reference like #12 must not follow a change of remote.
+/// Keep only a digest, never the remote URL or local Git configuration.
+pub(in super::super) fn repository(app: &AppHandle, root: &str) -> Result<String, String> {
+    use crate::modules::{
+        git::{open_worktree, remote_config},
+        workspace::{WorkspaceEnv, WorkspaceRegistry},
+        workspace_state::worker_request::fingerprint,
+    };
+    let registry = app.state::<WorkspaceRegistry>();
+    let repo =
+        open_worktree(&registry, root, &WorkspaceEnv::Local).map_err(|_| "github_unavailable")?;
+    let config = remote_config(&repo).map_err(|_| "github_unavailable")?;
+    if config.is_empty() {
+        return Err(STALE.into());
+    }
+    fingerprint((repo.local_path, config))
+}
+
+impl Ticket {
+    pub(in super::super) fn verify(&self, current: &str) -> Result<(), String> {
+        if self.repository.as_deref() == Some(current) {
+            Ok(())
+        } else {
+            Err(STALE.into())
+        }
+    }
+}
+
 fn check(app: &AppHandle, ticket: &Ticket) -> Result<pr::Seen, String> {
-    scheduler::read_link(app, &ticket.c, &ticket.ask)
+    ticket.verify(&repository(app, &ticket.c.space.root)?)?;
+    let result = scheduler::read_link(app, &ticket.c, &ticket.ask);
+    ticket.verify(&repository(app, &ticket.c.space.root)?)?;
+    result
 }
 
 fn tick(id: &str) -> Result<bool, String> {

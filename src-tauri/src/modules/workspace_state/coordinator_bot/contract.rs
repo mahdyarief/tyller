@@ -449,7 +449,7 @@ pub enum ChatReply {
         #[specta(optional)]
         access: Option<Box<ChatAccess>>,
         #[specta(optional)]
-        wake: Option<WakeStatus>,
+        wake: Option<Box<WakeStatus>>,
         #[specta(optional)]
         policy_access: Option<bool>,
         #[specta(optional)]

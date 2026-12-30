@@ -308,10 +308,14 @@ impl Writer {
                 return Ok((self.document(&c, action)?, true));
             }
             ChatAction::WaitTask(_) | ChatAction::CancelWait(_) => {
-                let changed =
-                    self.edit_wait(host, &c, action, wake::wait_time(), false, |state, w| {
-                        state.save(w)
-                    })?;
+                let changed = self.edit_wait(
+                    host,
+                    &c,
+                    action,
+                    wake::wait_time(),
+                    Default::default(),
+                    |state, w| state.save(w),
+                )?;
                 return self.wait_reply(changed);
             }
             ChatAction::AnswerTask(ask) => return self.answer_task(host, c, ask),

@@ -60,7 +60,7 @@ fn cancel(id: &str) -> ChatAction {
 }
 
 fn edit(w: &mut Writer, h: &Fake, c: &Context, action: ChatAction) -> Result<bool, String> {
-    w.edit_wait(h, c, action, 1, false, |s, w| s.save(w))
+    w.edit_wait(h, c, action, 1, Default::default(), |s, w| s.save(w))
 }
 
 fn receipts(w: &Writer) -> Vec<String> {
@@ -319,15 +319,9 @@ fn dispatch_registers_event_and_returns_the_outcome_in_a_fresh_snapshot() {
     let (_dir, c, w, h) = setup(false);
     let mut list = board(&c);
     let slot = Arc::new(Mutex::new(Some(w)));
-    let ctx = || Context {
-        workspace: c.workspace.clone(),
-        space: c.space.clone(),
-        activation: 1,
-        caller: c.caller.clone(),
-    };
     let mut wait = ask("from_ui", false);
     wait.due = now() + 86400;
-    let invoke = |action| dispatch_slot(slot.clone(), h.clone(), ctx(), action).unwrap();
+    let invoke = |action| dispatch_slot(slot.clone(), h.clone(), c.clone(), action).unwrap();
     assert!(matches!(
         invoke(ChatAction::WaitTask(wait)),
         ChatReply::Changed { .. }
@@ -414,4 +408,28 @@ fn old_wake_file_and_wrong_scope_never_invent_a_wait() {
     );
     assert!(w.wake.waits.status().is_empty());
     assert!(w.wake.owner.is_some());
+}
+
+#[test]
+fn short_pull_reference_cannot_move_to_another_repository_after_restart() {
+    let (_dir, c, mut w, h) = setup(false);
+    board(&c);
+    let origin = waits::Origin {
+        via_mcp: true,
+        repository: Some("remote-a".into()),
+    };
+    let action = ChatAction::WaitTask(ask("check", true));
+    w.edit_wait(&*h, &c, action, 1, origin, |s, w| s.save(w))
+        .unwrap();
+    drop(w);
+    let mut w = open(&c);
+    let ticket = w.claim_wait(&*h, DUE).unwrap().unwrap();
+    assert!(ticket.verify("remote-a").is_ok());
+    let changed = ticket.verify("remote-b");
+    assert_eq!(changed, Err(STALE.into()));
+    w.accept_wait(&*h, ticket, DUE, |_, _| changed.map(|_| true))
+        .unwrap();
+    assert_eq!(w.wake.waits.status()[0].state, Cancelled);
+    assert!(w.wake.pulls.status().is_empty());
+    assert!(receipts(&w).is_empty());
 }

@@ -5,7 +5,7 @@ use crate::modules::workspace_state::task_list;
 use WaitState::*;
 
 mod pulls;
-pub(super) use pulls::timer;
+pub(super) use pulls::{repository, timer};
 #[cfg(unix)]
 mod bridge;
 #[cfg(unix)]
@@ -14,12 +14,18 @@ pub(in super::super::super) use bridge::dispatch;
 const MAX: usize = 50;
 const AHEAD: u64 = 90 * 86400;
 
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(in super::super) struct Origin {
+    pub(super) via_mcp: bool,
+    pub(super) repository: Option<String>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Entry {
     by: Principal,
     created: u64,
     activity: u32,
-    via_mcp: bool,
+    origin: Origin,
     status: WaitStatus,
     /// Journal cursor before the outcome was committed. Replay an interrupted delivery.
     pending: Option<u64>,
@@ -39,13 +45,13 @@ impl Waits {
         self.0.iter().filter_map(|e| e.status.next).min()
     }
 
-    fn set(&mut self, c: &Context, ask: WaitTask, at: u64, via_mcp: bool) -> Result<bool, String> {
+    fn set(&mut self, c: &Context, ask: WaitTask, at: u64, origin: Origin) -> Result<bool, String> {
         if !ask.valid() {
             return Err("invalid_request".into());
         }
         let by = Principal::from(c);
         if let Some(old) = self.0.iter().find(|e| e.status.ask.request == ask.request) {
-            if old.status.ask == ask && old.by == by {
+            if old.status.ask == ask && old.by == by && old.origin == origin {
                 return Ok(false);
             }
             return Err("request_conflict".into());
@@ -79,7 +85,7 @@ impl Waits {
             by,
             created: task.created_at,
             activity: task.activity(),
-            via_mcp,
+            origin,
             status,
             pending: None,
             reading: false,
@@ -129,7 +135,8 @@ pub(super) fn allowed(host: &dyn Host, c: &Context, engine: ChatEngine) -> bool 
 
 impl Entry {
     fn allowed(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> bool {
-        allowed(host, c, engine) && (!self.via_mcp || host.policy(c, engine).is_ok_and(|p| p.mcp))
+        allowed(host, c, engine)
+            && (!self.origin.via_mcp || host.policy(c, engine).is_ok_and(|p| p.mcp))
     }
 
     fn end(&mut self, state: WaitState, at: u64, cursor: u64) {
@@ -184,7 +191,7 @@ impl Writer {
         c: &Context,
         action: ChatAction,
         at: u64,
-        via_mcp: bool,
+        origin: Origin,
         commit: impl FnOnce(&State, &Writer) -> Result<(), String>,
     ) -> Result<bool, String> {
         if self.blocked
@@ -198,7 +205,7 @@ impl Writer {
         }
         let mut next = self.wake.clone();
         let changed = match action {
-            ChatAction::WaitTask(ask) => next.waits.set(c, ask, at, via_mcp)?,
+            ChatAction::WaitTask(ask) => next.waits.set(c, ask, at, origin)?,
             ChatAction::CancelWait(cancel) => next.waits.cancel(cancel, at)?,
             _ => return Err(STALE.into()),
         };
