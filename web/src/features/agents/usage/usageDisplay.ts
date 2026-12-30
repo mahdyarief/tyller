@@ -1,27 +1,63 @@
 import { errorMessage } from "@/core/errorMessage";
 import { cn } from "@/core/utils";
 
+export type AccountState = "unknown" | "signedOut" | "stale" | "throttled" | "exhausted" | "ok";
+
+/** What is known of one login of an agent. */
+export type Reading = {
+  quotas: {
+    windowMinutes: number;
+    usedPercent: number;
+    resetsAt: number | null;
+    at: number;
+    label?: string | null;
+  }[];
+  quotaNote?: string | null;
+  quotaPending?: boolean;
+  accountState?: AccountState;
+  /** The plan as the provider names it. */
+  plan?: string | null;
+  /** When the provider was last asked. */
+  observedAt?: number | null;
+};
+
+/** An account the person added beside the CLI's own login. */
+export type Account = Reading & {
+  account: string;
+  label: string;
+  /** The next start of this agent uses it. */
+  selected: boolean;
+  /** What to type in its terminal to sign in. */
+  loginCommand: string;
+};
+
+export type Client = Reading & {
+  provider: string;
+  installed: boolean;
+  version: string | null;
+  auth: string;
+  inventoryPending?: boolean;
+  /** Absent when this agent cannot have added accounts here. */
+  accounts?: Account[];
+};
+
+export type AccountChange =
+  | { type: "add"; provider: string; label: string }
+  | { type: "rename"; account: string; label: string }
+  | { type: "select"; provider: string; account: string | null }
+  | { type: "forget"; account: string }
+  | { type: "signIn"; account: string };
+
 export type UsageSnapshot = {
   enabled: boolean;
   partial: boolean;
   missing?: string[];
   updatedAt: number;
-  clients: {
-    provider: string;
-    installed: boolean;
-    version: string | null;
-    auth: string;
-    quotas: {
-      windowMinutes: number;
-      usedPercent: number;
-      resetsAt: number | null;
-      at: number;
-      label?: string | null;
-    }[];
-    quotaNote?: string | null;
-    quotaPending?: boolean;
-    inventoryPending?: boolean;
-  }[];
+  clients: Client[];
+  /** This page may add, choose, sign in and forget accounts. */
+  canChangeAccounts?: boolean;
+  /** The terminal a sign-in was opened in. */
+  openedTab?: number;
   rows: {
     at: number;
     provider: string;
@@ -40,7 +76,7 @@ export type UsageSnapshot = {
 };
 
 /** `follow` answers with the recorded rows only, without clients or quotas. */
-export type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear";
+export type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear" | "account";
 
 export type Range = "day" | "week" | "month" | "custom";
 
@@ -107,7 +143,29 @@ export function usedTone(used: number) {
   return used >= 80 ? "font-medium text-amber-600 dark:text-amber-400" : "";
 }
 
-export function authLabel(auth: string, hasQuota: boolean) {
+const STATES: Partial<Record<AccountState, string>> = {
+  signedOut: "Not signed in",
+  stale: "Login expired",
+  throttled: "Status limited",
+  exhausted: "Limit reached",
+  ok: "Signed in",
+};
+
+/** Stands out when the account needs the person before it works again. */
+export function stateTone(state?: AccountState) {
+  if (state === "exhausted") return "font-medium text-destructive";
+  return state === "stale" || state === "signedOut"
+    ? "text-amber-600 dark:text-amber-400"
+    : "text-koma-dim";
+}
+
+export function authLabel(
+  auth: string,
+  hasQuota: boolean,
+  state: AccountState = "unknown",
+) {
+  const known = STATES[state];
+  if (known) return known;
   if (hasQuota) return "Signed in";
   const value = auth.trim().toLowerCase();
   if (value === "authenticated") return "Signed in";
@@ -130,6 +188,48 @@ export function quotaLabel(quota: { windowMinutes: number; label?: string | null
   const label = quota.label?.trim().split(/\s+/)
     .filter((word) => word !== span && !(span === "7-day" && word === "weekly")).join(" ");
   return label ? `${span} · ${label}` : span;
+}
+
+/** A reading older than this no longer proves that an account has room. */
+const ROOM_KNOWN_MS = 60 * 60_000;
+
+export const DEFAULT_LOGIN = "Default login";
+
+/**
+ * What to do once the account of the next start is used up: another one that
+ * was seen with room, the emptiest first. Only the person switches.
+ */
+export function limitAdvice(client: Client, now: number) {
+  const accounts = client.accounts ?? [];
+  const chosen = accounts.find((account) => account.selected);
+  if (!accounts.length || (chosen ?? client).accountState !== "exhausted") return undefined;
+  const others = [
+    { account: null, label: DEFAULT_LOGIN, reading: client as Reading },
+    ...accounts.map((a) => ({ account: a.account, label: a.label, reading: a as Reading })),
+  ].filter((other) => other.account !== (chosen?.account ?? null));
+  const room = others
+    .filter(
+      ({ reading }) =>
+        reading.accountState === "ok" &&
+        reading.quotas.length > 0 &&
+        now - (reading.observedAt ?? 0) < ROOM_KNOWN_MS,
+    )
+    .map((other) => ({
+      ...other,
+      used: Math.max(...other.reading.quotas.map((quota) => quota.usedPercent)),
+    }))
+    .sort((a, b) => a.used - b.used);
+  return {
+    label: chosen?.label ?? DEFAULT_LOGIN,
+    next: room[0],
+    /** Another account may have room, but nobody asked lately. */
+    unsure: others.some(
+      ({ reading }) =>
+        reading.accountState !== "signedOut" &&
+        reading.accountState !== "stale" &&
+        now - (reading.observedAt ?? 0) >= ROOM_KNOWN_MS,
+    ),
+  };
 }
 
 export function quotaSentence(client: {

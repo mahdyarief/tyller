@@ -42,6 +42,9 @@ pub(super) struct Task {
     pub provider: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The name of the added account it ran with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     pub state: String,
@@ -72,6 +75,7 @@ impl Task {
             tab_name: run.name.clone(),
             provider: run.provider.clone(),
             model: run.model.clone(),
+            account: run.talk.account().map(|a| a.label.clone()),
             role: run.role.clone(),
             state: "running".into(),
             report: run.report.clone(),
@@ -94,6 +98,7 @@ impl Task {
             tab_name: run.name.clone(),
             provider: run.provider.clone(),
             model: run.model.clone(),
+            account: run.talk.account().map(|a| a.label.clone()),
             role: run.role.clone(),
             state: state.to_owned(),
             report: run.report.clone(),

@@ -194,6 +194,41 @@ fn a_row_names_the_agent_of_its_latest_run() {
 }
 
 #[test]
+fn the_account_of_a_run_is_named_and_kept_with_its_history() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    host.tasklists
+        .start_run("a", Some(1), "run", "Task", false, 2)
+        .unwrap();
+    let mut run = live("a");
+    run.name = "worker-1".into();
+    run.talk.run_with("ref-work", "Work");
+    host.live.insert("run".into(), run);
+    let label = |host: &Workers| {
+        let reply = host.board(&host_view(&scope), true).unwrap();
+        row(&reply, 1)["agent"]["account"].clone()
+    };
+    assert_eq!(label(&host), "Work");
+    let snapshot = host.snapshot(&host_view(&scope));
+    assert_eq!(snapshot["runs"][0]["account"], "Work");
+    assert!(!snapshot.to_string().contains("ref-work"));
+    // The usage of its log goes to this account, and it cannot be forgotten.
+    assert_eq!(host.run_account("run").as_deref(), Some("ref-work"));
+    let user = ("a".to_owned(), "worker-1".to_owned());
+    assert_eq!(host.account_users("ref-work"), [user]);
+    assert!(host.account_users("ref-home").is_empty());
+
+    // The process ended while its tab is still there: nothing uses it now.
+    host.live.get_mut("run").unwrap().talk.end();
+    assert!(host.account_users("ref-work").is_empty());
+    let run = host.live.remove("run").unwrap();
+    host.tasks
+        .finish("a", tasks::Task::finished("run", &run, "done", 5));
+    assert_eq!(label(&host), "Work");
+}
+
+#[test]
 fn a_run_of_the_coordinator_is_marked() {
     let (mut host, _dir) = two_spaces();
     let scope = scope("a");

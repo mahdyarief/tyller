@@ -241,6 +241,9 @@ impl Workers {
             if let Some(model) = &run.model {
                 row["model"] = json!(model);
             }
+            if let Some(account) = run.talk.account() {
+                row["account"] = json!(account.label);
+            }
             if let Some(result) = &run.artifact {
                 row["artifact"] = json!(result.path);
             }

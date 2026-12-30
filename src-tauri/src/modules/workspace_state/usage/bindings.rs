@@ -27,6 +27,7 @@ fn leaf_binding(node: &PaneNode) -> Option<(Option<u32>, Binding)> {
                 folder: None,
                 host: host_id.as_ref().map(|h| h.as_str().to_string()),
                 pane: pane_id.as_ref().map(|p| p.as_str().to_string()),
+                account: None,
                 shared: false,
             },
         )
@@ -109,6 +110,7 @@ pub(super) fn collect_bindings(
         let run = binding.worker.as_deref();
         binding.worker_name = run.and_then(|run| workers.run_name(run));
         binding.folder = run.and_then(|run| workers.run_folder(run));
+        binding.account = run.and_then(|run| workers.run_account(run));
     }
     // After a host restart a pane keeps its session before it is opened again.
     // The space still holds it, unless it already runs somewhere else.

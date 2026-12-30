@@ -69,6 +69,9 @@ pub(super) struct Owner {
     pub(super) host: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) pane: Option<String>,
+    /// The added account it runs with: the log's quotas are that account's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) account: Option<String>,
 }
 
 /// Cumulative baselines are keyed by provider + session, matching how the
@@ -168,6 +171,7 @@ impl Ledger {
                     folder: None,
                     host: r.host.clone(),
                     pane: r.pane.clone(),
+                    account: None,
                 })
             };
             let all = ledger

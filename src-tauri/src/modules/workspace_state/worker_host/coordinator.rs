@@ -204,6 +204,9 @@ pub(super) fn state(ctx: &StateCtx<'_>) -> Value {
     if let Some(model) = &c.model {
         value["model"] = json!(model);
     }
+    if let Some(account) = c.talk.account().filter(|_| running) {
+        value["account"] = json!(account.label);
+    }
     if ctx.manage {
         if let Some(paste) = &c.paste {
             value["paste"] = json!(paste);

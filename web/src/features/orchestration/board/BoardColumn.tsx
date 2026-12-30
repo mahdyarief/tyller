@@ -84,6 +84,7 @@ function Card(props: {
                 {[
                   agent().name,
                   agentName(agent().provider),
+                  agent().account,
                   agent().model,
                   agent().role,
                   agent().coordinator && "for the Coordinator",

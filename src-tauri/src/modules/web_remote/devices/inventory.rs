@@ -169,6 +169,15 @@ impl DeviceStore {
             .any(|device| device.id == id && device.grant.app)
     }
 
+    /// Whether a paired device at `epoch` may type in terminals.
+    pub fn can_type(&self, id: &str, epoch: u64) -> bool {
+        self.devices
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|device| device.id == id && device.grant_epoch == epoch && device.grant.input)
+    }
+
     /// Whether a paired device at `epoch` holds full access (input, tabs, app).
     pub fn is_full(&self, id: &str, epoch: u64) -> bool {
         self.devices.lock().unwrap().iter().any(|device| {

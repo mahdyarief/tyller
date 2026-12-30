@@ -165,6 +165,8 @@ export type Run = {
   artifact?: string;
   provider?: string;
   model?: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   complete?: boolean;
   /** Done, still open, and ready for its next task. */
   free?: boolean;
@@ -247,6 +249,8 @@ export type FinishedTask = {
   tabName?: string;
   provider?: string;
   model?: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   role?: string;
   state: string;
   report?: string;
@@ -267,6 +271,8 @@ export type CoordinatorState = {
   name?: string;
   provider?: string;
   model?: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   startedAt?: number;
   byHand?: boolean;
   canStop?: boolean;

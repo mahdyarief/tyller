@@ -85,6 +85,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       return [
         item.tabName || item.role || "worker",
         item.provider && agentName(item.provider),
+        item.account,
         (!closed() && workerOutcome(run, lastFinished()?.state)) || (run?.free && "Free"),
         time(),
         number,
@@ -250,6 +251,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       title: task().title,
       tabName: item?.tabName ?? "worker-1",
       provider: item?.provider,
+      account: item?.account,
       model: item?.model,
       role: item?.role,
       state: run?.status ?? lastFinished()?.state ?? task().status,

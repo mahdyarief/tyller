@@ -15,9 +15,12 @@ type Clients = UsageSnapshot["clients"];
 export function quotaEntries(clients: Clients, now: number, stale: boolean) {
   return ["agy", "claude", "codex", "commandcode"].flatMap((provider) => {
     const client = clients.find((c) => c.provider === provider);
-    if (!client?.installed || client.auth.toLowerCase() === "notauthenticated")
-      return [];
-    const quota = client.quotas
+    if (!client?.installed) return [];
+    // Once another account is chosen, that is the one that matters next.
+    const account = client.accounts?.find((a) => a.selected);
+    if (!account && client.auth.toLowerCase() === "notauthenticated") return [];
+    const reading = account ?? client;
+    const quota = reading.quotas
       .filter(
         (q) =>
           Number.isFinite(q.usedPercent) &&
@@ -26,7 +29,7 @@ export function quotaEntries(clients: Clients, now: number, stale: boolean) {
       .sort((a, b) => b.usedPercent - a.usedPercent)[0];
     if (!quota) return [];
     const used = Math.max(0, Math.min(100, quota.usedPercent));
-    const old = stale || !!client.quotaNote;
+    const old = stale || !!reading.quotaNote;
     const model =
       provider === "claude" && quota.label === "Fable" ? "Fable" : "";
     const duration = formatWindow(quota.windowMinutes);
@@ -41,7 +44,8 @@ export function quotaEntries(clients: Clients, now: number, stale: boolean) {
     ]
       .filter(Boolean)
       .join(" ");
-    const title = `${providerName(provider)}, ${window}, ${formatPercent(used)}% used, ${reset}${old ? ", old reading" : ""}`;
+    const name = [providerName(provider), account?.label].filter(Boolean).join(" ");
+    const title = `${name}, ${window}, ${formatPercent(used)}% used, ${reset}${old ? ", old reading" : ""}`;
     return [{ provider, model, used, old, title, percent: quota.usedPercent }];
   });
 }

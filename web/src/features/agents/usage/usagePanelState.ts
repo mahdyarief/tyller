@@ -2,7 +2,7 @@ import { hasFullAccess } from "@/core/remoteWorkspace";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { UsagePanelProps } from "./UsagePanel";
 import { add, choicesOf, emptySum, listed, same, sessionsOf } from "./UsageSessions";
-import type { Action, Range } from "./usageDisplay";
+import type { AccountChange, Action, Range } from "./usageDisplay";
 import { addLocalDays, localDateInput, parseDateInput } from "./usageDisplay";
 import { createUsageSource } from "./usageSource";
 
@@ -35,6 +35,14 @@ export function createUsagePanel(props: UsagePanelProps) {
     if (busy()) return;
     setConfirmClear(false);
     await source.load(action);
+  }
+
+  /** Resolves to true once the change is made. */
+  async function changeAccount(change: AccountChange) {
+    if (busy()) return false;
+    const result = await source.load("account", false, change);
+    if (result?.openedTab != null) props.openTab?.(result.openedTab);
+    return !!result;
   }
 
   const bounds = createMemo<[number, number]>(() => {
@@ -110,6 +118,7 @@ export function createUsagePanel(props: UsagePanelProps) {
     busy,
     denied,
     act,
+    changeAccount,
     error,
     snapshot,
     now,

@@ -307,6 +307,25 @@ impl Workers {
             .cloned()
     }
 
+    /// The added account the run was started with.
+    pub(in super::super) fn run_account(&self, run: &str) -> Option<String> {
+        let past = || self.exited.iter().find(|p| p.run == run).map(|p| &p.talk);
+        let talk = self.live.get(run).map(|r| &r.talk).or_else(past)?;
+        talk.account().map(|account| account.reference.clone())
+    }
+
+    /// What still runs with an added account: its Space and its name.
+    pub(in super::super) fn account_users(&self, account: &str) -> Vec<(String, String)> {
+        let uses = |talk: &continuation::Talk| {
+            talk.account().is_some_and(|a| a.reference == account) && !talk.ended()
+        };
+        let runs = self.live.values().filter(|run| uses(&run.talk));
+        let runs = runs.map(|run| (run.space.clone(), run.name.clone()));
+        let coordinators = self.coordinators.iter().filter(|(_, c)| uses(&c.talk));
+        runs.chain(coordinators.map(|(space, c)| (space.clone(), c.name.clone())))
+            .collect()
+    }
+
     /// The folder the run works in, which can be its own worktree.
     pub(in super::super) fn run_folder(&self, run: &str) -> Option<String> {
         let past = || self.exited.iter().find(|p| p.run == run).map(|p| &p.talk);

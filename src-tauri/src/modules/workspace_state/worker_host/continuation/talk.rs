@@ -1,6 +1,7 @@
 //! What is known of a worker's conversation and of a person in its tab.
 
 use super::*;
+use crate::modules::agent_usage::profiles::Profile;
 
 /// Whether a person goes on in the terminal of a worker that has reported.
 /// Tyller ends that process for the next task, and text a person has not sent
@@ -67,6 +68,25 @@ impl Talk {
             ended,
             ..Self::default()
         }
+    }
+    /// The added account it runs with.
+    pub(in super::super) fn account(&self) -> Option<&Profile> {
+        self.ended.account.as_ref()
+    }
+    #[cfg(test)]
+    pub(in crate::modules::workspace_state) fn run_with(&mut self, reference: &str, label: &str) {
+        self.ended = Ended::fake(false);
+        self.ended.account = Some(Profile {
+            reference: reference.into(),
+            provider: "codex".into(),
+            label: label.into(),
+        });
+    }
+    #[cfg(test)]
+    pub(in crate::modules::workspace_state) fn end(&mut self) {
+        let account = self.ended.account.take();
+        self.ended = Ended::fake(true);
+        self.ended.account = account;
     }
     /// A custom agent's hooks carry the name of the program it runs.
     pub(in super::super) fn run_by(mut self, provider: &str, launch: &Launch) -> Self {

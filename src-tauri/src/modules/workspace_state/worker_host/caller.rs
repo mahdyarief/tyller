@@ -2,6 +2,7 @@
 
 use super::*;
 
+#[derive(Clone)]
 pub(crate) enum Caller {
     Desktop(String),
     Browser(AccessScope),

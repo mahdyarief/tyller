@@ -359,6 +359,7 @@ pub(super) fn start_coordinator(
         } else {
             None
         };
+        let login = super::super::usage::next_login(&workspace_path, provider, launch)?;
         crate::modules::pty::worker::spawn_worker(
             app,
             window,
@@ -366,6 +367,7 @@ pub(super) fn start_coordinator(
             leaf,
             root,
             launch,
+            login.as_ref(),
             snapshot.as_deref(),
         )
     };

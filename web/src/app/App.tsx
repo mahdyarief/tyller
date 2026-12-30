@@ -148,8 +148,8 @@ export function App(props: AppProps) {
     environment,
     refs,
   } = app;
-  const requestUsage: UsageRequest = (spaceId, action) =>
-    invoke("agent_usage_snapshot", { request: { spaceId, action } });
+  const requestUsage: UsageRequest = (spaceId, action, change) =>
+    invoke("agent_usage_snapshot", { request: { spaceId, action, change } });
   const usage = createUsageSource(
     () =>
       (native || remote) && (panelKind() === "usage" || (!zen() && localSpace()))
@@ -291,6 +291,10 @@ export function App(props: AppProps) {
                   close={closePanel}
                   request={requestUsage}
                   source={usage}
+                  openTab={(tabId) => {
+                    if (panelCovers()) closePanel(); // it would hide the tab
+                    void openTabToType(tabId);
+                  }}
                 />
               </div>
             </Loading>

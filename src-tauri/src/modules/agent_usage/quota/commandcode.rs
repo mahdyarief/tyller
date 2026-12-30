@@ -115,32 +115,21 @@ pub(super) fn map_plan(
     if spent + left <= 0.0 {
         return None;
     }
-    let name = plan.get("planId").and_then(Value::as_str).map(plan_name);
+    let name = plan
+        .get("planId")
+        .and_then(Value::as_str)
+        .and_then(plan_name);
     let left_text = format!("${left:.2} left");
     Some(Window {
         window_minutes: days * 1440,
         used_percent: spent / (spent + left) * 100.0,
         resets_at: Some(end),
         at,
-        label: Some(match name.filter(|name| !name.is_empty()) {
+        label: Some(match name {
             Some(name) => format!("{name}, {left_text}"),
             None => left_text,
         }),
     })
-}
-
-/// `individual-pro-v1` is Pro, `teams-pro` is Teams Pro.
-fn plan_name(id: &str) -> String {
-    let id: String = id.chars().take(24).collect::<String>().to_lowercase();
-    let version = |word: &str| {
-        word.strip_prefix('v')
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    };
-    id.split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty() && *word != "individual" && !version(word))
-        .map(|word| word[..1].to_uppercase() + &word[1..])
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 pub(super) fn fetch_commandcode(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {

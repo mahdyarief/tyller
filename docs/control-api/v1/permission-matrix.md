@@ -42,7 +42,7 @@ device gets them back, until the desktop changes it.
 | `takeover` | Take control of a worker. |
 | `stop` | Stop a worker and answer a stop request. |
 | `cliDecisions` | Answer permission questions of agent CLIs. |
-| `usageRead`, `usageQuota` | See usage; also see quotas. |
+| `usageRead`, `usageQuota` | See usage; also see quotas and the names of added agent accounts. Changing those accounts also needs the right to type in terminals. |
 
 Turning orchestration OFF or ON cancels waiting proposals and approvals.
 Running workers keep running.

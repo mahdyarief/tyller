@@ -19,6 +19,7 @@ pub(crate) use super::type_brief::TypeBrief;
 use super::PtyState;
 use crate::modules::agent_adapters::{trust::trust_folder, Launch};
 use crate::modules::agent_events::TauriAgentHost;
+use crate::modules::agent_usage::profiles::Login;
 use crate::modules::control::{hook_key, ControlState, ShellControlEnv};
 use crate::modules::lsp;
 
@@ -172,6 +173,7 @@ pub(crate) use ended::Ended;
 
 /// Runs on a blocking thread. The tab stays unpublished until the caller
 /// commits the staged model; a failed spawn leaves no session registered.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_worker(
     app: &AppHandle,
     window: &str,
@@ -179,6 +181,7 @@ pub(crate) fn spawn_worker(
     pane_id: u32,
     root: &Path,
     launch: &Launch,
+    login: Option<&Login>,
     snapshot: Option<&str>,
 ) -> Result<(u32, Ended), String> {
     let (control_env, pending) = match app.try_state::<ControlState>() {
@@ -193,7 +196,10 @@ pub(crate) fn spawn_worker(
     };
     let project = freebuff::project(snapshot, launch, control_env.as_ref())?;
     let root = project.as_ref().map_or(root, |d| d.path());
-    let command = command_for(launch, root, lsp::login_path(), control_env.as_ref())?;
+    let mut command = command_for(launch, root, lsp::login_path(), control_env.as_ref())?;
+    if let Some(login) = login {
+        login.apply(&mut command);
+    }
     // An agent reads its hooks only when it starts.
     if let Some(program) = launch.argv.first() {
         crate::modules::agent::turn_on_hooks(program);
@@ -245,6 +251,7 @@ pub(crate) fn spawn_worker(
             let ended = Ended {
                 exited: session.exited.clone(),
                 pid: session.shell_pid,
+                account: login.map(|login| login.profile.clone()),
             };
             exit.armed(ended.clone());
             (id, ended)
@@ -380,6 +387,7 @@ fn stop_with(
     let ended = Ended {
         exited: session.exited.clone(),
         pid: session.shell_pid,
+        account: None,
     };
     super::reap(id, session, "worker-stop");
     watch_ended(ended, wake);
@@ -419,6 +427,7 @@ pub(crate) fn spawn_probe(state: &PtyState, id: u32, pane: u32, command: Command
     let ended = Ended {
         exited: session.exited.clone(),
         pid: session.shell_pid,
+        account: None,
     };
     exit.armed(ended.clone());
     state.sessions.write().unwrap().insert(id, session);

@@ -35,8 +35,8 @@ export default function TaskRow(props: {
       active(),
     );
   const meta = () => {
-    const { title, tabName, provider, model, role } = item();
-    return [title?.trim() && tabName, provider && agentName(provider), model, role, time()]
+    const { title, tabName, provider, account, model, role } = item();
+    return [title?.trim() && tabName, provider && agentName(provider), account, model, role, time()]
       .filter(Boolean).join(" · ");
   };
   const disabled = () => session.busy();

@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use super::ledger::Gap;
 use super::{
-    adapters, cache_quotas, ledger, owner_of, owners, Binding, CODEX_META_BYTES, MAX_BINDINGS,
-    MODEL_LOOKBACK_BYTES, SCAN_PIECE_BYTES, SETTLE_MS,
+    adapters, cache_quotas, ledger, owner_of, owners, quota_key, Binding, CODEX_META_BYTES,
+    MAX_BINDINGS, MODEL_LOOKBACK_BYTES, SCAN_PIECE_BYTES, SETTLE_MS,
 };
 
 /// Codex rollouts are discovered by session id alone; verify the rollout's own
@@ -323,7 +323,8 @@ fn scan_file(
         }
         let (sample, quotas) = adapters::parse(provider, session, &value);
         if !quotas.is_empty() {
-            cache_quotas(ledger_path, provider, quotas);
+            let key = quota_key(provider, owner.account.as_deref());
+            cache_quotas(ledger_path, &key, quotas);
         }
         if let Some(mut sample) = sample {
             if closed_at.is_some_and(|end| sample.at > end) {

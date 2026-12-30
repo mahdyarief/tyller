@@ -8,7 +8,9 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
 
+mod accounts;
 mod commandcode;
+mod status;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -47,6 +49,8 @@ fn config(home: &Path, endpoint: &str) -> Deps {
         home: Some(home.to_path_buf()),
         path_env: None,
         config_dir: None,
+        account: None,
+        codex_home: None,
         claude_endpoint: endpoint.to_string(),
         commandcode_endpoint: endpoint.trim_end_matches("/api/oauth/usage").to_string(),
         commandcode_key: None,

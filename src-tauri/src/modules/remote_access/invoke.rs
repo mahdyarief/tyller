@@ -130,7 +130,7 @@ impl SolidAccess {
             "agent_usage_snapshot" => {
                 use super::super::workspace_state::worker_host::Caller;
                 self.scoped_doc_tokens(scope)?;
-                super::super::workspace_state::usage::dispatch(
+                super::super::workspace_state::usage::run(
                     self.app.clone(),
                     Caller::Browser(scope.clone()),
                     args["request"].clone(),

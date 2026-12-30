@@ -11,6 +11,7 @@ mod adapters;
 mod chat;
 mod inventory;
 mod ledger;
+pub(crate) mod profiles;
 mod quota;
 mod rate;
 mod scan;
@@ -53,9 +54,9 @@ pub(crate) struct Quota {
 /// binds the workspace id and root fingerprint (its file name), and the
 /// ledger's activation, cursor and cumulative baseline bind the active time
 /// range. `worker` is the orchestration run id when the leaf belongs to one.
-/// There is no trustworthy host source for an account profile key, so none is
-/// invented here; a profile change cannot be told apart, only session evidence
-/// is attributed. Tab titles are never used.
+/// `account` is known only for a worker Tyller started with an added account.
+/// A login that changes by itself cannot be told apart. Tab titles are never
+/// used.
 #[derive(Clone, Debug)]
 pub(crate) struct Binding {
     pub provider: String,
@@ -66,6 +67,8 @@ pub(crate) struct Binding {
     pub folder: Option<String>,
     pub host: Option<String>,
     pub pane: Option<String>,
+    /// The reference of the added account its worker was started with.
+    pub account: Option<String>,
     /// Also live in another space or under another worker: held, but its
     /// tokens cannot be attributed.
     pub shared: bool,
@@ -156,6 +159,7 @@ fn owner_of(binding: &Binding) -> ledger::Owner {
         folder: binding.folder.clone(),
         host: binding.host.clone(),
         pane: binding.pane.clone(),
+        account: binding.account.clone(),
     }
 }
 
@@ -343,7 +347,7 @@ fn apply(
 mod quota_cache;
 #[cfg(test)]
 use quota_cache::cached_quotas;
-use quota_cache::{attach_quotas, cache_quotas, clear_quotas};
+use quota_cache::{attach_quotas, cache_quotas, clear_quotas, quota_key};
 fn snapshot(
     ledger: &ledger::Ledger,
     unfinished: bool,
