@@ -202,7 +202,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         live={!!props.review?.note || !!startReason(newest(), task())}
         step={rowState.step()}
       />
-      <TaskPhases phases={task().phases} />
+      <TaskPhases task={task()} />
       <TurnWait at={task().turnAt} />
       <Show when={props.opened && task().summary}>
         {(summary) => <SummaryText task={task()} summary={summary()} said={rowState.reasons()[0]} />}

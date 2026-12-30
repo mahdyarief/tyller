@@ -19,12 +19,23 @@ const stateOf = (phase: TaskPhase) => {
   return phase.now ? "current" : "to come";
 };
 
-/** Where the work is, in one line: a tick on what is over, the current phase marked. */
-export function TaskPhases(props: { phases?: TaskPhase[] }) {
+const POLICY = {
+  must_pass: "Tests must pass",
+  investigation: "Investigation",
+  not_applicable: "Tests do not apply",
+};
+const OUTCOME = {
+  passed: "Passed",
+  failed: "Failed",
+  untested: "Untested",
+  not_applicable: "Not applicable",
+};
+
+export function TaskPhases(props: { task: TaskItem }) {
   return (
-    <Show when={props.phases?.length}>
+    <Show when={props.task.phases?.length}>
       <ol data-task-phases aria-label="Progress" class="@container flex min-w-0 items-center gap-1 overflow-hidden text-[11px]/4 whitespace-nowrap text-koma-dim">
-        <For each={props.phases} keyed={(phase) => phase.name}>
+        <For each={props.task.phases} keyed={(phase) => phase.name}>
           {(phase, index) => (
             <li aria-current={phase().now ? "step" : undefined} class="flex shrink-0 items-center gap-1">
               <Show when={index() > 0}><span aria-hidden="true" class="w-2 border-t border-koma-border @max-[18rem]:hidden" /></Show>
@@ -39,6 +50,25 @@ export function TaskPhases(props: { phases?: TaskPhase[] }) {
           )}
         </For>
       </ol>
+      <Show when={props.task.testPolicy}>
+        {(policy) => (
+          <p class="min-w-0 text-[11px]/4 text-koma-dim">
+            {props.task.combined && "Combined · "}{POLICY[policy()]}
+            <Show when={props.task.reviewResult === "failed"}>
+              <span class="font-medium text-destructive"> · Review failed</span>
+            </Show>
+            <Show when={props.task.reviewResult === "unchecked"}> · Review incomplete</Show>
+            <Show when={props.task.testOutcome}>
+              {(outcome) => (
+                <span class={cn(outcome() === "failed" && "font-medium text-destructive")}>
+                  {" · "}{OUTCOME[outcome()]}
+                  <Show when={props.task.testCounts}>{(counts) => ` (${counts().passed}/${counts().total})`}</Show>
+                </span>
+              )}
+            </Show>
+          </p>
+        )}
+      </Show>
     </Show>
   );
 }
@@ -98,6 +128,8 @@ export function PlanFold(props: { task: TaskItem; open: boolean }) {
 }
 
 const testLine = (summary: TaskSummary) => {
+  if (summary.testOutcome === "not_applicable") return "Not applicable";
+  if (summary.testOutcome === "untested") return "Untested";
   const by = summary.testedBy ?? "the Coordinator";
   return summary.total
     ? `${summary.passed} of ${summary.total} passed, run by ${by}`

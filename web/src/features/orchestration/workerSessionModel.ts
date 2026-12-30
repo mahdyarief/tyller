@@ -215,7 +215,10 @@ export type TaskPlan = {
   approved?: boolean;
 };
 
+type TestOutcome = "passed" | "failed" | "untested" | "not_applicable";
+
 export type TaskSummary = {
+  testOutcome?: TestOutcome;
   done: string;
   /** How, one per part of the plan. */
   parts: string[];
@@ -230,6 +233,11 @@ export type TaskSummary = {
 export type TaskItem = {
   /** None on questions and on tasks from before phases. */
   phases?: TaskPhase[];
+  testPolicy?: "must_pass" | "investigation" | "not_applicable";
+  testOutcome?: TestOutcome;
+  testCounts?: { passed: number; total: number };
+  combined?: boolean;
+  reviewResult?: "passed" | "failed" | "unchecked";
   plan?: TaskPlan | null;
   summary?: TaskSummary | null;
   checked?: boolean;

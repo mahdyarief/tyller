@@ -70,7 +70,7 @@ function Card(props: {
         <Show when={!props.card.nested && props.card.parent}>
           <p class="truncate">Part of {props.card.parent}</p>
         </Show>
-        <TaskPhases phases={task().phases} />
+        <TaskPhases task={task()} />
         <TurnWait at={task().turnAt} />
         <Show when={run()?.progress}>
           <p class="line-clamp-2 break-words text-koma-fg">

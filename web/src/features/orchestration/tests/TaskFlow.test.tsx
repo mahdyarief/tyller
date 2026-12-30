@@ -134,3 +134,25 @@ it("says who checked it and does not repeat the line above", () => {
   expect(view.getByText("No test result, checked by the Coordinator")).toBeTruthy();
   expect(view.getAllByText("The export works")).toHaveLength(1);
 });
+
+it("shows the policy and keeps failed combined checks visible on a closed disclosure", () => {
+  const view = row({ phases: at("test"), combined: true, testPolicy: "must_pass", testOutcome: "failed", testCounts: { passed: 1, total: 2 } });
+  expect(view.getByText("Combined · Tests must pass")).toBeTruthy();
+  expect(view.getByText("· Failed (1/2)").className).toContain("destructive");
+});
+
+it("distinguishes untested work from tests that do not apply", () => {
+  for (const [testPolicy, testOutcome, label] of [
+    ["investigation", "untested", "Untested"],
+    ["not_applicable", "not_applicable", "Not applicable"],
+  ] as const) {
+    const view = row({ phases: at(), status: "done", testPolicy, testOutcome, summary: { ...summary, testOutcome, total: 0, passed: 0 } });
+    view.open();
+    expect(within(view.getByRole("region", { name: "Summary" })).getByText(label)).toBeTruthy();
+  }
+});
+
+it("keeps a negative review visible before another check", () => {
+  const view = row({ phases: at("review"), combined: true, testPolicy: "must_pass", reviewResult: "failed" });
+  expect(view.getByText("· Review failed").className).toContain("destructive");
+});
