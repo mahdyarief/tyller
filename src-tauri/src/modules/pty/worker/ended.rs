@@ -2,6 +2,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::modules::agent_usage::profiles::Profile;
+
 /// Tells whether one worker's process is really gone. A stop only sends a
 /// hangup, which an agent may handle slowly or ignore.
 #[derive(Clone, Default)]
@@ -9,6 +11,8 @@ pub(crate) struct Ended {
     /// Set by the waiter thread after the process was reaped.
     pub(super) exited: Arc<AtomicBool>,
     pub(super) pid: u32,
+    /// The added account it runs with; none for the CLI's own login.
+    pub(crate) account: Option<Profile>,
 }
 
 impl Ended {
@@ -21,6 +25,7 @@ impl Ended {
         Self {
             exited: Arc::new(AtomicBool::new(true)),
             pid,
+            account: None,
         }
     }
 
@@ -45,12 +50,17 @@ impl Ended {
         Self {
             exited: Arc::new(AtomicBool::new(exited)),
             pid: i32::MAX as u32,
+            account: None,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn with_pid(exited: Arc<AtomicBool>, pid: u32) -> Self {
-        Self { exited, pid }
+        Self {
+            exited,
+            pid,
+            account: None,
+        }
     }
 
     #[cfg(test)]

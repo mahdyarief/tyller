@@ -110,6 +110,7 @@ pub(super) fn collect_bindings(
         let run = binding.worker.as_deref();
         binding.worker_name = run.and_then(|run| workers.run_name(run));
         binding.folder = run.and_then(|run| workers.run_folder(run));
+        binding.account = run.and_then(|run| workers.run_account(run));
     }
     // After a host restart a pane keeps its session before it is opened again.
     // The space still holds it, unless it already runs somewhere else.

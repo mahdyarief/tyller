@@ -16,9 +16,9 @@ mod own_folder;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use login::{login, next_login, Login};
 #[cfg(test)]
-pub(crate) use login::login_in;
-pub(crate) use login::{login, Login};
+pub(crate) use login::{login_in, next_login_in};
 pub(super) use own_folder::path as folder;
 
 const FILE: &str = "agent-accounts.json";
@@ -40,7 +40,7 @@ struct Agent {
     login_file: &'static str,
     /// What the person types to sign in.
     login_command: &'static str,
-    /// Variables that would sign it in as someone else.
+    /// Variables that sign it in without the folder.
     logins: &'static [&'static str],
     /// Shared with the default folder, so that every account can go on with
     /// every conversation. An account without these is not used.

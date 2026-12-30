@@ -74,7 +74,7 @@ export default function SessionsPage(props: {
       state: row.taskStatus ? statusLabel(row.taskStatus) : stateText(row.status),
     }));
     if (coordinator?.tabId != null)
-      items.unshift({ tab: coordinator.tabId, title: coordinator.name || coordinator.provider || "Terminal", state: "Running" });
+      items.unshift({ tab: coordinator.tabId, title: [coordinator.name || coordinator.provider || "Terminal", coordinator.account].filter(Boolean).join(" · "), state: "Running" });
     return items.filter(item => item.title.toLowerCase().includes(words().trim().toLowerCase()));
   };
   const current = () => visible().filter((row) => inFolder(row.cwd, root()));

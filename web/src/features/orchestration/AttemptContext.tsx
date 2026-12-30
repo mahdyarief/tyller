@@ -77,6 +77,7 @@ export function EarlierAttempts(props: { session: WorkerSession; items: TaskRowD
                     item().retryOf && "Retry",
                     item().tabName,
                     item().provider && agentName(item().provider ?? ""),
+                    item().account,
                     conversationLabel(item().conversation),
                     item().state,
                     formatTaskTime(item().endedAt ?? item().updatedAt, props.now, false),

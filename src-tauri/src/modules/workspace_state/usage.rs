@@ -156,6 +156,7 @@ pub(super) fn ledger_path(workspace: &Path, space_id: &str, root: &str) -> Resul
 
 mod accounts;
 mod bindings;
+pub(super) use accounts::next_login;
 use bindings::{ambiguous, collect_bindings, collect_occurrences, ending_leaf};
 #[cfg(test)]
 use bindings::{bindings_for, collect_leaf_bindings, ending_leaf_session};
@@ -198,7 +199,9 @@ fn leaf_changes(
         let worker = workers.run_for_pty(space_id, pty_id);
         let worker_name = worker.as_deref().and_then(|run| workers.run_name(run));
         let folder = worker.as_deref().and_then(|run| workers.run_folder(run));
+        let account = worker.as_deref().and_then(|run| workers.run_account(run));
         let binding = Binding {
+            account,
             worker,
             worker_name,
             folder,
@@ -383,7 +386,7 @@ fn execute_request<R: tauri::Runtime>(
     })?;
     // The session lock is released for disk IO.
     if let Some(change) = &request.change {
-        profiles::change(accounts::data_dir(&plan.workspace), change)?;
+        accounts::change(app, caller, &plan.workspace, change)?;
     }
     if matches!(request.action, Action::Read | Action::Refresh) {
         // Also what was spent before this was recorded at the end of a reply.

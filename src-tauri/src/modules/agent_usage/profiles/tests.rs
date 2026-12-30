@@ -195,3 +195,79 @@ fn a_login_sets_its_folder_and_drops_the_login_of_this_computer() {
         &home.join(".codex")
     );
 }
+
+#[cfg(unix)]
+fn launch(argv: &[&str], env: &[(&str, &str)]) -> crate::modules::agent_adapters::Launch {
+    let pair = |(name, value): &(&str, &str)| (name.to_string(), value.to_string());
+    crate::modules::agent_adapters::Launch {
+        command: String::new(),
+        argv: argv.iter().map(|arg| arg.to_string()).collect(),
+        env: env.iter().map(pair).collect(),
+        manual: true,
+        auto: false,
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_uses_the_chosen_account_or_says_why_it_cannot() {
+    let temp = tempfile::tempdir().unwrap();
+    let (dir, home) = (temp.path().join("data"), temp.path().join("home"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let next = |provider: &str, launch: &_| next_login_in(&dir, &home, provider, launch);
+    let codex = launch(&["/usr/bin/codex", "brief"], &[]);
+    let work = add(&dir, "codex", "Work").unwrap();
+    // Nothing chosen: the environment stays as it is.
+    assert!(next("codex", &codex).unwrap().is_none());
+    let own_home = launch(&["codex"], &[("CODEX_HOME", "/somewhere")]);
+    assert!(next("codex", &own_home).unwrap().is_none());
+
+    select(&dir, "codex", Some(&work)).unwrap();
+    let login = next("codex", &codex).unwrap().unwrap();
+    assert_eq!(login.profile.reference, work);
+    // A custom agent that runs the same program uses the same login.
+    assert!(next("my-agent", &codex).unwrap().is_some());
+    for (provider, program) in [("claude", "claude"), ("agy", "agy"), ("x", "x")] {
+        assert!(next(provider, &launch(&[program], &[])).unwrap().is_none());
+    }
+    // It would run as someone else than the panel says.
+    let other = [
+        own_home,
+        launch(&["codex"], &[("OPENAI_API_KEY", "SECRET")]),
+        launch(&["wrapper", "codex"], &[]),
+        launch(&[], &[]),
+    ];
+    for launch in &other {
+        let error = next("codex", launch).err().unwrap();
+        assert!(error.contains("Work"), "{error}");
+        assert!(!error.contains("SECRET") && !error.contains("/somewhere"));
+    }
+    // An unreadable list must not turn into the default login.
+    std::fs::write(dir.join(FILE), "{").unwrap();
+    assert!(next("codex", &codex).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn starts_at_the_same_time_each_get_one_whole_account() {
+    let temp = tempfile::tempdir().unwrap();
+    let (dir, home) = (temp.path().join("data"), temp.path().join("home"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let refs = ["Work", "Home"].map(|label| add(&dir, "codex", label).unwrap());
+    select(&dir, "codex", Some(&refs[0])).unwrap();
+    let codex = launch(&["codex"], &[]);
+    std::thread::scope(|scope| {
+        for turn in 0..8 {
+            let (dir, home, refs, codex) = (&dir, &home, &refs, &codex);
+            scope.spawn(move || select(dir, "codex", Some(&refs[turn % 2])).unwrap());
+            scope.spawn(move || {
+                let login = next_login_in(dir, home, "codex", codex).unwrap().unwrap();
+                let mut command = CommandBuilder::new("codex");
+                login.apply(&mut command);
+                let own = folder(dir, &login.profile.reference);
+                assert_eq!(command.get_env("CODEX_HOME").unwrap(), own);
+                assert!(own.join("sessions").is_dir());
+            });
+        }
+    });
+}

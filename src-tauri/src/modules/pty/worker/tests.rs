@@ -83,6 +83,7 @@ fn a_worker_has_ended_only_when_its_whole_process_group_is_gone() {
     let ended = Ended {
         exited: Arc::default(),
         pid: launcher.id(),
+        account: None,
     };
     let mut child = String::new();
     std::io::Read::read_to_string(launcher.stdout.as_mut().unwrap(), &mut child).unwrap();
@@ -207,6 +208,7 @@ fn watch_ended_wakes_once_at_the_end_or_at_the_limit() {
     let ended = Ended {
         exited: exited.clone(),
         pid: i32::MAX as u32,
+        account: None,
     };
     let count = wakes.clone();
     watch_ended(ended, move || {
@@ -234,6 +236,7 @@ fn watch_ended_wakes_once_at_the_end_or_at_the_limit() {
     let never = Ended {
         exited: Arc::new(AtomicBool::new(false)),
         pid: i32::MAX as u32,
+        account: None,
     };
     watch_ended_limited(never, Duration::from_millis(30), move || {
         count.fetch_add(1, Ordering::SeqCst);

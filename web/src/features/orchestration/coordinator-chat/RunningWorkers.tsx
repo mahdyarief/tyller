@@ -70,8 +70,9 @@ function WorkerList(props: {
         {item => {
           const run = () => item().run;
           const title = () => item().task?.title.trim() || run().title?.trim() || agentName(run().provider || run().tabName);
-          const detail = () => item().state === "Running"
+          const state = () => item().state === "Running"
             ? `Running${elapsed(item().start, now())}` : item().state;
+          const detail = () => [run().account, state()].filter(Boolean).join(" · ");
           function open() {
             const { task, run } = item();
             props.close();

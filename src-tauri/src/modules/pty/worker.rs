@@ -251,6 +251,7 @@ pub(crate) fn spawn_worker(
             let ended = Ended {
                 exited: session.exited.clone(),
                 pid: session.shell_pid,
+                account: login.map(|login| login.profile.clone()),
             };
             exit.armed(ended.clone());
             (id, ended)
@@ -386,6 +387,7 @@ fn stop_with(
     let ended = Ended {
         exited: session.exited.clone(),
         pid: session.shell_pid,
+        account: None,
     };
     super::reap(id, session, "worker-stop");
     watch_ended(ended, wake);
@@ -425,6 +427,7 @@ pub(crate) fn spawn_probe(state: &PtyState, id: u32, pane: u32, command: Command
     let ended = Ended {
         exited: session.exited.clone(),
         pid: session.shell_pid,
+        account: None,
     };
     exit.armed(ended.clone());
     state.sessions.write().unwrap().insert(id, session);

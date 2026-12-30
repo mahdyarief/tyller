@@ -312,16 +312,19 @@ pub(super) fn approve_member(
             return Err("stale_context".into());
         }
         let started = clock();
-        let spawn = crate::modules::pty::worker::spawn_worker(
-            app,
-            meta.terminal_window(),
-            staged.tab,
-            staged.leaf,
-            &staged.root,
-            launch,
-            None,
-            None,
-        );
+        let login = super::super::usage::next_login(&s.path, &members[i].provider, launch);
+        let spawn = login.and_then(|login| {
+            crate::modules::pty::worker::spawn_worker(
+                app,
+                meta.terminal_window(),
+                staged.tab,
+                staged.leaf,
+                &staged.root,
+                launch,
+                login.as_ref(),
+                None,
+            )
+        });
         let rollback = |pty: u32, target: Option<&Target>| {
             let ptys = app.state::<PtyState>();
             crate::modules::pty::worker::rollback(&ptys, pty, target);

@@ -213,6 +213,7 @@ impl Workers {
                 return None;
             }
             let mut agent = json!({"name": run.name, "provider": run.provider});
+            put(&mut agent, "account", run.talk.account().map(|a| &a.label));
             put(&mut agent, "model", run.model.as_ref());
             put(&mut agent, "role", run.role.as_ref());
             put(
@@ -229,6 +230,7 @@ impl Workers {
         }
         let ended = self.ended_run(id, space)?;
         let mut agent = json!({"name": ended.tab_name, "provider": ended.provider});
+        put(&mut agent, "account", ended.account.as_ref());
         put(&mut agent, "model", ended.model.as_ref());
         put(&mut agent, "role", ended.role.as_ref());
         let mut row =

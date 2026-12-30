@@ -12,6 +12,7 @@ export type TaskRowData = {
   title?: string;
   tabName: string;
   provider?: string;
+  account?: string;
   model?: string;
   role?: string | null;
   state: string;

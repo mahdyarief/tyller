@@ -32,6 +32,8 @@ export type BoardAgent = {
   /** Its tab. */
   name: string;
   provider: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   model?: string;
   role?: string;
   /** The coordinator directs it. */

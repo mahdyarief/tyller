@@ -211,6 +211,7 @@ pub(super) fn auto_start_with(
                     tab_name: start.member.tab_name.clone(),
                     provider: start.member.provider.clone(),
                     model: start.member.model.clone(),
+                    account: None,
                     role: start.member.role.clone(),
                     state: "failed".into(),
                     report: None,

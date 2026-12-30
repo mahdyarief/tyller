@@ -110,3 +110,10 @@ it("opens the list below the header and never wider than the chat", async () => 
   expect(screen.getByRole("dialog", { name: "Active workers" }).dataset.placement).toBe("bottom-start");
   expect(screen.getByRole("group", { name: "Workers" }).style.width).toContain("336px");
 });
+
+it("names the account a worker runs with", async () => {
+  mount([worker("a", { title: "One", account: "Work" }), worker("b", { title: "Two" })]);
+  await open("2 workers");
+  expect(button(/One Work · Running/)).toBeTruthy();
+  expect(button(/^Two Running/)).toBeTruthy();
+});
