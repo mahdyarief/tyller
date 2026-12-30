@@ -42,6 +42,9 @@ pub fn merge(task: &Task, args: &serde_json::Value) -> Result<Option<Flow>, Task
         plan.approved = old.and_then(|old| old.approved);
         if old.is_none() {
             flow.approval_revision = None;
+            if let Some(data) = flow.combined.as_mut() {
+                data.replan(task.revision);
+            }
             flow.invalidate_checks();
         }
         flow.plan = Some(plan);

@@ -164,7 +164,36 @@ pub(in super::super) fn add_flow(
 ) {
     let (steps, now) = flow.progress();
     value["kind"] = json!(flow.kind);
+    if let Some(policy) = flow.test_policy {
+        value["testPolicy"] = json!(policy);
+    }
+    if let Some(outcome) = flow.summary.as_ref().and_then(|s| s.test_outcome) {
+        value["testOutcome"] = json!(outcome);
+    }
+    if let Some(data) = &flow.combined {
+        value["combined"] = json!(true);
+        if let Some(result) = data.review_result() {
+            value["reviewResult"] = json!(result);
+        }
+        if agent {
+            value["combinedParts"] = data.sources();
+        }
+        if let Some((passed, total)) = data.counts() {
+            value["testOutcome"] = json!(match total {
+                0 => "untested",
+                n if n == passed => "passed",
+                _ => "failed",
+            });
+            value["testCounts"] = json!({"passed":passed,"total":total});
+        }
+    }
     if agent {
+        if let Some(evidence::Delivery::Exempt(reason)) = evidence::Delivery::separate(flow) {
+            value["integrationExemption"] = json!(match reason {
+                evidence::Exemption::NonCode => "non_code",
+                evidence::Exemption::IndependentOutputs => "independent_result",
+            });
+        }
         value["phase"] = json!(now);
     } else {
         let step = |(phase, done): &_| json!({"name": phase, "done": done, "now": now == Some(*phase) && !task.status.is_closed()});

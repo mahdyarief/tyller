@@ -27,6 +27,11 @@ pub(crate) struct Source {
     base: String,
     checkout: Checkout,
 }
+impl Source {
+    pub(crate) fn commit(&self) -> &str {
+        &self.checkout.commit
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Problem {

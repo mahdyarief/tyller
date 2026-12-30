@@ -36,10 +36,36 @@ pub(super) fn next_after(owner: &Owner, tasks: &[Task], id: u32) -> Option<Strin
 }
 
 /// The task that a review of `id` may go on with, once that part is closed.
-pub(in super::super::super) fn after_part(app: &AppHandle, space: &str, id: u32) -> Option<u32> {
+pub(in super::super::super) fn after_part(
+    app: &AppHandle,
+    space: &str,
+    id: u32,
+    repair: Option<u32>,
+) -> Option<u32> {
     let registry = app.try_state::<Mutex<Workers>>()?;
     let host = registry.lock().ok()?;
-    flow::after_part(host.tasklists.tasks(space), id)
+    let tasks = host.tasklists.tasks(space);
+    let parent = flow::after_part(tasks, id);
+    repair
+        .filter(|child| repairable(tasks, parent.unwrap_or(id), *child))
+        .or(parent)
+}
+
+/// A review can send a failed result back only to a part it already depends on.
+pub(in super::super) fn repairable(tasks: &[Task], root: u32, id: u32) -> bool {
+    let Some(parent) = tasks.iter().find(|t| t.id == root && !t.status.is_closed()) else {
+        return false;
+    };
+    let Some(data) = parent.flow.as_ref().and_then(|f| f.combined.as_ref()) else {
+        return false;
+    };
+    data.parts().any(|part| part == id)
+        && tasks.iter().any(|t| {
+            t.id == id
+                && t.status == Status::Done
+                && !t.closed_by_person()
+                && flow::root(tasks, id).is_some_and(|r| r.id == root)
+        })
 }
 
 /// The terminals of those that made the change, when the next worker has to check it.
@@ -66,13 +92,16 @@ pub(super) fn meant(lists: &tasks::TaskLists, space: &str, args: &Value) -> Opti
 }
 
 /// Puts kind, plan and summary of a call into the change it makes.
-pub(super) fn merge(
+pub(in super::super) fn merge(
     change: &mut Change,
     old: &Task,
     args: &Value,
     team: &Team,
     late: &mut HashSet<u32>,
 ) -> Result<(), String> {
+    if old.parent_task.is_some() && old.flow.is_none() && !args["kind"].is_null() {
+        return Err("kind_fixed: A part follows its parent. Omit kind or use a separate task for independent work.".into());
+    }
     let mut merged = flow::merge(old, args).map_err(tasks::error_code)?;
     let note = change.note.as_deref().map(str::trim).unwrap_or_default();
     let done = change.status == Some(Status::Done);
@@ -144,6 +173,8 @@ pub(super) fn created(
     if task.flow.is_some() || args["kind"].is_null() {
         return Ok(task);
     }
+    // set_parent ran after creation, so use the attached task.
+    let task = lists.task(space, task.id).cloned().ok_or("not_found")?;
     let mut change = Change::default();
     let saved = merge(&mut change, &task, args, team, &mut HashSet::new()).and_then(|()| {
         ask(&mut change, &task, args, team);
@@ -196,11 +227,16 @@ impl tasks::TaskLists {
         member: &Member,
         worker: &str,
         person: bool,
+        checkout: Option<&placement::Summary>,
     ) -> Result<u32, String> {
+        let id = self.start_run(space, Some(task), run, "", person, clock())?;
         self.edit(space, |list| {
             flow::begin(list, task, run, worker, member.phase)
         });
-        self.start_run(space, Some(task), run, "", person, clock())
+        if let Some(checkout) = checkout {
+            evidence::track(self, space, task, run, checkout);
+        }
+        Ok(id)
     }
 }
 

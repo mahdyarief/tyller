@@ -403,3 +403,53 @@ fn the_model_of_a_request_is_known_before_it_can_reach_a_command() {
     assert_eq!(asked("agent_assign", args.clone()), row("old-name", true));
     assert_eq!(asked("task_update", args), None);
 }
+
+#[test]
+fn a_missing_candidate_returns_the_task_without_a_fake_run_or_an_owner_question() {
+    use crate::modules::git::testutil::git_in;
+    for clean_only in [false, true] {
+        let rig = rig();
+        let root = Path::new(rig.meta.root.as_deref().unwrap());
+        git_in(root, &["init", "-q", "-b", "main"]);
+        git_in(
+            root,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--no-gpg-sign",
+                "--allow-empty",
+                "-m",
+                "base",
+            ],
+        );
+        let task = create(&rig);
+        let args = json!({"name":"check","provider":"codex","brief":"Check","requestId":"review","task":task,"phase":"review"});
+        let mut start = admit(&rig, &args);
+        start.clean_only = clean_only;
+        let why = "candidate_required: integrate first";
+        let result = auto_start_with(
+            &rig.workers,
+            &start,
+            None,
+            |s| Ok(rig.reserve_real(s).expect("valid Git placement")),
+            |_, _| Err(why.into()),
+        );
+        assert!(matches!(result,AutoResult::Failed(ref text) if text==why));
+        {
+            let host = rig.workers.lock().unwrap();
+            assert!(host.tickets.is_empty());
+            assert!(host
+                .tasklists
+                .task(&rig.space, task)
+                .unwrap()
+                .runs
+                .is_empty());
+            assert!(host.tasks.finished(&rig.space).is_empty());
+        }
+        let retry = admit(&rig, &args);
+        assert!(rig.reserve_real(&retry).unwrap()["approvalId"].is_string());
+    }
+}

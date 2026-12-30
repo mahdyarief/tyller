@@ -123,3 +123,46 @@ impl VerifiedConnection {
         runner::wake::heard(&self.key.turn, task, tool, refused);
     }
 }
+
+pub(super) fn probe(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    tool: ReadTool,
+    args: &Value,
+) -> Result<Option<worker_host::evidence::Close>, String> {
+    if !matches!(tool, ReadTool::TaskUpdate) || args["status"] != "done" {
+        return Ok(None);
+    }
+    let captured = authorized(app, identity, Some(tool), |s, owner| {
+        worker_host::evidence::prepare_done(s, app, owner, args)
+    })?;
+    Ok(captured.map(|p| p.probe(&app.state::<crate::modules::workspace::WorkspaceRegistry>())))
+}
+
+pub(super) fn workspace(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    tool: ReadTool,
+) -> Result<std::path::PathBuf, String> {
+    authorized(app, identity, Some(tool), |session, _| {
+        Ok(session.path.clone())
+    })
+}
+
+pub(super) fn bind(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    tool: ReadTool,
+    args: &mut Value,
+) -> Result<Bound, String> {
+    let repair = matches!(tool, ReadTool::AgentSpawn)
+        && args["newWorker"] == true
+        && args["phase"] == "execute"
+        && args.get("title").is_none();
+    let child = args["task"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|_| repair);
+    let after = |part| worker_host::after_part(app, &identity.key.space.id, part, child);
+    restrict(identity, tool, args, after)
+}

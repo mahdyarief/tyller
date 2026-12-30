@@ -40,9 +40,16 @@ pub fn open_parts(tasks: &[Task], id: u32) -> impl Iterator<Item = &Task> {
 /// The parts whose parent task is still open.
 pub(super) fn with_open_parent(list: &TaskList) -> Vec<u32> {
     let open = |id| list.task(id).is_some_and(|t| !t.status.is_closed());
-    let tasks = list.tasks.iter();
-    tasks
-        .filter(|t| t.split_from().is_some_and(open))
+    let required: std::collections::HashSet<_> = list
+        .tasks
+        .iter()
+        .filter(|t| !t.status.is_closed())
+        .filter_map(|t| t.flow.as_ref()?.combined.as_ref())
+        .flat_map(|data| data.parts())
+        .collect();
+    list.tasks
+        .iter()
+        .filter(|t| t.split_from().is_some_and(open) || required.contains(&t.id))
         .map(|t| t.id)
         .collect()
 }

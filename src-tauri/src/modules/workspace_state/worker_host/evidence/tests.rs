@@ -1,4 +1,5 @@
 use super::*;
+mod host;
 use crate::modules::fs::to_canon;
 use crate::modules::git::testutil::{git_in, scratch, TestRepo};
 use std::fs;

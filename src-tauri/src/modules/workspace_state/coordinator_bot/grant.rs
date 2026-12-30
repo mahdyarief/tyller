@@ -380,8 +380,7 @@ pub(crate) fn dispatch(
         _ => {}
     }
     let mut args = review::prepare(app, identity, &call.name, call.arguments)?;
-    let after = |part| worker_host::after_part(app, &key.space.id, part);
-    let (review, about) = review::restrict(identity, tool, &mut args, after)?;
+    let (review, about) = review::bind(app, identity, tool, &mut args)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
             let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
@@ -389,12 +388,11 @@ pub(crate) fn dispatch(
             Ok(worker_host::page(value, &args))
         })?;
     }
-    let workspace = authorized(app, identity, Some(tool), |session, _| {
-        Ok(session.path.clone())
-    })?;
+    let workspace = review::workspace(app, identity, tool)?;
     let mut replay = true;
     let result = journal::receipts::once(&workspace, key, &call.name, &args, || {
         replay = false;
+        let probe = review::probe(app, identity, tool, &args)?;
         let mut pending = None;
         let result = authorized(app, identity, Some(tool), |session, owner| {
             if session.path != workspace {
@@ -406,10 +404,11 @@ pub(crate) fn dispatch(
                 owner,
                 &call.name,
                 &args,
-                about,
+                (about, probe),
                 &mut pending,
             ))
-        })??;
+        })?
+        .inspect_err(|reason| worker_host::evidence::flush_refusal(app, reason))?;
         if let Some(start) = pending.as_mut() {
             start.permit = Some(AutoPermit {
                 key: key.clone(),

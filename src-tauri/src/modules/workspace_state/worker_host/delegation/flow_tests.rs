@@ -56,7 +56,7 @@ fn a_feature_starts_after_its_plan_and_the_start_is_recorded() {
         ..Default::default()
     };
     lists
-        .start_member(("s", 1), "r1", &member, "oak", false)
+        .start_member(("s", 1), "r1", &member, "oak", false, None)
         .unwrap();
     let task = lists.task("s", 1).unwrap();
     let job = &task.flow.as_ref().unwrap().jobs[0];

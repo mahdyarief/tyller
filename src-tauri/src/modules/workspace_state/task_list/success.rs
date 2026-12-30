@@ -31,6 +31,16 @@ pub fn check(list: &TaskList, task: &Task, change: &Change) -> Result<(), TaskEr
         return refuse("steps_open", &text);
     }
     let flow = change.flow.as_ref().or(task.flow.as_ref());
+    if let Some(saved) = task.flow.as_ref().and_then(|f| f.combined.as_ref()) {
+        if !change
+            .candidate
+            .as_ref()
+            .is_some_and(|v| v.matches(task.id, task.revision))
+            || flow.and_then(|f| f.combined.as_ref()) != Some(saved)
+        {
+            return refuse("candidate_required","Use task_update done on the parent after fresh Review and Test on the combined checkout.");
+        }
+    }
     flow.map_or(Ok(()), |flow| flow::check(task, flow))
 }
 
@@ -62,6 +72,12 @@ impl flow::Flow {
 }
 
 impl Change {
+    /// Editing a closed summary must pass the same checks as sending Done.
+    pub(super) fn confirms_done(&self, old: &Task) -> bool {
+        self.status == Some(Status::Done)
+            || self.status.is_none() && old.status == Status::Done && self.flow.is_some()
+    }
+
     /// A terminal Coordinator closes with a note too, unless the worker reported.
     pub fn names_result(&self, old: &Task) -> Result<(), String> {
         let note = self.note.as_deref().unwrap_or(&old.note);

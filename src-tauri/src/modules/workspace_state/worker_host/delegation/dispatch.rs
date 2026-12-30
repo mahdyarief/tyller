@@ -133,11 +133,11 @@ fn stop(
 pub(super) fn dispatch_scoped(
     s: &super::super::super::Session,
     app: &AppHandle,
-    pane: u32,
-    pty: u32,
+    (pane, pty): (u32, u32),
     op: &str,
     args: &Value,
     pending: &mut Option<PendingStart>,
+    prepared: evidence::PreparedReport,
 ) -> Result<Value, String> {
     let model = &s.model;
     let cli = app
@@ -307,6 +307,12 @@ pub(super) fn dispatch_scoped(
         let split = parts::offered(&team, list, task);
         let own = parts::rows(live, list, task);
         let run = live.get_mut(&run_id).ok_or("stale_context")?;
+        let checked = if op == "task_report" && args["state"] == "done" {
+            let now = evidence::Report::read(tasklists, meta, &team, &run_id, run)?;
+            evidence::Report::confirm(now, prepared, tasklists)?
+        } else {
+            None
+        };
         let previous = run.task_revision;
         let mut answer = worker_call(
             op,
@@ -317,6 +323,9 @@ pub(super) fn dispatch_scoped(
             (report_seq, bots.get_mut(&meta.id)),
             (bound || leader.is_some(), leader.is_some()),
         )?;
+        if let Some((saved, next)) = checked {
+            saved.save(tasklists, next);
+        }
         match op {
             "" if split => {
                 let all = answer.as_array_mut().into_iter();
@@ -391,6 +400,7 @@ pub(super) fn dispatch_scoped(
             exited,
             None,
             auto_seq,
+            None,
             None,
         ),
         "task_list" => {

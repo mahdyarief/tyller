@@ -4,7 +4,7 @@ use super::*;
 mod access;
 mod review;
 mod step;
-pub(super) use step::ApproveStep;
+pub(super) use step::{check_tasks, ApproveStep};
 
 pub(super) fn execute_inner(
     app: &AppHandle,
@@ -34,6 +34,7 @@ pub(super) fn execute_inner(
     let mut i = 0;
     while i < count {
         let mut pending_writes = Vec::new();
+        let candidate = evidence::prepare_start(app, caller, req, auto, i);
         let flush = tasks::lock_flush();
         let admission = service.with_session(|s| {
             if s.stamp.boot_id.as_str() != req.boot_id {
@@ -87,14 +88,7 @@ pub(super) fn execute_inner(
                 host.registry.observe_control(&view).map_err(failure)?;
                 host.refresh(app, &view, &s.model);
                 let mut response = host.first_reply(&view, &req.action);
-                let manage = match caller {
-                    Caller::Desktop(_) => true,
-                    Caller::Browser(scope) => browser_manage(
-                        &app.state::<WebRemoteState>().devices(),
-                        scope,
-                        &req.space_id,
-                    ),
-                };
+                let manage = access::manage(app, caller, req);
                 let local_root = meta.env.is_local()
                     && !s.model.is_remote_preserved(&meta.id)
                     && Path::new(root).is_absolute();
@@ -404,6 +398,7 @@ pub(super) fn execute_inner(
                         members,
                     } => {
                         let step = ApproveStep {
+                            candidate,
                             request_id,
                             approval_id,
                             members,

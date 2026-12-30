@@ -26,6 +26,7 @@ pub(super) fn approve_member(
         ..
     } = admission;
     let ApproveStep {
+        candidate,
         request_id,
         approval_id,
         members,
@@ -128,32 +129,7 @@ pub(super) fn approve_member(
     let members = &effective;
     let first = i == 0 && claimed.is_none();
     let person_start = auto.is_none();
-    let closed_at_review = host
-        .tickets
-        .get(approval_id)
-        .map(|ticket| ticket.task_closed.clone())
-        .unwrap_or_default();
-    let task_check = (|| -> Result<(), String> {
-        for member in members.iter().skip(i) {
-            if let Some(id) = member.task {
-                host.tasklists.recall(&req.space_id, id)?;
-            }
-            host.tasklists.check_start_task(
-                &req.space_id,
-                member.task,
-                person_start,
-                Some(&closed_at_review),
-            )?;
-        }
-        if i == 0 {
-            let new_tasks = members
-                .iter()
-                .filter(|member| member.task.is_none())
-                .count();
-            host.tasklists.check_queue_room(&req.space_id, new_tasks)?;
-        }
-        Ok(())
-    })();
+    let task_check = execute::check_tasks(host, req, approval_id, members, i, person_start);
     if let Err(error) = task_check {
         if first {
             if let Some(t) = host.tickets.get_mut(approval_id) {
@@ -167,6 +143,8 @@ pub(super) fn approve_member(
         .get(approval_id)
         .ok_or_else(|| host.missing_review(approval_id))?;
     ticket.check_review(&key, &digest)?;
+    let current = evidence::Start::read(&host.tasklists, meta, &team, ticket, i, &members[i])?;
+    let candidate = evidence::Start::confirm(current, candidate)?;
     let batch = ticket.batch.clone();
     let registry = app.state::<workspace::WorkspaceRegistry>();
     let placement = ticket.placements.get(i).ok_or("stale_context")?.clone();
@@ -466,7 +444,11 @@ pub(super) fn approve_member(
             &members[i],
             seat.as_ref().map_or(&member.tab_name, |p| &p.name),
             person_start,
+            Some(&placement.summary("bound")),
         )?;
+        if let Some((check, data)) = candidate {
+            check.save(&mut host.tasklists, data);
+        }
         super::super::coordinator_bot::delegation::approved(
             &s.path,
             coordinator.as_ref(),

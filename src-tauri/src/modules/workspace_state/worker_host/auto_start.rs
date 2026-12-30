@@ -42,8 +42,7 @@ impl AutoResult {
     }
 }
 
-/// The code of a failed start for the log. A raw error can hold a path or a
-/// command, so one that is no code is only told by its kind.
+/// Never log paths or commands from a failed start.
 pub(crate) fn failed_code(error: &str) -> String {
     use crate::modules::git::task_worktree::placement::INSIDE;
     let word = |text: &str| {
@@ -153,7 +152,10 @@ pub(super) fn auto_start_with(
             start.member.provider
         );
     }
-    let result = if always && error == "limit_reached" {
+    let retry = code == "candidate_required";
+    let result = if retry {
+        AutoResult::Failed(error)
+    } else if always && error == "limit_reached" {
         let advice = match workers.lock() {
             Ok(host) => allow::finished_own(
                 &host.live,
@@ -174,7 +176,7 @@ pub(super) fn auto_start_with(
         AutoResult::Asked
     };
     if let Ok(mut host) = workers.lock() {
-        // Never leave the reservation of this attempt behind (point 3).
+        // Release the reservation.
         let (batch, pending, run_id) = match &reserved {
             Some(approval_id) => match host.tickets.get(approval_id) {
                 Some(t) => (
@@ -192,7 +194,7 @@ pub(super) fn auto_start_with(
         if let (Some(approval_id), true) = (&reserved, pending) {
             host.tickets.remove(approval_id);
         }
-        if always {
+        if always && !retry {
             // A tab of this task that still waits for its prompt did not fail.
             let waits = start
                 .member
@@ -253,7 +255,7 @@ pub(super) fn auto_start_with(
             if let Some(c) = board {
                 if c.owner == start.owner {
                     if let Some(allow) = c.allow.as_mut().filter(|a| Some(a.id) == start.allow_id) {
-                        if start.clean_only {
+                        if start.clean_only || retry {
                             // A warning must not drop the narrower session limits.
                             allow.used = allow.used.saturating_sub(1);
                             allow.active = allow.active.saturating_sub(1);
@@ -263,7 +265,9 @@ pub(super) fn auto_start_with(
                         }
                     }
                 }
-                if same {
+                if same && retry {
+                    c.forget_start(&start.proposal_id);
+                } else if same {
                     if let Some(p) = c.proposals.get_mut(&start.proposal_id) {
                         let why = match start.clean_only {
                             true => delegation::Asks::NotClean,

@@ -62,8 +62,16 @@ pub(super) fn start_facts(
         .then(|| earlier.clone().rev().find_map(said))
         .flatten();
     let checkout = at.checkout;
+    let verification=super::task_list::flow::root(lists.tasks(at.space),at.task).filter(|t|t.phased()).and_then(|root|{
+        if root.id!=at.task {
+            return checkout.as_ref()?.branch.as_ref().map(|_|"Commit the changes for this part in the assigned worktree. Leave it clean before reporting done.".into());
+        }
+        let data=root.flow.as_ref()?.combined.as_ref()?;
+        Some(format!("Combined result. Required part commits: {}. For execute, integrate in this worktree only and commit the result. For review or test leave the checkout unchanged. On done, a reviewer includes reviewResult (--review-result) passed, failed or unchecked. A tester includes actual passed and total (--passed and --total), including failures. Use 0 of 0 if untested.",data.sources()))
+    });
     Start {
         task: Some(at.task),
+        verification,
         run: earlier.by_ref().count() + 1,
         last,
         continues: at.continues,

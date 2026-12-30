@@ -11,14 +11,7 @@ pub(super) fn before_setup(
     meta: &SpaceMeta,
     permissions: Permissions,
 ) -> Result<Value, String> {
-    let manage = match caller {
-        Caller::Desktop(_) => true,
-        Caller::Browser(scope) => browser_manage(
-            &app.state::<WebRemoteState>().devices(),
-            scope,
-            &req.space_id,
-        ),
-    };
+    let manage = manage(app, caller, req);
     let path = || {
         let (_, root) = usage::local_root(&s.model, &req.space_id)?;
         team_store::path(&s.path, &req.space_id, &root)
@@ -56,4 +49,15 @@ pub(super) fn before_setup(
         stored = coordinator_bot::save_settings(app, caller, &req.space_id, &path, stored)?;
     }
     Ok(json!({"team":Team{access:stored.access,revision:stored.revision,..Team::default()}}))
+}
+
+pub(super) fn manage(app: &AppHandle, caller: &Caller, req: &Request) -> bool {
+    match caller {
+        Caller::Desktop(_) => true,
+        Caller::Browser(scope) => browser_manage(
+            &app.state::<WebRemoteState>().devices(),
+            scope,
+            &req.space_id,
+        ),
+    }
 }

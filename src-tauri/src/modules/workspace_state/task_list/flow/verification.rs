@@ -50,6 +50,14 @@ impl Flow {
     }
 
     pub(super) fn check_tests(&self, summary: &Summary) -> Result<(), TaskError> {
+        if let Some(data) = &self.combined {
+            if self.test_policy != Some(TestPolicy::MustPass)
+                || self.current_check(Phase::Test).is_none()
+                || data.counts() != Some((summary.passed, summary.total))
+            {
+                return Err(error("candidate_required", "Run independent tests on the reviewed combined checkout and use the worker's actual passing counts.".into()));
+            }
+        }
         match (self.test_policy, self.outcome(summary)) {
             (Some(TestPolicy::MustPass), TestOutcome::Failed) => Err(error("tests_failed", format!("Nothing was saved. Only {}/{} tests passed. Send failures back to the author, review any changes and rerun the required tests before done", summary.passed, summary.total))),
             (Some(TestPolicy::MustPass), TestOutcome::Untested) => Err(error("tests_missing", "Nothing was saved. Run the required tests on the current result and send nonzero passed and total in summary".into())),

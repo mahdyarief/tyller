@@ -37,6 +37,8 @@ fn summary(value: &Value) -> String {
     for field in [
         "task",
         "revision",
+        "testPolicy",
+        "testOutcome",
         "question",
         "status",
         "runId",

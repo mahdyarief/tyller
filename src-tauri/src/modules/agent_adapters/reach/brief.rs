@@ -37,6 +37,7 @@ pub struct Start {
     /// The other workers that work in this Space now.
     pub beside: Vec<String>,
     pub split: Split,
+    pub verification: Option<String>,
 }
 
 impl Start {
@@ -51,6 +52,10 @@ impl Start {
                 None => "a folder that others use too".to_owned(),
             };
             text.push_str(&format!("You work in: {folder} ({place})\n"));
+        }
+        if let Some(rule) = &self.verification {
+            text.push_str(rule);
+            text.push('\n');
         }
         if self.continues {
             text.push_str(

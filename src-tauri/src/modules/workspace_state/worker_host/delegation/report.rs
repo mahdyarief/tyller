@@ -4,7 +4,7 @@ use super::*;
 
 /// The report as one text, with its parts after the message. A done report
 /// without what the Coordinator checks by is refused with what is missing.
-pub(super) fn whole(op: &str, args: &Value) -> Result<Value, String> {
+pub(in super::super) fn whole(op: &str, args: &Value) -> Result<Value, String> {
     let mut whole = args.clone();
     if op != "task_report" {
         return Ok(whole);
@@ -30,6 +30,12 @@ pub(super) fn whole(op: &str, args: &Value) -> Result<Value, String> {
         return Ok(whole);
     };
     let mut text = message.to_owned();
+    if let Some(result) = said("reviewResult") {
+        text.push_str(&format!("\nReview: {result}"));
+    }
+    if let Some((passed, total)) = args["passed"].as_u64().zip(args["total"].as_u64()) {
+        text.push_str(&format!("\nTests passed: {passed}/{total}"));
+    }
     for (key, label) in [
         ("verified", "Checked"),
         ("unchecked", "Not checked"),

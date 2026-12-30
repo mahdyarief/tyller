@@ -1,10 +1,21 @@
 //! Host-owned snapshots. Work on a clone outside the Workers lock, then
 //! compare revision, generation, permissions and attempts before saving it.
 
+mod close;
+mod lifecycle;
+mod report;
+mod start;
 use super::placement::Summary;
 use crate::modules::git::task_worktree::evidence::{self as git, Checkout, Problem, Source};
 use crate::modules::workspace::WorkspaceRegistry;
+pub(in super::super) use close::Verified;
+#[cfg(unix)]
+pub(in super::super) use close::{flush_refusal, prepare_done, Close};
+pub use lifecycle::Combined;
+pub(super) use lifecycle::{track, Frame};
+pub(super) use report::{prepare_report, PreparedReport, Report};
 use serde::{Deserialize, Serialize};
+pub(super) use start::{prepare_start, Prepared, Start};
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -86,6 +97,22 @@ pub(super) enum Delivery<'a> {
         test: &'a str,
     },
     Exempt(Exemption),
+}
+
+impl Delivery<'_> {
+    /// Only the host's task structure determines whether a merge is relevant.
+    /// This never grants credit for the task's own tests.
+    pub(super) fn separate(flow: &super::task_list::flow::Flow) -> Option<Self> {
+        if flow.combined.is_some() {
+            return None;
+        }
+        let reason = if flow.kind == super::task_list::flow::Kind::Question {
+            Exemption::NonCode
+        } else {
+            Exemption::IndependentOutputs
+        };
+        Some(Self::Exempt(reason))
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -297,7 +324,10 @@ impl Evidence {
         delivery: Delivery<'_>,
     ) -> Result<Verdict, Retry> {
         let (candidate, review, test) = match delivery {
-            Delivery::Exempt(reason) => return Ok(Verdict::NotApplicable(reason)),
+            Delivery::Exempt(reason) if self == &Self::default() => {
+                return Ok(Verdict::NotApplicable(reason))
+            }
+            Delivery::Exempt(_) => return Err(Retry::Scope),
             Delivery::Combined {
                 candidate,
                 review,

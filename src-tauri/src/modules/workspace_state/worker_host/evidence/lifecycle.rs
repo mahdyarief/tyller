@@ -1,0 +1,349 @@
+//! Copy only the task facts the probe relies on. Compare them again under
+//! the host lock before publishing a report, a start, or an agent closure.
+
+use super::super::{placement::Summary, tasks::TaskLists, Team};
+use super::{Candidate, Evidence, Outcome, Retry, Scope};
+use crate::modules::workspace::WorkspaceRegistry;
+use crate::modules::workspace_state::task_list::{
+    flow::{self, Flow, JobState, Phase},
+    Status,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Combined {
+    generation: u64,
+    parts: BTreeMap<u32, String>,
+    #[serde(default)]
+    proof: Evidence,
+    target: Option<Summary>,
+    tested: Option<(u32, u32)>,
+}
+
+impl Combined {
+    pub fn replan(&mut self, revision: u64) {
+        self.generation = revision;
+        for run in self.parts.values_mut() {
+            run.clear();
+        }
+        self.proof = Evidence::default();
+        self.target = None;
+        self.tested = None;
+    }
+
+    pub fn invalidate(&mut self) {
+        self.proof.review = None;
+        self.proof.test = None;
+        self.target = None;
+        self.tested = None;
+    }
+
+    pub fn checked(&self, phase: Phase, run: &str) -> bool {
+        let slot = match phase {
+            Phase::Review => &self.proof.review,
+            Phase::Test => &self.proof.test,
+            _ => return false,
+        };
+        slot.as_ref()
+            .is_some_and(|s| s.run == run && s.outcome == Some(Outcome::Passed))
+    }
+
+    pub fn review_result(&self) -> Option<&'static str> {
+        Some(match self.proof.review.as_ref()?.outcome? {
+            Outcome::Passed => "passed",
+            Outcome::Failed => "failed",
+            Outcome::Unchecked => "unchecked",
+        })
+    }
+
+    pub fn counts(&self) -> Option<(u32, u32)> {
+        self.tested
+    }
+
+    pub fn sources(&self) -> serde_json::Value {
+        self.parts
+            .iter()
+            .map(|(id, run)| {
+                let commit = self
+                    .proof
+                    .sources
+                    .get(id)
+                    .filter(|(r, _)| r == run)
+                    .map(|(_, source)| source.commit());
+                serde_json::json!({"task":id,"commit":commit})
+            })
+            .collect()
+    }
+
+    pub fn parts(&self) -> impl Iterator<Item = u32> + '_ {
+        self.parts.keys().copied()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(in super::super) struct Frame {
+    pub scope: Scope,
+    epoch: u64,
+    settings: (u32, bool, bool, bool),
+    pub revision: u64,
+    pub flow: Flow,
+    children: Vec<(u32, u64, Status, Option<String>)>,
+}
+
+pub(in super::super) fn failure(retry: Retry) -> String {
+    format!("candidate_required: {} Use phase execute on the parent worktree to integrate the part commits, then start independent review and test workers there.",retry.recovery())
+}
+
+impl Frame {
+    pub fn get(
+        lists: &TaskLists,
+        space: &str,
+        root: &str,
+        epoch: u64,
+        team: &Team,
+        id: u32,
+    ) -> Option<Self> {
+        let tasks = lists.tasks(space);
+        let task = flow::root(tasks, id)?;
+        let flow = task.flow.as_ref()?;
+        let combined = flow.combined.as_ref()?;
+        let children = tasks
+            .iter()
+            .filter(|child| {
+                combined.parts.contains_key(&child.id) || child.parent_task == Some(task.id)
+            })
+            .map(|c| (c.id, c.revision, c.status, c.runs.last().cloned()))
+            .collect();
+        Some(Self {
+            scope: Scope {
+                space: space.into(),
+                root: root.into(),
+                task: task.id,
+                generation: combined.generation,
+            },
+            epoch,
+            settings: (team.revision, team.full_access(), team.mcp, team.plan_first),
+            revision: task.revision,
+            flow: flow.clone(),
+            children,
+        })
+    }
+
+    pub fn data(&self) -> &Combined {
+        self.flow
+            .combined
+            .as_deref()
+            .expect("frame has a combined result")
+    }
+
+    fn required(&self) -> Result<Vec<super::Attempt<'_>>, String> {
+        let data = self.data();
+        let planned = self.flow.plan.as_ref().map_or(1, |p| p.parts.len());
+        if data.parts.len() < planned
+            || self
+                .children
+                .iter()
+                .any(|(id, _, _, _)| !data.parts.contains_key(id))
+            || self
+                .flow
+                .jobs
+                .iter()
+                .any(|job| job.phase == Phase::Execute && job.state == JobState::Open)
+        {
+            return Err(failure(Retry::Parts));
+        }
+        data.parts
+            .iter()
+            .map(|(&part, run)| {
+                if !self.children.iter().any(|(id, _, status, last)| {
+                    *id == part && *status == Status::Done && last.as_ref() == Some(run)
+                }) {
+                    return Err(failure(Retry::Parts));
+                }
+                Ok(super::Attempt { part, run })
+            })
+            .collect()
+    }
+
+    pub fn save(&self, lists: &mut TaskLists, next: Combined) {
+        lists.edit(&self.scope.space, |list| {
+            let task = list
+                .tasks
+                .iter_mut()
+                .find(|t| t.id == self.scope.task)
+                .expect("revalidated task");
+            task.flow.as_mut().expect("revalidated flow").combined = Some(Box::new(next));
+        });
+    }
+
+    pub fn start(
+        &self,
+        registry: &WorkspaceRegistry,
+        checkout: &Summary,
+        phase: super::Phase<'_>,
+    ) -> Result<Combined, String> {
+        let mut next = self.data().clone();
+        let required = self.required()?;
+        let candidate = Candidate {
+            scope: &self.scope,
+            required: &required,
+            checkout,
+        };
+        next.proof
+            .start(registry, candidate, phase)
+            .map_err(failure)?;
+        if matches!(phase, super::Phase::Test(_)) {
+            next.tested = None;
+        }
+        next.target = Some(checkout.clone());
+        Ok(next)
+    }
+
+    pub fn report(
+        &self,
+        registry: &WorkspaceRegistry,
+        run: &str,
+        checkout: &Summary,
+        args: &serde_json::Value,
+    ) -> Result<(Combined, Result<(), String>), String> {
+        let job = self
+            .flow
+            .jobs
+            .iter()
+            .find(|j| j.run == run)
+            .ok_or("stale_context")?;
+        let mut next = self.data().clone();
+        if job.phase == Phase::Execute {
+            let part = checkout.task.ok_or("stale_context")?;
+            if next.parts.get(&part).is_none_or(|r| r != run) {
+                return Err("stale_context".into());
+            }
+            next.proof
+                .record(
+                    registry,
+                    &self.scope,
+                    super::Attempt { part, run },
+                    checkout,
+                )
+                .map_err(failure)?;
+            return Ok((next, Ok(())));
+        }
+        let (phase, outcome) = match job.phase {
+            Phase::Review => {
+                let outcome = match args["reviewResult"].as_str() {
+                    Some("passed") => Outcome::Passed,
+                    Some("failed") => Outcome::Failed,
+                    Some("unchecked") => Outcome::Unchecked,
+                    _ => return Err("incomplete_report: Send reviewResult (--review-result) passed, failed or unchecked.".into())
+                };
+                (super::Phase::Review(run), outcome)
+            }
+            Phase::Test => {
+                let number = |key: &str| args[key].as_u64().and_then(|n| u32::try_from(n).ok());
+                let Some((passed, total)) = number("passed")
+                    .zip(number("total"))
+                    .filter(|(p, t)| p <= t)
+                else {
+                    return Err("incomplete_report: Send the actual passed and total (--passed and --total), including failures.".into());
+                };
+                let outcome = match total {
+                    0 => Outcome::Unchecked,
+                    n if n == passed => Outcome::Passed,
+                    _ => Outcome::Failed,
+                };
+                if next.tested.is_some_and(|old| old != (passed, total)) {
+                    return Err(failure(Retry::Test));
+                }
+                next.tested = Some((passed, total));
+                (super::Phase::Test(run), outcome)
+            }
+            _ => return Err("stale_context".into()),
+        };
+        let required = self.required()?;
+        let candidate = Candidate {
+            scope: &self.scope,
+            required: &required,
+            checkout,
+        };
+        let result = next
+            .proof
+            .finish(registry, candidate, phase, outcome)
+            .map_err(|reason|format!("candidate_required: {} End this attempt with state failed and explain why the Coordinator must start a fresh check.",reason.recovery()));
+        if result.is_err() && matches!(phase, super::Phase::Test(_)) {
+            next.tested = None;
+        }
+        Ok((next, result))
+    }
+
+    pub fn close(&self, registry: &WorkspaceRegistry) -> Result<(), String> {
+        let data = self.data();
+        let review = self
+            .flow
+            .current_check(Phase::Review)
+            .ok_or_else(|| failure(Retry::Review))?;
+        let test = self
+            .flow
+            .current_check(Phase::Test)
+            .ok_or_else(|| failure(Retry::Test))?;
+        let checkout = data.target.as_ref().ok_or_else(|| failure(Retry::Scope))?;
+        let required = self.required()?;
+        let candidate = Candidate {
+            scope: &self.scope,
+            required: &required,
+            checkout,
+        };
+        let delivery = super::Delivery::Combined {
+            candidate,
+            review: &review.run,
+            test: &test.run,
+        };
+        match data.proof.done(registry, delivery).map_err(failure)? {
+            super::Verdict::SameCandidate => Ok(()),
+            super::Verdict::NotApplicable(_) => Err(failure(Retry::Scope)),
+        }
+    }
+}
+
+pub(in super::super) fn track(
+    lists: &mut TaskLists,
+    space: &str,
+    id: u32,
+    run: &str,
+    checkout: &Summary,
+) {
+    let Some(task) = flow::root(lists.tasks(space), id) else {
+        return;
+    };
+    let Some(flow) = task.flow.as_ref().filter(|_| task.phased()) else {
+        return;
+    };
+    let Some(job) = flow
+        .jobs
+        .last()
+        .filter(|j| j.run == run && j.phase == Phase::Execute)
+    else {
+        return;
+    };
+    let root = task.id;
+    if flow.combined.is_none() && (id == root || checkout.branch.is_none()) {
+        return;
+    }
+    let run = job.run.clone();
+    lists.edit(space, |list| {
+        let Some(flow) = list
+            .tasks
+            .iter_mut()
+            .find(|t| t.id == root)
+            .and_then(|t| t.flow.as_mut())
+        else {
+            return;
+        };
+        flow.test_policy = Some(flow::TestPolicy::MustPass);
+        let combined = flow.combined.get_or_insert_with(Default::default);
+        combined.invalidate();
+        if id != root {
+            combined.parts.insert(id, run);
+        }
+    });
+}

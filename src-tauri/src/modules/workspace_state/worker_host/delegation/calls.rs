@@ -19,10 +19,14 @@ pub(crate) fn public_agent(
     if let Some(space) = space {
         check_asked_model(app, &space, op, args)?;
     }
+    let report = evidence::prepare_report(app, pane, pty, op, args)?;
     let mut pending: Option<PendingStart> = None;
     let result = app
         .state::<WorkspaceService>()
-        .with_session(|s| dispatch_scoped(s, app, pane, pty, op, args, &mut pending));
+        .with_session(|s| dispatch_scoped(s, app, (pane, pty), op, args, &mut pending, report));
+    if result.is_err() && op == "task_report" {
+        tasks::flush_tasks(app.state::<Mutex<Workers>>().inner());
+    }
     finish_call(app, op, result?, pending)
 }
 
@@ -163,7 +167,7 @@ pub(in super::super) fn of_part(led: bool) -> &'static str {
 }
 
 /// Answers a call from a worker's own terminal.
-pub(super) fn worker_call(
+pub(in super::super) fn worker_call(
     op: &str,
     args: &Value,
     meta: &SpaceMeta,

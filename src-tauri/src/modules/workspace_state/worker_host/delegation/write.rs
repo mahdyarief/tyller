@@ -10,7 +10,7 @@ pub(in super::super::super) fn bot_write(
     owner: Owner,
     op: &str,
     args: &Value,
-    about: Option<u32>,
+    (about, probe): (Option<u32>, Option<evidence::Close>),
     pending: &mut Option<PendingStart>,
 ) -> Result<Value, String> {
     let Owner::Bot(key, epoch) = &owner else {
@@ -41,6 +41,9 @@ pub(in super::super::super) fn bot_write(
     host.tasks
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
     host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
+    let candidate = probe
+        .map(|p| p.confirm(&mut host.tasklists, meta, &team))
+        .transpose()?;
     let lost = host.lost_run(&key.id, args);
     let reviewed = flow::meant(&host.tasklists, &key.id, args);
     let prior = match reviewed.or(lost).as_deref() {
@@ -91,6 +94,7 @@ pub(in super::super::super) fn bot_write(
             prior.as_ref(),
             auto_seq,
             None,
+            candidate,
         )?;
         if let Some((parent, task)) = after.zip(made["task"].as_u64()) {
             tasklists.set_parent(&meta.id, task as u32, parent)?;
@@ -136,6 +140,7 @@ pub(super) fn apply(
     prior: Option<&continuation::Prior>,
     auto_seq: &mut u64,
     by: Option<&str>,
+    candidate: Option<evidence::Verified>,
 ) -> Result<Value, String> {
     let owner = c.owner.clone();
     let model = &s.model;
@@ -247,6 +252,7 @@ pub(super) fn apply(
                     None => None,
                 };
                 let mut change = list::Change {
+                    candidate,
                     title: args["title"].as_str().map(str::to_owned),
                     note: args["note"].as_str().map(str::to_owned),
                     done_means: args["doneMeans"].as_str().map(str::to_owned),

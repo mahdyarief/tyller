@@ -8,7 +8,8 @@ use tyller_state::settings_store::SettingsStore;
 /// agents that are turned on, what to do with an attached file, how to read in
 /// pages, the models there are, who has a name, what a brief or a report lacks,
 /// and what a worker does instead of starting workers.
-const DETAILED: [&str; 15] = [
+const DETAILED: [&str; 16] = [
+    "candidate_required",
     "stale_context",
     "unknown_agent",
     "not_found",
@@ -264,7 +265,12 @@ mod tests {
             "Agents turned on: claude."
         );
         assert_eq!(public_code("not_found:Save it."), "not_found");
-        for code in ["incomplete_brief", "incomplete_report", "worker_only"] {
+        for code in [
+            "incomplete_brief",
+            "incomplete_report",
+            "worker_only",
+            "candidate_required",
+        ] {
             let told = format!("{code}:{{\"missing\":[\"files\"]}}");
             assert_eq!(public_code(&told), code);
             assert_eq!(public_message(&told), "{\"missing\":[\"files\"]}");

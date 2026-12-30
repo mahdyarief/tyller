@@ -89,6 +89,8 @@ pub struct Summary {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Flow {
     pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combined: Option<Box<super::super::worker_host::evidence::Combined>>,
     #[serde(
         default,
         rename = "testPolicy",
@@ -116,7 +118,8 @@ pub struct Flow {
 }
 
 /// Refusals whose text tells the agent what to do next.
-pub const CODES: [&str; 14] = [
+pub const CODES: [&str; 15] = [
+    "candidate_required",
     "steps_open",
     "criteria_changed",
     "phase_open",
@@ -144,6 +147,7 @@ impl Flow {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            combined: None,
             test_policy: (kind != Kind::Question).then_some(TestPolicy::MustPass),
             plan: None,
             jobs: Vec::new(),
@@ -160,7 +164,9 @@ impl Flow {
             Kind::Feature => vec![Plan, Execute, Review, Test],
             Kind::RiskyFix => vec![Execute, Review, Test],
             // A reviewer that was started anyway is part of it.
-            Kind::Fix if self.of(Review).next().is_some() => vec![Execute, Review, Test],
+            Kind::Fix if self.combined.is_some() || self.of(Review).next().is_some() => {
+                vec![Execute, Review, Test]
+            }
             Kind::Fix => vec![Execute, Test],
             Kind::Question => Vec::new(),
         }
@@ -196,6 +202,11 @@ impl Flow {
             .rev()
             .find(|job| job.phase == phase)
             .filter(|job| job.state == JobState::Done)
+            .filter(|job| {
+                self.combined
+                    .as_ref()
+                    .is_none_or(|data| data.checked(phase, &job.run))
+            })
     }
 
     pub fn tester(&self) -> Option<&str> {
@@ -235,7 +246,9 @@ impl Flow {
                 self.executed() || self.summary.is_some() && self.of(phase).next().is_none()
             }
             Phase::Review => self.current_check(phase).is_some(),
-            Phase::Test => self.tester().is_some() || self.summary.is_some(),
+            Phase::Test => {
+                self.tester().is_some() || (self.combined.is_none() && self.summary.is_some())
+            }
         }
     }
 
@@ -262,7 +275,7 @@ impl Task {
 }
 
 /// The task whose phases a worker of `id` moves: itself, or the open one it is part of.
-fn root(tasks: &[Task], id: u32) -> Option<&Task> {
+pub(in super::super) fn root(tasks: &[Task], id: u32) -> Option<&Task> {
     let task = tasks.iter().find(|task| task.id == id)?;
     if task.flow.is_some() {
         return Some(task);
@@ -274,7 +287,7 @@ fn root(tasks: &[Task], id: u32) -> Option<&Task> {
 
 impl Flow {
     /// What this worker does without being told: what it did here last.
-    fn phase_of(&self, worker: &str, asked: Option<Phase>) -> Phase {
+    pub(in super::super) fn phase_of(&self, worker: &str, asked: Option<Phase>) -> Phase {
         let last = self.jobs.iter().rev().find(|job| job.worker == worker);
         asked
             .or(last.map(|job| job.phase))

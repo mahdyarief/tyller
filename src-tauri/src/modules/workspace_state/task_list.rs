@@ -261,6 +261,7 @@ pub struct Update {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Change {
+    pub candidate: Option<super::worker_host::evidence::Verified>,
     pub title: Option<String>,
     pub note: Option<String>,
     pub done_means: Option<String>,
@@ -475,7 +476,7 @@ pub fn agent_update(
     if let Some(flow) = change.flow.as_ref().filter(|_| closed) {
         flow.check_contract(&old)?;
     }
-    if change.status == Some(Status::Done) {
+    if change.confirms_done(&old) {
         success::check(list, &old, &change)?;
     }
     let Some(task) = apply_change(&old, &change, SetBy::Agent, now, false)? else {
