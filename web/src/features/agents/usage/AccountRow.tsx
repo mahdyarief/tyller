@@ -79,22 +79,41 @@ export function AccountRow(props: {
   };
 
   return (
-    <div class="grid grid-cols-subgrid gap-y-1 *:col-span-4">
-      {/* The buttons go below when the name would not fit beside them. */}
-      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0! whitespace-nowrap">
-        <label for={id} class="flex max-w-full min-w-0 items-center gap-2 pointer-coarse:min-h-11">
+    <div class="grid grid-cols-subgrid gap-y-1! *:col-span-4">
+      {/* One line. A long name gives way first, then the age and the plan. */}
+      <div class="flex h-6 min-w-0 items-center gap-x-1.5 whitespace-nowrap">
+        <label
+          for={id}
+          title={props.label}
+          class={`relative hit-area flex min-h-0! shrink-[9999] items-center gap-1.5 ${editing() === "name" ? "min-w-4!" : "min-w-11"}`}
+        >
           <Radio
             id={id}
+            aria-label={props.label}
             name={`${props.agent}-account`}
             checked={props.selected}
             disabled={props.busy || !props.select}
             onChange={() => props.select?.()}
           />
           <Show when={editing() !== "name"}>
-            <strong class="truncate font-medium">{props.label}</strong>
+            <strong class={`truncate ${props.selected ? "font-semibold" : "font-normal"}`}>
+              {props.label}
+            </strong>
           </Show>
         </label>
-        <Show when={editing() === "name"}>
+        <Show
+          when={editing() === "name"}
+          fallback={
+            <>
+              <Show when={props.reading.plan}>
+                {(plan) => <span class="truncate text-koma-dim" title={plan()}>{plan()}</span>}
+              </Show>
+              <span class="truncate text-koma-dim empty:hidden max-[22rem]:hidden">
+                <Age short reading={props.reading} now={props.now} stale={props.stale} />
+              </span>
+            </>
+          }
+        >
           <InlineRename
             initial={props.label}
             label="Account name"
@@ -107,23 +126,16 @@ export function AccountRow(props: {
             }}
           />
         </Show>
-        <Show when={props.reading.plan}>
-          <span class="shrink-0">{props.reading.plan}</span>
-        </Show>
-        <span class="grow text-koma-dim">
-          <Age short reading={props.reading} now={props.now} stale={props.stale} />
-        </span>
         <Show when={props.reading.accountState !== "ok" || !props.reading.quotas.length}>
           <StateWord reading={props.reading} auth={props.auth} />
         </Show>
         <Show when={changes()}>
           {(to) => (
-            <span class="ml-auto flex shrink-0">
+            <span class="ml-auto grid shrink-0 grid-flow-col [--hit-width:32px] pointer-coarse:gap-x-2">
               <IconButton
                 label={`Open a terminal to sign in to ${props.label}`}
                 icon={ComputerTerminal01Icon}
                 size="icon-xs"
-                class="pointer-coarse:size-11"
                 disabled={props.busy}
                 onClick={() => void to().make({ type: "signIn", account: to().account })}
               />
@@ -131,7 +143,6 @@ export function AccountRow(props: {
                 label={`Rename ${props.label}`}
                 icon={PencilEdit02Icon}
                 size="icon-xs"
-                class="pointer-coarse:size-11"
                 disabled={props.busy}
                 onClick={() => setEditing("name")}
               />
@@ -139,7 +150,6 @@ export function AccountRow(props: {
                 label={`Forget ${props.label}`}
                 icon={Delete02Icon}
                 size="icon-xs"
-                class="pointer-coarse:size-11"
                 disabled={props.busy}
                 onClick={() => setEditing("forget")}
               />

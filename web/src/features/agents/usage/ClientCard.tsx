@@ -24,7 +24,7 @@ export type ChangeAccount = (change: AccountChange) => Promise<boolean>;
 /** How old the shown windows are. */
 export function Age(props: { reading: Reading; now: number; stale: boolean; short?: boolean }) {
   const words = () => {
-    if (props.stale || props.reading.quotaNote) return "old reading, ";
+    if (props.stale || props.reading.quotaNote) return props.short ? "old, " : "old reading, ";
     return props.short ? "" : "updated ";
   };
   return (
@@ -132,7 +132,6 @@ export function ClientCard(props: {
               label={`Add ${name()} account`}
               icon={Add01Icon}
               size="icon-xs"
-              class="pointer-coarse:size-11"
               disabled={props.busy || adding()}
               onClick={() => setAdding(true)}
             />
@@ -162,7 +161,7 @@ export function ClientCard(props: {
           </p>
           <Show when={limitAdvice(props.client, props.now)}>
             {(advice) => (
-              <div role="status" class="flex flex-wrap items-center gap-2 border border-koma-border p-2">
+              <div role="status" class="flex flex-wrap items-center gap-2 border border-koma-border px-2 py-1.5">
                 <p class="min-w-0 flex-1">
                   {advice().label} has reached its limit.{" "}
                   <Show
@@ -189,7 +188,7 @@ export function ClientCard(props: {
           <div
             role="radiogroup"
             aria-label={`${name()} account for new workers`}
-            class="grid grid-cols-subgrid gap-y-2 *:col-span-4"
+            class="grid grid-cols-subgrid gap-y-2! *:col-span-4 pointer-coarse:pt-1"
           >
             <AccountRow
               agent={props.client.provider}

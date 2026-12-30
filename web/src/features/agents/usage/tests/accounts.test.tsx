@@ -174,3 +174,34 @@ it("says that a new account was not checked yet", async () => {
   );
   expect(screen.getByText("Not checked yet. Refresh to see its status.")).toBeTruthy();
 });
+
+it("keeps every account header in one order: choice, name, plan, age, state, actions", async () => {
+  const long = "Personal account for weekend work";
+  await setup(
+    snapshot([account(long, { selected: true, accountState: "exhausted", quotas: used(100) }), account("Home")]),
+  );
+  const header = (name: string) =>
+    screen.getByRole("radio", { name }).closest("label")!.parentElement!;
+  const parts = (name: string) =>
+    [...header(name).querySelectorAll("input, strong, button, span:not(:has(*))")].map(
+      (part) => part.getAttribute("type") === "radio" ? "radio" : part.ariaLabel ?? part.textContent,
+    );
+  const actions = (name: string) => [
+    `Open a terminal to sign in to ${name}`,
+    `Rename ${name}`,
+    `Forget ${name}`,
+  ];
+  expect(parts("Default login")).toEqual(["radio", "Default login", "Pro", "just now"]);
+  expect(parts(long)).toEqual(["radio", long, "Plus", "just now", "Limit reached", ...actions(long)]);
+  expect(parts("Home")).toEqual(["radio", "Home", "Plus", "just now", ...actions("Home")]);
+  // A cut name is still there in full, and the windows come right below.
+  expect(screen.getByTitle(long).tagName).toBe("LABEL");
+  expect(header(long).nextElementSibling?.tagName).toBe("UL");
+  for (const button of header(long).querySelectorAll("button"))
+    expect(button.title).toBe(button.getAttribute("aria-label"));
+
+  press("Rename Home");
+  flush();
+  expect(header("Home").contains(screen.getByRole("textbox", { name: "Account name" }))).toBe(true);
+  expect(header("Home").textContent).not.toContain("Plus");
+});
