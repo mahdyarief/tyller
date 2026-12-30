@@ -571,6 +571,7 @@ pub(super) fn live(space: &str) -> Live {
         report: None,
         report_state: None,
         artifact: None,
+        brief: String::new(),
         paste: None,
         handed: None,
         watched: false,
@@ -4161,7 +4162,7 @@ fn a_spawn_without_task_creates_one_and_another_space_cannot_change_it() {
     );
     assert!(lists.task("other", id).is_none());
     assert!(!delegation::worker_op_supported("task_update"));
-    assert!(!delegation::worker_op_supported("task_list"));
+    assert!(delegation::worker_op_supported("task_list"), "its own task");
     assert!(!delegation::worker_op_supported("task_create"));
     let closed = lists.update_person(
         space,

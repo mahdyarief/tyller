@@ -30,6 +30,7 @@
   {"op": "task_report", "args": {"message": "Endpoint done.\nTests next."}, "normalized": {"message": "Endpoint done.\nTests next."}},
   {"op": "task_report", "args": {"message": "Done.", "artifact": "out/report.md"}, "normalized": {"message": "Done.", "artifact": "out/report.md"}},
   {"op": "task_report", "args": {"message": "Done.", "state": "done"}, "normalized": {"message": "Done.", "state": "done"}},
+  {"op": "task_report", "args": {"message": "Done.", "state": "done", "verified": "Ran the tests.", "unchecked": "Windows.", "files": "src/a.rs"}, "normalized": {"message": "Done.", "state": "done", "verified": "Ran the tests.", "unchecked": "Windows.", "files": "src/a.rs"}},
   {"op": "task_complete", "args": {"name": "backend", "revision": 3}, "normalized": {"name": "backend", "revision": 3}},
   {"op": "skill_list", "args": {}, "error": "unsupported"},
   {"op": "role_list", "args": {}, "error": "unsupported"},

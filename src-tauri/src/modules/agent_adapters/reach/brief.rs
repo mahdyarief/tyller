@@ -12,39 +12,89 @@ pub struct WorkerBrief {
     pub space: String,
     pub name: String,
     pub title: String,
-    pub task: Option<u32>,
-    /// The other workers that work in this Space now.
-    pub beside: Vec<String>,
+    pub start: Start,
     /// How it reports, from [`reports`].
     pub reports: String,
     pub text: String,
 }
 
-impl WorkerBrief {
-    pub fn render(&self) -> String {
-        let number = self.task.map_or(String::new(), |n| format!("#{n} "));
-        let beside = if self.beside.is_empty() {
-            String::new()
-        } else {
-            format!(
+/// What is known only when the worker starts.
+#[derive(Debug, Clone, Default)]
+pub struct Start {
+    pub task: Option<u32>,
+    /// Which run of the task this is, from 1.
+    pub run: usize,
+    /// What the run before it reported, for a worker that did not see it.
+    pub last: Option<String>,
+    /// It goes on in the conversation of its earlier task.
+    pub continues: bool,
+    pub folder: Option<String>,
+    /// Its own branch and the commit it starts from.
+    pub branch: Option<(String, String)>,
+    /// The other workers that work in this Space now.
+    pub beside: Vec<String>,
+}
+
+impl Start {
+    fn render(&self) -> String {
+        let mut text = String::new();
+        if let Some(folder) = &self.folder {
+            let place = match &self.branch {
+                Some((branch, base)) => format!(
+                    "your own worktree, on branch {branch} from commit {}",
+                    &base[..base.floor_char_boundary(10)]
+                ),
+                None => "a folder that others use too".to_owned(),
+            };
+            text.push_str(&format!("You work in: {folder} ({place})\n"));
+        }
+        if self.continues {
+            text.push_str(
+                "This goes on in your earlier conversation. The brief below replaces the one before.\n",
+            );
+        }
+        if self.run > 1 {
+            let run = self.run;
+            text.push_str(&format!(
+                "This is run {run} of this task, so look at what is already there first."
+            ));
+            if let Some(last) = &self.last {
+                text.push_str(&format!(" The last report was: {last:?}"));
+            }
+            text.push('\n');
+        }
+        if !self.beside.is_empty() {
+            text.push_str(&format!(
                 "Other workers run in this Space now, each on its own task: {}. Leave their work \
                  and their changes alone.\n",
                 self.beside.join("; ")
-            )
-        };
+            ));
+        }
+        text
+    }
+}
+
+impl WorkerBrief {
+    pub fn render(&self) -> String {
+        let number = self.start.task.map_or(String::new(), |n| format!("#{n} "));
         format!(
             "{LEAD} a workspace where several coding agents work at the same time. The \
              Coordinator of the Space \"{}\" gave you this task and checks your result.\n\
              Your task is: {number}{}\n\
              Your worker name is: {}\n\
-             {beside}\n\
+             {}\n\
              The Coordinator cannot see this terminal: only what you report reaches it. Do only \
-             this task, yourself, and start no other agents unless the task asks. Stay within the \
-             actions the task allows.\n\n\
+             this task, yourself, and start no other agents unless the task asks. If it should be \
+             split, ask the Coordinator with a question that names the parts: it starts the \
+             workers.\n\
+             Unless the task says so, do not push, merge, publish or change anything outside your \
+             folder. If a command or tool is refused, do not work around it: go on without it and \
+             report it, or ask. Ask instead of guessing when a wrong guess would cost work.\n\n\
              {}\n\n{TASK}{}",
             self.space,
             self.title,
             self.name,
+            self.start.render(),
             self.reports,
             own_text(&self.text)
         )
@@ -63,30 +113,40 @@ fn own_text(text: &str) -> &str {
 pub fn reports(reach: Reach<'_>, pasted: bool) -> String {
     let program = reach.program();
     // Whole commands: a model that read a stand-in word ran that word.
-    let (done, progress, question, failed, inbox, how) = match reach {
+    let (done, progress, question, failed, inbox, again, how) = match reach {
         Reach::Tools(_) => (
-            "task_report with state \"done\" and message \"<result>\"".to_owned(),
+            "task_report with state \"done\", message \"<result>\", verified \"<how you checked \
+             it>\", files \"<changed files, or none>\" and unchecked \"<what you did not check>\""
+                .to_owned(),
             "task_report with message only".to_owned(),
             "task_report with state \"question\", recipient \"coordinator\" and message \
              \"<question>\""
                 .to_owned(),
             "task_report with state \"failed\" and message \"<reason>\"".to_owned(),
             "task_inbox".to_owned(),
+            "task_list".to_owned(),
             format!(
                 "Use these tools of the MCP server {SERVER}. Without them, run the program \
                  {program} with: task report --message \"<text>\" [--state done|question|failed] \
-                 [--recipient coordinator|person] [--artifact <file>], and task inbox."
+                 [--verified \"<text>\"] [--files \"<text>\"] [--unchecked \"<text>\"] [--recipient \
+                 coordinator|person] [--artifact <file>], and task inbox or task list."
             ),
         ),
         Reach::Cli(_) => {
             let report = format!("`{program} task report --message");
             (
-                format!("{report} \"<result>\" --state done`"),
-                format!("{report} \"<text>\"`"),
-                format!("{report} \"<question>\" --state question --recipient coordinator`"),
-                format!("{report} \"<reason>\" --state failed`"),
+                format!(
+                    "{report} '<result>' --state done --verified '<how you checked it>' \
+                     --files '<changed files, or none>' --unchecked '<what you did not check>'`"
+                ),
+                format!("{report} '<text>'`"),
+                format!("{report} '<question>' --state question --recipient coordinator`"),
+                format!("{report} '<reason>' --state failed`"),
                 format!("`{program} task inbox`"),
-                "Run these commands in your shell.".to_owned(),
+                format!("`{program} task list`"),
+                "Run these commands in your shell. Keep the single quotes: the shell then leaves \
+                 backticks and $ in your text alone."
+                    .to_owned(),
             )
         }
     };
@@ -98,8 +158,9 @@ pub fn reports(reach: Reach<'_>, pasted: bool) -> String {
     format!(
         "=== HOW TO REPORT ===\n\
          {how}\n\
-         - Finished: {done}. Send it once, when you have checked what done means. Say in three \
-         short sentences what you did, what you found and what is left. Finished work with bad \
+         - Finished: {done}. Send it once, when you have checked what done means. The result is \
+         three short sentences: what you did, what you found and what is left. Tyller refuses it \
+         without how you checked it and the files. Finished work with bad \
          results, such as failing tests, is still done: name the problems.\n\
          - Progress in long work, only if useful: {progress}.\n\
          - A question that stops you: {question}. Use recipient person for a decision only a \
@@ -107,11 +168,13 @@ pub fn reports(reach: Reach<'_>, pasted: bool) -> String {
          your inbox.\n\
          - You cannot finish: {failed}.\n\
          - Your inbox: {inbox}. Read it before you report done.{first}\n\
+         - You lost track of the task: {again} gives you this brief again.\n\
+         Write short reports in the language of the task. \
          A result file in the workspace folder goes along as artifact. If the work only waits for \
          CI or a review, report done and say what is pending.\n\n\
          === AFTER YOU REPORT DONE ===\n\
-         End your turn and stay at the prompt. Start no other work and do not poll. More work \
-         arrives as a new brief like this one. A direct request from the person in this terminal \
+         End your turn and stay at the prompt; do not exit. Start no other work and do not poll. \
+         More work arrives as a new brief like this one. A direct request from the person in this terminal \
          comes first."
     )
 }
@@ -125,8 +188,15 @@ mod tests {
             space: "Shop".into(),
             name: "api".into(),
             title: "Fix the login".into(),
-            task: Some(12),
-            beside: vec!["web (claude, #13 Header)".into(), "docs (codex)".into()],
+            start: Start {
+                task: Some(12),
+                run: 2,
+                last: Some("Half done".into()),
+                folder: Some("/work/api".into()),
+                branch: Some(("tyller/api".into(), "0123456789abcdef".into())),
+                beside: vec!["web (claude, #13 Header)".into(), "docs (codex)".into()],
+                ..Start::default()
+            },
             reports: reports(Reach::Cli(Some("/opt/tyller cli")), false),
             text: "Folder: api\n\nDone means: tests pass".into(),
         }
@@ -141,33 +211,85 @@ mod tests {
             "Coordinator of the Space \"Shop\"",
             "Your task is: #12 Fix the login\n",
             "Your worker name is: api\n",
+            "You work in: /work/api (your own worktree, on branch tyller/api from commit 0123456789)",
+            "This is run 2 of this task",
+            "The last report was: \"Half done\"",
             "web (claude, #13 Header); docs (codex)",
             "cannot see this terminal",
             "Do only this task",
+            "do not push, merge, publish",
             "=== HOW TO REPORT ===",
-            "--state done`",
+            "--state done --verified ",
             "--state question --recipient coordinator`",
             "--state failed`",
             "task inbox`",
+            "task list` gives you this brief again",
             "=== AFTER YOU REPORT DONE ===",
             "=== TASK ===\nFolder: api\n\nDone means: tests pass",
         ] {
             let found = text[at..].find(part);
             at += found.unwrap_or_else(|| panic!("{part} is missing or too early: {text}"));
         }
-        assert!(text.len() < 3000, "{}", text.len());
+        assert!(text.len() < 4000, "{}", text.len());
+    }
+
+    /// The whole text for each way to report, to read and to compare.
+    /// `UPDATE_BRIEF=1` writes it again.
+    #[test]
+    fn the_whole_brief_of_each_way_to_report() {
+        let path = "/opt/tyller-cli";
+        for (name, way, pasted) in [
+            ("tools", Reach::Tools(path), false),
+            ("shell", Reach::Cli(Some(path)), false),
+            ("by_hand", Reach::Cli(Some(path)), true),
+        ] {
+            let text = WorkerBrief {
+                reports: reports(way, pasted),
+                ..brief()
+            }
+            .render();
+            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src/modules/agent_adapters/reach/snapshots")
+                .join(format!("{name}.txt"));
+            if std::env::var_os("UPDATE_BRIEF").is_some() {
+                std::fs::write(&file, &text).unwrap();
+            }
+            let kept = std::fs::read_to_string(&file)
+                .unwrap()
+                .replace("\r\n", "\n");
+            assert_eq!(text, kept, "{name}");
+        }
     }
 
     #[test]
     fn facts_the_host_does_not_have_are_left_out() {
         let text = WorkerBrief {
-            task: None,
-            beside: vec![],
+            start: Start::default(),
             ..brief()
         }
         .render();
         assert!(text.contains("Your task is: Fix the login\n"));
-        assert!(!text.contains("Other workers"));
+        for absent in [
+            "Other workers",
+            "You work in",
+            "run ",
+            "earlier conversation",
+        ] {
+            let head = text.split("The Coordinator cannot").next().unwrap();
+            assert!(!head.contains(absent), "{absent}");
+        }
+    }
+
+    #[test]
+    fn a_follow_up_says_that_it_goes_on_and_a_shared_folder_is_named() {
+        let start = Start {
+            continues: true,
+            folder: Some("/work".into()),
+            ..Start::default()
+        };
+        let text = start.render();
+        assert!(text.contains("/work (a folder that others use too)"));
+        assert!(text.contains("goes on in your earlier conversation"));
     }
 
     #[test]
@@ -184,12 +306,19 @@ mod tests {
     fn each_way_names_its_own_commands_and_the_exact_program() {
         let path = "/opt/tyller cli";
         let tools = reports(Reach::Tools(path), false);
-        for part in ["task_report", "task_inbox", SERVER, "\"/opt/tyller cli\""] {
+        for part in [
+            "task_report",
+            "task_inbox",
+            "task_list",
+            "verified",
+            SERVER,
+            "\"/opt/tyller cli\"",
+        ] {
             assert!(tools.contains(part), "{part}: {tools}");
         }
         let cli = reports(Reach::Cli(Some(path)), false);
         assert!(!cli.contains("task_report") && !cli.contains("`tyller"));
-        assert_eq!(cli.matches("`\"/opt/tyller cli\" task ").count(), 5);
+        assert_eq!(cli.matches("`\"/opt/tyller cli\" task ").count(), 6);
         assert!(reports(Reach::Cli(None), false).contains("`tyller task report --message"));
         assert!(!cli.contains("before you start"));
         assert!(reports(Reach::Cli(None), true).contains("Read it once before you start"));

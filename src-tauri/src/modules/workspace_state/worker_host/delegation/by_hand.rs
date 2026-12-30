@@ -183,7 +183,16 @@ pub(super) fn again(
     let Some((task, id)) = found else {
         return Ok(None);
     };
-    let beside = beside(live, lists, at.settings, (at.space, at.epoch), &[&id]);
+    let starting = start_facts::Starting {
+        space: at.space,
+        epoch: at.epoch,
+        task,
+        run: &id,
+        origin: None,
+        checkout: live.get(&id).and_then(|run| run.talk.checkout.clone()),
+        continues: false,
+    };
+    let facts = start_facts::start_facts(starting, live, &[], lists, at.settings);
     let run = live.get_mut(&id).ok_or("not_found")?;
     let mut request = args.clone();
     let stored = lists
@@ -209,8 +218,9 @@ pub(super) fn again(
         cli: at.cli,
     };
     let mut review = review(&scope, at.team, at.settings, &[member], &[None])?;
-    review.complete(0, task, beside);
-    run.paste = Some(review.members.remove(0).brief);
+    review.complete(0, facts);
+    run.brief = review.members.remove(0).brief;
+    run.paste = Some(run.brief.clone());
     run.paste_state = None;
     run.updated_at = clock();
     Ok(waits(run, task))

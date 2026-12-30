@@ -206,6 +206,50 @@ fn terminal_and_bot_worker_reports_stay_with_their_owner_once() {
 }
 
 #[test]
+fn a_worker_reads_its_own_task_again_and_learns_that_it_may_stop() {
+    let mut model = Workspace::new();
+    let create = WorkspaceCommand::CreateSpace {
+        name: "A".into(),
+        root: Some("/work".into()),
+        env: WorkspaceEnv::Local,
+    };
+    model.apply(create, 1.0).unwrap();
+    let meta = &model.spaces()[0].meta;
+    let mut host = Workers::default();
+    let task = host
+        .tasklists
+        .create_with_criteria(&meta.id, "Fix", "", "Tests pass", 1)
+        .unwrap();
+    host.tasklists
+        .start_run(&meta.id, Some(task.id), "r", "Fix", false, 2)
+        .unwrap();
+    host.tasklists.create(&meta.id, "Private", "", 1).unwrap();
+    let mut run = live(&meta.id);
+    run.brief = "The whole brief".into();
+    let mut call = |op: &str, args: Value| {
+        worker_call(
+            op,
+            &args,
+            meta,
+            ("r".into(), &mut run),
+            (&mut host.tasks, &mut host.tasklists),
+            (&mut host.report_seq, None),
+            true,
+        )
+        .unwrap()
+    };
+    let own = call("task_list", json!({}));
+    assert_eq!(own["task"], task.id);
+    assert_eq!(own["brief"], "The whole brief");
+    assert_eq!(own["doneMeans"], "Tests pass");
+    assert!(!own.to_string().contains("Private"));
+    for (state, last) in [("progress", false), ("failed", true), ("done", true)] {
+        let reply = call("task_report", json!({"message":"m","state":state}));
+        assert_eq!(reply["final"] == true, last, "{state}");
+    }
+}
+
+#[test]
 fn new_work_always_gets_something_to_check() {
     let mut lists = tasks::TaskLists::default();
     let board = Board::terminal(1, 1);

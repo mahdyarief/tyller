@@ -38,6 +38,7 @@ mod reach;
 mod reserve;
 pub(crate) mod retention;
 mod snapshot;
+mod start_facts;
 mod typing;
 
 use actions::*;
@@ -169,6 +170,8 @@ struct Live {
     report_state: Option<String>,
     /// The result file of the latest report, only ever passed on as a path.
     artifact: Option<mailbox::ResultRef>,
+    /// What it was given, so it can read it again.
+    brief: String,
     /// The brief of a manual agent until the person has handled it. Tyller
     /// shows it and types it into the terminal only when the agent is automatic.
     paste: Option<String>,

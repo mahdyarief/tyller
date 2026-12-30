@@ -102,6 +102,9 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("recipient", 16, false),
             ("choices", 80, false),
             ("suggestedIndex", 0, false),
+            ("verified", 1024, true),
+            ("unchecked", 1024, true),
+            ("files", 1024, true),
         ],
         "task_complete" => &[("name", 64, false), ("revision", 0, false)],
         _ => return Err(vec![format!("unsupported: {op}")]),
@@ -134,9 +137,11 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             | ("task_create", "note" | "doneMeans")
             | ("task_update", "status" | "note" | "doneMeans" | "title" | "links")
             | ("task_send", "questionRevision")
-            | ("task_report", "artifact" | "state" | "recipient" | "choices" | "suggestedIndex") => {
-                true
-            }
+            | (
+                "task_report",
+                "artifact" | "state" | "recipient" | "choices" | "suggestedIndex" | "verified"
+                | "unchecked" | "files",
+            ) => true,
             ("task_create", "name" | "brief") => !old_task_form,
             ("task_create", "title") => old_task_form,
             _ => false,

@@ -217,7 +217,7 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["task", "revision"]),
         ),
         "task_list" => (
-            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision. A long list comes in pages: while an answer has nextAfter, call again with it as after.",
+            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision. A long list comes in pages: while an answer has nextAfter, call again with it as after. A worker gets only its own task, with its whole brief.",
             json!({ "after": after() }),
             json!([]),
         ),
@@ -237,8 +237,8 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["id", "requestId", "message", "artifact"]),
         ),
         "task_report" => (
-            "Report progress, a question, done when you finished, or failed when you cannot go on, optionally with a result file, which must be in the workspace folder. Use done when the work is complete; the coordinator checks it. For questions use recipient coordinator (falls back to person), or person for human decisions. Optional choices up to 80 bytes each and zero-based suggestedIndex never grant permissions.",
-            json!({ "message": text(2048), "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} }),
+            "Report progress, a question, done when you finished, or failed when you cannot go on, optionally with a result file, which must be in the workspace folder. Use done when the work is complete, with verified (how you checked each part of what done means) and files (the files you changed, or none), and unchecked for what you did not check; the coordinator checks it. For questions use recipient coordinator (falls back to person), or person for human decisions. Optional choices up to 80 bytes each and zero-based suggestedIndex never grant permissions.",
+            json!({ "message": text(2048), "artifact": text(1024), "verified": text(1024), "unchecked": text(1024), "files": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} }),
             json!(["message"]),
         ),
         "task_complete" => (
