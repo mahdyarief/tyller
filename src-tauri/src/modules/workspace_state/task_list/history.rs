@@ -140,6 +140,10 @@ pub(super) fn born(mut task: Task) -> Task {
 
 /// Adds what changed between `old` and `new`.
 pub(super) fn record(old: &Task, new: &mut Task) {
+    record_with_images(old, new, 0);
+}
+
+pub(super) fn record_with_images(old: &Task, new: &mut Task, images: usize) {
     if new.revision > old.revision {
         new.remember_update(old.updated_at);
     }
@@ -165,11 +169,18 @@ pub(super) fn record(old: &Task, new: &mut Task) {
         .as_ref()
         .filter(|_| new.decision != old.decision)
     {
-        match &d.answer {
+        let row = old
+            .decision
+            .as_ref()
+            .filter(|p| p.revision == d.revision)
+            .and_then(|p| d.row_answer(p));
+        match row.as_ref().or(d.answer.as_ref()) {
             None => added.push(entry(EntryKind::Question, &d.question)),
             // The closing says it with its verdict.
             Some(_) if d.closed => {}
             Some(answer) => added.push(Entry {
+                key: (images > 0).then(|| format!("answer/{}/{}", new.id, d.revision)),
+                images: (images > 0).then_some(images as u32),
                 outcome: d.confirm.then(|| "changes_requested".to_owned()),
                 ..entry(EntryKind::Answer, answer)
             }),

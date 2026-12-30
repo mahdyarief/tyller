@@ -266,3 +266,21 @@ it("opens a restored question's task without offering a cached answer", async ()
   expect(opened).toHaveBeenCalledExactlyOnceWith(saved);
   expect(native.coordinatorChat).not.toHaveBeenCalled();
 });
+
+it("opens a whole question group from one notification without a legacy answer editor", async () => {
+  const question = {
+    revision: 2,
+    question: "Export options?",
+    choices: [],
+    confirm: false,
+    remaining: 2,
+  };
+  const saved = row({ question, label: "2 questions left · Review options" });
+  const opened = vi.fn();
+  workNotices.open = opened;
+  await open({ work: [saved] });
+  expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /2 questions left/ }));
+  expect(opened).toHaveBeenCalledExactlyOnceWith(saved);
+  expect(native.coordinatorChat).not.toHaveBeenCalled();
+});

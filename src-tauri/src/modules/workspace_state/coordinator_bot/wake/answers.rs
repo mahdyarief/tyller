@@ -51,7 +51,10 @@ impl Pending {
     /// Whether the task file holds what this turn is about.
     fn saved(&self, task: &ListTask) -> bool {
         if let Some(key) = &self.comment {
-            return task.history.iter().any(|e| e.key.as_ref() == Some(key));
+            return task.history.iter().any(|e| {
+                e.kind == crate::modules::workspace_state::task_list::EntryKind::Comment
+                    && e.key.as_ref() == Some(key)
+            });
         }
         task.revision >= self.revision
             && task
@@ -81,15 +84,24 @@ impl Writer {
         c: Context,
         ask: TaskAnswer,
     ) -> Result<(ChatReply, bool), String> {
-        let (task, mut close) = (ask.task, ask.close);
+        if let Some(part) = &ask.part {
+            for text in part.text.iter().chain(&part.selected) {
+                ChatItem::check_message(text)?;
+            }
+        }
+        let (task, mut settled) = (ask.task, ask.close);
         let ready = self.can_deliver(host, &c, &ask.images, ask.choice_revision);
         let mut next = self.wake.clone();
         host.answer(&c, &ask, &mut |row| {
             // To keep it for later or cancel it needs no agent and starts nothing.
             let left = row.status.is_closed() || row.status == Status::Planned;
-            close |= left && ask.images.is_empty();
-            if !close {
+            settled |= left && ask.images.is_empty();
+            if !settled {
                 ready.clone()?;
+            }
+            // Only the final row submits a turn. Earlier rows still require the same permission.
+            settled |= row.pending();
+            if !settled {
                 let d = row.decision.as_ref().ok_or(STALE)?;
                 let label = if d.confirm {
                     "Needs changes"
@@ -101,8 +113,9 @@ impl Writer {
                     row.id,
                     row.title,
                     d.question,
-                    d.answer.as_deref().ok_or(STALE)?
+                    d.answer_text().ok_or(STALE)?
                 );
+                ChatItem::check_message(&input)?;
                 next.answers.push(Pending {
                     task,
                     revision: row.revision,
@@ -119,13 +132,13 @@ impl Writer {
             if let Some(entry) = next.tasks.get_mut(&u64::from(task)) {
                 entry.person = row.person_revision;
             }
-            if !close || next.tasks.contains_key(&u64::from(task)) {
+            if !settled || next.tasks.contains_key(&u64::from(task)) {
                 next.save(self)?;
             }
             Ok(())
         })?;
         self.wake = next;
-        if close {
+        if settled {
             return Ok((
                 ChatReply::Changed {
                     change: self.change.clone(),

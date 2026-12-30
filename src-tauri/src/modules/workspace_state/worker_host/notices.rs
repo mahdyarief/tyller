@@ -266,7 +266,17 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
             }
         }
     }
+    // Keep a single navigation target. Older bell editors can only send whole answers.
+    if let Some(group) = question.filter(|d| !d.questions.is_empty()) {
+        let left = group.remaining();
+        let noun = if left == 1 { "question" } else { "questions" };
+        notice.set(
+            Kind::Attention,
+            &format!("{left} {noun} left · Review options"),
+        );
+    }
     notice.question = question.map(|asked| WorkQuestion {
+        remaining: (!asked.questions.is_empty()).then(|| asked.remaining() as u8),
         created_at: Some(task.created_at),
         approval: task
             .flow

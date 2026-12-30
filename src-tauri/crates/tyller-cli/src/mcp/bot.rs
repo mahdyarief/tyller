@@ -234,6 +234,13 @@ mod tests {
             ("coordinator_guide", json!({"name":"tasks"})),
             ("ask_owner", json!({"context":"Export","question":"Which?"})),
             (
+                "ask_owner",
+                json!({"context":"Export","question":"Settings?","questions":[
+                    {"id":"a","question":"Format?","choices":["PDF","CSV"],"multiple":true},
+                    {"id":"b","question":"Name?","allowText":true}
+                ]}),
+            ),
+            (
                 "task_update",
                 json!({"task":1,"revision":2,"status":"needs_you","note":"Export","question":"Which?"}),
             ),

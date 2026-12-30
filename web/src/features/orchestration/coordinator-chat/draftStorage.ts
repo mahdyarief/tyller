@@ -138,6 +138,7 @@ function storage(remote: boolean) {
     task: number,
     createdAt?: number,
     active?: number,
+    parts?: Set<string>,
   ) {
     if (!indexed) {
       try {
@@ -159,6 +160,10 @@ function storage(remote: boolean) {
       if (!name.startsWith(start)) continue;
       const [revision, stamp] = name.slice(start.length, -2).split("@");
       if (stamp && Number(stamp) !== createdAt) continue;
+      if (parts && /^\d+\/[a-zA-Z0-9_-]{1,32}$/.test(revision) && read(name)) {
+        parts.add(revision);
+        continue;
+      }
       const rev = Number(revision);
       if (Number.isSafeInteger(rev) && rev !== active && read(name))
         revisions.add(rev);

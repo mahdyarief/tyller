@@ -393,11 +393,7 @@ fn apply_change(
         return Ok(None);
     }
     Ok(Some(Task {
-        decision: change.ask.clone().or_else(|| {
-            old.decision
-                .clone()
-                .filter(|d| d.answer.is_some() || status == Status::NeedsYou)
-        }),
+        decision: Decision::for_change(old, change, status),
         checked: change.checked,
         title,
         note,
@@ -455,6 +451,11 @@ pub fn agent_update(
     let old = list.tasks[index].clone();
     if old.revision != revision {
         return Err(TaskError::new("stale_context", "task changed").current(&old));
+    }
+    if old.pending_group() && change.ask.is_none() {
+        return Err(
+            TaskError::new("owner_answer_pending", "answer the open questions first").current(&old),
+        );
     }
     if old.set_by == SetBy::Person && old.status.is_closed() {
         return Err(TaskError::new("task_closed", "task was closed by a person").current(&old));

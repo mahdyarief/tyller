@@ -166,3 +166,21 @@ it.each([
     );
   },
 );
+
+it("keeps written and selected row answers with just one paired device and grant", () => {
+  pair("a", "1", "c");
+  const about = "answer/1/2/format@100";
+  const slot = () => drafts(true).slot(scope, about);
+  const saved = slot();
+  const value = JSON.stringify({ selected: ["CSV"], text: "Name", other: true });
+  saved.save(value);
+  for (const [device, grant] of [["b", "1"], ["a", "2"]]) {
+    pair(device, grant, "d");
+    expect(slot().initial).toBe("");
+    saved.save("Lost access");
+  }
+  pair("a", "1", "e");
+  expect(slot().initial).toBe(value);
+  expect(drafts(true).slot(scope, "answer/1/3/format@100").initial).toBe("");
+  expect(drafts(true).slot(scope, "answer/1/2/name@100").initial).toBe("");
+});

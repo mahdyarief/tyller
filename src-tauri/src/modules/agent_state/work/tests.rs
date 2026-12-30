@@ -58,6 +58,7 @@ fn snapshot(space: &str, tasks: &[u32]) -> WorkRead {
                 read: false,
                 restored_question_revision: None,
                 question: Some(WorkQuestion {
+                    remaining: None,
                     approval: None,
                     created_at: Some(1),
                     revision: 4,

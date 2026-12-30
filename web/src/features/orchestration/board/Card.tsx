@@ -3,6 +3,7 @@ import { AgentGlyph } from "@/features/tabs";
 import { Button } from "@/ui/button";
 import { createMemo, createUniqueId, Show } from "solid-js";
 import { agentName } from "../AgentSelect";
+import { remainingLabel } from "../coordinator-chat/questionRows";
 import { TaskEvidence } from "../TaskEvidence";
 import { TaskSteps, TurnWait } from "../TaskFlow";
 import { TaskLinks } from "../TaskLinks";
@@ -97,7 +98,9 @@ export default function Card(props: {
             id={`${about}-request`}
             class="grid min-w-0 grid-cols-1 gap-1.5"
           >
-            <span class="font-bold text-(--board-decision)">{label()[0]}</span>
+            <span class="font-bold text-(--board-decision)">
+              {remainingLabel(task()) ?? label()[0]}
+            </span>
             <Show when={question() && question() !== task().title}>
               <span class="text-[0.9375rem]/5 font-semibold">{question()}</span>
             </Show>

@@ -492,3 +492,136 @@ fn leaving_an_idle_task_starts_no_turn() {
         assert_eq!(task_list::load(&path(&c)).unwrap().tasks[0].status, status);
     }
 }
+
+#[test]
+fn grouped_answers_from_two_devices_commit_once_across_restart() {
+    use serde_json::json;
+    let f = Fixture::new();
+    let c = f.context(false);
+    let args = json!({"context":"Export","question":"Settings?","questions":[
+        {"id":"format","question":"Which?","choices":["PDF","CSV"],"multiple":true,"recommended":"PDF"},
+        {"id":"name","question":"File name?","allowText":true}
+    ]});
+    let valid = tyller_control_protocol::bot::validate_task("ask_owner", args).unwrap();
+    let task = questions(&c, &mut task_list::TaskList::new(), &[valid]).remove(0);
+    let action = |part| {
+        let request: ChatRequest = serde_json::from_value(json!({
+            "spaceId":c.space.id,"activationEpoch":c.activation,
+            "action":{"kind":"answerTask","task":task.id,"revision":task.revision,"text":"","close":false,"part":part}
+        })).unwrap();
+        super::super::super::validate(&request).unwrap();
+        request.action
+    };
+    let a = || action(json!({"id":"format","revision":2,"selected":["CSV","PDF"]}));
+    let b = || action(json!({"id":"name","revision":2,"selected":[],"text":"Ledger"}));
+    let mut w = open(&c);
+    f.revoked.store(true, SeqCst);
+    assert!(w.apply(&*f, f.context(true), a()).is_err());
+    f.revoked.store(false, SeqCst);
+    let (reply, started) = w.apply(&*f, f.context(true), a()).unwrap();
+    assert!(matches!(reply, ChatReply::Changed { .. }) && !started);
+    assert!(w.queue.is_empty());
+    assert_eq!(status(&c, task.id), Status::NeedsYou);
+    drop(w);
+    let mut w = open(&c);
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty());
+    assert!(w.apply(&*f, f.context(false), a()).is_err());
+    let (reply, _) = w.apply(&*f, f.context(false), b()).unwrap();
+    assert!(matches!(reply,ChatReply::Accepted{request,..} if request == "answer/1/2"));
+    assert!(w.apply(&*f, f.context(true), b()).is_err());
+    assert_eq!(status(&c, task.id), Status::InProgress);
+    assert_eq!(w.queue.len(), 1);
+    let turn = w.queue[0].key.turn.clone();
+    drop(w);
+    let mut w = open(&c);
+    for _ in 0..2 {
+        w.restore_jobs(&*f).unwrap();
+        w.resume_answers(&*f).unwrap();
+        assert_eq!(w.queue.len(), 1);
+        let job = &w.queue[0];
+        assert_eq!(job.key.turn, turn);
+        for word in ["CSV", "PDF", "Ledger"] {
+            assert_eq!(job.input.matches(word).count(), 1);
+        }
+        assert_eq!(guides(job), 1);
+    }
+}
+
+#[test]
+fn grouped_dispatch_serializes_competing_rows_and_duplicate_clicks_in_full_and_limited() {
+    use serde_json::json;
+    use std::sync::Barrier;
+    for full in [false, true] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let args = json!({"context":"Export","question":"Settings?","questions":[
+            {"id":"name","question":"File name?","allowText":true},
+            {"id":"folder","question":"Directory?","allowText":true}
+        ]});
+        questions(&c, &mut task_list::TaskList::new(), &[args]);
+        let mut writer = open(&c);
+        // Hold the queue as if a previous turn were still running. No external engine.
+        writer.scheduled = true;
+        *f.slot.lock().unwrap() = Some(writer);
+        let send = |remote, id: &str, text: &str| {
+            let action = serde_json::from_value(json!({
+                "kind":"answerTask","task":1,"revision":2,"text":"","close":false,
+                "part":{"id":id,"revision":2,"selected":[],"text":text}
+            }))
+            .unwrap();
+            dispatch_slot(f.slot.clone(), f.clone(), f.context(remote), action)
+        };
+        let before = fs::read(path(&c)).unwrap();
+        if full {
+            fs::write(f.dir.path().join("full"), "").unwrap();
+            assert!(matches!(send(true,"name","Blocked"),Err(e) if e=="terminal_input_required"));
+            fs::write(f.dir.path().join("terminal"), "").unwrap();
+        }
+        assert!(
+            matches!(send(true,"name","Bearer syntheticFixture123"),Err(e) if e=="memory_secret")
+        );
+        assert_eq!(fs::read(path(&c)).unwrap(), before);
+        let gate = Barrier::new(3);
+        let replies = std::thread::scope(|scope| {
+            let mut jobs = Vec::new();
+            for (remote, id, text) in [
+                (true, "name", "First"),
+                (false, "name", "Second"),
+                (true, "folder", "Reports"),
+            ] {
+                let gate = &gate;
+                let send = &send;
+                jobs.push(scope.spawn(move || {
+                    gate.wait();
+                    send(remote, id, text)
+                }));
+            }
+            jobs.into_iter()
+                .map(|j| j.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            replies
+                .iter()
+                .filter(|r| matches!(r, Ok(ChatReply::Changed { .. })))
+                .count(),
+            1
+        );
+        assert_eq!(
+            replies
+                .iter()
+                .filter(|r| matches!(r, Ok(ChatReply::Accepted { .. })))
+                .count(),
+            1
+        );
+        assert_eq!(replies.iter().filter(|r| r.is_err()).count(), 1);
+        let slot = f.slot.lock().unwrap();
+        let w = slot.as_ref().unwrap();
+        assert_eq!(w.queue.len(), 1);
+        let text = &w.queue[0].input;
+        assert_ne!(text.contains("First"), text.contains("Second"));
+        assert!(text.contains("Reports"));
+        assert_eq!(f.starts.load(SeqCst), 0);
+    }
+}
