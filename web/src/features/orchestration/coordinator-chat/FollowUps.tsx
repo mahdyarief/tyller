@@ -32,7 +32,12 @@ export function FollowUps(props: Around) {
   return (
     <>
       <WorkSummary session={props.session} wake={props.wake} />
-      <Reminders items={reminders(props)} canCancel={props.canAct} request={props.request} refresh={props.refresh} />
+      <Reminders
+        items={reminders(props)}
+        canCancel={props.canAct}
+        request={props.request}
+        refresh={props.refresh}
+      />
     </>
   );
 }
