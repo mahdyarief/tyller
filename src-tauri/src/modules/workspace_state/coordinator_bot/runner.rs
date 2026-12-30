@@ -239,8 +239,12 @@ impl Writer {
             | ChatAction::WaitTask(_)
             | ChatAction::CancelWait(_)
             | ChatAction::Remind(_)
-            | ChatAction::ReadPull(_)
-            | ChatAction::AnswerTask(_) => self.change.generation,
+            | ChatAction::ReadPull(_) => self.change.generation,
+            ChatAction::AnswerTask(ref ask) => ask
+                .part
+                .as_ref()
+                .and_then(|p| p.generation)
+                .unwrap_or(self.change.generation),
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }

@@ -174,6 +174,7 @@ function Conversation(props: CoordinatorChatProps & {
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questionScope = {
     ...scope,
+    get generation() { return generation(); },
     get chatId() { return snapshot()?.chats?.current ?? scope.chatId; },
   };
   const questions = ownerQuestions(questionScope, () => props.session, displayed, log,

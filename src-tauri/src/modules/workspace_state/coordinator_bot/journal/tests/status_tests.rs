@@ -231,9 +231,20 @@ fn request_status_checks_pending_approval_without_assuming_it_started() {
 
 #[test]
 fn request_status_for_questions_uses_original_arguments_and_never_returns_the_question() {
+    question_receipt(json!({"context":"Export","question":"Which?"}));
+}
+
+#[test]
+fn a_group_receipt_binds_all_rows_to_the_original_request() {
+    question_receipt(json!({"context":"Export","question":"Which?","questions":[
+            {"id":"a","question":"Which format?","choices":["CSV","PDF"]},
+            {"id":"b","question":"Name?","allowText":true}
+    ]}));
+}
+
+fn question_receipt(original: Value) {
     let f = Fixture::new();
     let _j = f.running();
-    let original = json!({"context":"Export","question":"Which?"});
     let mut args = original.clone();
     args["requestId"] = fingerprint((&f.key.turn, &original)).unwrap().into();
     args["status"] = json!("needs_you");
@@ -246,6 +257,17 @@ fn request_status_for_questions_uses_original_arguments_and_never_returns_the_qu
     assert_eq!(row["task"], 8);
     assert_eq!(row["status"], "completed");
     assert!(!row.to_string().contains("Which?"));
+    if let Some(rows) = query["arguments"]["questions"].as_array_mut() {
+        rows.reverse();
+        assert_eq!(
+            status::lookup(&f.workspace, &f.key, &query).unwrap()["status"],
+            "not_found"
+        );
+        query["arguments"]["questions"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+    }
     query["arguments"]["question"] = json!("Other?");
     assert_eq!(
         status::lookup(&f.workspace, &f.key, &query).unwrap()["status"],

@@ -13,7 +13,7 @@ import {
 import { delivery } from "./taskDelivery";
 export type GroupProps = {
   task: TaskItem;
-  scope: Parameters<typeof chatRequest>[0];
+  scope: Parameters<typeof chatRequest>[0] & { generation?: number };
   disabled?: boolean;
   inline?: boolean;
 };
@@ -23,18 +23,26 @@ export function groupKey({ scope, task }: GroupProps) {
     scope.spaceId,
     scope.activationEpoch,
     scope.chatId,
+    scope.generation,
     task.id,
     task.createdAt,
   ]);
 }
 
-type Draft = { selected: string[]; text: string; other: boolean };
+type Draft = {
+  generation?: number;
+  selected: string[];
+  text: string;
+  other: boolean;
+};
 export function readPart(raw: string): Draft | undefined {
   if (!raw || privateInput.test(raw)) return;
   try {
     const data = JSON.parse(raw);
     if (
       typeof data?.other === "boolean" &&
+      (data.generation === undefined ||
+        Number.isSafeInteger(data.generation)) &&
       typeof data.text === "string" &&
       Array.isArray(data.selected) &&
       data.selected.every((v: unknown) => typeof v === "string")
@@ -56,8 +64,16 @@ export function createRowAnswer(props: GroupProps, row: QuestionRow) {
   const transaction = delivery(scope, about);
   const slot = drafts(isRemoteWorkspace()).slot(scope, about);
   const restored = readPart(slot.initial);
+  const generation = scope.generation ?? restored?.generation;
+  const stale =
+    restored?.generation != null && restored.generation !== generation;
+  const [earlier, showEarlier] = createSignal(stale ? restored : undefined);
   const [draft, setDraft] = createSignal<Draft>(
-    restored ?? { selected: [], text: "", other: !row.choices.length },
+    (!stale && restored) || {
+      selected: [],
+      text: "",
+      other: !row.choices.length,
+    },
   );
   const [error, fail] = createSignal("");
   const [sent, accept] = createSignal(false);
@@ -72,7 +88,8 @@ export function createRowAnswer(props: GroupProps, row: QuestionRow) {
     props.task.status === "needs_you" &&
     !props.task.decision?.answer &&
     questionsLeft(props.task).some((q) => rowKey(q) === key);
-  const disabled = () => props.disabled || transaction.busy() || sent();
+  const disabled = () =>
+    props.disabled || transaction.busy() || sent() || !!earlier();
   const tooLong = () =>
     draft().other && new TextEncoder().encode(draft().text).length > 2048;
   const ready = () => {
@@ -88,7 +105,7 @@ export function createRowAnswer(props: GroupProps, row: QuestionRow) {
     if (!current() || disabled() || transaction.locked()) return;
     fail("");
     setDraft(next);
-    const raw = JSON.stringify(next);
+    const raw = JSON.stringify({ ...next, generation });
     const safe =
       !privateInput.test(next.text) &&
       !privateInput.test(raw) &&
@@ -118,7 +135,12 @@ export function createRowAnswer(props: GroupProps, row: QuestionRow) {
       revision: props.task.revision,
       text: "",
       close: false,
-      part: { id: row.id, revision: row.revision, ...answer },
+      part: {
+        id: row.id,
+        revision: row.revision,
+        ...(generation != null && { generation }),
+        ...answer,
+      },
     };
     fail("");
     try {
@@ -149,6 +171,12 @@ export function createRowAnswer(props: GroupProps, row: QuestionRow) {
   }
   return {
     draft,
+    earlier,
+    discard() {
+      if (!current() || transaction.locked() || !earlier()) return;
+      slot.remove();
+      showEarlier(undefined);
+    },
     disabled,
     ready,
     tooLong,

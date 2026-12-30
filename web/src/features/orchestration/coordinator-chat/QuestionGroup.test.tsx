@@ -301,3 +301,57 @@ it("keeps the draft when the host refuses the new action and offers no flat fall
     view.getByRole("button", { name: /PDF/ }).getAttribute("aria-pressed"),
   ).toBe("true");
 });
+
+it("carries a draft across handoff but requires a new decision after an engine change", async () => {
+  const [chatId, move] = createSignal("base");
+  const [generation, change] = createSignal(2);
+  const target = () => ({
+    ...scope,
+    chatId: chatId(),
+    generation: generation(),
+  });
+  const view = render(() => (
+    <OwnerQuestion scope={target()} task={item([name])} />
+  ));
+  const field = () => view.getByRole<HTMLInputElement>("textbox");
+  const submit = () =>
+    view.getByRole<HTMLButtonElement>("button", { name: /Send answer/ });
+  fireEvent.input(field(), { target: { value: "Ledger" } });
+  flush();
+  const old = submit();
+  move("destination");
+  flush();
+  expect(field().value).toBe("Ledger");
+  fireEvent.click(old);
+  expect(send).not.toHaveBeenCalled();
+  change(3);
+  flush();
+  expect(view.queryByDisplayValue("Ledger")).toBeNull();
+  expect(view.getByRole("button", { name: "Copy draft" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Discard draft" }));
+  flush();
+  expect(field().value).toBe("");
+  expect(submit().disabled).toBe(true);
+  send.mockResolvedValue({
+    kind: "accepted",
+    request: "answer/1/2",
+    turn: "done",
+  });
+  fireEvent.input(field(), { target: { value: "Fresh" } });
+  flush();
+  fireEvent.click(submit());
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ chatId: "destination" }),
+      expect.objectContaining({
+        part: {
+          id: "name",
+          revision: 2,
+          generation: 3,
+          selected: [],
+          text: "Fresh",
+        },
+      }),
+    ),
+  );
+});

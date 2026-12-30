@@ -96,6 +96,10 @@ fn grouped_handoff_delivers_once_and_forget_filters_the_bound_turn_after_restart
             )
         };
         let format = || action(json!({"id":"format","revision":revision,"selected":["CSV","PDF"]}));
+        let stale =
+            action(json!({"id":"format","generation":7,"revision":revision,"selected":["CSV"]}));
+        assert!(call(&f, BASE, false, stale).is_err());
+        assert_eq!(read().decision.unwrap().remaining(), 2);
         assert!(call(&f, &dest, true, name()).is_err());
         assert!(matches!(
             call(&f, BASE, true, name()).unwrap(),

@@ -3555,6 +3555,7 @@ export type QuestionAnswer = QuestionAnswer_Serialize | QuestionAnswer_Deseriali
 
 /**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
 export type QuestionAnswer_Deserialize = {
+	generation?: number | null,
 	id: string,
 	revision: number,
 	selected: string[],
@@ -3563,6 +3564,7 @@ export type QuestionAnswer_Deserialize = {
 
 /**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
 export type QuestionAnswer_Serialize = {
+	generation?: number | null,
 	id: string,
 	revision: number,
 	selected: string[],

@@ -71,6 +71,8 @@ pub struct TaskComment {
 #[derive(Clone, Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct QuestionAnswer {
+    #[specta(optional)]
+    pub generation: Option<u64>,
     pub id: String,
     pub revision: u64,
     pub selected: Vec<String>,

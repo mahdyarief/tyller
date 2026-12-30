@@ -1,4 +1,5 @@
 import { Button } from "@/ui/button";
+import { CopyButton } from "@/ui/copy-button";
 import { Input } from "@/ui/input";
 import { createUniqueId, For, Show, untrack } from "solid-js";
 import { draftContext } from "./draft";
@@ -64,6 +65,24 @@ function Row(props: GroupProps & { row: QuestionRow }) {
       <strong id={label} class="text-sm font-semibold">
         {row.question}
       </strong>
+      <Show when={state.earlier()}>
+        {(old) => (
+          <div class="flex flex-wrap items-center gap-1 text-xs">
+            Earlier answer draft from a previous engine
+            <CopyButton
+              label="Copy draft"
+              text={[...old().selected, old().text].filter(Boolean).join(", ")}
+            />
+            <Button
+              variant="ghost"
+              class="pointer-coarse:min-h-11"
+              onClick={state.discard}
+            >
+              Discard draft
+            </Button>
+          </div>
+        )}
+      </Show>
       <Show
         when={!state.sent()}
         fallback={<span role="status">Answer saved</span>}
