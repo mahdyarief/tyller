@@ -1142,7 +1142,7 @@ async fn browser_full_access_with_usage_read_can_enable_disable_and_clear() {
         .manage(std::sync::Mutex::new(Workers::default()))
         .build(mock_context(noop_assets()))
         .unwrap();
-    for action in ["enable", "disable", "clear"] {
+    for action in ["enable", "disable", "clear", "read", "follow"] {
         let value = dispatch(
             app.handle().clone(),
             Caller::Browser(scope.clone()),
@@ -1151,6 +1151,8 @@ async fn browser_full_access_with_usage_read_can_enable_disable_and_clear() {
         .await
         .unwrap();
         assert!(value.is_object(), "{action}: {value}");
+        // A poll replaces what the page has, so each answer tells it.
+        assert!(value["canChangeAccounts"].is_boolean(), "{action}");
     }
 }
 

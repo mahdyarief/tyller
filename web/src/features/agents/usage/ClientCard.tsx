@@ -22,11 +22,15 @@ import {
 export type ChangeAccount = (change: AccountChange) => Promise<boolean>;
 
 /** How old the shown windows are. */
-export function Age(props: { reading: Reading; now: number; stale: boolean }) {
+export function Age(props: { reading: Reading; now: number; stale: boolean; short?: boolean }) {
+  const words = () => {
+    if (props.stale || props.reading.quotaNote) return "old reading, ";
+    return props.short ? "" : "updated ";
+  };
   return (
     <Show when={props.reading.quotas.length > 0}>
       <span title={formatDateTime(quotaAsOf(props.reading.quotas))}>
-        {props.stale || props.reading.quotaNote ? "old reading, " : "updated "}
+        {words()}
         {since(quotaAsOf(props.reading.quotas), props.now)}
       </span>
     </Show>
@@ -107,9 +111,15 @@ export function ClientCard(props: {
         <Show when={!many() && props.client.plan}>
           <span class="shrink-0">{props.client.plan}</span>
         </Show>
-        <span class="min-w-0 flex-1 truncate text-koma-dim">
+        {/* Not flex-1: the panel's own rule would let it wrap. */}
+        <span class="min-w-0 grow basis-0 truncate text-koma-dim">
           <Show when={props.client.installed && !many()}>
-            <Age reading={props.client} now={props.now} stale={props.stale} />
+            <Age
+              short={!!props.client.accounts}
+              reading={props.client}
+              now={props.now}
+              stale={props.stale}
+            />
           </Show>
         </span>
         <Show when={props.client.installed} fallback={<span class="shrink-0">Not installed</span>}>

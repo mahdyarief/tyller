@@ -66,9 +66,12 @@ export function AccountRow(props: {
     props.change && props.account
       ? { make: props.change, account: props.account.account }
       : undefined;
-  const signIn = () => {
+  const note = () => {
     const account = props.account;
     const state = props.reading.accountState;
+    // Only a refresh asks an account that is not in use.
+    if (account && state === "unknown" && !account.observedAt && !account.quotaPending)
+      return "Not checked yet. Refresh to see its status.";
     if (!account || (state !== "signedOut" && state !== "stale")) return undefined;
     return props.change
       ? `To sign in, open its terminal, run "${account.loginCommand}", then refresh.`
@@ -77,8 +80,9 @@ export function AccountRow(props: {
 
   return (
     <div class="grid grid-cols-subgrid gap-y-1 *:col-span-4">
-      <div class="flex min-w-0 items-center gap-x-2 whitespace-nowrap">
-        <label for={id} class="flex min-w-0 items-center gap-2 pointer-coarse:min-h-11">
+      {/* The buttons go below when the name would not fit beside them. */}
+      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0! whitespace-nowrap">
+        <label for={id} class="flex max-w-full min-w-0 items-center gap-2 pointer-coarse:min-h-11">
           <Radio
             id={id}
             name={`${props.agent}-account`}
@@ -106,13 +110,15 @@ export function AccountRow(props: {
         <Show when={props.reading.plan}>
           <span class="shrink-0">{props.reading.plan}</span>
         </Show>
-        <span class="min-w-0 flex-1 truncate text-koma-dim">
-          <Age reading={props.reading} now={props.now} stale={props.stale} />
+        <span class="grow text-koma-dim">
+          <Age short reading={props.reading} now={props.now} stale={props.stale} />
         </span>
-        <StateWord reading={props.reading} auth={props.auth} />
+        <Show when={props.reading.accountState !== "ok" || !props.reading.quotas.length}>
+          <StateWord reading={props.reading} auth={props.auth} />
+        </Show>
         <Show when={changes()}>
           {(to) => (
-            <span class="flex shrink-0">
+            <span class="ml-auto flex shrink-0">
               <IconButton
                 label={`Open a terminal to sign in to ${props.label}`}
                 icon={ComputerTerminal01Icon}
@@ -169,7 +175,7 @@ export function AccountRow(props: {
           </div>
         )}
       </Show>
-      <Windows provider={props.agent} reading={props.reading} note={signIn()} now={props.now} />
+      <Windows provider={props.agent} reading={props.reading} note={note()} now={props.now} />
     </div>
   );
 }

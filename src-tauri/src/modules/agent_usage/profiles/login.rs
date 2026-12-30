@@ -8,7 +8,8 @@ use portable_pty::CommandBuilder;
 #[derive(Clone)]
 pub(crate) struct Login {
     pub profile: Profile,
-    vars: Vec<(&'static str, PathBuf)>,
+    home: (&'static str, PathBuf),
+    data: Option<(&'static str, PathBuf)>,
     remove: &'static [&'static str],
 }
 
@@ -24,8 +25,13 @@ impl Login {
         for name in self.remove {
             command.env_remove(name);
         }
-        for (name, value) in &self.vars {
-            command.env(name, value);
+        let (name, folder) = &self.home;
+        command.env(name, folder);
+        // A place the person chose for the databases is shared already.
+        if let Some((name, folder)) = &self.data {
+            if command.get_env(name).is_none_or(|set| set.is_empty()) {
+                command.env(name, folder);
+            }
         }
     }
 }
@@ -43,11 +49,10 @@ pub(crate) fn login_in(dir: &Path, home: &Path, reference: &str) -> Result<Login
     let own = own_folder::path(dir, &profile.reference);
     let shared = own_folder::default_of(agent, home);
     own_folder::prepare(&own, &shared, agent)?;
-    let mut vars = vec![(agent.home_var, own)];
-    vars.extend(agent.data_var.map(|name| (name, shared)));
     Ok(Login {
         profile,
-        vars,
+        home: (agent.home_var, own),
+        data: agent.data_var.map(|name| (name, shared)),
         remove: agent.logins,
     })
 }

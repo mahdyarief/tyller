@@ -185,7 +185,12 @@ fn a_login_sets_its_folder_and_drops_the_login_of_this_computer() {
     let mut command = CommandBuilder::new("codex");
     command.env("OPENAI_API_KEY", "SECRET");
     command.env("CLAUDE_CONFIG_DIR", "/kept");
+    command.env_remove("CODEX_SQLITE_HOME");
     let login = login_in(&dir, &home, &work).unwrap();
+    let mut placed = command.clone();
+    placed.env("CODEX_SQLITE_HOME", "/chosen");
+    login.apply(&mut placed);
+    assert_eq!(placed.get_env("CODEX_SQLITE_HOME").unwrap(), "/chosen");
     login.apply(&mut command);
     assert!(command.get_env("OPENAI_API_KEY").is_none());
     assert_eq!(command.get_env("CLAUDE_CONFIG_DIR").unwrap(), "/kept");

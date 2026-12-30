@@ -167,3 +167,10 @@ it("suggests only what a recent reading proves", () => {
     expect(advice({}, account("Work", { selected: true, accountState }))).toBeUndefined();
   expect(limitAdvice(snapshot(undefined).clients[0], at)).toBeUndefined();
 });
+
+it("says that a new account was not checked yet", async () => {
+  await setup(
+    snapshot([account("Work", { accountState: "unknown", quotas: [], plan: null, observedAt: null })]),
+  );
+  expect(screen.getByText("Not checked yet. Refresh to see its status.")).toBeTruthy();
+});

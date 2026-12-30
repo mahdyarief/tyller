@@ -422,9 +422,7 @@ fn execute_request<R: tauri::Runtime>(
     if !still_valid {
         return Err("stale_context".into());
     }
-    if request.action != Action::Follow {
-        result["canChangeAccounts"] = plan.change_accounts.into();
-    }
+    result["canChangeAccounts"] = plan.change_accounts.into();
     Ok(result)
 }
 
