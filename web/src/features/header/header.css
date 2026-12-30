@@ -10,6 +10,20 @@
   background: var(--color-koma-panel);
   user-select: none;
 }
+.header-start,
+.header-tabs {
+  display: flex;
+  align-items: center;
+}
+.header-start {
+  flex: none;
+  gap: 2px;
+}
+.header-tabs {
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+}
 .workspace-header .header-action {
   color: var(--color-koma-dim);
   background: transparent;
@@ -68,6 +82,16 @@
   .workspace-header {
     gap: 6px;
   }
+  .header-start::after {
+    content: "";
+    height: 16px;
+    width: 1px;
+    margin: 0 6px 0 10px;
+    background: var(--sidebar-border);
+  }
+  .header-tabs {
+    gap: 8px;
+  }
   .search-slot.expanded {
     width: 12rem;
   }
@@ -79,8 +103,12 @@
     border: none;
     box-shadow: inset 0 -1px var(--sidebar-border);
   }
+  .header-start,
+  .header-tabs {
+    gap: 0;
+  }
   .workspace-header > button,
-  .workspace-header > div:first-child > button,
+  .header-start > button,
   .search-slot,
   .search-slot > button {
     min-width: 44px;
@@ -92,7 +120,7 @@
   .search-slot .app-search {
     top: 100%;
   }
-  .workspace-header > div[data-tauri-drag-region] {
+  .header-tabs {
     min-width: 136px;
   }
 }

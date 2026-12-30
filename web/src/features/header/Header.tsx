@@ -71,12 +71,17 @@ export function Header(props: Props) {
   );
 
   const action = (
-    label: "Command palette" | "Settings",
+    label: "Toggle sidebar" | "Command palette" | "Settings",
     close?: () => void,
   ) => {
+    const sidebar = label === "Toggle sidebar";
     const settings = label === "Settings";
     const run = () =>
-      settings ? props.onOpenSettings : props.onOpenCommandPalette;
+      sidebar
+        ? props.onToggleSidebar
+        : settings
+          ? props.onOpenSettings
+          : props.onOpenCommandPalette;
     return (
       <Button
         variant="ghost"
@@ -95,10 +100,13 @@ export function Header(props: Props) {
               : "Command palette is only on the desktop"
         }
         aria-label={label}
+        aria-expanded={sidebar ? String(!!props.sidebarOpen) : undefined}
       >
         <Icon
-          icon={settings ? Settings01Icon : CommandIcon}
-          size={settings ? 15 : 14}
+          icon={
+            sidebar ? SidebarLeftIcon : settings ? Settings01Icon : CommandIcon
+          }
+          size={sidebar ? 18 : settings ? 15 : 14}
           strokeWidth={1.75}
         />
         {close && label}
@@ -112,29 +120,15 @@ export function Header(props: Props) {
       data-tauri-drag-region=""
       class={`workspace-header hit-dense ${IS_MAC ? "pr-2 pl-20" : "pr-0 sm:pl-2"}`}
     >
-      <div class="flex shrink-0 items-center sm:gap-0.5">
-        <Button
-          onClick={() => props.onToggleSidebar()}
-          title="Toggle sidebar"
-          aria-label="Toggle sidebar"
-          aria-expanded={props.sidebarOpen ? "true" : "false"}
-          variant="ghost"
-          size="icon-sm"
-          class="header-action"
-        >
-          <Icon icon={SidebarLeftIcon} size={18} strokeWidth={1.75} />
-        </Button>
+      <div class="header-start">
+        {action("Toggle sidebar")}
         {!phone() && action("Command palette")}
         {!IS_MAC && notifications()}
       </div>
 
-      <span
-        class={`${IS_MAC ? "mr-1.5" : "mx-1.5"} h-4 w-px shrink-0 rounded-full bg-koma-border max-md:hidden`}
-      />
-
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Prevent the native Reload menu on the tab strip. */}
       <div
-        class="flex min-w-0 flex-1 items-center sm:gap-1 md:gap-2"
+        class="header-tabs"
         onContextMenu={(event) => event.preventDefault()}
         data-tauri-drag-region=""
       >
