@@ -69,6 +69,65 @@ it("puts the current phase first without repeating Running or clipping a long ti
   expect(item.getByText("Alpha")).toBeTruthy();
 });
 
+it("lets the current step size itself in the wrapping row after a run ends", () => {
+  const { item, title } = show(
+    task(1, "Export lists", {
+      status: "in_progress",
+      phases: [{ name: "execute", done: false, now: true }],
+      run: {
+        active: false,
+        startedAt: 1000,
+        endedAt: 60000,
+        progress: "Old run",
+      },
+      agent: { name: "oak", provider: "codex", model: "gpt-5" },
+      updatedAt: 60000,
+    }),
+  );
+  const steps = item.getByRole("list", { name: "Progress" });
+  expect(steps.classList.contains("@container")).toBe(false);
+  expect(steps.parentElement?.classList.contains("flex-wrap")).toBe(true);
+  expect(steps.textContent).toBe("Execute current");
+  expect(
+    document
+      .getElementById(title.getAttribute("aria-describedby") ?? "")
+      ?.contains(steps),
+  ).toBe(true);
+  expect(item.queryByText(/In progress|Running|Old run/)).toBeNull();
+  expect(item.getByText(/oak · codex · gpt-5/i)).toBeTruthy();
+  expect(item.getByText("2 min ago")).toBeTruthy();
+});
+
+it.each([
+  ["waiting", undefined, "Waiting"],
+  ["in_progress", "quiet", "Quiet"],
+  ["in_progress", "stopped", "Stopped"],
+  ["in_progress", "exited", "Exited"],
+  ["in_progress", "failed", "Failed"],
+  ["in_progress", "review", "Ready for review"],
+] as const)("keeps %s / %s beside the phase", (status, attention, label) => {
+  const { item } = show(
+    task(1, "Export", {
+      status,
+      attention,
+      phases: [{ name: "test", done: false, now: true }],
+    }),
+  );
+  expect(item.getByText("Test")).toBeTruthy();
+  expect(item.getByText(label)).toBeTruthy();
+});
+
+it("keeps the fallback status when no phase is current", () => {
+  const { item } = show(
+    task(1, "Export", {
+      status: "in_progress",
+      phases: [{ name: "execute", done: true, now: false }],
+    }),
+  );
+  expect(item.queryByRole("list", { name: "Progress" })).toBeNull();
+  expect(item.getByText("In progress")).toBeTruthy();
+});
+
 it("opens a real question and its impact for review without acting on the recommendation", () => {
   const question = "Include archived lists?";
   const { item, open, title, card } = show(

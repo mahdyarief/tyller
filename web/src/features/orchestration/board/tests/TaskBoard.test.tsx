@@ -466,6 +466,32 @@ const running = (startedAt: number, more = {}) => ({
   run: { active: true, startedAt, ...more },
 });
 
+it("counts active runs independently of Working and keeps focus when a run ends", async () => {
+  const start = Date.now() - 60000;
+  const build = (active: boolean) =>
+    task(1, "Build", {
+      status: "in_progress",
+      revision: active ? 1 : 2,
+      run: {
+        active,
+        startedAt: start,
+        endedAt: active ? undefined : Date.now(),
+      },
+      phases: [{ name: "execute", done: false, now: true }],
+    });
+  replies.a = () => boardReply([build(true)]);
+  open({ spaces: [alpha] });
+  const title = await card("Build");
+  expect(screen.getByText("1 active run")).toBeTruthy();
+  title.focus();
+  replies.a = () => boardReply([build(false)]);
+  publish("a", { activationEpoch: 1, revision: 2 });
+  await screen.findByText("0 active runs");
+  expect(document.activeElement).toBe(title);
+  expect(column("Working").getByText("Execute")).toBeTruthy();
+  expect(column("Working").queryByText("In progress")).toBeNull();
+});
+
 it("shows per Space what runs, what needs the person and the Coordinator", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const start = Date.now();

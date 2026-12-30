@@ -32,7 +32,9 @@ export function TaskSteps(props: { phases?: TaskPhase[]; compact?: boolean }) {
         data-task-phases
         aria-label="Progress"
         class={cn(
-          "@container flex min-w-0 flex-wrap items-center gap-1 text-xs text-koma-dim",
+          "flex min-w-0 flex-wrap items-center gap-1 text-xs text-koma-dim",
+          // Only separators need a query container. A lone step needs its intrinsic width.
+          props.phases?.length !== 1 && "@container",
           props.compact && "[&>li:not([aria-current])]:sr-only",
           props.compact &&
             !props.phases?.some((phase) => phase.now) &&

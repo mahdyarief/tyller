@@ -26,8 +26,14 @@ export default function Card(props: {
   const quiet = () =>
     task().attention === "quiet" ? run()?.quietSince : undefined;
   const label = () => cardLabel(task());
-  const running = () =>
-    task().status === "in_progress" && !task().attention && run();
+  const currentStep = createMemo(() => {
+    const phase = task().phases?.find((step) => step.now);
+    return phase && [phase];
+  });
+  const routineWork = () =>
+    task().status === "in_progress" &&
+    !task().attention &&
+    (run() || currentStep());
   const question = () => {
     const decision = task().decision;
     if (!props.attention || decision?.answer || decision?.closed) return;
@@ -120,9 +126,11 @@ export default function Card(props: {
         class="grid min-w-0 grid-cols-1 gap-1.5 text-xs text-koma-dim"
       >
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <TaskSteps phases={task().phases?.filter((phase) => phase.now)} />
+          <TaskSteps phases={currentStep()} />
           <Show
-            when={!props.attention && !running() && task().status !== "done"}
+            when={
+              !props.attention && !routineWork() && task().status !== "done"
+            }
           >
             <span
               data-tone={task().attention}
