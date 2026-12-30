@@ -139,6 +139,10 @@ impl Desk {
                 }
             }
         }
+        self.load();
+    }
+
+    fn load(&mut self) {
         self.host = Workers::default();
         self.terminals = Fake::default();
         let file = |name| self.dir.path().join(name);
@@ -254,6 +258,8 @@ fn after_a_restart_a_tab_that_is_not_only_the_workers_stays() {
         assert!(desk.terminals.stopped.is_empty());
     }
 }
+
+mod old_build;
 
 const LATER: u64 = QUIET_MS + 60_000;
 
@@ -465,7 +471,7 @@ fn what_a_worker_was_told_is_saved_with_its_task() {
     let told: Vec<_> = task
         .history
         .iter()
-        .filter(|e| e.kind == task_list::EntryKind::Message)
+        .filter(|e| e.told())
         .map(|e| (e.by, e.text.as_str()))
         .collect();
     let person = task_list::SetBy::Person;

@@ -222,6 +222,7 @@ pub(super) fn remove_space_files(workspace: &std::path::Path, space: &str, root:
     for path in [
         super::team_store::path(workspace, space, root),
         super::team_store::tasks_path(workspace, space, root),
+        super::team_store::tasks_path(workspace, space, root).map(|path| tasks::tabs_path(&path)),
         super::task_list::tasklist_path(workspace, space, root),
         super::usage::ledger_path(workspace, space, root),
     ]

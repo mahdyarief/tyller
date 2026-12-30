@@ -19,6 +19,8 @@ const MAX_REPORT: usize = 600;
 pub enum EntryKind {
     Created,
     Status,
+    /// With a worker: what it was told. Kinds are not added: an older build then
+    /// reads no task at all.
     Note,
     Criteria,
     Worker,
@@ -28,8 +30,6 @@ pub enum EntryKind {
     Comment,
     Reply,
     Links,
-    /// What a worker was told while it worked.
-    Message,
 }
 
 /// `outcome` is the verdict of a closing or an answer, the state of a report,
@@ -61,6 +61,10 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// A message to a worker, not a new note.
+    pub fn told(&self) -> bool {
+        self.kind == EntryKind::Note && self.worker.is_some()
+    }
     pub fn new(kind: EntryKind, by: SetBy, at: u64, text: &str) -> Self {
         Self {
             id: 0,
@@ -227,7 +231,7 @@ pub fn report(
 
 /// A message to the worker of this run. A repeated request adds nothing.
 pub fn message(task: &mut Task, sent: Entry) {
-    let known = |e: &Entry| e.kind == EntryKind::Message && e.run == sent.run && e.key == sent.key;
+    let known = |e: &Entry| e.told() && e.run == sent.run && e.key == sent.key;
     if task.history.iter().any(known) {
         return;
     }

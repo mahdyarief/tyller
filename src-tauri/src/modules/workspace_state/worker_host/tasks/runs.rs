@@ -49,7 +49,7 @@ impl TaskLists {
             run: Some(run_id.to_owned()),
             worker: Some(run.name.clone()),
             key: Some(sent.request_id),
-            ..task_list::Entry::new(task_list::EntryKind::Message, by, now, &text)
+            ..task_list::Entry::new(task_list::EntryKind::Note, by, now, &text)
         };
         task_list::message(task, entry);
         s.dirty = true;
