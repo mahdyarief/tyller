@@ -78,6 +78,7 @@ pub fn load(path: &Path) -> Result<TaskList, Unreadable> {
         .max(highest.saturating_add(1))
         .max(archive::next_free(path));
     list.kinds_from.get_or_insert(list.next_id);
+    list.tasks.iter_mut().for_each(flow::restore_approval);
     Ok(list)
 }
 

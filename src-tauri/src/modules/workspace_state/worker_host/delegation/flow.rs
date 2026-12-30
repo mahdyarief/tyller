@@ -70,6 +70,12 @@ pub(super) fn merge(
     let mut merged = flow::merge(old, args).map_err(tasks::error_code)?;
     let note = change.note.as_deref().map(str::trim).unwrap_or_default();
     let done = change.status == Some(Status::Done);
+    if let Some(flow) = merged.as_ref().filter(|_| done) {
+        flow.check_plan(old).map_err(tasks::error_code)?;
+        if flow.needs_approval(team.plan_first) {
+            return Err("plan_not_approved: Nothing was saved. Wait for the owner's answer or save the requested plan with task_update before done".into());
+        }
+    }
     if let Some(flow) = merged.as_mut().filter(|f| done && f.lacks_summary(old)) {
         // It was told once. A summary that never comes is nothing for the owner.
         if !late.insert(old.id) && !note.is_empty() {
@@ -83,14 +89,19 @@ pub(super) fn merge(
         }
         change.note.get_or_insert_with(|| summary.done.clone());
     }
-    change.flow = merged.filter(|flow| Some(flow) != old.flow.as_ref());
+    change.flow = merged.filter(|flow| !args["plan"].is_null() || Some(flow) != old.flow.as_ref());
     Ok(())
 }
 
 /// With "approve the plan first" a saved plan waits for the owner as one question.
 pub(super) fn ask(change: &mut Change, old: &Task, args: &Value, team: &Team) {
     let closing = change.status.is_some_and(Status::is_closed);
-    if !team.plan_first || closing || change.ask.is_some() || args["plan"].is_null() {
+    if !team.plan_first
+        || closing
+        || old.pending()
+        || change.ask.is_some()
+        || args["plan"].is_null()
+    {
         return;
     }
     let mut flow = change.flow.clone().or_else(|| old.flow.clone());
