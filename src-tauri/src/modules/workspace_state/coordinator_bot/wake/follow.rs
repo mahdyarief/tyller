@@ -385,7 +385,7 @@ impl Writer {
             request,
             text,
         };
-        let (ChatReply::Accepted { turn, .. }, true) = self.apply(host, c, action)? else {
+        let (ChatReply::Accepted { turn, .. }, true) = self.for_task(id, host, c, action)? else {
             return Err(STALE.into());
         };
         let job = self.queue.back_mut().ok_or(STALE)?;

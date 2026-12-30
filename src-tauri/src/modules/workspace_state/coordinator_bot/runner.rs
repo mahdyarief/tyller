@@ -12,6 +12,7 @@ use std::{
 
 mod app_host;
 pub(super) mod chat_state;
+mod chats;
 mod delta;
 pub(super) mod drive;
 mod first_run;
@@ -47,6 +48,9 @@ struct Active {
     stopped: bool,
 }
 struct Writer {
+    address: Option<String>,
+    context_chat: String,
+    context_floor: u64,
     windows: delta::Windows,
     memory: knowledge::State,
     wake: wake::State,
@@ -174,12 +178,18 @@ impl Writer {
             self.change.activation_epoch = c.activation;
         }
         let generation = match action {
+            ChatAction::LocateMessage { seq, ref turn } => return self.locate(seq, Some(turn)),
+            ChatAction::LocateTurn { seq } => return self.locate(seq, None),
+            ChatAction::CreateChat { .. }
+            | ChatAction::HandoffChat { .. }
+            | ChatAction::MakeHome { .. } => return self.edit_chats(&action),
             ChatAction::Snapshot {} | ChatAction::Updates { .. } => {
                 let mut reply = self.snapshot_reply(host, &c)?;
                 let since = match &action {
                     ChatAction::Updates { cursor } => Some(cursor.as_str()),
                     _ => None,
                 };
+                self.project(&mut reply)?;
                 self.windows.encode(&mut reply, since);
                 return Ok((reply, false));
             }
@@ -194,12 +204,15 @@ impl Writer {
             ChatAction::Policy { .. } => return Err(STALE.into()),
             ChatAction::Archive {} => return self.archive(&c),
             ChatAction::Search { query, before } => {
-                return Ok((self.journal.search(&query, before)?, false))
+                return Ok((
+                    self.journal.search_in(&query, before, self.address())?,
+                    false,
+                ))
             }
             ChatAction::Page { before } => {
                 return Ok((
                     ChatReply::Page {
-                        page: self.journal.page(Some(before))?,
+                        page: self.journal.page_in(Some(before), self.address())?,
                     },
                     false,
                 ))
@@ -384,6 +397,7 @@ pub(super) fn execute(
     app: &AppHandle,
     context: Context,
     action: ChatAction,
+    chat_id: Option<String>,
 ) -> Result<ChatReply, String> {
     let slot = SPACES
         .lock()
@@ -391,14 +405,25 @@ pub(super) fn execute(
         .entry(context.space.id.clone())
         .or_default()
         .clone();
-    dispatch_slot(slot, Arc::new(app.clone()), context, action)
+    dispatch_in(slot, Arc::new(app.clone()), context, action, chat_id)
 }
 
+#[cfg(test)]
 fn dispatch_slot(
     slot: Slot,
     host: Arc<dyn Host>,
     c: Context,
     action: ChatAction,
+) -> Result<ChatReply, String> {
+    dispatch_in(slot, host, c, action, None)
+}
+
+fn dispatch_in(
+    slot: Slot,
+    host: Arc<dyn Host>,
+    c: Context,
+    action: ChatAction,
+    chat_id: Option<String>,
 ) -> Result<ChatReply, String> {
     if matches!(action, ChatAction::SendMessage { .. }) && host.current(&c, &action) {
         host.warm_models(&c);
@@ -456,7 +481,7 @@ fn dispatch_slot(
         }
     }
     let writer = guard.as_mut().ok_or(STALE)?;
-    let applied = writer.apply(&*host, c, action);
+    let applied = writer.route(chat_id, &*host, c, action);
     writer.settle_comments(&*host);
     let (reply, changed) = applied?;
     let change = writer.change.clone();

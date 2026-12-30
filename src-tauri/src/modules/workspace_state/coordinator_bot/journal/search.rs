@@ -3,7 +3,12 @@ use super::*;
 // Bound raw reads too, including superseded checkpoints. The next call
 // rechecks access and lets a newer query cancel the rest of the scan.
 impl Writer {
-    pub(super) fn search(&self, query: &str, before: Option<u64>) -> Result<ChatReply, String> {
+    pub(super) fn search(
+        &self,
+        query: &str,
+        before: Option<u64>,
+        chat: Option<&str>,
+    ) -> Result<ChatReply, String> {
         let needle = query.trim().to_lowercase();
         let mut hits = Vec::new();
         let mut bytes = 0;
@@ -22,6 +27,9 @@ impl Writer {
             }
             bytes += pos.len;
             let record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            if chat.is_some_and(|id| self.index.routes.destination(&record) != id) {
+                continue;
+            }
             let marked;
             let (who, text) = match &record.item {
                 ChatItem::Closed(closure) => {

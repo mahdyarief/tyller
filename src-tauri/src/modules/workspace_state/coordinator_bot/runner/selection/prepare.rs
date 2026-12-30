@@ -13,6 +13,10 @@ impl Writer {
         {
             return Err(STALE.into());
         }
+        let routes = self.journal.routes()?;
+        let chat = routes.turn(&job.key.turn);
+        self.context_chat = chat.to_owned();
+        self.context_floor = routes.floor(chat);
         self.selection.effort = job.effort.clone();
         self.selection.model = job.policy.model.clone();
         let (digest, notes) = self.memory.snapshot(&job.context, host)?;
@@ -22,7 +26,9 @@ impl Writer {
             self.memory
                 .cut(&memory::dir(&job.context)?, job.seq.saturating_sub(1), None)?;
         }
-        if let Some((policy, text, expected, include)) = &self.selection.frozen {
+        if let Some((policy, text, expected, include, _)) =
+            self.selection.frozen.as_ref().filter(|f| f.4 == chat)
+        {
             if expected != &digest || policy != &job.policy {
                 // Discard the obsolete handoff. A subsequent manual send starts
                 // fresh at the marker and cannot include old notes or history.
@@ -39,12 +45,17 @@ impl Writer {
                 .selection
                 .checkpoint
                 .take()
-                .filter(|cp| !job.restored && cp.matches(job))
+                .filter(|cp| {
+                    !job.restored
+                        && cp.matches(job)
+                        && journal::chats::origin(&cp.key.turn) == chat
+                        && routes.turn(&cp.key.turn) == chat
+                })
                 .map(|cp| cp.thread);
-            let floor = start.max(self.memory.floor());
+            let floor = start.max(self.memory.floor()).max(self.context_floor);
             let mut page = self
                 .journal
-                .page(previous.then_some(self.selection.conversation.start))?;
+                .page_in(previous.then_some(self.selection.conversation.start), chat)?;
             if !previous {
                 self.selection.filter_conversation(&mut page);
             }
@@ -57,12 +68,15 @@ impl Writer {
             });
             let mut work = host.work(&job.context)?;
             if job.review.is_none() && !job.automatic {
-                work.follow = self.wake.stalled(&work.tasks);
+                work.follow = self
+                    .wake
+                    .stalled_in(&work.tasks, |id| routes.task(id as u32) == chat);
                 if !work.follow.is_empty() {
                     self.wake.save(self)?;
                 }
             }
             work.follow.extend(self.wake.open_ends());
+            Self::task_work(&routes, chat, &mut work);
             work.models = host.worker_models(&job.context);
             let goal = if job.continuing {
                 if job.seq <= floor {
@@ -74,7 +88,7 @@ impl Writer {
                 };
                 text
             } else if job.seq > floor + 1 {
-                self.goal(floor)?
+                self.goal(floor, chat)?
             } else {
                 String::new()
             };

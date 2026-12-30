@@ -400,7 +400,7 @@ impl Writer {
             request: format!("wake/{:032x}", u128::from_be_bytes(bytes)),
             text: format!("{CHECK}{id}"),
         };
-        let (ChatReply::Accepted { turn, .. }, true) = self.apply(host, c, action)? else {
+        let (ChatReply::Accepted { turn, .. }, true) = self.for_task(id, host, c, action)? else {
             return Err(STALE.into());
         };
         let job = self.queue.back_mut().ok_or(STALE)?;

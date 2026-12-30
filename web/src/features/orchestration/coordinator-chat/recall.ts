@@ -10,6 +10,7 @@ export function recalledDraft(scope: Scope, remote: boolean) {
   const key = JSON.stringify([
     scope.spaceId,
     scope.activationEpoch,
+    scope.chatId ?? "base",
     remote,
     remote ? remoteContextKey() : "",
   ]);

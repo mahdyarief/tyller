@@ -126,6 +126,9 @@ impl Host for Fixture {
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
+        if let Some(stream) = space_chats_tests::intercept(job, self.dir.path()) {
+            return Ok(stream);
+        }
         let own = request_tests::intercept(job, self.dir.path());
         if let Some(stream) = own.or_else(|| restart_tests::intercept(job, self.dir.path())) {
             return Ok(stream);
@@ -473,3 +476,6 @@ fn check_receipt(reply: ChatReply, key: &str) -> String {
     assert!(!turn.is_empty());
     turn.into()
 }
+
+#[path = "space_chats_tests.rs"]
+mod space_chats_tests;

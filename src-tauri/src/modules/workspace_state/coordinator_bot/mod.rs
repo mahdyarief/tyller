@@ -71,7 +71,9 @@ pub struct Context {
 // still allows history, but cannot authorize a new turn or background work.
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
-        ChatAction::ReadImage { .. }
+        ChatAction::LocateTurn { .. }
+        | ChatAction::LocateMessage { .. }
+        | ChatAction::ReadImage { .. }
         | ChatAction::TaskActivity { .. }
         | ChatAction::Snapshot {}
         | ChatAction::Updates { .. }
@@ -98,6 +100,10 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
     grant.view
         && match action {
             ChatAction::Archive {} => false,
+            ChatAction::CreateChat { .. }
+            | ChatAction::MakeHome { .. }
+            | ChatAction::HandoffChat { .. } => grant.manage,
+            ChatAction::LocateTurn { .. } | ChatAction::LocateMessage { .. } => true,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
             // The look itself also asks for assign before it starts or turns on.
             ChatAction::Look(_) => grant.manage,
@@ -198,10 +204,15 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
         ChatAction::Search { query, before } => {
             !query.trim().is_empty() && query.len() <= 256 && *before != Some(0)
         }
-        ChatAction::Page { before } => *before > 0,
+        ChatAction::LocateMessage { turn, seq } => *seq > 0 && valid_id(turn),
+        ChatAction::HandoffChat { target, .. } => valid_id(target),
+        ChatAction::LocateTurn { seq: before } | ChatAction::Page { before } => *before > 0,
         _ => true,
     };
-    if !valid || request.space_id.trim().is_empty() {
+    if !valid
+        || request.space_id.trim().is_empty()
+        || request.chat_id.as_deref().is_some_and(|id| !valid_id(id))
+    {
         return Err("invalid_request".into());
     }
     Ok(())
@@ -269,6 +280,22 @@ pub(crate) async fn dispatch(
                 ))
             })?;
         access::check(&app, &context, &request.action)?;
+        // These checks take their own writer lock after a potentially lengthy read.
+        // Validate the selected task at admission. Its result follows future handoffs.
+        if let Some(id) = request.chat_id.as_deref() {
+            let task = match &request.action {
+                ChatAction::WaitTask(ask) if ask.trigger == WaitTrigger::Pull => Some(ask.task),
+                ChatAction::ReadPull(ask) => Some(ask.task),
+                ChatAction::Remind(ask) => Some(ask.task),
+                _ => None,
+            };
+            if let Some(task) = task {
+                let routes = journal::open(&context.workspace, &context.space)?.routes()?;
+                if !routes.active(id) || routes.task(task) != id {
+                    return Err("stale_context".into());
+                }
+            }
+        }
         let scope = context.clone();
         let mut reply = match request.action {
             ChatAction::TaskActivity { task } => ChatReply::Activity {
@@ -280,7 +307,7 @@ pub(crate) async fn dispatch(
             }
             ChatAction::ReadPull(ask) => runner::wake::read_pull(&app, context, ask)?,
             ChatAction::Remind(ask) => runner::wake::remind(&app, context, ask)?,
-            action => runner::execute(&app, context, action)?,
+            action => runner::execute(&app, context, action, request.chat_id)?,
         };
         if let ChatReply::Snapshot {
             access: Some(access),

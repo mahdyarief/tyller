@@ -149,10 +149,10 @@ impl Reminders {
 
     /// Arms or ends what the Coordinator said in a successful `task_update`.
     /// Returns the line for the chat.
-    fn hear(&mut self, record: &ChatRecord) -> Option<String> {
+    fn hear(&mut self, record: &ChatRecord) -> Option<(u32, String)> {
         // However it was closed, also by the owner.
         if let ChatItem::Closed(closure) = &record.item {
-            return self.end(closure.task);
+            return self.end(closure.task).map(|line| (closure.task, line));
         }
         let ChatItem::EffectEnded {
             operation,
@@ -205,6 +205,7 @@ impl Reminders {
                 self.set(task, reminder).ok()
             }
         }
+        .map(|line| (task, line))
     }
 }
 
@@ -247,8 +248,8 @@ impl Writer {
         }
         next.save(self)?;
         self.wake = next;
-        for line in lines {
-            self.notice(line)?;
+        for (task, line) in lines {
+            self.task_notice(task, line)?;
         }
         Ok(true)
     }
@@ -274,18 +275,21 @@ impl Writer {
                 return false;
             };
             if at > r.expires {
-                lines.push(format!("Reminder for task #{id} expired · {}", r.reason));
+                lines.push((
+                    id,
+                    format!("Reminder for task #{id} expired · {}", r.reason),
+                ));
                 return false;
             }
             r.told = Some(at);
             r.revision = row["revision"].as_u64().unwrap_or(r.revision);
-            lines.push(format!("Reminder · Task #{id} · {}", r.reason));
+            lines.push((id, format!("Reminder · Task #{id} · {}", r.reason)));
             true
         });
         next.save(self)?;
         self.wake = next;
-        for line in lines {
-            self.notice(line)?;
+        for (task, line) in lines {
+            self.task_notice(task, line)?;
         }
         Ok(true)
     }
@@ -338,6 +342,6 @@ impl Writer {
         };
         next.save(self)?;
         self.wake = next;
-        line.map_or(Ok(()), |line| self.notice(line))
+        line.map_or(Ok(()), |line| self.task_notice(ask.task, line))
     }
 }

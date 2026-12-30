@@ -68,6 +68,9 @@ impl Writer {
                 break;
             }
         }
+        for (run, id) in std::mem::take(&mut next.deferred) {
+            reports.entry(run).or_insert((id, false));
+        }
         // A tracked report follows its review state, so a repeat cannot start a turn.
         reports.retain(|_, (id, tracked)| !*tracked && !id.is_some_and(|n| next.follow.capped(n)));
         for (id, run) in next.follow.ready() {
@@ -79,6 +82,25 @@ impl Writer {
             return Ok(());
         }
         let work = host.work(&c)?;
+        let routes = self.journal.routes()?;
+        let owner_chat =
+            |id: Option<u64>| id.map_or(routes.home(), |task| routes.task(task as u32));
+        let open_ids: HashSet<_> = work
+            .tasks
+            .iter()
+            .filter_map(|row| row["id"].as_u64())
+            .collect();
+        reports.retain(|_, (id, _)| id.is_none_or(|n| open_ids.contains(&n)));
+        let mut chat = reports.values().map(|(id, _)| owner_chat(*id)).min();
+        reports.retain(|run, (id, tracked)| {
+            if Some(owner_chat(*id)) == chat {
+                return true;
+            }
+            if !*tracked {
+                next.deferred.insert(run.clone(), *id);
+            }
+            false
+        });
         let mut open = HashSet::new();
         let mut changed = Vec::new();
         for row in &work.tasks {
@@ -95,6 +117,12 @@ impl Writer {
             let Some(t) = next.tasks.get_mut(&id) else {
                 continue;
             };
+            let destination = owner_chat(Some(id));
+            if (t.assigned.is_some() || person > t.person)
+                && *chat.get_or_insert(destination) != destination
+            {
+                continue;
+            }
             let mut trigger = person > t.person;
             if let Some((expected, by)) = t.assigned.take() {
                 if !host.current(
@@ -119,6 +147,7 @@ impl Writer {
         reports.retain(|_, (id, _)| id.is_none_or(|n| open.contains(&n)));
         if reports.is_empty() && changed.is_empty() {
             if next.cursor != self.wake.cursor
+                || next.deferred != self.wake.deferred
                 || !held.is_empty()
                 || next.tasks.len() != self.wake.tasks.len()
                 || self.wake.tasks.values().any(|t| t.assigned.is_some())
@@ -157,7 +186,9 @@ impl Writer {
             request: format!("wake/{:032x}", u128::from_be_bytes(bytes)),
             text,
         };
-        let (ChatReply::Accepted { turn, .. }, true) = self.apply(host, c, action)? else {
+        let (ChatReply::Accepted { turn, .. }, true) =
+            self.in_room(chat.unwrap_or(routes.home()).to_owned(), host, c, action)?
+        else {
             return Err(STALE.into());
         };
         let input = &mut self.queue.back_mut().ok_or(STALE)?.input;

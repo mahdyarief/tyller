@@ -110,7 +110,12 @@ impl State {
 
     /// Marks the checks that are due and returns the lines for the owner. Those of
     /// the Coordinator have none: `next_move` starts its turn or asks a question.
-    pub(super) fn tell_checks(&mut self, tasks: &[Value], open: &[Open], at: u64) -> Vec<String> {
+    pub(super) fn tell_checks(
+        &mut self,
+        tasks: &[Value],
+        open: &[Open],
+        at: u64,
+    ) -> Vec<(u32, String)> {
         let mut lines = vec![];
         let due = |c: &Check| c.told.is_none() && c.due <= at;
         let checks = self.reminders.checks.iter();
@@ -125,7 +130,7 @@ impl State {
             };
             check.told = Some(at);
             if !check.quiet {
-                lines.push(format!("Reminder · Task #{id} · {reason}"));
+                lines.push((id, format!("Reminder · Task #{id} · {reason}")));
                 check.reason = reason;
             }
         }

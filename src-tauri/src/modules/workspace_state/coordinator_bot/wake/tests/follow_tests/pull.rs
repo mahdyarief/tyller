@@ -133,6 +133,9 @@ fn two_required_pulls_survive_both_orders_and_restart() {
 use crate::modules::github::checks::{self, Batch, Request};
 
 struct Reader {
+    // Only serialize the instantaneous checks. Two try_lock probes must not
+    // mistake one another for a writer guarding the network request.
+    probe: Mutex<()>,
     slot: Mutex<Writer>,
     host: Arc<Fake>,
     source: checks::tests::Fake,
@@ -151,10 +154,13 @@ impl pr::Fixture for Reader {
         ))
     }
     fn read(&self, request: Request, link: &str) -> Result<Batch, String> {
-        assert!(
-            self.slot.try_lock().is_ok(),
-            "no writer lock during the read"
-        );
+        {
+            let _probe = self.probe.lock().unwrap();
+            assert!(
+                self.slot.try_lock().is_ok(),
+                "no writer lock during the read"
+            );
+        }
         checks::tests::read(&self.source, request, Some(link))
     }
     fn commit(&self, c: Context, reading: &pr::ResultRead) -> Result<ChatReply, String> {
@@ -168,6 +174,7 @@ impl pr::Fixture for Reader {
 
 fn reader(w: Writer, host: Arc<Fake>) -> Reader {
     Reader {
+        probe: Mutex::new(()),
         slot: Mutex::new(w),
         host,
         source: Default::default(),

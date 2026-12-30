@@ -43,6 +43,23 @@ pub struct Message<'a> {
     pub caller: Option<&'a Context>,
 }
 pub trait Journal: Send {
+    fn request_turn(&self, _request: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn routes(&self) -> Result<Arc<chats::Routes>, String> {
+        Ok(Default::default())
+    }
+    fn page_in(&self, before: Option<u64>, _chat: &str) -> Result<ChatPage, String> {
+        self.page(before)
+    }
+    fn search_in(
+        &self,
+        query: &str,
+        before: Option<u64>,
+        _chat: &str,
+    ) -> Result<ChatReply, String> {
+        self.search(query, before)
+    }
     fn interruption(&self) -> Result<Option<restart::Break>, String> {
         Ok(None)
     }
@@ -112,6 +129,7 @@ pub trait Journal: Send {
     fn snapshot(&self, activation: u64) -> Result<ChatSnapshot, String>;
 }
 
+pub mod chats;
 mod closures;
 mod disk;
 mod host;
@@ -197,6 +215,10 @@ pub fn remove(workspace: &Path, space: &SpaceKey) -> Result<(), String> {
 #[derive(Default, serde::Serialize)]
 struct Index {
     #[serde(skip)]
+    routes: Arc<chats::Routes>,
+    #[serde(skip)]
+    pending_rows: HashMap<String, Vec<u64>>,
+    #[serde(skip)]
     restart: restart::History,
     #[serde(skip)]
     choices: Choices,
@@ -246,6 +268,23 @@ impl Handle {
 }
 
 impl Journal for Handle {
+    fn request_turn(&self, request: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .lock()?
+            .index
+            .requests
+            .get(request)
+            .map(|(_, t, _)| t.clone()))
+    }
+    fn routes(&self) -> Result<Arc<chats::Routes>, String> {
+        Ok(self.lock()?.index.routes.clone())
+    }
+    fn page_in(&self, before: Option<u64>, chat: &str) -> Result<ChatPage, String> {
+        self.lock()?.page_in(before, Some(chat))
+    }
+    fn search_in(&self, query: &str, before: Option<u64>, chat: &str) -> Result<ChatReply, String> {
+        self.lock()?.search(query, before, Some(chat))
+    }
     fn interruption(&self) -> Result<Option<restart::Break>, String> {
         Ok(self.lock()?.index.restart.interrupted.clone())
     }
@@ -318,7 +357,7 @@ impl Journal for Handle {
         let digest = media::digest(key.generation, text, images)?;
         media::check_owner(caller, images)?;
         if let Some((old, turn, seq)) = w.index.requests.get(request) {
-            if old != &digest {
+            if old != &digest || w.index.routes.turn(turn) != w.index.routes.turn(&key.turn) {
                 return Err("request_conflict".into());
             }
             return Ok(Receipt {
@@ -388,7 +427,7 @@ impl Journal for Handle {
         self.lock()?.page(before)
     }
     fn search(&self, query: &str, before: Option<u64>) -> Result<ChatReply, String> {
-        self.lock()?.search(query, before)
+        self.lock()?.search(query, before, None)
     }
     fn metadata(&self, activation: u64) -> Result<(ChatEngine, ChatChanged), String> {
         Ok(self.lock()?.metadata(activation))
@@ -398,6 +437,7 @@ impl Journal for Handle {
         let i = &w.index;
         let (engine, change) = w.metadata(activation);
         Ok(ChatSnapshot {
+            chats: None,
             image_support: Some(ImageSupport::Unsupported),
             cli_only: None,
             can_assign: false,
@@ -432,60 +472,7 @@ impl Writer {
     }
 
     fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
-        let mut records = Vec::new();
-        let mut next_before = None;
-        let mut bytes = 64;
-        for (_, pos) in self
-            .index
-            .positions
-            .range(..before.unwrap_or(u64::MAX))
-            .rev()
-        {
-            if records.len() == PAGE_RECORDS || bytes + pos.len > PAGE_BYTES {
-                next_before = records.last().map(|r: &ChatRecord| r.seq);
-                break;
-            }
-            let mut record = self.disk.read(*pos).map_err(|_| ERROR)?;
-            restart::show_tracking(&mut record);
-            if let ChatItem::Turn {
-                state: TurnState::Queued,
-                reason,
-                ..
-            } = &mut record.item
-            {
-                *reason = None;
-            }
-            if record.source == "tool" {
-                if let ChatItem::EffectStarted { operation }
-                | ChatItem::EffectEnded { operation, .. } = &mut record.item
-                {
-                    if let Some(n) = operation.find(' ') {
-                        operation.truncate(n);
-                    }
-                }
-            }
-            if matches!(record.item, ChatItem::Choice { .. }) {
-                continue;
-            }
-            if let (
-                Some(turn),
-                ChatItem::Assistant {
-                    batch: Some(batch), ..
-                },
-            ) = (&record.turn, &record.item)
-            {
-                if self.index.latest_answer.get(turn) != Some(batch) {
-                    continue;
-                }
-            }
-            bytes += pos.len;
-            records.push(record);
-        }
-        records.reverse();
-        Ok(ChatPage {
-            records,
-            next_before,
-        })
+        self.page_in(before, None)
     }
 }
 

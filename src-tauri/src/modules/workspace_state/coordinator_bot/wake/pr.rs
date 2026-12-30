@@ -263,7 +263,7 @@ impl Writer {
         next.reminders.looked(task);
         next.save(self)?;
         self.wake = next;
-        line.map_or(Ok(()), |line| self.notice(line))
+        line.map_or(Ok(()), |line| self.task_notice(task, line))
     }
 }
 

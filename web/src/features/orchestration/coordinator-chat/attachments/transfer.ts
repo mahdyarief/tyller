@@ -6,7 +6,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { chatRequest } from "../chatRequest";
 
-export type Scope = Pick<ChatRequest, "spaceId" | "activationEpoch">;
+export type Scope = Pick<ChatRequest, "spaceId" | "activationEpoch" | "chatId">;
 
 function decode(data: string, type: string) {
   const raw = atob(data);

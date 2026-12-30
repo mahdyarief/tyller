@@ -213,3 +213,39 @@ fn readers_can_only_fetch_sent_images() {
     assert!(!permitted(&grant, &stage));
     assert!(!permitted(&grant, &read));
 }
+
+#[test]
+fn space_chats_wire_routes_and_handover() {
+    for action in [
+        json!({"kind":"snapshot"}),
+        json!({"kind":"createChat","revision":0}),
+        json!({"kind":"handoffChat","revision":2,"target":"base"}),
+    ] {
+        let request: ChatRequest = serde_json::from_value(json!({
+            "spaceId":"a","activationEpoch":7,"chatId":"base","action":action
+        }))
+        .unwrap();
+        assert!(validate(&request).is_ok());
+    }
+}
+
+#[test]
+fn space_chats_reads_never_grant_transfers() {
+    let mut rights = OrchestrationGrant {
+        view: true,
+        assign: true,
+        ..Default::default()
+    };
+    let move_chat = ChatAction::HandoffChat {
+        revision: 1,
+        target: "base".into(),
+    };
+    assert!(permitted(&rights, &ChatAction::LocateTurn { seq: 7 }));
+    assert!(!permitted(&rights, &move_chat));
+    assert!(!permitted(&rights, &ChatAction::CreateChat { revision: 1 }));
+    rights.manage = true;
+    assert!(permitted(&rights, &move_chat));
+    rights.view = false;
+    assert!(!permitted(&rights, &move_chat));
+    assert!(!permitted(&rights, &ChatAction::LocateTurn { seq: 7 }));
+}
