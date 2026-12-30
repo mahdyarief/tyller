@@ -295,3 +295,27 @@ fn bell_plan_context_is_bound_to_the_current_approval_question() {
     task.decision.as_mut().unwrap().answer = Some("Wait".into());
     assert!(question(&task).is_null());
 }
+
+#[test]
+fn grouped_question_has_one_target_with_remaining_count_and_no_cached_choices() {
+    use serde_json::json;
+    let (mut host, _dir) = host(&["Export"]);
+    let args = json!({"task":1,"context":"Export","question":"Options?","questions":[
+        {"id":"a","question":"Format?","choices":["PDF","CSV"]},
+        {"id":"b","question":"Name?","allowText":true}
+    ]});
+    let task = host
+        .tasklists
+        .ask_owner("a", &args, Default::default(), 1)
+        .unwrap();
+    let (rows, read, _) = notices(&host);
+    assert_eq!(
+        rows,
+        [(task.id, "2 questions left · Review options".into())]
+    );
+    let notice = &read.items[0].notice;
+    assert_eq!(notice.question_revision(), Some(task.revision));
+    let question = notice.question.as_ref().unwrap();
+    assert!(question.choices.is_empty() && question.remaining == Some(2));
+    assert_eq!(notice.group, NotificationGroup::Needs);
+}

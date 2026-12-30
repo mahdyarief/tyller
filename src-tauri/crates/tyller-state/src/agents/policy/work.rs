@@ -19,6 +19,10 @@ const MAX_WORK: usize = 200;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkQuestion {
+    /// Open the task for a group. The bell does not need a copy of its rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub remaining: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub created_at: Option<u64>,
@@ -90,7 +94,11 @@ pub(super) fn saved_rows<S: serde::Serializer>(
     use serde::ser::SerializeSeq;
     let mut out = serializer.serialize_seq(Some(rows.len()))?;
     for row in rows {
-        if row.question.as_ref().is_some_and(|q| q.approval.is_some()) {
+        if row
+            .question
+            .as_ref()
+            .is_some_and(|q| q.approval.is_some() || q.remaining.is_some())
+        {
             let mut saved = row.clone();
             saved.restored_question_revision = saved.question.take().map(|q| q.revision);
             out.serialize_element(&saved)?;

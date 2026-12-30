@@ -1,5 +1,6 @@
 import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
 import { createSignal } from "solid-js";
+import type { QuestionRow } from "./coordinator-chat/questionRows";
 import type { RulesPlace } from "./rules";
 import type { StopRequest } from "./StopRequests";
 
@@ -242,6 +243,7 @@ export type TaskItem = {
   summary?: TaskSummary | null;
   checked?: boolean;
   decision?: {
+    questions?: QuestionRow[];
     revision: number;
     planApproval?: boolean;
     question: string;

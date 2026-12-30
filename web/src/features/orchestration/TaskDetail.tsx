@@ -1,6 +1,6 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
-import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
+import { createEffect, createSignal, For, Loading, lazy, Show } from "solid-js";
 import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
 import { approvalPlan, waiting } from "./coordinator-chat/OwnerQuestion";
 import { PlanFold } from "./TaskFlow";
@@ -84,11 +84,29 @@ export function TaskFolds(
   const planInQuestion = () => waiting(task()) && !!approvalPlan(task());
   const messages = () => newest()?.messages?.length ?? 0;
   const events = () => task().activity ?? 0;
+  const answers = () =>
+    task().decision?.questions?.filter((q) => q.answer) ?? [];
   return (
     <div class="mt-1 flex min-w-0 flex-col gap-0! border-t border-koma-border pt-1 text-koma-dim empty:hidden">
       {/* A plan that waits for approval stands in its question. */}
       <Show when={!planInQuestion()}>
         <PlanFold task={task()} open={!newest() && !task().summary} />
+      </Show>
+      <Show when={answers().length}>
+        <Disclosure summary={plural(answers().length, "saved answer")}>
+          <dl class="grid min-w-0 gap-1 pl-5 wrap-anywhere">
+            <For each={answers()}>
+              {(q) => (
+                <div>
+                  <dt>{q.question}</dt>
+                  <dd class="font-semibold text-koma-fg">
+                    {q.answer?.text ?? q.answer?.selected.join(", ")}
+                  </dd>
+                </div>
+              )}
+            </For>
+          </dl>
+        </Disclosure>
       </Show>
       <TaskParts session={session} task={task()} open={props.openTask} />
       <Show when={!planInQuestion() && task().doneMeans}>

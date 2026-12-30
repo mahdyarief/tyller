@@ -279,3 +279,33 @@ it("reports both a successful test run and a negative review without a success a
   expect(item.getByText("· Review failed").className).toContain("destructive");
   expect(verdict.className).not.toContain("emerald");
 });
+
+it("counts only unanswered rows on one review target", () => {
+  const row = {
+    id: "a",
+    revision: 3,
+    question: "File name?",
+    multiple: false,
+    allowText: true,
+    choices: [],
+  };
+  const { item, open, card } = show(
+    task(9, "Export", {
+      status: "needs_you",
+      attention: "asked",
+      decision: {
+        revision: 3,
+        question: "Export options?",
+        choices: [],
+        confirm: false,
+        questions: [
+          { ...row, answer: { selected: [], text: "Report" } },
+          { ...row, id: "b", question: "Folder?" },
+        ],
+      },
+    }),
+  );
+  expect(item.getByText("1 question left")).toBeTruthy();
+  fireEvent.click(item.getByText("Review options"));
+  expect(open).toHaveBeenCalledExactlyOnceWith(card);
+});

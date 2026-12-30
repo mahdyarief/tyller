@@ -20,6 +20,8 @@ import type { TaskItem } from "../workerSessionModel";
 import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
+import { QuestionGroup } from "./QuestionGroup";
+import { questionsLeft, remainingLabel } from "./questionRows";
 import type { TaskMessage } from "./TaskComposer";
 import { delivery } from "./taskDelivery";
 
@@ -59,8 +61,17 @@ export function OwnerQuestion(props: {
   place?: RulesPlace;
 }) {
   return (
-    <Show keyed when={waiting(props.task) && target(props.scope, props.task)}>
-      {(_target: string) => <Answer {...props} />}
+    <Show when={waiting(props.task)}>
+      <Show
+        when={props.task.decision?.questions}
+        fallback={
+          <Show keyed when={target(props.scope, props.task)}>
+            {(_target: string) => <Answer {...props} />}
+          </Show>
+        }
+      >
+        <QuestionGroup {...props} />
+      </Show>
     </Show>
   );
 }
@@ -326,8 +337,10 @@ export function ownerQuestions(
   rows: () => HistoryEntry[],
   log: () => HTMLElement | undefined,
   disabled: () => boolean,
+  belongs: (task: number) => boolean = () => true,
 ) {
-  const tasks = (): TaskItem[] => session()?.catalog?.()?.tasks ?? [];
+  const tasks = (): TaskItem[] =>
+    (session()?.catalog?.()?.tasks ?? []).filter((t) => belongs(t.id));
   const open = createMemo(() => tasks().filter(waiting));
   const missing = createMemo(() => {
     const seen = new Set(
@@ -350,7 +363,8 @@ export function ownerQuestions(
       showQuestion(log()?.querySelector(`[data-owner-question="${task.id}"]`));
   };
   function Jump() {
-    const label = () => `Needs you · ${open().length}`;
+    const label = () =>
+      `Needs you · ${open().reduce((n, t) => n + (questionsLeft(t).length || 1), 0)}`;
     const tone = "text-amber-800 dark:text-amber-300 max-sm:min-h-11";
     return (
       <Show when={open().length}>
@@ -418,7 +432,7 @@ export function ownerQuestions(
         class="owner-question grid grid-cols-[minmax(0,1fr)_auto] items-center border-l-2 border-amber-500 pl-2"
       >
         <strong class="col-span-full text-xs text-amber-800 dark:text-amber-300">
-          Needs you
+          {remainingLabel(task()) ?? "Needs you"}
         </strong>
         <div class="min-w-0">
           <strong>{task().decision?.question}</strong>

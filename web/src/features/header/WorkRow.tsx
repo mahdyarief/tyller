@@ -39,6 +39,10 @@ export function WorkRow(props: {
   const [answering, setAnswering] = createSignal(false);
   const row = () => props.row;
   const needs = () => row().group === "needs";
+  const inline = () => {
+    const q = row().question;
+    return q && !("remaining" in q && q.remaining) ? q : undefined;
+  };
   const tone = () => {
     if (row().kind === "error") return "text-destructive";
     return needs() ? "text-primary" : "text-muted-foreground";
@@ -89,7 +93,7 @@ export function WorkRow(props: {
             </span>
           </span>
         </button>
-        <Show when={row().question}>
+        <Show when={inline()}>
           <Button
             size="sm"
             variant="outline"
@@ -110,7 +114,7 @@ export function WorkRow(props: {
           <Icon icon={Cancel01Icon} size={14} />
         </button>
       </div>
-      <Show when={answering() && row().question}>
+      <Show when={answering() && inline()}>
         {(question) => (
           <div class="px-2 pb-2 pl-8.5">
             <Loading>
