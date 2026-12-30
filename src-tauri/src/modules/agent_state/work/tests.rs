@@ -81,25 +81,30 @@ fn read(r: &mut Registry, snapshot: WorkRead) -> Vec<WorkNotice> {
 
 #[test]
 fn decision_focus_only_silences_the_exact_rows_across_spaces() {
-    let mut r = Registry::default();
-    window(
-        &mut r,
-        "main",
-        true,
+    let contract: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../web/src/features/orchestration/tests/fixtures/work.json"
+    )))
+    .unwrap();
+    for focus in [
         view(json!([key("a", 1), key("b", 2)])),
-    );
-    for (space, other) in [("a", 2), ("b", 1)] {
-        let news = read(&mut r, snapshot(space, &[1, 2]));
-        assert_eq!(news.len(), 1);
-        assert_eq!(news[0].task, Some(other));
-        let (_, effect) = r.announce(&news, NotificationSettings::default()).unwrap();
-        assert_eq!(effect.delivery, NotificationDelivery::Toast);
-        assert!(effect.sound);
-        let bell = r.notifications.as_ref().unwrap();
-        for row in bell.work().iter().filter(|row| row.space_id == space) {
-            assert_eq!(row.read, row.task != Some(other));
+        contract["focus"].clone(),
+    ] {
+        let mut r = Registry::default();
+        window(&mut r, "main", true, focus);
+        for (space, other) in [("a", 2), ("b", 1)] {
+            let news = read(&mut r, snapshot(space, &[1, 2]));
+            assert_eq!(news.len(), 1);
+            assert_eq!(news[0].task, Some(other));
+            let (_, effect) = r.announce(&news, NotificationSettings::default()).unwrap();
+            assert_eq!(effect.delivery, NotificationDelivery::Toast);
+            assert!(effect.sound);
+            let bell = r.notifications.as_ref().unwrap();
+            for row in bell.work().iter().filter(|row| row.space_id == space) {
+                assert_eq!(row.read, row.task != Some(other));
+            }
+            assert!(read(&mut r, snapshot(space, &[1, 2])).is_empty());
         }
-        assert!(read(&mut r, snapshot(space, &[1, 2])).is_empty());
     }
 }
 

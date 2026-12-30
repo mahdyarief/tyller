@@ -6,7 +6,7 @@ import {
   commands,
   type PaneNode,
   type Tab,
-  type WorkFocus,
+  type WorkFocus_Deserialize,
 } from "@/core/commands";
 import { listenForAgentNotificationEffects } from "@/features/agents";
 import { paneLeafIds } from "@/features/panes";
@@ -24,7 +24,7 @@ type Options = {
   visiblePaneIds?: () => readonly number[] | undefined;
   activateAgent: (notification: AgentNotification) => void | Promise<void>;
   /** The tasks or Coordinator chat on screen. */
-  work?: () => WorkFocus | undefined;
+  work?: () => WorkFocus_Deserialize | undefined;
 };
 
 function paneCwd(node: PaneNode, id: number): string | null | undefined {

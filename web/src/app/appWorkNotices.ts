@@ -1,10 +1,11 @@
 import { reportError } from "@/app/close";
-import { commands, type WorkNotice } from "@/core/commands";
 import {
-  createWorkAlerts,
-  type WorkDecisionFocus,
-  type WorkView,
-} from "@/features/agents/workAlerts";
+  commands,
+  type WorkDecisionFocus_Deserialize,
+  type WorkFocus_Deserialize,
+  type WorkNotice,
+} from "@/core/commands";
+import { createWorkAlerts } from "@/features/agents/workAlerts";
 import { workNotices } from "@/features/agents/workNotices";
 import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import {
@@ -18,7 +19,7 @@ import type { AppPlaces } from "./appPlaces";
 import type { AppTabs } from "./appTabs";
 
 /** A Board may show decisions from multiple Spaces, but never a whole task list. */
-export function workView(app: AppPlaces): WorkView | undefined {
+export function workView(app: AppPlaces): WorkFocus_Deserialize | undefined {
   if (app.board()) {
     const spaceId = app.meta()?.id;
     if (!spaceId) return;
@@ -52,8 +53,8 @@ function shownCards(app: AppPlaces) {
     .map((task) => ({ space, task }));
 }
 
-function visibleDecisions(app: AppPlaces): WorkDecisionFocus[] {
-  const decisions: WorkDecisionFocus[] = [];
+function visibleDecisions(app: AppPlaces): WorkDecisionFocus_Deserialize[] {
+  const decisions: WorkDecisionFocus_Deserialize[] = [];
   for (const { space, task } of shownCards(app)) {
     const { spaceId, activationEpoch } = space;
     const { id, revision, decision } = task;
@@ -64,7 +65,7 @@ function visibleDecisions(app: AppPlaces): WorkDecisionFocus[] {
       !Number.isSafeInteger(revision)
     )
       continue;
-    const item: WorkDecisionFocus = {
+    const item: WorkDecisionFocus_Deserialize = {
       spaceId,
       activationEpoch,
       task: id,

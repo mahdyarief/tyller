@@ -1,4 +1,5 @@
 import { cn } from "@/core/utils";
+import { observeRows } from "@/features/orchestration/visibleRows";
 import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import {
@@ -67,42 +68,26 @@ export default function BoardColumn(props: {
         ? []
         : page().filter((card) => !props.outdated?.(card.space.key)),
     );
-    const observed = typeof IntersectionObserver !== "undefined";
     // Refresh the reported revisions without restarting observation when
     // the same keyed rows stay mounted.
     const keys = createMemo(() => cards().map((card) => card.key), {
       equals: (a, b) =>
         a.length === b.length && a.every((key, i) => key === b[i]),
     });
-    if (observed)
-      createEffect(keys, (keys) => {
-        const seen = new Set<string>();
-        setVisible(new Set<string>());
-        if (!keys.length) return;
-        let active = true;
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (!active) return;
-            for (const entry of entries) {
-              const key = entry.target.getAttribute("data-board-card");
-              if (!key) continue;
-              if (entry.isIntersecting && entry.intersectionRatio >= 0.01)
-                seen.add(key);
-              else seen.delete(key);
-            }
-            setVisible(new Set(seen));
-          },
-          { threshold: 0.01 },
+    createEffect(keys, (keys) => {
+      setVisible(new Set<string>());
+      if (!keys.length) return;
+      const rows = [...list.querySelectorAll("[data-board-card]")];
+      return observeRows(rows, (shown) => {
+        setVisible(
+          new Set(
+            shown.map((row) => row.getAttribute("data-board-card") ?? ""),
+          ),
         );
-        for (const card of list.querySelectorAll("[data-board-card]"))
-          observer.observe(card);
-        return () => {
-          active = false;
-          observer.disconnect();
-        };
       });
+    });
     createEffect(
-      () => cards().filter((card) => !observed || visible().has(card.key)),
+      () => cards().filter((card) => visible().has(card.key)),
       (shown) => {
         report(shown);
       },

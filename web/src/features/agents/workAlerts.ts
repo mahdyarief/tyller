@@ -1,18 +1,12 @@
-import { commands, type WorkFocus, type WorkNotice } from "@/core/commands";
+import {
+  commands,
+  type WorkFocus_Deserialize,
+  type WorkNotice,
+} from "@/core/commands";
 import { osNotify } from "@/features/agents/lib/notify";
 import { toast } from "@/ui/toast";
 
-/** Only identity crosses the focus boundary. */
-export type WorkDecisionFocus = Pick<
-  WorkNotice,
-  "spaceId" | "activationEpoch" | "revision"
-> & {
-  task: number;
-  questionRevision?: number | null;
-};
-export type WorkView = WorkFocus & { decisions?: WorkDecisionFocus[] };
-
-function onScreen(row: WorkNotice, view?: WorkView) {
+function onScreen(row: WorkNotice, view?: WorkFocus_Deserialize) {
   if (!view || row.leafId != null) return false;
   if (row.task == null) return view.chat && row.spaceId === view.spaceId;
   if (row.group === "new") return view.tasks && row.spaceId === view.spaceId;
@@ -39,11 +33,11 @@ export function createWorkAlerts(
 ) {
   // A replacement question can arrive in the same millisecond under the same id.
   const version = (row: WorkNotice) =>
-    `${row.activationEpoch}:${row.at}:${row.question?.revision ?? ""}`;
+    `${row.activationEpoch}:${row.revision}:${row.at}:${row.question?.revision ?? ""}`;
   let told: Map<string, string> | undefined;
   return (
     rows: readonly WorkNotice[],
-    view: WorkView | undefined,
+    view: WorkFocus_Deserialize | undefined,
     enabled = true,
   ) => {
     const before = told;

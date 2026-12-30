@@ -1,5 +1,6 @@
 import type { WorkNotice } from "@/core/commands";
 import { createWorkAlerts } from "@/features/agents/workAlerts";
+import fixture from "@/features/orchestration/tests/fixtures/work.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -158,4 +159,28 @@ it("does not use list focus as proof for other decisions or a worker terminal", 
   );
   expect(mocks.toast.mock.calls[0][1].description).toBe("Fix it · and 3 more");
   expect(mocks.acknowledge).not.toHaveBeenCalled();
+});
+
+it("uses the desktop focus contract on the web and announces a revised blocker", () => {
+  const tell = createWorkAlerts(vi.fn(), () => true);
+  const requests = fixture.focus.decisions.map(
+    ({ task, questionRevision, ...identity }) =>
+      row(identity.spaceId, 10, {
+        ...identity,
+        task,
+        group: "needs",
+        kind: "attention",
+        question: {
+          revision: questionRevision,
+          question: "Which?",
+          choices: [],
+          confirm: false,
+        },
+      }),
+  );
+  tell([], fixture.focus);
+  tell(requests, fixture.focus);
+  expect(mocks.toast).not.toHaveBeenCalled();
+  tell([{ ...requests[0], revision: 6 }, requests[1]], fixture.focus);
+  expect(mocks.toast).toHaveBeenCalledOnce();
 });

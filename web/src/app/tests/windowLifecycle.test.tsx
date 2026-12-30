@@ -1,3 +1,4 @@
+import { workView } from "@/app/appWorkNotices";
 import { createWindowLifecycle } from "@/app/windowLifecycle";
 import {
   type AgentNotification,
@@ -6,6 +7,7 @@ import {
   type Tab,
 } from "@/core/commands";
 import { listenForAgentNotificationEffects } from "@/features/agents/notificationEffects";
+import fixture from "@/features/orchestration/tests/fixtures/work.json";
 import { toast } from "@/ui/toast";
 import { cleanup, render } from "@solidjs/testing-library";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -392,4 +394,36 @@ it("a browser tab names Tyller Web after the folder", () => {
   } finally {
     globalThis.__TYLLER_REMOTE__ = undefined;
   }
+});
+
+it("publishes only changed decision identities from the Board to agentFocus", async () => {
+  const [decisions, update] = createSignal(fixture.focus.decisions);
+  const app = {
+    board: () => ({}),
+    meta: () => ({ id: "a" }),
+    visibleDecisions: () =>
+      decisions().map(({ task, revision, questionRevision, ...space }) => ({
+        space,
+        task: { id: task, revision, decision: { revision: questionRevision } },
+      })),
+  } as unknown as Parameters<typeof workView>[0];
+  mount({ work: () => workView(app) });
+  const calls = vi.mocked(commands.agentFocus).mock.calls;
+  await vi.waitFor(() =>
+    expect(calls.at(-1)?.[0]).toMatchObject({
+      windowFocused: true,
+      work: fixture.focus,
+    }),
+  );
+  const count = calls.length;
+  update([...decisions()].reverse());
+  flush();
+  await Promise.resolve();
+  expect(calls.length).toBe(count);
+  update([]);
+  flush();
+  await vi.waitFor(() =>
+    expect(calls.at(-1)?.[0].work).toEqual({ ...fixture.focus, decisions: [] }),
+  );
+  expect(calls.length).toBe(count + 1);
 });

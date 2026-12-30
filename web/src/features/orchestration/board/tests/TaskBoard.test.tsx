@@ -1024,6 +1024,9 @@ it.each([
 });
 
 it("reports only the current page of fresh decisions and clears it on close", async () => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 96, 32),
+  );
   const onVisible = vi.fn<NonNullable<BoardView["onVisible"]>>();
   const ids = () => onVisible.mock.lastCall?.[0].map((card) => card.task.id);
   replies.a = () =>

@@ -1107,6 +1107,9 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
 });
 
 it("alerts only for decisions outside the selected Board filter and phone column", async () => {
+  const bounds = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 96, 32));
   const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query.includes("max-width"),
@@ -1243,6 +1246,7 @@ it("alerts only for decisions outside the selected Board filter and phone column
     toast.dismiss("task:a:1");
     toast.dismiss("task:b:1");
     toast.dismiss("task:a:2");
+    bounds.mockRestore();
     focus.mockRestore();
   }
 });

@@ -5,6 +5,7 @@ import type {
   BoardCard,
   BoardView,
 } from "@/features/orchestration/board/boardState";
+import { observeRows } from "@/features/orchestration/visibleRows";
 import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
 import { createWorkerSnapshot } from "@/features/orchestration/workerSessionModel";
 import { workerBoard } from "@/features/orchestration/workerStatus";
@@ -162,32 +163,13 @@ export function createAppWorkers(app: AppBase) {
             .map((task) => task.id),
         );
         if (!waiting.size) return;
-        const ids = new Set<number>();
-        let active = true;
-        const observer =
-          typeof IntersectionObserver === "undefined"
-            ? undefined
-            : new IntersectionObserver((entries) => {
-                if (!active) return;
-                for (const entry of entries) {
-                  const id = Number(entry.target.getAttribute("data-task-id"));
-                  if (entry.isIntersecting && entry.intersectionRatio > 0)
-                    ids.add(id);
-                  else ids.delete(id);
-                }
-                setPanelRows({ key, ids: new Set(ids) });
-              });
-        for (const row of element().querySelectorAll("[data-task-id]")) {
-          const id = Number(row.getAttribute("data-task-id"));
-          if (!waiting.has(id)) continue;
-          if (observer) observer.observe(row);
-          else if (!row.closest(".hidden, [hidden]")) ids.add(id);
-        }
-        if (!observer) setPanelRows({ key, ids });
-        return () => {
-          active = false;
-          observer?.disconnect();
-        };
+        const id = (row: Element) => Number(row.getAttribute("data-task-id"));
+        const rows = [...element().querySelectorAll("[data-task-id]")].filter(
+          (row) => waiting.has(id(row)),
+        );
+        return observeRows(rows, (visible) => {
+          setPanelRows({ key, ids: new Set(visible.map(id)) });
+        });
       },
     );
     onCleanup(() => setPanelRows(undefined));
