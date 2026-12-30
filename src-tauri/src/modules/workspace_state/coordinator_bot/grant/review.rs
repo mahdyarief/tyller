@@ -77,9 +77,10 @@ pub(super) fn restrict(
 
 fn scope(task: u32) -> String {
     format!(
-        "review_scope:This turn reviews only task #{task}. Nothing was done. Use that number and \
-         its own worker, and only the fields a review may change. Other work needs a message of \
-         the owner."
+        "review_scope:This turn reviews only task #{task}. Nothing was done. Send \
+         the step again in this turn with task {task}, without title, and with only what a \
+         review may change. When the evidence meets the criteria, send task_update with status \
+         done. Other work needs a message of the owner."
     )
 }
 
@@ -95,4 +96,30 @@ pub(super) fn keep(review: Option<&(u32, String)>, value: &mut Value) -> Result<
     (value["task"] == *task)
         .then_some(())
         .ok_or_else(|| scope(*task))
+}
+
+impl VerifiedConnection {
+    /// Remembers what the turn was refused, for the next check of the task.
+    pub(crate) fn heard(&self, tool: &str, named: Option<u32>, refused: Option<&str>) {
+        let writes = matches!(
+            ReadTool::parse(tool),
+            Ok(ReadTool::TaskCreate
+                | ReadTool::TaskUpdate
+                | ReadTool::AgentSpawn
+                | ReadTool::AgentAssign
+                | ReadTool::TaskSend
+                | ReadTool::Direct)
+        );
+        if !writes {
+            return;
+        }
+        let own = self.entries.lock().ok().and_then(|entries| {
+            let grant = &entries.0.get(&self.key.space.id)?.grant;
+            let review = grant.review.as_ref().map(|(task, _)| *task);
+            Some((review, grant.about))
+        });
+        let (review, about) = own.unwrap_or_default();
+        let task = review.or(named).or(about);
+        runner::wake::heard(&self.key.turn, task, tool, refused);
+    }
 }

@@ -58,6 +58,10 @@ impl Follow {
         review.is_some_and(|r| r.pending && r.fresh && r.count < CAP)
     }
 
+    pub(in super::super) fn runs(&self, turn: &str) -> bool {
+        self.active.as_ref().is_some_and(|own| own.turn == turn)
+    }
+
     pub(in super::super) fn in_review(&self, task: u32) -> bool {
         self.active
             .as_ref()

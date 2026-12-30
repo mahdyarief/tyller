@@ -12,13 +12,28 @@ impl Review {
 }
 
 impl Follow {
-    /// An automatic review of the open report ran and settled nothing.
-    pub(in super::super) fn reviewed(&self, task: u32) -> bool {
-        self.tasks.get(&task).is_some_and(|r| {
-            let ran = |why: &String| why.starts_with("The last review") || why == CAPPED;
-            let offered = r.fresh || r.admitted.is_some();
-            r.pending && !offered && r.count > 0 && r.why.as_ref().is_none_or(ran)
-        })
+    /// The newest report or word of the owner on this task, 0 without one.
+    pub(in super::super) fn seq(&self, task: u32) -> u64 {
+        self.tasks.get(&task).map_or(0, |r| r.seq)
+    }
+
+    /// Its reviews are used up. One more check looks at the report that came then.
+    pub(in super::super) fn last_check(&mut self, task: u32) {
+        let review = self.tasks.get_mut(&task);
+        if let Some(r) = review.filter(|r| r.why.as_deref() == Some(CAPPED)) {
+            (r.count, r.why) = (r.count + 1, None);
+        }
+    }
+
+    /// The Coordinator had all its reviews and that check, and sent the work back.
+    pub(in super::super) fn sent_back(&self, task: u32) -> Option<String> {
+        let review = self.tasks.get(&task);
+        let r =
+            review.filter(|r| r.pending && r.count > CAP && r.why.as_deref() == Some(CAPPED))?;
+        Some(format!(
+            "The Coordinator checked {} reports and could not go on: each time it asked for more work",
+            r.count
+        ))
     }
 
     /// The owner stopped its review and was not asked about it since.

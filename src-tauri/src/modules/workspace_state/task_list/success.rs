@@ -34,6 +34,29 @@ pub fn check(list: &TaskList, task: &Task, change: &Change) -> Result<(), TaskEr
     flow.map_or(Ok(()), |flow| flow::check(task, flow))
 }
 
+impl flow::Flow {
+    /// Everything else is done, only the closing summary is missing.
+    pub fn lacks_summary(&self, task: &Task) -> bool {
+        let refused = flow::check(task, self);
+        self.summary.is_none() && refused.is_err_and(|e| e.message.ends_with(flow::SUMMARY))
+    }
+
+    /// The Coordinator was asked for the summary and still sent only a note. The work
+    /// is done, so it closes with that, and says what nobody told.
+    pub fn close_with_note(&mut self, note: &str) {
+        let parts = self.plan.as_ref().map_or(1, |plan| plan.parts.len());
+        self.summary = Some(flow::Summary {
+            done: note.to_owned(),
+            parts: vec!["No separate result was given.".into(); parts],
+            files: vec![],
+            passed: 0,
+            total: 0,
+            unchecked: "The Coordinator gave no test numbers and no list of files.".into(),
+            tested_by: self.tester().map(str::to_owned),
+        });
+    }
+}
+
 impl Change {
     /// A terminal Coordinator closes with a note too, unless the worker reported.
     pub fn names_result(&self, old: &Task) -> Result<(), String> {

@@ -69,9 +69,20 @@ impl Writer {
         )
     }
 
+    /// An interrupted reply that only the owner continues. A turn that Tyller started
+    /// itself leaves an open task instead, and that gets its check again.
+    pub(super) fn cut_for_owner(&self) -> Result<Option<journal::restart::Break>, String> {
+        let Some(cut) = self.journal.interruption()? else {
+            return Ok(None);
+        };
+        let saved = self.journal.saved(&cut.turn)?;
+        let own = saved.is_some_and(|s| s.record.source == "automatic");
+        Ok((!own).then_some(cut))
+    }
+
     pub(super) fn awaiting_continue(&self) -> bool {
         self.queue.front().is_some_and(|job| !job.continuing)
-            && match self.journal.interruption() {
+            && match self.cut_for_owner() {
                 Ok(Some(cut)) => !self.selection.before_clear(&cut.turn),
                 Ok(None) => false,
                 Err(_) => true,
@@ -130,6 +141,10 @@ impl Writer {
             let answer = r.request.as_deref().is_some_and(wake::bound);
             if policy.mcp && review.is_none() && r.source != "automatic" && !answer {
                 input.push_str(&self.continued_task(turn, r.seq, about));
+            }
+            if let Some((id, _)) = &review {
+                input.push('\n');
+                input.push_str(&self.check_again(host, &c, turn, *id)?);
             }
             if input.len() > INPUT_BYTES {
                 return Err(BLOCKED.into());

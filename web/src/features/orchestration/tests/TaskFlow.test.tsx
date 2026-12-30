@@ -131,6 +131,6 @@ it("says who checked it and does not repeat the line above", () => {
   const own = { ...summary, passed: 0, total: 0, testedBy: undefined };
   const view = row({ phases: at(), summary: own, note: own.done, status: "done", setBy: "agent" });
   view.open();
-  expect(view.getByText("No tests ran, checked by the Coordinator")).toBeTruthy();
+  expect(view.getByText("No test result, checked by the Coordinator")).toBeTruthy();
   expect(view.getAllByText("The export works")).toHaveLength(1);
 });

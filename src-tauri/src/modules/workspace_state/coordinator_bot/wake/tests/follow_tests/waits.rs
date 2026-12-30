@@ -62,10 +62,10 @@ fn a_check_that_passed_while_tyller_was_closed_runs_once_after_the_start() {
         k.restart();
         k.settle();
         assert_eq!(k.checks(), [id], "it never ran, so it is still owed");
-        k.end_turn(None, TurnState::Completed);
+        k.prose_twice(id);
         k.settle();
         assert!(k.w.queue.is_empty() && k.asked(id).is_some());
-        assert_eq!((k.w.wake.spent.len(), told(&k)), (1, 0));
+        assert_eq!((k.w.wake.spent.len(), told(&k)), (2, 0));
     }
 }
 
@@ -114,15 +114,15 @@ fn nobody_has_to_be_there_and_the_owner_finds_one_question() {
         k.look(HOUR);
     }
     assert_eq!(k.checks(), [id]);
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     for _ in 0..30 {
         k.look(DAY);
     }
     let shown = k.asked(id).unwrap();
     assert!(shown.contains("could not go on"), "{shown}");
     assert!(k.w.queue.is_empty() && k.w.wake.reminders.status().is_empty());
-    // The turn that set the wait and its one check.
-    assert_eq!((k.w.wake.spent.len(), told(&k)), (2, 0));
+    // The turn that set the wait and its two checks.
+    assert_eq!((k.w.wake.spent.len(), told(&k)), (3, 0));
 
     // With automatic work off the question comes at the same time, without a turn.
     let mut k = Kit::new(false);

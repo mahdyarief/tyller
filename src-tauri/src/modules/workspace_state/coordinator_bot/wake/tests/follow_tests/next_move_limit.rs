@@ -24,7 +24,7 @@ fn a_used_up_limit_waits_for_room_and_then_checks_once() {
             k.look(start + window - k.at);
             assert_eq!(k.checks(), [id], "{on} {window}");
             assert!(k.w.wake.paused.is_none());
-            k.end_turn(None, TurnState::Completed);
+            k.prose_twice(id);
             k.look(0);
             assert!(k.w.queue.is_empty());
             assert!(k.asked(id).unwrap().contains("could not go on"));
@@ -65,7 +65,8 @@ fn the_longest_wait_gets_the_first_free_turn() {
         assert!(k.w.queue.is_empty() && k.asked(reported).is_none());
         k.look(start + 3660 - k.at);
         assert_eq!(k.w.queue.len(), 1, "{on}");
-        assert!(k.h.turns.lock().unwrap().is_empty());
+        // Its first check settled nothing, so it is the next one again.
+        assert_eq!(k.h.turns.lock().unwrap()[0].0, idle);
         assert!(k.asked(reported).is_none());
     }
 }

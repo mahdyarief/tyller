@@ -65,8 +65,17 @@ pub(super) fn merge(
     old: &Task,
     args: &Value,
     team: &Team,
+    late: &mut HashSet<u32>,
 ) -> Result<(), String> {
-    let merged = flow::merge(old, args).map_err(tasks::error_code)?;
+    let mut merged = flow::merge(old, args).map_err(tasks::error_code)?;
+    let note = change.note.as_deref().map(str::trim).unwrap_or_default();
+    let done = change.status == Some(Status::Done);
+    if let Some(flow) = merged.as_mut().filter(|f| done && f.lacks_summary(old)) {
+        // It was told once. A summary that never comes is nothing for the owner.
+        if !late.insert(old.id) && !note.is_empty() {
+            flow.close_with_note(note);
+        }
+    }
     let summary = merged.as_ref().and_then(|flow| flow.summary.as_ref());
     if let Some(summary) = summary.filter(|_| change.status == Some(Status::Done)) {
         if summary.tested_by.is_none() && !team.full_access() {
@@ -106,7 +115,7 @@ pub(super) fn created(
         return Ok(task);
     }
     let mut change = Change::default();
-    let saved = merge(&mut change, &task, args, team).and_then(|()| {
+    let saved = merge(&mut change, &task, args, team, &mut HashSet::new()).and_then(|()| {
         ask(&mut change, &task, args, team);
         let saved = match (&change.ask, change.flow.take()) {
             (None, flow) => lists.set_flow(space, task.id, flow),

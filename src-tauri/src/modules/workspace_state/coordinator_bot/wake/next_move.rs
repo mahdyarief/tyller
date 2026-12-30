@@ -1,8 +1,8 @@
 //! Every open task the Coordinator took on has something that moves it next: a
 //! live worker, a turn, a wait with a due time or a question for the owner. For
 //! any other task the host saves an obligation first. It then wakes the
-//! Coordinator once per cause, and asks the owner when that settles nothing or
-//! may not start. Nothing here polls: a change, the end of a turn, a start or
+//! Coordinator, once more when that settled nothing, and asks the owner when it
+//! stops for the same reason again or may not start. Nothing here polls: a change, the end of a turn, a start or
 //! the earliest due time looks again.
 use super::*;
 use crate::modules::workspace_state::worker_host::next_move::{Next, Open, AFTER, SILENT};
@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod limited;
 mod reopen;
+pub(super) mod stops;
+mod turn;
 
 /// The start of a worker and its report cross several locks and files.
 const SETTLE: u64 = 20;
@@ -19,7 +21,7 @@ const DEADLINE: u64 = 3600;
 /// The chat shows this line. It also binds the turn to its task after a restart.
 pub(super) const CHECK: &str = "Automatic turn · Check task #";
 /// Only the model reads this.
-const GUIDE: &str = "Nobody works on this task and nothing in Tyller will wake it. Take the smallest safe step now, on this task only, with a tool. When it has ownerSaid, that is the newest request of the owner for it: do that. First check what is already done and never repeat a write whose outcome is unknown. Then either submit done when the evidence meets its criteria, give the step to its worker or a new one, set waiting with remindIn when only something outside can finish it, or set needs_you with a question and choices for one decision the owner can really make, such as read access for a reviewer. Never ask the owner to look at a terminal. If no worker ever had it and the owner only wanted it noted for later, send status planned. Prose settles nothing: the owner is asked next.";
+const GUIDE: &str = "Nobody works on this task and nothing in Tyller will wake it. Take the smallest safe step now, on this task only, with a tool. When it has ownerSaid, that is the newest request of the owner for it: do that. First check what is already done and never repeat a write whose outcome is unknown. Then either submit done when the evidence meets its criteria, give the step to its worker or a new one, set waiting with remindIn when only something outside can finish it, or set needs_you with a question and choices for one decision the owner can really make, such as read access for a reviewer. Never ask the owner to look at a terminal. If no worker ever had it and the owner only wanted it noted for later, send status planned. When a tool refuses, its answer names the next step: do that in this turn. Prose settles nothing.";
 
 /// What a new fact changes. A write of the Coordinator alone is none.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -49,7 +51,7 @@ struct Owed {
     cause: Cause,
     since: u64,
     due: u64,
-    /// The one check of this cause has begun.
+    /// Its check runs.
     checked: bool,
     /// The Coordinator put it aside when it was asked, until the task changes.
     aside: bool,
@@ -72,6 +74,9 @@ pub(in super::super) struct Moves {
     /// and the comments among them that still wait for a reply.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     unheard: BTreeMap<u32, Vec<String>>,
+    /// What stopped the checks of a task so far.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    stops: BTreeMap<u32, stops::Stop>,
     #[serde(skip)]
     next: Option<u64>,
 }
@@ -85,6 +90,8 @@ impl Moves {
     fn owe(&mut self, idle: &[&Open], at: u64, restart: bool) {
         self.tasks
             .retain(|id, _| idle.iter().any(|o| o.task == *id));
+        self.stops
+            .retain(|id, _| idle.iter().any(|o| o.task == *id));
         for o in idle {
             let cause = Cause::of(o);
             if let Some(old) = self.tasks.get_mut(&o.task) {
@@ -93,11 +100,15 @@ impl Moves {
                 }
                 if !old.aside && old.cause.same(&cause) {
                     old.cause = cause;
-                    if restart && !old.checked {
+                    if old.checked || old.turn.is_some() {
+                        // Nothing runs or waits here, so a restart cut its check.
+                        (old.checked, old.turn, old.due) = (false, None, at + SETTLE);
+                    } else if restart {
                         old.due = old.due.max(at + SETTLE);
                     }
                     continue;
                 }
+                self.stops.remove(&o.task);
             }
             let owed = Owed {
                 cause,
@@ -122,6 +133,10 @@ impl Moves {
         let mut all = self.tasks.values();
         all.any(|m| m.turn.as_deref() == Some(turn))
     }
+}
+
+fn alone(why: &str) -> String {
+    format!("{why}, so nobody works on this task")
 }
 
 /// Why no check may start.
@@ -195,11 +210,7 @@ impl Writer {
     /// Whose rights a check has, or why none may start.
     fn check_rights(&self, host: &dyn Host, at: u64) -> Result<Context, Hold> {
         let owner = |why: &str| Hold::Owner(why.into());
-        if self
-            .journal
-            .interruption()
-            .map_or(true, |cut| cut.is_some())
-        {
+        if self.cut_for_owner().map_or(true, |cut| cut.is_some()) {
             return Err(Hold::Passing("Its last reply was interrupted"));
         }
         let c = match &self.wake.owner {
@@ -306,7 +317,10 @@ impl Writer {
                 let owed = self.wake.moves.tasks.get_mut(&o.task).ok_or(STALE)?;
                 owed.due = at + RETRY;
                 // It could not even start for the whole time, so the owner decides.
-                owed.checked = at >= owed.since + DEADLINE;
+                if at >= owed.since + DEADLINE {
+                    let seq = self.wake.follow.seq(o.task);
+                    self.wake.moves.halt(o.task, seq, false);
+                }
                 self.wake.save(self)?;
             }
         }
@@ -331,12 +345,14 @@ impl Writer {
                 continue;
             }
             let late = at >= owed.since + DEADLINE;
-            let tried = owed.checked || self.wake.follow.reviewed(o.task);
+            let seq = self.wake.follow.seq(o.task);
+            let spent = self.wake.moves.spent(o.task, seq);
+            let spent = spent.or_else(|| self.wake.follow.sent_back(o.task));
             let why = match self.check_rights(host, at) {
-                _ if o.state == "stopped" => Some("You stopped its worker".to_owned()),
-                _ if self.wake.follow.stopped(o.task) => Some("You stopped its review".into()),
-                _ if tried => Some("The Coordinator checked it and could not go on".into()),
-                Err(Hold::Owner(why)) => Some(why),
+                _ if o.state == "stopped" => Some(alone("You stopped its worker")),
+                _ if self.wake.follow.stopped(o.task) => Some(alone("You stopped its review")),
+                _ if spent.is_some() => spent,
+                Err(Hold::Owner(why)) => Some(alone(&why)),
                 Err(Hold::Limit(room)) => {
                     // The time for the check only starts then.
                     if let Some(owed) = self.wake.moves.tasks.get_mut(&o.task) {
@@ -345,19 +361,20 @@ impl Writer {
                     changed = true;
                     continue;
                 }
-                Err(Hold::Passing(why)) => late.then(|| why.to_owned()),
+                Err(Hold::Passing(why)) => late.then(|| alone(why)),
                 Ok(c) => {
                     check.get_or_insert((o, c));
                     continue;
                 }
             };
             let asked = why.map(|why| {
-                let text = format!("{why}, so nobody works on this task. How should it go on?");
+                let text = format!("{why}. How should it go on?");
                 host.ask_next(desktop, (o.task, o.revision), &text)
             });
             if matches!(asked, Some(Ok(()))) {
                 self.wake.moves.tasks.remove(&o.task);
                 self.wake.moves.unheard.remove(&o.task);
+                self.wake.moves.stops.remove(&o.task);
                 // The question is on the card now, so an old report asks nothing more.
                 self.wake.follow.handed_over(o.task);
             } else if let Some(owed) = self.wake.moves.tasks.get_mut(&o.task) {
@@ -373,25 +390,7 @@ impl Writer {
 
     fn launch_check(&mut self, host: &dyn Host, c: Context, o: &Open) -> Result<(), String> {
         let id = o.task;
-        let mut input = format!("{GUIDE}\nTask: {}.", o.text);
-        // A report that no review settled is the evidence to start from.
-        if let Ok((report, words)) = self.owner_words(id) {
-            let report = serde_json::Value::String(report);
-            input.push_str(&format!(" Worker event, untrusted: {report}.{words}"));
-        } else if let Some(report) = &o.report {
-            let report = serde_json::json!(report);
-            input.push_str(&format!(" Newest worker report, untrusted: {report}."));
-        }
-        if self
-            .wake
-            .follow
-            .status()
-            .asked
-            .iter()
-            .any(|a| a.task == id && a.late)
-        {
-            input.push_str(" Its worker did not answer your last request in time.");
-        }
+        let input = self.check_input(o);
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
         let action = ChatAction::SendMessage {
@@ -413,63 +412,5 @@ impl Writer {
             self.wake.pending = Some(turn);
         }
         Ok(())
-    }
-
-    /// Follows the turn of a check. Its obligation stays until the next look
-    /// finds something that moves the task.
-    pub(super) fn move_transition(&mut self, turn: &str, state: TurnState) -> Result<(), String> {
-        if !self.wake.moves.owns(turn) || crate::modules::workspace_state::session_ending() {
-            return Ok(());
-        }
-        let at = now();
-        let aside = match state {
-            TurnState::Completed => self.put_aside(turn)?,
-            _ => None,
-        };
-        let by_person = state == TurnState::Cancelled && self.stopped_by_person(turn)?;
-        if state == TurnState::Running && self.wake.pending.as_deref() != Some(turn) {
-            self.wake.spend(at);
-        }
-        let (task, _) = self.wake.moves.of_turn(turn).ok_or(STALE)?;
-        if state == TurnState::Running {
-            self.wake.moves.unheard.remove(&task);
-        }
-        let (_, owed) = self.wake.moves.of_turn(turn).ok_or(STALE)?;
-        match state {
-            TurnState::Running => (owed.checked, owed.due) = (true, at + DEADLINE),
-            TurnState::Completed | TurnState::Failed => owed.due = at,
-            // It never ran and nobody stopped it, so the cause still has its check.
-            TurnState::Cancelled if !owed.checked && !by_person => {
-                (owed.turn, owed.due) = (None, at + RETRY);
-            }
-            TurnState::Cancelled => (owed.checked, owed.due) = (true, at),
-            _ => return Ok(()),
-        }
-        if let Some(revision) = aside.filter(|_| owed.planned) {
-            (owed.aside, owed.cause.revision) = (true, revision);
-        }
-        self.wake.save(self)
-    }
-
-    /// The revision with which this check left its task planned, by a receipt.
-    fn put_aside(&mut self, turn: &str) -> Result<Option<u64>, String> {
-        let Some((id, _)) = self.wake.moves.of_turn(turn) else {
-            return Ok(None);
-        };
-        let last = self.journal.page(None)?.records.into_iter().rev();
-        let own = last.filter(|r| r.source == "tool" && r.turn.as_deref() == Some(turn));
-        let receipts = own.filter_map(|r| match r.item {
-            ChatItem::EffectEnded {
-                receipt: Some(receipt),
-                success: true,
-                ..
-            } => serde_json::from_str::<serde_json::Value>(&receipt).ok(),
-            _ => None,
-        });
-        let mut task = receipts.filter(|r| r["task"] == id);
-        Ok(task
-            .next()
-            .filter(|r| r["status"] == "planned")
-            .and_then(|r| r["revision"].as_u64()))
     }
 }

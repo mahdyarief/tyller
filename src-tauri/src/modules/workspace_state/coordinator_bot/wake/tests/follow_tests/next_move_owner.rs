@@ -98,16 +98,16 @@ fn the_answer_of_the_owner_holds() {
     }
     assert!(k.w.queue.is_empty() && k.asked(id).is_none());
 
-    // "Continue" is a new fact: one more check, then the next question.
+    // "Continue" is a new fact: it is checked again, then the next question.
     k.w.configure_follow(true).unwrap();
     let id = k.task(Status::InProgress, "");
     k.settle();
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     k.look(0);
     answered(&mut k, id, "Continue it now");
     k.settle();
     assert_eq!(k.checks(), [id]);
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     k.look(0);
     assert!(k.asked(id).is_some());
 }
@@ -154,7 +154,7 @@ fn a_closed_space_keeps_what_it_owes_and_looks_at_once_when_it_opens() {
 /// The reviewed report of task 14: its review could not read a file, said so in
 /// prose, and the card showed a lost terminal.
 #[test]
-fn a_review_that_ends_in_prose_leaves_one_question_and_no_dead_card() {
+fn a_review_that_ends_in_prose_is_tried_once_more_and_leaves_one_question() {
     let mut k = Kit::new(false);
     let id = k.task(Status::InProgress, "");
     k.start(id, "oak");
@@ -171,11 +171,11 @@ fn a_review_that_ends_in_prose_leaves_one_question_and_no_dead_card() {
     k.work("oak", ("ended", false, 0));
     k.look(0);
     assert_eq!(k.checks(), [id]);
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     k.restart();
     k.settle();
     assert!(k.w.queue.is_empty() && k.asked(id).is_some());
-    assert_eq!(k.w.wake.spent.len(), 1, "its review was the check");
+    assert_eq!(k.w.wake.spent.len(), 2, "its review was the first try");
     assert_eq!(pending(&k.w), 0, "the question took the report over");
 }
 

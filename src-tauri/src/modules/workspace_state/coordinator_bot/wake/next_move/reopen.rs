@@ -6,6 +6,7 @@ impl Moves {
     /// A new activation runs no old command again. What it cut off is owed anew,
     /// and starts under the rights of now.
     pub(in super::super) fn reopen(&mut self, answers: Vec<answers::Pending>) {
+        self.stops.clear();
         for owed in self.tasks.values_mut().filter(|m| !m.aside) {
             (owed.checked, owed.turn) = (false, None);
             (owed.since, owed.due) = (now(), now());

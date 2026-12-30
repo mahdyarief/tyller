@@ -12,6 +12,8 @@ pub(in super::super) struct Board {
     #[cfg(any(unix, test))]
     receipts: HashMap<String, (String, Value)>,
     pub(super) claims: HashMap<String, (u64, Option<String>)>,
+    /// Tasks whose closing summary was asked for once.
+    pub(super) late: HashSet<u32>,
 }
 
 impl std::ops::Deref for Coordinator {
@@ -41,6 +43,7 @@ impl Board {
             #[cfg(any(unix, test))]
             receipts: Default::default(),
             claims: Default::default(),
+            late: Default::default(),
         }
     }
     pub(in super::super) fn current(&self, space: &str, root: &str, epoch: u64) -> bool {

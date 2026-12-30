@@ -100,6 +100,8 @@ pub const CODES: [&str; 10] = [
     "plan_not_approved",
     "own_work",
 ];
+pub(super) const SUMMARY: &str =
+    "Send summary with done: done, parts, files, passed, total and unchecked";
 const MAX_JOBS: usize = 32;
 const APPROVE: &str = "Start with this plan";
 const CHANGE: &str = "Change the plan";
@@ -136,7 +138,7 @@ impl Flow {
     }
 
     /// The worker that reported tests after the last change.
-    fn tester(&self) -> Option<&str> {
+    pub fn tester(&self) -> Option<&str> {
         let changed = |job: &Job| job.phase == Phase::Execute;
         let since = self.jobs.iter().rposition(changed).map_or(0, |at| at + 1);
         let tests = self.jobs[since..].iter().rev();
@@ -456,7 +458,7 @@ pub(super) fn check(task: &Task, flow: &Flow) -> Result<(), TaskError> {
         return refuse("A worker still tests it. Wait for its report");
     }
     let Some(summary) = &flow.summary else {
-        return refuse("Send summary with done: done, parts, files, passed, total and unchecked");
+        return refuse(SUMMARY);
     };
     let planned = flow.plan.as_ref().map_or(1, |plan| plan.parts.len());
     if summary.parts.len() < planned {

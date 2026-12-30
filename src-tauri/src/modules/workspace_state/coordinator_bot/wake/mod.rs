@@ -60,6 +60,8 @@ mod follow;
 pub(crate) use follow::OWNER;
 pub(super) mod closing;
 mod next_move;
+#[cfg(unix)]
+pub(in super::super) use next_move::stops::heard;
 pub(super) mod pr;
 mod principal;
 mod reconcile;

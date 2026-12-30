@@ -20,14 +20,14 @@ fn reopen(k: &mut Kit, restart: bool) {
     k.w.apply(&*k.h, c, ChatAction::Snapshot {}).unwrap();
 }
 
-/// One turn with a new id, then one question, and nothing more.
+/// One turn with a new id and one more try, then one question, and nothing more.
 fn one_check(k: &mut Kit, id: u32, old: &[String]) {
     k.settle();
     assert_eq!(k.checks(), [id]);
     assert_eq!(k.w.queue.len(), 1);
     assert!(!old.contains(&k.w.queue[0].key.turn));
     assert_eq!(k.w.queue[0].key.activation, k.c.activation);
-    k.end_turn(None, TurnState::Completed);
+    k.prose_twice(id);
     for _ in 0..3 {
         k.look(3600);
     }

@@ -101,7 +101,7 @@ const testLine = (summary: TaskSummary) => {
   const by = summary.testedBy ?? "the Coordinator";
   return summary.total
     ? `${summary.passed} of ${summary.total} passed, run by ${by}`
-    : `No tests ran, checked by ${by}`;
+    : `No test result, checked by ${by}`;
 };
 
 /** What a finished task came to. What matters stands open, the rest is one line. */

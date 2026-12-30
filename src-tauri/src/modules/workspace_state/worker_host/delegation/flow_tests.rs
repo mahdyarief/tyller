@@ -36,7 +36,14 @@ fn a_feature_starts_after_its_plan_and_the_start_is_recorded() {
     start(&lists, &Owner::Terminal(1)).unwrap();
 
     let mut change = Change::default();
-    merge(&mut change, &task, &json!({"plan":plan()}), &team).unwrap();
+    merge(
+        &mut change,
+        &task,
+        &json!({"plan":plan()}),
+        &team,
+        &mut HashSet::new(),
+    )
+    .unwrap();
     ask(&mut change, &task, &json!({"plan":plan()}), &team);
     assert!(change.ask.is_none(), "shown, and the work goes on");
     let worker = Default::default();
@@ -133,7 +140,7 @@ fn the_summary_is_the_note_and_limited_access_needs_a_tester() {
             status: Some(Status::Done),
             ..Default::default()
         };
-        merge(&mut change, &task, &args, team).map(|()| change.note)
+        merge(&mut change, &task, &args, team, &mut HashSet::new()).map(|()| change.note)
     };
     assert_eq!(
         close(&Team::default()).unwrap().as_deref(),
@@ -147,4 +154,39 @@ fn the_summary_is_the_note_and_limited_access_needs_a_tester() {
     };
     let refused = change.coordinator(&task, &json!({})).unwrap_err();
     assert!(refused.starts_with("phase_open: ") && refused.contains("Send summary"));
+}
+
+/// The work is done and only the summary never comes. That is nothing for the owner.
+#[test]
+fn a_missing_summary_is_asked_for_once_and_then_the_note_closes_the_task() {
+    let limited = Team {
+        access: Some(super::super::super::super::worker_roles::CoordinatorAccess::Limited),
+        ..Team::default()
+    };
+    for (team, closes) in [(Team::default(), true), (limited, false)] {
+        let (_, task) = made(json!({"kind":"fix"}), &team);
+        let mut late = HashSet::new();
+        let mut close = |note: &str| {
+            let mut change = Change {
+                status: Some(Status::Done),
+                note: Some(note.into()),
+                ..Default::default()
+            };
+            merge(&mut change, &task, &json!({}), &team, &mut late).map(|()| change.flow)
+        };
+        assert_eq!(
+            close("It opens"),
+            Ok(None),
+            "the list refuses it and says why"
+        );
+        assert_eq!(close(" "), Ok(None), "without a word of what was done");
+        let flow = close("It opens");
+        // Limited access still needs a test by somebody else.
+        assert_eq!(flow.is_ok(), closes);
+        let Ok(Some(flow)) = flow else { continue };
+        let summary = flow.summary.as_ref().unwrap();
+        assert_eq!((summary.done.as_str(), summary.total), ("It opens", 0));
+        assert!(summary.unchecked.contains("no test numbers"));
+        assert!(!flow.lacks_summary(&task));
+    }
 }
