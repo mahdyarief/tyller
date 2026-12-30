@@ -61,14 +61,13 @@ export function composerDraft(
 }
 
 export function rejectionCode(error: unknown) {
-  if (
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    error.code !== "forbidden"
-  )
-    return error.code;
-  return errorMessage(error);
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? error.code === "forbidden"
+        ? errorMessage(error)
+        : error.code
+      : errorMessage(error);
+  return code;
 }
 
 export function rejectionReason(error: unknown) {
