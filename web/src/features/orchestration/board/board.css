@@ -1,8 +1,63 @@
+@reference "../../../app/styles/globals.css";
+
 /* Board is a lazy dialog. Keep the palette and touch rules inside its surface. */
 .task-board {
   --board-decision: var(--status-decision);
   font-family: Lato, "Noto Sans", sans-serif;
   overflow-wrap: anywhere;
+}
+
+/* Allow the task's attention and failure utilities to set the leading border. */
+@layer components {
+  .task-board [data-board-card] {
+    @apply relative rounded-lg border border-koma-border bg-card px-3 py-2.5 text-card-foreground hover:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring;
+  }
+}
+
+.task-board .board-title {
+  @apply min-w-0 text-[0.9375rem]/5 font-semibold;
+}
+
+.task-board .board-context {
+  @apply text-[0.8125rem]/5 font-normal text-koma-fg;
+}
+
+.task-board .board-review {
+  @apply justify-self-start rounded-md bg-(--board-decision) px-2.5 py-1.5 font-bold text-koma-bg;
+}
+
+/* Keep scope and actions on the same wrapping rhythm at every width. */
+.task-board :is(.board-header, .board-scope, .board-counts, .board-actions) {
+  @apply flex min-w-0 flex-wrap items-center;
+}
+
+.task-board :is(.board-header, .board-scope) {
+  @apply gap-x-3 gap-y-1;
+}
+
+.task-board .board-header {
+  @apply shrink-0 border-b border-koma-border px-3 py-1 md:px-4 md:py-2.5;
+}
+
+.task-board .board-scope {
+  @apply flex-1 text-xs text-koma-dim max-md:order-last max-md:basis-full;
+}
+
+.task-board .board-counts {
+  @apply items-baseline gap-x-2 tabular-nums;
+}
+
+.task-board .board-actions {
+  @apply ml-auto justify-end;
+}
+
+/* A single track prevents long questions and progress from pushing out the card. */
+.task-board :is([data-board-card], [data-board-open], .board-request, .board-details) {
+  @apply grid min-w-0 grid-cols-1 gap-1.5;
+}
+
+.task-board [data-board-open] {
+  @apply static h-auto justify-items-start rounded-none border-0 p-0 text-left whitespace-normal hover:bg-transparent focus-visible:ring-0 active:translate-none;
 }
 
 /* A stretched title button leaves the card's link chips above its hit area. */
@@ -60,4 +115,47 @@
     overflow: visible;
     white-space: normal;
   }
+}
+
+/* The Space picker is portalled outside the dialog. */
+.board-space {
+  @apply h-auto min-h-7 w-full flex-wrap justify-start gap-x-2 gap-y-0.5 px-2.5 py-1 text-left text-xs font-normal whitespace-normal text-koma-dim [overflow-wrap:anywhere];
+}
+
+.board-space:hover {
+  @apply text-foreground;
+}
+
+.board-space[aria-pressed="true"] {
+  @apply border-ring bg-koma-hover;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .board-space {
+    min-height: 44px;
+  }
+}
+
+.board-state {
+  @apply size-2 shrink-0 rounded-full;
+}
+
+.board-state[data-state="idle"] {
+  @apply border border-koma-dim;
+}
+
+.board-state[data-state="queued"] {
+  @apply bg-koma-dim;
+}
+
+.board-state[data-state="working"] {
+  @apply bg-sidebar-ring motion-safe:animate-pulse;
+}
+
+.board-state[data-state="waiting"] {
+  @apply bg-amber-500;
+}
+
+.board-state[data-state="failed"] {
+  @apply bg-red-700 dark:bg-red-500;
 }

@@ -80,7 +80,6 @@ export default function Card(props: {
     <li
       data-board-card={props.card.key}
       class={cn(
-        "relative grid min-w-0 grid-cols-1 gap-1.5 rounded-lg border border-koma-border bg-card px-3 py-2.5 text-card-foreground hover:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring",
         props.attention && "border-l-4 border-l-(--board-decision)",
         task().attention === "failed" && "border-l-4 border-l-destructive",
         props.card.nested && "ml-4",
@@ -89,7 +88,6 @@ export default function Card(props: {
       <Button
         variant="ghost"
         data-board-open=""
-        class="static grid h-auto min-w-0 grid-cols-1 justify-items-start gap-1.5 rounded-none border-0 p-0 text-left whitespace-normal hover:bg-transparent focus-visible:ring-0 active:not-aria-[haspopup]:translate-none dark:hover:bg-transparent"
         aria-label={
           question() ? `Review options for ${task().title}` : task().title
         }
@@ -97,35 +95,25 @@ export default function Card(props: {
         aria-busy={props.opening ? "true" : undefined}
         onClick={() => props.open(props.card)}
       >
-        <span class="min-w-0 text-[0.9375rem]/5 font-semibold">
-          {task().title}
-        </span>
+        <span class="board-title">{task().title}</span>
         <Show when={props.attention}>
-          <span
-            id={`${about}-request`}
-            class="grid min-w-0 grid-cols-1 gap-1.5"
-          >
+          <span id={`${about}-request`} class="board-request">
             <span class="font-bold text-(--board-decision)">
               {remainingLabel(task()) ?? label()[0]}
             </span>
             <Show when={question() && question() !== task().title}>
-              <span class="text-[0.9375rem]/5 font-semibold">{question()}</span>
+              <span class="board-title">{question()}</span>
             </Show>
             <Show when={context().length}>
-              <span class="text-[0.8125rem]/5 font-normal text-koma-fg">
-                {context().join(" · ")}
-              </span>
+              <span class="board-context">{context().join(" · ")}</span>
             </Show>
-            <span class="justify-self-start rounded-md bg-(--board-decision) px-2.5 py-1.5 font-bold text-koma-bg">
+            <span class="board-review">
               {question() ? "Review options" : "Review request"}
             </span>
           </span>
         </Show>
       </Button>
-      <div
-        id={about}
-        class="grid min-w-0 grid-cols-1 gap-1.5 text-xs text-koma-dim"
-      >
+      <div id={about} class="board-details text-xs text-koma-dim">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <TaskSteps phases={currentStep()} />
           {other() && "Still running"}

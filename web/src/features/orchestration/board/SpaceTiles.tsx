@@ -1,16 +1,12 @@
-import { cn } from "@/core/utils";
 import { Button } from "@/ui/button";
 import { createMemo, For, Show } from "solid-js";
 import type { BoardCoordinator } from "./boardRequests";
-import { coordinatorText, countTasks, type Shown } from "./boardState";
-
-const DOT: Record<BoardCoordinator["state"], string> = {
-  idle: "border border-koma-dim",
-  queued: "bg-koma-dim",
-  working: "bg-sidebar-ring motion-safe:animate-pulse",
-  waiting: "bg-amber-500",
-  failed: "bg-red-700 dark:bg-red-500",
-};
+import {
+  coordinatorText,
+  countTasks,
+  needsYouLabel,
+  type Shown,
+} from "./boardState";
 
 function Tile(props: {
   name: string;
@@ -25,10 +21,7 @@ function Tile(props: {
     <Button
       variant="outline"
       aria-pressed={props.pressed ? "true" : "false"}
-      class={cn(
-        "h-auto min-h-7 w-full flex-wrap justify-start gap-x-2 gap-y-0.5 px-2.5 py-1 max-md:min-h-11 pointer-coarse:min-h-11 text-left text-xs font-normal whitespace-normal text-koma-dim [overflow-wrap:anywhere]",
-        props.pressed && "border-ring bg-koma-hover",
-      )}
+      class="board-space"
       onClick={() => props.onClick()}
     >
       <span class="max-w-full text-xs font-medium text-koma-fg">
@@ -43,7 +36,7 @@ function Tile(props: {
               : ""
           }
         >
-          {count().needsYou} {count().needsYou === 1 ? "needs" : "need"} you
+          {needsYouLabel(count().needsYou)}
         </span>
         {props.boards.length === 1 &&
           props.boards[0].space.window &&
@@ -55,10 +48,7 @@ function Tile(props: {
             <span
               aria-hidden="true"
               data-state={coordinator().state}
-              class={cn(
-                "size-2 shrink-0 rounded-full",
-                DOT[coordinator().state],
-              )}
+              class="board-state"
             />
             <span class="tabular-nums">
               Coordinator {coordinatorText(coordinator(), props.now)}

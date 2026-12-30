@@ -128,6 +128,9 @@ export function coordinatorText(
   return `working${since ? ` ${formatElapsed(since, now)}` : ""}${queued ? `, ${queued} queued` : ""}`;
 }
 
+export const needsYouLabel = (count: number) =>
+  `${count} ${count === 1 ? "needs" : "need"} you`;
+
 export type SpaceCount = { running: number; needsYou: number };
 
 /** A worker that asks still runs, so a task can count twice. */

@@ -9,7 +9,12 @@ import {
 import { createMemo, Show } from "solid-js";
 import { formatTaskTime } from "../TaskRowModel";
 import { BoardActions, SpaceFilter } from "./BoardMenus";
-import { coordinatorText, countTasks, type Shown } from "./boardState";
+import {
+  coordinatorText,
+  countTasks,
+  needsYouLabel,
+  type Shown,
+} from "./boardState";
 
 export default function BoardHeader(props: {
   all: readonly Shown[];
@@ -41,12 +46,12 @@ export default function BoardHeader(props: {
   const busy = () => coordinator()?.state !== "idle" || coordinator()?.terminal;
   const visible = () => props.shown.some(({ reply }) => reply?.enabled);
   return (
-    <header class="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-koma-border px-3 py-1 md:px-4 md:py-2.5">
+    <header class="board-header">
       <span aria-hidden="true" class="text-base font-bold">
         Board
       </span>
       <Show when={props.readable.length}>
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-koma-dim max-md:order-last max-md:basis-full">
+        <div class="board-scope">
           <Show
             when={!single()}
             fallback={
@@ -64,13 +69,13 @@ export default function BoardHeader(props: {
             />
           </Show>
           <Show when={visible()}>
-            <p class="flex min-w-0 flex-wrap items-baseline gap-x-2 tabular-nums">
+            <p class="board-counts">
               <span>
                 {`${count().running} active run${count().running === 1 ? "" : "s"}`}
               </span>
               <Show when={count().needsYou}>
                 <span class="font-semibold text-(--board-decision) max-md:sr-only">
-                  {`${count().needsYou} need${count().needsYou === 1 ? "s" : ""} you`}
+                  {needsYouLabel(count().needsYou)}
                 </span>
               </Show>
               <Show when={updated()}>
@@ -90,7 +95,7 @@ export default function BoardHeader(props: {
           </Show>
         </div>
       </Show>
-      <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+      <div class="board-actions flex gap-1">
         <Show when={props.all.length}>
           <IconButton
             label="Refresh"
