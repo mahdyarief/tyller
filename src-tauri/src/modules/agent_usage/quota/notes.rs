@@ -24,6 +24,8 @@ pub(in crate::modules::agent_usage) const CODEX_RATE_LIMITED: &str =
 pub(in crate::modules::agent_usage) const CODEX_TIMEOUT_NOTE: &str =
     "Codex did not answer in time.";
 pub(in crate::modules::agent_usage) const CODEX_FAILED: &str = "Codex did not report its quota.";
+pub(in crate::modules::agent_usage) const AGY_SIGNED_OUT: &str =
+    "agy is not signed in. Run agy login once.";
 pub(in crate::modules::agent_usage) const AGY_UPDATE: &str = "Update agy to see its quota.";
 pub(in crate::modules::agent_usage) const AGY_CANNOT_START: &str = "agy could not start.";
 pub(in crate::modules::agent_usage) const AGY_TIMEOUT_NOTE: &str = "agy did not answer in time.";

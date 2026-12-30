@@ -3,14 +3,15 @@
 use super::*;
 use crate::modules::agent_adapters::Launch;
 use portable_pty::CommandBuilder;
+use std::ffi::{OsStr, OsString};
 
 /// Has no `Debug`: the folder must not reach a log.
 #[derive(Clone)]
 pub(crate) struct Login {
     pub profile: Profile,
-    home: (&'static str, PathBuf),
+    accounts: &'static Accounts,
+    folder: PathBuf,
     data: Option<(&'static str, PathBuf)>,
-    remove: &'static [&'static str],
 }
 
 impl Login {
@@ -19,14 +20,57 @@ impl Login {
         login_command(&self.profile.provider)
     }
 
+    /// The option that names the folder, of an agent that takes it so.
+    fn option(&self) -> Option<OsString> {
+        let Folder::Option(name) = self.accounts.folder else {
+            return None;
+        };
+        let mut option = OsString::from(name);
+        option.push("=");
+        option.push(&self.folder);
+        Some(option)
+    }
+
+    /// The sign-in command with its folder. None when the terminal's own
+    /// variables name it, so that the person can type the command.
+    pub(crate) fn sign_in(&self) -> Result<Option<Vec<String>>, String> {
+        let Some(option) = self.option() else {
+            return Ok(None);
+        };
+        let option = option.into_string().map_err(|_| own_folder::NOT_READY)?;
+        let mut words = self.command().split(' ').map(str::to_owned);
+        Ok(Some(
+            words
+                .next()
+                .into_iter()
+                .chain([option])
+                .chain(words)
+                .collect(),
+        ))
+    }
+
     /// Goes after every other setting of the command. A login this computer
     /// has in its own environment would win over the folder, so it is left out.
     pub(crate) fn apply(&self, command: &mut CommandBuilder) {
-        for name in self.remove {
+        for name in self.accounts.logins {
             command.env_remove(name);
         }
-        let (name, folder) = &self.home;
-        command.env(name, folder);
+        for (name, value) in self.accounts.fixed {
+            command.env(name, value);
+        }
+        match self.accounts.folder {
+            Folder::Variable(name) => command.env(name, &self.folder),
+            // A sign-in terminal starts a shell, which has it in its script.
+            Folder::Option(_) => {
+                let argv = command.get_argv_mut();
+                if argv
+                    .first()
+                    .is_some_and(|p| program(p) == self.profile.provider)
+                {
+                    argv.splice(1..1, self.option());
+                }
+            }
+        }
         // A place the person chose for the databases is shared already.
         if let Some((name, folder)) = &self.data {
             if command.get_env(name).is_none_or(|set| set.is_empty()) {
@@ -34,6 +78,11 @@ impl Login {
             }
         }
     }
+}
+
+fn program(path: &OsStr) -> &str {
+    let name = Path::new(path).file_stem();
+    name.and_then(OsStr::to_str).unwrap_or("")
 }
 
 /// The login of an account in the list, with its folder made ready.
@@ -51,9 +100,9 @@ pub(crate) fn login_in(dir: &Path, home: &Path, reference: &str) -> Result<Login
     own_folder::prepare(&own, &shared, agent)?;
     Ok(Login {
         profile,
-        home: (agent.home_var, own),
+        accounts: agent,
+        folder: own,
         data: agent.data_var.map(|name| (name, shared)),
-        remove: agent.logins,
     })
 }
 
@@ -75,8 +124,7 @@ pub(crate) fn next_login_in(
     provider: &str,
     launch: &Launch,
 ) -> Result<Option<Login>, String> {
-    let program = launch.argv.first().map(Path::new);
-    let program = program.and_then(|p| p.file_stem()?.to_str()).unwrap_or("");
+    let program = launch.argv.first().map_or("", |p| program(p.as_ref()));
     let Some((Agent { provider, .. }, agent)) = accounts(program).or_else(|| accounts(provider))
     else {
         return Ok(None);
@@ -92,8 +140,18 @@ pub(crate) fn next_login_in(
             profile.label, provider
         ));
     }
-    let own = |name: &str| name == agent.home_var || agent.logins.contains(&name);
-    if let Some((name, _)) = launch.env.iter().find(|(name, _)| own(name)) {
+    let (variable, option) = match agent.folder {
+        Folder::Variable(name) => (name, ""),
+        Folder::Option(name) => ("", name),
+    };
+    let own = |name: &&str| *name == variable || agent.logins.contains(name);
+    let names = launch.env.iter().map(|(name, _)| name.as_str());
+    let words = launch
+        .argv
+        .iter()
+        .map(|word| word.split('=').next().unwrap_or(""));
+    let given = words.filter(|word| !option.is_empty() && *word == option);
+    if let Some(name) = names.filter(own).chain(given).next() {
         return Err(format!(
             "The settings of this agent set {name}, so it would not use the account \
              \"{}\". {instead}",

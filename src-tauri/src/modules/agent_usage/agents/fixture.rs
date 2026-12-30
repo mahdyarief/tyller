@@ -27,7 +27,8 @@ pub(super) const AGENT: Agent = Agent {
     states: &[(SIGNED_OUT, AccountState::SignedOut)],
     model_windows: false,
     accounts: Some(Accounts {
-        home_var: "TEST_AGENT_FOLDER",
+        folder: Folder::Variable("TEST_AGENT_FOLDER"),
+        fixed: &[],
         default_dir: ".test-agent",
         login_file: "login",
         login_command: "test-agent sign-in",
@@ -119,5 +120,8 @@ fn a_made_up_agent_gets_accounts_from_its_entry_alone() {
     assert_eq!(rows[0]["plan"], "Trial");
     assert_eq!(rows[0]["accountState"], "exhausted");
     assert_eq!(rows[1]["accountState"], "signedOut");
-    assert!(agents::accounts("agy").is_none());
+    // Reading an account that never started makes its folder ready too.
+    let other = profiles::folder(&dir, rows[1]["account"].as_str().unwrap());
+    assert!(other.join("talks/one").exists());
+    assert!(agents::accounts("commandcode").is_none());
 }

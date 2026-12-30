@@ -85,8 +85,9 @@ fn accounts(
     let next = profiles.next(provider).map(|next| &next.reference);
     let entries = profiles.of(provider).map(|account| {
         let selected = next == Some(&account.reference);
+        let ready = (selected || force).then(|| profiles::ready(dir, account, home));
+        let ask = (matches!(ready, Some(Ok(_))), force);
         let folder = profiles::folder(dir, &account.reference);
-        let ask = (selected || force, force);
         let reading = quota::account_reading(account, folder, ask, home, now);
         let mut entry = entry(&account.reference, reading);
         entry.insert("account".into(), json!(account.reference));

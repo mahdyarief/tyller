@@ -3,7 +3,8 @@
 
 use super::*;
 
-const NOT_READY: &str = "The folder of this account could not be prepared. Choose another account.";
+pub(super) const NOT_READY: &str =
+    "The folder of this account could not be prepared. Choose another account.";
 
 /// The folder of the login; made and linked by `prepare`.
 pub(in crate::modules::agent_usage) fn path(dir: &Path, reference: &str) -> PathBuf {
@@ -12,10 +13,27 @@ pub(in crate::modules::agent_usage) fn path(dir: &Path, reference: &str) -> Path
 
 /// The folder the CLI uses by itself.
 pub(super) fn default_of(agent: &Accounts, home: &Path) -> PathBuf {
-    std::env::var_os(agent.home_var)
+    let named = match agent.folder {
+        Folder::Variable(name) => std::env::var_os(name),
+        Folder::Option(_) => None,
+    };
+    named
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
         .unwrap_or_else(|| home.join(agent.default_dir))
+}
+
+/// Also before a reading: some CLIs make conversation folders then, and a
+/// folder with conversations of its own is not used.
+pub(in crate::modules::agent_usage) fn ready(
+    dir: &Path,
+    account: &Profile,
+    home: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let (_, agent) = accounts(&account.provider).ok_or(UNKNOWN)?;
+    let own = path(dir, &account.reference);
+    prepare(&own, &default_of(agent, home.ok_or(NOT_READY)?), agent)?;
+    Ok(own)
 }
 
 /// Makes the folder ready for a start. Nothing that is already there is
@@ -60,6 +78,15 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
 
 /// Does nothing when the name is taken: a file the agent made there is its own.
 fn link(target: &Path, at: &Path) {
+    let (Some(around), Some(shared)) = (at.parent(), target.parent()) else {
+        return;
+    };
+    // The folder around it stays the account's own: the login can lie there.
+    let _ = std::fs::create_dir_all(around);
+    // It is shared as a whole already: a link here would replace the target.
+    if around.canonicalize().ok() == shared.canonicalize().ok() {
+        return;
+    }
     #[cfg(unix)]
     let _ = std::os::unix::fs::symlink(target, at);
     #[cfg(not(unix))]

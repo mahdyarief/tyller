@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use super::agents::{accounts, Accounts, Agent};
+use super::agents::{accounts, Accounts, Agent, Folder};
 
 mod login;
 mod own_folder;
@@ -21,7 +21,7 @@ mod tests;
 pub(crate) use login::{login, next_login, Login};
 #[cfg(test)]
 pub(crate) use login::{login_in, next_login_in};
-pub(super) use own_folder::path as folder;
+pub(super) use own_folder::{path as folder, ready};
 
 const FILE: &str = "agent-accounts.json";
 const FOLDERS: &str = "agent-accounts";

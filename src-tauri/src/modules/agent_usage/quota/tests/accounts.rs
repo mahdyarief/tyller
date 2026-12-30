@@ -159,3 +159,55 @@ fn two_claude_accounts_are_read_from_their_own_folders() {
     assert_eq!(server.count(), 2);
     let _ = fs::remove_dir_all(&home);
 }
+
+#[cfg(unix)]
+#[test]
+fn two_agy_accounts_are_read_from_their_own_folders() {
+    let home = temp_home("accounts-agy");
+    let bin = home.join(".local/bin");
+    // Like the real one: the option names the folder, and it writes there.
+    write_script(
+        &bin.join("agy"),
+        "[ \"$1\" = --version ] && echo 1.6.5 && exit\n\
+         case \"$1\" in --gemini_dir=*) dir=${1#*=}; shift ;; *) dir=$HOME/.gemini ;; esac\n\
+         [ \"$*\" = 'usage --output-format json' ] || exit 2\n\
+         [ \"$dir\" = \"$HOME/.gemini\" ] || [ \"$AGY_CLI_FORCE_FILE_TOKEN_STORAGE\" = 1 ] || exit 3\n\
+         cat \"$dir/left\" 2>/dev/null || { echo 'Error: Please sign in to view SECRET' >&2; exit 1; }",
+    );
+    let deps = |name: &str| Deps {
+        path_env: Some(bin.clone().into()),
+        agy_version_timeout: Duration::from_secs(8),
+        agy_timeout: Duration::from_secs(8),
+        account: Some(format!("{}-{name}", home.display())),
+        folder: Some(home.join(name)),
+        ..config(&home, "http://127.0.0.1:1/unused")
+    };
+    let left = |name: &str, left: f64| {
+        let bucket = json!({ "id": "gemini-5h", "name": "5 hour", "window": "5h",
+            "remaining_fraction": left, "reset_time": null });
+        let data = json!({ "groups": [{ "name": "Gemini", "buckets": [bucket] }] });
+        let reply = json!({ "status": "SUCCESS", "command": { "name": "usage", "data": data } });
+        write_file(&home.join(name).join("left"), &reply.to_string());
+    };
+    left("a", 0.75);
+    left("b", 0.0);
+    let (a, b) = (deps("a"), deps("b"));
+    assert!(reading_with(&a, "agy", false, NOW).pending);
+    assert_eq!(used(&wait_done(&b, "agy", NOW)), Some(100.0));
+    let first = wait_done(&a, "agy", NOW);
+    assert_eq!((used(&first), first.state), (Some(25.0), AccountState::Ok));
+    let second = wait_done(&b, "agy", NOW);
+    assert_eq!(second.state, AccountState::Exhausted);
+    // The CLI's own login has no folder option, and nothing to show here.
+    let own = Deps {
+        account: None,
+        folder: None,
+        ..deps("own")
+    };
+    for signed_out in [own, deps("c")] {
+        let reading = wait_done(&signed_out, "agy", NOW);
+        assert_eq!(reading.state, AccountState::SignedOut);
+        assert!(!reading.note.unwrap().contains("SECRET"));
+    }
+    let _ = fs::remove_dir_all(&home);
+}

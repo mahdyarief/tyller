@@ -1,6 +1,7 @@
 use super::login::login_in;
 use super::*;
 use portable_pty::CommandBuilder;
+use std::ffi::OsString;
 
 fn add(dir: &Path, provider: &str, label: &str) -> Result<String, String> {
     let add = Change::Add {
@@ -72,7 +73,7 @@ fn names_references_and_agents_from_a_client_are_checked() {
     for label in ["", "  ", "a\nb", "a\u{202e}b", &long] {
         assert!(add(dir, "codex", label).is_err(), "{label:?}");
     }
-    for provider in ["agy", "commandcode", "../codex", ""] {
+    for provider in ["commandcode", "../codex", ""] {
         assert!(add(dir, provider, "Work").is_err(), "{provider}");
     }
     let unknown = "0".repeat(32);
@@ -330,4 +331,69 @@ fn a_claude_account_keeps_its_own_login_and_shares_the_rest() {
             "{error}"
         );
     }
+}
+
+/// Its login and its conversations lie in the same folder below its own.
+#[cfg(unix)]
+#[test]
+fn an_agy_account_is_named_by_an_option_and_keeps_its_login_out_of_the_keyring() {
+    let temp = tempfile::tempdir().unwrap();
+    let (dir, home) = (temp.path().join("data"), temp.path().join("home"));
+    let shared = home.join(".gemini");
+    let cli = shared.join("antigravity-cli");
+    std::fs::create_dir_all(cli.join("conversations")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(cli.join("antigravity-oauth-token"), "SECRET").unwrap();
+    std::fs::write(cli.join("conversations/one.db"), "talk").unwrap();
+    std::fs::write(cli.join("settings.json"), "{}").unwrap();
+    std::fs::write(cli.join("new-secret.json"), "SECRET").unwrap();
+    let work = add(&dir, "agy", "Work").unwrap();
+    select(&dir, "agy", Some(&work)).unwrap();
+    let start =
+        |argv: &[&str], env: &[(&str, &str)]| next_login_in(&dir, &home, "agy", &launch(argv, env));
+    let login = start(&["agy"], &[]).unwrap().unwrap();
+    let own = folder(&dir, &work);
+    let own_cli = own.join("antigravity-cli");
+    assert!(!own_cli.is_symlink());
+    for private in ["antigravity-oauth-token", "new-secret.json"] {
+        assert!(!own_cli.join(private).exists(), "{private}");
+    }
+    let talk = std::fs::read(own_cli.join("conversations/one.db")).unwrap();
+    assert_eq!(talk, b"talk");
+    assert!(own_cli.join("settings.json").exists());
+    // The whole folder is shared, so nothing is put in the default one.
+    assert_eq!(std::fs::read_dir(shared.join("config")).unwrap().count(), 0);
+    std::fs::write(shared.join("config/hooks.json"), "{}").unwrap();
+    assert!(own.join("config/hooks.json").exists());
+
+    // The worker gets the option before its own words, and no other login.
+    let option = format!("--gemini_dir={}", own.display());
+    let mut command = CommandBuilder::new("/usr/bin/agy");
+    command.args(["--mode", "auto"]);
+    command.env("GEMINI_API_KEY", "SECRET");
+    login.apply(&mut command);
+    let argv = ["/usr/bin/agy", &option, "--mode", "auto"];
+    assert_eq!(command.get_argv(), &argv.map(OsString::from));
+    let kept = command.get_env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE");
+    assert_eq!(kept.unwrap(), "1");
+    assert!(command.get_env("GEMINI_API_KEY").is_none());
+    // A terminal's shell does not know the option.
+    let mut shell = CommandBuilder::new("/bin/sh");
+    login.apply(&mut shell);
+    assert_eq!(shell.get_argv(), &["/bin/sh"].map(OsString::from));
+    let sign_in = login.sign_in().unwrap().unwrap();
+    assert_eq!(sign_in, ["agy", &option, "login"]);
+
+    for (argv, env) in [
+        (vec!["agy", "--gemini_dir=/somewhere"], vec![]),
+        (vec!["agy", "--gemini_dir", "/somewhere"], vec![]),
+        (vec!["agy"], vec![("AGY_LLM_GATEWAY_URL", "https://x.test")]),
+        (vec!["wrapper", "agy"], vec![]),
+    ] {
+        let error = start(&argv, &env).err().unwrap();
+        assert!(error.contains("Work") && !error.contains("/somewhere"));
+    }
+    // The CLI's own login gets no option.
+    select(&dir, "agy", None).unwrap();
+    assert!(start(&["agy"], &[]).unwrap().is_none());
 }

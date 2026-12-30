@@ -28,11 +28,20 @@ pub(super) struct Auth {
     pub parse: fn(&str, &str) -> &'static str,
 }
 
+/// How a process is told its folder.
+pub(super) enum Folder {
+    Variable(&'static str),
+    /// Goes first, as `option=folder`. A CLI that does not know it any more
+    /// ends with an error, so it never uses the default login instead.
+    Option(&'static str),
+}
+
 /// How an agent keeps the login of an extra account apart.
 pub(super) struct Accounts {
-    /// The variable that names its folder.
-    pub home_var: &'static str,
-    /// That folder without the variable, from the home folder.
+    pub folder: Folder,
+    /// Always set for an extra account.
+    pub fixed: &'static [(&'static str, &'static str)],
+    /// The CLI's own folder, from the home folder.
     pub default_dir: &'static str,
     /// The login itself: always the account's own file, never a link.
     pub login_file: &'static str,
@@ -55,6 +64,10 @@ pub(super) struct Accounts {
 
 pub(super) const CLAUDE_FOLDER: &str = "CLAUDE_CONFIG_DIR";
 pub(super) const CODEX_FOLDER: &str = "CODEX_HOME";
+/// The help of `agy acp` lists it; the other commands take it too.
+pub(super) const AGY_FOLDER: &str = "--gemini_dir";
+/// Without it the login goes to the keyring, which has one place for all folders.
+pub(super) const AGY_LOGIN_IN_FOLDER: (&str, &str) = ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1");
 
 static AGENTS: &[Agent] = &[
     Agent {
@@ -73,7 +86,8 @@ static AGENTS: &[Agent] = &[
         ],
         model_windows: true,
         accounts: Some(Accounts {
-            home_var: CLAUDE_FOLDER,
+            folder: Folder::Variable(CLAUDE_FOLDER),
+            fixed: &[],
             default_dir: ".claude",
             login_file: ".credentials.json",
             // Its first start also asks for the setup; a worker would wait at that.
@@ -119,7 +133,8 @@ static AGENTS: &[Agent] = &[
         ],
         model_windows: false,
         accounts: Some(Accounts {
-            home_var: CODEX_FOLDER,
+            folder: Folder::Variable(CODEX_FOLDER),
+            fixed: &[],
             default_dir: ".codex",
             login_file: "auth.json",
             login_command: "codex login",
@@ -144,9 +159,41 @@ static AGENTS: &[Agent] = &[
         auth: None,
         read: |deps, now| (quota::fetch_agy(deps, now), None),
         login_stamp: |_| None,
-        states: &[],
+        states: &[(quota::AGY_SIGNED_OUT, AccountState::SignedOut)],
         model_windows: true,
-        accounts: None,
+        accounts: Some(Accounts {
+            folder: Folder::Option(AGY_FOLDER),
+            fixed: &[AGY_LOGIN_IN_FOLDER],
+            default_dir: ".gemini",
+            login_file: "antigravity-cli/antigravity-oauth-token",
+            login_command: "agy login",
+            logins: &[
+                "AGY_ADC_AUTH",
+                "AGY_LLM_GATEWAY_URL",
+                "GEMINI_API_KEY",
+                "GOOGLE_API_KEY",
+            ],
+            login_settings: &[],
+            conversations: &[
+                "antigravity-cli/annotations",
+                "antigravity-cli/brain",
+                "antigravity-cli/conversations",
+                "antigravity-cli/implicit",
+                "antigravity-cli/media_cas",
+                // Also names the projects of the conversations.
+                "config",
+            ],
+            settings: &[
+                "AGENTS.md",
+                "GEMINI.md",
+                "skills",
+                "antigravity-cli/conversation_summaries.db",
+                "antigravity-cli/settings.json",
+                "antigravity-cli/skills",
+            ],
+            hooks_file: "config/hooks.json",
+            data_var: None,
+        }),
     },
     Agent {
         provider: "commandcode",

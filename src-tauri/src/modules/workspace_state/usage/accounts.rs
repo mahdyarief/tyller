@@ -79,29 +79,34 @@ pub(super) fn change<R: tauri::Runtime>(
 /// The person's own shell, after one line that tells whose terminal this is.
 /// The tab has no such name: after a restart of the app it comes back as a
 /// plain terminal, where a login would replace the CLI's own.
-fn shell(login: &profiles::Login) -> Launch {
+///
+/// An agent that takes its folder as an option gets no shell: the command typed
+/// there without the option would replace the CLI's own login.
+fn shell(login: &profiles::Login) -> Result<Launch, String> {
     let shell = std::env::var("SHELL").ok();
     let shell = shell.filter(|shell| Path::new(shell).is_absolute());
+    let sign_in = login.sign_in()?;
+    let (how, script) = match sign_in {
+        None => ("To sign in, run", r#"printf '%s\n\n' "$1"; exec "$2""#),
+        Some(_) => (
+            "Press Enter to run",
+            r#"told=$1; shift; while printf '%s\n' "$told" && read -r _; do "$@"; echo; done"#,
+        ),
+    };
     let told = format!(
-        "This terminal is for the account \"{}\". To sign in, run: {}",
+        "This terminal is for the account \"{}\". {how}: {}",
         login.profile.label,
         login.command()
     );
-    let script = r#"printf '%s\n\n' "$1"; exec "$2""#;
-    Launch {
+    let run = sign_in.unwrap_or_else(|| vec![shell.unwrap_or_else(|| "/bin/sh".into())]);
+    let script = ["/bin/sh", "-c", script, "sh", &told].map(str::to_owned);
+    Ok(Launch {
         command: String::new(),
-        argv: vec![
-            "/bin/sh".into(),
-            "-c".into(),
-            script.into(),
-            "sh".into(),
-            told,
-            shell.unwrap_or_else(|| "/bin/sh".into()),
-        ],
+        argv: script.into_iter().chain(run).collect(),
         env: Vec::new(),
         manual: true,
         auto: false,
-    }
+    })
 }
 
 pub(super) fn open_sign_in(
@@ -118,6 +123,7 @@ pub(super) fn open_sign_in(
         authorize(app, caller, meta, Action::Account)?;
         let meta = meta.clone();
         let login = profiles::login(data_dir(&session.path), account)?;
+        let shell = shell(&login)?;
         let opened = worker_tabs::admit_shell(
             session,
             &app.state(),
@@ -127,21 +133,12 @@ pub(super) fn open_sign_in(
                 authorized: &|path| registry.is_authorized(path),
                 spawn: &|window, tab, leaf| {
                     let root = Path::new(&root);
-                    worker::spawn_worker(
-                        app,
-                        window,
-                        tab,
-                        leaf,
-                        root,
-                        &shell(&login),
-                        Some(&login),
-                        None,
-                    )
-                    .map(|(pty, ended)| {
-                        let mut open = SIGN_INS.lock().unwrap_or_else(|e| e.into_inner());
-                        open.push((space_id.to_owned(), ended));
-                        pty
-                    })
+                    worker::spawn_worker(app, window, tab, leaf, root, &shell, Some(&login), None)
+                        .map(|(pty, ended)| {
+                            let mut open = SIGN_INS.lock().unwrap_or_else(|e| e.into_inner());
+                            open.push((space_id.to_owned(), ended));
+                            pty
+                        })
                 },
                 record_target: &|target| ptys.record_workspace_target(target.clone()),
                 rollback: &|pty, target| worker::rollback(&ptys, pty, target),
@@ -163,7 +160,7 @@ fn the_sign_in_terminal_tells_its_account_and_runs_nothing_of_the_name() {
     let list: Value = serde_json::from_slice(&list).unwrap();
     let reference = list["accounts"][0]["reference"].as_str().unwrap();
     let login = profiles::login_in(temp.path(), temp.path(), reference).unwrap();
-    let mut argv = shell(&login).argv;
+    let mut argv = shell(&login).unwrap().argv;
     *argv.last_mut().unwrap() = "/bin/true".into();
     let out = std::process::Command::new(&argv[0])
         .args(&argv[1..])
@@ -174,6 +171,45 @@ fn the_sign_in_terminal_tells_its_account_and_runs_nothing_of_the_name() {
     assert!(text.contains("\"$(touch made) `touch made`\""), "{text}");
     assert!(text.contains("run: test-agent sign-in"), "{text}");
     assert!(!temp.path().join("made").exists());
+}
+
+/// The folder is an option of the command, so there is no shell to forget it in.
+#[cfg(all(test, unix))]
+#[test]
+fn a_sign_in_with_a_folder_option_runs_only_on_enter_and_leaves_no_shell() {
+    use std::io::Write;
+    let temp = tempfile::tempdir().unwrap();
+    let (provider, label) = ("agy".to_owned(), "Work".to_owned());
+    profiles::change(temp.path(), &Change::Add { provider, label }).unwrap();
+    let list = std::fs::read(temp.path().join("agent-accounts.json")).unwrap();
+    let list: Value = serde_json::from_slice(&list).unwrap();
+    let reference = list["accounts"][0]["reference"].as_str().unwrap();
+    let login = profiles::login_in(temp.path(), temp.path(), reference).unwrap();
+    let argv = shell(&login).unwrap().argv;
+    let run = |keys: &str| {
+        let fake = "#!/bin/sh\necho \"$2 in ${1##*/}\"\n";
+        std::fs::write(temp.path().join("agy"), fake).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(temp.path().join("agy"), mode).unwrap();
+        let mut child = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", temp.path())
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(keys.as_bytes())
+            .unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let told = "This terminal is for the account \"Work\". Press Enter to run: agy login\n";
+    assert_eq!(run(""), told);
+    assert_eq!(run("\n"), format!("{told}login in {reference}\n\n{told}"));
 }
 
 #[cfg(test)]
