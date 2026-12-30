@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::io::{self, BufRead, Read, Write};
 
 pub mod flow;
+pub mod questions;
 pub mod waits;
 pub const TASK_WAIT: &str = "task_wait";
 
@@ -195,6 +196,12 @@ fn validate_rest(op: &str, mut args: Value) -> Result<Value, String> {
         // the task lock, and derives the receipt key, never the caller.
         let mut update = args.clone();
         let map = update.as_object_mut().ok_or("invalid_params")?;
+        if let Some(rows) = map.remove("questions") {
+            if map.contains_key("choices") || map.contains_key("recommended") {
+                return Err("invalid_params: put choices and recommended on each question".into());
+            }
+            questions::parse(&rows)?;
+        }
         if map.keys().any(|key| {
             !matches!(
                 key.as_str(),
@@ -473,4 +480,22 @@ fn request_status_only_accepts_private_scoped_inputs() {
     ] {
         assert!(validate_task(REQUEST_STATUS, args).is_err());
     }
+}
+
+#[test]
+fn grouped_owner_questions_reach_the_private_bridge_and_receipt() {
+    let args = serde_json::json!({
+        "context":"Choose export settings", "question":"How should we export?",
+        "questions":[
+            {"id":"format","question":"Which formats?","multiple":true,
+             "choices":["PDF","CSV"],"recommended":"CSV","detail":"One file per format."},
+            {"id":"name","question":"File name?","allowText":true}
+        ]
+    });
+    assert_eq!(validate_task("ask_owner", args.clone()).unwrap(), args);
+    let status = serde_json::json!({"operation":"ask_owner","arguments":args});
+    assert_eq!(
+        validate_task("request_status", status.clone()).unwrap(),
+        status
+    );
 }

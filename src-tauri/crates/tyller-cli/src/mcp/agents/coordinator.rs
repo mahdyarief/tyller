@@ -56,12 +56,22 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
             json!("One short reason: what blocks it and why the first choice is best.");
         return Some(json!({
             "name": op,
-            "description": "Ask one decision only the owner can make. Start independent authorized work first. Supply task for existing work. A new ask replaces its open question. For an independent decision omit task and supply title and doneMeans. Give one short reason in context. Give two to four real choices, best first, with its exact label in recommended. Omit choices for a missing fact and never add Other. For a new choice arising from verified completion use task_update instead.",
+            "description": "Ask only for decisions the owner must make. For related decisions use question as the heading, questions for 1 to 4 independent rows with stable ids. Put options on each row only. Set multiple to pick several, allowText to permit a written alternative. On revision resend the whole group with the same ids, heading and context to keep unchanged answers. Start independent authorized work first. Supply task for existing work. A new ask replaces its open question. For an independent decision omit task and supply title and doneMeans. Give one short reason in context. Give two to four real choices, best first, with its exact label in recommended. Omit choices for a missing fact and never add Other. For a new choice arising from verified completion use task_update instead.",
             "inputSchema": {
                 "type":"object", "additionalProperties":false,
                 "required":["context","question"],
                 "properties":{
                     "context":reason, "question":text(140),
+                    "questions":{"type":"array","minItems":1,"maxItems":tyller_control_protocol::bot::questions::MAX_QUESTIONS,
+                        "items":{"type":"object","additionalProperties":false,"required":["id","question"],
+                            "properties":{
+                                "id":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,32}$"},
+                                "question":text(140), "detail":text(240),
+                                "choices":{"type":"array","maxItems":4,"uniqueItems":true,"items":text(80)},
+                                "recommended":text(80), "multiple":{"type":"boolean"}, "allowText":{"type":"boolean"}
+                            }
+                        }
+                    },
                     "choices":{"type":"array","maxItems":4,"uniqueItems":true,"items":text(80)},
                     "recommended":text(80), "task":task_number(), "title":text(80), "doneMeans":text(240)
                 }
@@ -124,6 +134,10 @@ fn only_the_private_catalog_offers_owner_decisions() {
         json!(["context", "question"])
     );
     assert_eq!(ask["inputSchema"]["properties"]["choices"]["maxItems"], 4);
+    let rows = &ask["inputSchema"]["properties"]["questions"];
+    assert_eq!(rows["maxItems"], 4);
+    assert_eq!(rows["items"]["required"], json!(["id", "question"]));
+    assert_eq!(rows["items"]["properties"]["multiple"]["type"], "boolean");
     let description = ask["description"].as_str().unwrap();
     for part in [
         "independent authorized work first",
