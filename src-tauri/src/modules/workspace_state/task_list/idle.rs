@@ -67,6 +67,7 @@ impl Change {
 
 fn question(revision: u64, text: &str) -> Decision {
     Decision {
+        questions: Vec::new(),
         revision,
         question: text.into(),
         choices: [GO_ON, KEEP, CANCEL].map(String::from).into(),

@@ -139,6 +139,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
     let valid_id = |id: &str| !id.trim().is_empty() && id.len() <= 128;
     let valid_images = |ids: &[String]| ids.len() <= 4 && ids.iter().all(|id| id.len() == 160);
     let valid = match &request.action {
+        ChatAction::AnswerTask(ask) if ask.part.is_some() => ask.valid_part(),
         ChatAction::AnswerTask(ask) => {
             ask.task > 0
                 && ask.text.len() <= 2048

@@ -71,6 +71,7 @@ fn attach(
             Status::Waiting
         }),
         ask: asks.then(|| Decision {
+            questions: Vec::new(),
             revision: task.revision.saturating_add(1),
             question: WHICH.into(),
             recommended: None,

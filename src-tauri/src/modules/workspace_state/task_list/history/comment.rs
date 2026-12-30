@@ -58,7 +58,10 @@ pub fn comment_ended(list: &mut TaskList, end: &Ended, now: u64) {
     let Some(task) = list.tasks.iter_mut().find(|task| task.id == end.task) else {
         return;
     };
-    let own = |entry: &&mut Entry| entry.key.as_deref() == Some(end.key);
+    let own = |entry: &&mut Entry| {
+        matches!(entry.kind, EntryKind::Comment | EntryKind::Reply)
+            && entry.key.as_deref() == Some(end.key)
+    };
     let Some(asked) = task.history.iter_mut().find(own) else {
         return;
     };

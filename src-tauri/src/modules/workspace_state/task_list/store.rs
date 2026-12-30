@@ -41,10 +41,25 @@ fn read_raw(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+fn check_groups(list: &TaskList) -> Result<(), Unreadable> {
+    if list.tasks.iter().any(|t| {
+        t.decision
+            .as_ref()
+            .is_some_and(|d| !d.valid_group(t.revision))
+    }) {
+        return Err(Unreadable);
+    }
+    Ok(())
+}
+
 /// Reads without changing anything: a damaged file is an error too.
 pub fn peek(path: &Path) -> Result<TaskList, Unreadable> {
     match read_bounded(path).map_err(|_| Unreadable)? {
-        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| Unreadable),
+        Some(bytes) => {
+            let list = serde_json::from_slice(&bytes).map_err(|_| Unreadable)?;
+            check_groups(&list)?;
+            Ok(list)
+        }
         None => Ok(TaskList::new()),
     }
 }
@@ -66,12 +81,17 @@ pub fn load(path: &Path) -> Result<TaskList, Unreadable> {
     if let Some(bytes) = read_bounded(path).map_err(|_| Unreadable)? {
         match serde_json::from_slice(&bytes) {
             Ok(read) => list = read,
+            // A newer question schema needs recovery, never a replacement list.
+            Err(_) if String::from_utf8_lossy(&bytes).contains(r#""questions""#) => {
+                return Err(Unreadable)
+            }
             Err(_) => {
                 quarantine(path).map_err(|_| Unreadable)?;
                 list.next_id = damaged_next_id(&bytes).unwrap_or(1);
             }
         }
     }
+    check_groups(&list)?;
     let highest = list.tasks.iter().map(|task| task.id).max().unwrap_or(0);
     list.next_id = list
         .next_id
@@ -131,16 +151,21 @@ pub(super) fn insert(list: &mut TaskList, task: Task, previous: u32) -> Result<(
     Ok(())
 }
 
-pub(super) fn replace(
+pub(super) fn replace(list: &mut TaskList, index: usize, task: Task) -> Result<Update, TaskError> {
+    replace_with_images(list, index, task, 0)
+}
+
+pub(super) fn replace_with_images(
     list: &mut TaskList,
     index: usize,
     mut task: Task,
+    images: usize,
 ) -> Result<Update, TaskError> {
     let reopens = list.tasks[index].status.is_closed() && !task.status.is_closed();
     if reopens && list.open_count() >= MAX_OPEN {
         return Err(TaskError::new("queue_full", "close tasks first"));
     }
-    history::record(&list.tasks[index], &mut task);
+    history::record_with_images(&list.tasks[index], &mut task, images);
     let mut candidate = list.clone();
     candidate.tasks[index] = task.clone();
     encode_list(&candidate)?;

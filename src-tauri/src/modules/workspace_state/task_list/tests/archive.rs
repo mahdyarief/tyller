@@ -233,6 +233,7 @@ fn worst(id: u32) -> Task {
     (task.created_at, task.updated_at) = (big, big);
     (task.proposed, task.checked) = (true, true);
     task.decision = Some(Decision {
+        questions: Vec::new(),
         revision: big,
         question: text(140),
         choices: vec![text(80); 4],

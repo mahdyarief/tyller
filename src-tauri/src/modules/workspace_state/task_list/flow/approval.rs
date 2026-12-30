@@ -13,6 +13,7 @@ impl Flow {
         plan.approved = Some(false);
         self.approval_revision = Some(revision);
         Some(Decision {
+            questions: Vec::new(),
             revision,
             question: QUESTION.into(),
             choices: vec![APPROVE.into(), CHANGE.into()],

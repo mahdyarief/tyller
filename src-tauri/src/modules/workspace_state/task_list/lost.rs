@@ -51,7 +51,7 @@ impl Task {
             && self
                 .decision
                 .as_ref()
-                .is_some_and(|d| d.question == QUESTION)
+                .is_some_and(|d| d.questions.is_empty() && d.question == QUESTION)
     }
 
     fn host_sets(&mut self, status: Status, note: &str, now: u64) {
@@ -63,6 +63,7 @@ impl Task {
         self.updated_at = now;
         if status == Status::NeedsYou {
             self.decision = Some(Decision {
+                questions: Vec::new(),
                 revision: self.revision,
                 question: QUESTION.into(),
                 choices: CHOICES.map(String::from).into(),

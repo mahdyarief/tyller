@@ -1,8 +1,17 @@
 use super::*;
 use serde_json::Value;
 
+mod group;
+pub use group::QuestionRow;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
+    #[serde(
+        default,
+        deserialize_with = "group::read",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub questions: Vec<QuestionRow>,
     pub revision: u64,
     pub question: String,
     pub choices: Vec<String>,
@@ -28,6 +37,14 @@ pub struct NextSteps {
 pub const NO_FOLLOW_UP: &str = "Close without follow-up";
 
 impl Task {
+    pub(super) fn pending_group(&self) -> bool {
+        self.pending()
+            && self
+                .decision
+                .as_ref()
+                .is_some_and(|d| !d.questions.is_empty())
+    }
+
     pub fn pending(&self) -> bool {
         self.status == Status::NeedsYou
             && self.decision.as_ref().is_some_and(|d| d.answer.is_none())
@@ -50,6 +67,9 @@ impl Task {
 impl Change {
     pub fn coordinator(&mut self, old: &Task, args: &Value) -> Result<(), String> {
         let ask = args["question"].as_str();
+        if old.pending_group() && args.get("questions").is_none() {
+            return Err("owner_answer_pending".into());
+        }
         if ask.is_none() && old.pending() && !old.asks_host() {
             return Err("owner_answer_pending".into());
         }
@@ -91,7 +111,8 @@ impl Change {
         } else if let Some(question) = ask {
             self.status = Some(Status::NeedsYou);
             self.ask = Some(Decision {
-                revision: old.revision.saturating_add(1),
+                questions: group::revise(old, args)?,
+                revision: old.revision.checked_add(1).ok_or("stale_context")?,
                 question: question.into(),
                 choices: serde_json::from_value(args["choices"].clone()).unwrap_or_default(),
                 recommended: args["recommended"].as_str().map(String::from),
@@ -134,6 +155,7 @@ pub(super) fn link_next(
     let criteria = format!("Follow-up to #{id}: the owner picks what happens next");
     let task = create_with_criteria(list, &title, &next.why, &criteria, now)?;
     let ask = Decision {
+        questions: Vec::new(),
         revision: task.revision.saturating_add(1),
         question: question.into(),
         recommended: next.choices.first().filter(|c| *c != NO_FOLLOW_UP).cloned(),
@@ -200,6 +222,9 @@ fn ask_existing(
     now: u64,
 ) -> Result<Task, String> {
     let old = list.task(id).ok_or("not_found")?;
+    if args.get("questions").is_some() && old.status.is_closed() {
+        return Err("task_closed: ask on an open task".into());
+    }
     if old.closed_by_person() {
         return ask_after(list, id, args, note, worker, now);
     }
@@ -446,3 +471,6 @@ mod tests {
         assert!(list.tasks[0].checked && list.tasks[0].status == Status::Done);
     }
 }
+
+#[cfg(test)]
+mod group_tests;

@@ -7,10 +7,19 @@ pub fn respond(list: &mut TaskList, ask: &TaskAnswer, now: u64) -> Result<Task, 
         "This question has changed or was already answered. Check Tasks for the latest question.";
     let index = lookup(list, id).map_err(|_| stale)?;
     let mut task = list.tasks[index].clone();
-    if !task.pending() || task.revision != revision {
+    if !task.pending() || task.revision < revision {
         return Err(stale.into());
     }
     let d = task.decision.as_mut().ok_or(stale)?;
+    if !d.questions.is_empty() {
+        if d.respond_part(ask)? {
+            task.status = Status::InProgress;
+        }
+        return save(list, index, task, now, 0);
+    }
+    if ask.part.is_some() || task.revision != revision {
+        return Err(stale.into());
+    }
     if close && !(d.confirm || d.next.is_some())
         || !close && (text.trim().is_empty() || text.len() > 2048)
     {
@@ -37,11 +46,21 @@ pub fn respond(list: &mut TaskList, ask: &TaskAnswer, now: u64) -> Result<Task, 
     } else {
         idle::answered(task.decision.as_ref())
     };
+    save(list, index, task, now, ask.images.len())
+}
+
+fn save(
+    list: &mut TaskList,
+    index: usize,
+    mut task: Task,
+    now: u64,
+    images: usize,
+) -> Result<Task, String> {
     task.set_by = SetBy::Person;
-    task.revision = task.revision.checked_add(1).ok_or(stale)?;
+    task.revision = task.revision.checked_add(1).ok_or("stale_context")?;
     task.person_revision = task.person_revision.saturating_add(1);
     task.updated_at = now;
-    store::replace(list, index, task)
+    store::replace_with_images(list, index, task, images)
         .map(|u| u.task)
         .map_err(|e| e.to_string())
 }
