@@ -6,7 +6,7 @@ import { Radio } from "@/ui/radio";
 import { ComputerTerminal01Icon, Delete02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { Age, type ChangeAccount, StateWord, Windows } from "./ClientCard";
-import type { Account, Reading } from "./usageDisplay";
+import type { Account, Client, Reading } from "./usageDisplay";
 
 export function AccountForm(props: {
   agent: string;
@@ -49,7 +49,7 @@ export function AccountForm(props: {
 export function AccountRow(props: {
   agent: string;
   label: string;
-  reading: Reading;
+  reading: Reading & Pick<Client, "defaultLogin">;
   auth?: string;
   /** Absent for the CLI's own login, which Tyller does not manage. */
   account?: Account;

@@ -38,6 +38,8 @@ export type Client = Reading & {
   version: string | null;
   auth: string;
   inventoryPending?: boolean;
+  /** Its own login: replaced and not read since, or just read with another plan. */
+  defaultLogin?: "same" | "unchecked" | "changed";
   /** Absent when this agent cannot have added accounts here. */
   accounts?: Account[];
 };

@@ -39,7 +39,7 @@ export function Age(props: { reading: Reading; now: number; stale: boolean; shor
 /** The windows of one login, and why there are none or only old ones. */
 export function Windows(props: {
   provider: string;
-  reading: Reading;
+  reading: Reading & Pick<Client, "defaultLogin">;
   note?: string;
   now: number;
 }) {
@@ -65,7 +65,12 @@ export function Windows(props: {
         <p class="text-koma-dim">{note()}</p>
       </Show>
       <Show when={props.reading.quotaPending && empty()}>
-        <p class="text-koma-dim">Reading quota…</p>
+        <p class="text-koma-dim">
+          {props.reading.defaultLogin === "unchecked" ? "Not checked yet" : "Reading quota…"}
+        </p>
+      </Show>
+      <Show when={props.reading.defaultLogin === "changed"}>
+        <p class="text-koma-dim">Default login changed outside Tyller</p>
       </Show>
       <Show when={!props.reading.quotaPending && !note() && empty()}>
         <p class="text-koma-dim">{quotaSentence({ ...props.reading, provider: props.provider })}</p>

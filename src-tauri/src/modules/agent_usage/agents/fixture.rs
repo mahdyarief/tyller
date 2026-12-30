@@ -11,13 +11,23 @@ pub(super) const AGENT: Agent = Agent {
     name: "Test agent",
     auth: None,
     read: |deps, now| {
-        let folder = deps.folder.as_deref();
-        let used = folder.and_then(|dir| std::fs::read_to_string(dir.join("used")).ok());
+        let default = || deps.home.as_ref().map(|home| home.join(".test-agent"));
+        let folder = deps.folder.clone().or_else(default).unwrap();
+        let file = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
+        let (used, plan) = (file("used"), file("plan"));
+        if file("renews").is_some() {
+            let more = file("login").unwrap_or_default() + "+";
+            std::fs::write(folder.join("login"), more).unwrap();
+        }
+        while file("wait").is_some() {
+            std::fs::write(folder.join("waits"), "").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         let window = |used: &str| json!({ "windowMinutes": 300, "usedPercent": used.parse::<f64>().unwrap(), "resetsAt": null, "at": now });
         let stored = Stored {
             quotas: used.iter().map(|used| window(used)).collect(),
             note: used.is_none().then(|| SIGNED_OUT.to_owned()),
-            plan: used.map(|_| "Trial".to_owned()),
+            plan: used.map(|_| plan.unwrap_or_else(|| "Trial".to_owned())),
             at: now,
             observed_at: now,
         };

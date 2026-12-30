@@ -12,6 +12,8 @@ use std::time::Instant;
 
 mod accounts;
 mod commandcode;
+#[cfg(unix)]
+mod default_login;
 mod status;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);

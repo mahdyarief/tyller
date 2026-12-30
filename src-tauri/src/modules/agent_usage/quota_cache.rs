@@ -54,7 +54,10 @@ pub(super) fn attach_quotas(
         // Accounts share the conversations, and a log does not name its login:
         // with more than one, only the reading tells whose numbers these are.
         let one_login = profiles.of(&provider).next().is_none();
-        let logged = one_login.then(|| quota_key(&provider, None));
+        // The logs can also be of the login that was replaced.
+        let same = reading.default_login != quota::DefaultLogin::Unchecked;
+        let logged = (one_login && same).then(|| quota_key(&provider, None));
+        object.insert("defaultLogin".to_string(), json!(reading.default_login));
         insert_reading(object, reading, ledger_path, logged);
         if installed && agents::accounts(&provider).is_some() {
             let accounts = accounts(

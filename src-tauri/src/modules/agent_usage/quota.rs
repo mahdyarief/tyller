@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,7 +36,7 @@ pub(super) use codex::fetch_codex;
 pub(super) use commandcode::{cred_stamp as commandcode_cred_stamp, fetch_commandcode};
 pub(super) use notes::*;
 use slots::*;
-pub(super) use slots::{forget_account, Hold, Stored};
+pub(super) use slots::{forget_account, DefaultLogin, Hold, Stored};
 pub(super) use status::AccountState;
 use status::{plan_name, state_of};
 
@@ -163,13 +163,16 @@ pub(super) struct Reading {
     pub plan: Option<String>,
     /// When the provider was last asked, whether or not it answered.
     pub observed_at: Option<u64>,
+    pub default_login: DefaultLogin,
 }
 
 impl Reading {
-    fn of(agent: &Agent, stored: Option<&Stored>, pending: bool, now: u64) -> Self {
-        let Some(stored) = stored else {
+    fn of(agent: &Agent, slot: &Slot, now: u64) -> Self {
+        let (pending, default_login) = (slot.in_flight, slot.default_login);
+        let Some(stored) = &slot.reading else {
             return Self {
                 pending,
+                default_login,
                 ..Self::default()
             };
         };
@@ -180,6 +183,7 @@ impl Reading {
             plan: stored.plan.clone(),
             observed_at: Some(stored.observed_at),
             pending,
+            default_login,
         }
     }
 }
@@ -240,6 +244,28 @@ pub(super) fn reading(provider: &str, force: bool, home: Option<&Path>, now: u64
     reading_with(&deps_for(home), provider, force, now)
 }
 
+/// A start uses the CLI's own login. What was read of another one is dropped.
+pub(super) fn default_login_used(provider: &str, home: &Path) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |now| now.as_millis() as u64);
+    default_login_used_with(&deps_for(Some(home)), provider, now);
+}
+
+fn default_login_used_with(deps: &Deps, provider: &str, now: u64) {
+    let Some(login) = agents::get(provider).and_then(|agent| default_login(agent, deps)) else {
+        return;
+    };
+    let changed = {
+        let mut slots = slots();
+        let key = slots.key(deps, provider);
+        let slot = slots.by_key.get_mut(&key);
+        slot.is_some_and(|slot| slot.changed(&login))
+    };
+    if changed {
+        reading_with(deps, provider, false, now);
+    }
+}
+
 /// The same for an added account. With `ask` off it only tells what is known,
 /// so looking at the panel does not start every account's CLI.
 pub(super) fn account_reading(
@@ -260,9 +286,7 @@ pub(super) fn account_reading(
     }
     let slots = slots();
     let slot = slots.by_key.get(&slots.key(&deps, &account.provider));
-    let pending = slot.is_some_and(|slot| slot.in_flight);
-    let stored = slot.and_then(|slot| slot.reading.as_ref());
-    Reading::of(agent, stored, pending, now)
+    slot.map_or_else(Reading::default, |slot| Reading::of(agent, slot, now))
 }
 
 pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -> Reading {
@@ -270,8 +294,12 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
     let Some(agent) = agents::get(&provider) else {
         return Reading::default();
     };
+    let login = default_login(agent, deps);
     let mut guard = slots();
     let mut key = guard.key(deps, &provider);
+    if let Some(slot) = guard.by_key.get_mut(&key) {
+        slot.look(login.as_deref());
+    }
 
     // A credential-scoped hold lifts only once the credentials change.
     let credential_hold = matches!(
@@ -296,8 +324,9 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
 
     let slot = guard.by_key.entry(key.clone()).or_default();
     slot.account.clone_from(&deps.account);
+    slot.look(login.as_deref());
     if slot.in_flight {
-        return Reading::of(agent, slot.reading.as_ref(), true, now);
+        return Reading::of(agent, slot, now);
     }
     let held = match &slot.hold {
         Some(Hold::Until(until)) if now < *until => true,
@@ -305,12 +334,12 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         _ => false,
     };
     if held {
-        return Reading::of(agent, slot.reading.as_ref(), false, now);
+        return Reading::of(agent, slot, now);
     }
     if let Some(reading) = &slot.reading {
         let fresh = age_ms(now, reading.at).is_some_and(|age| age < REUSE_MS);
         if !force && fresh {
-            return Reading::of(agent, slot.reading.as_ref(), false, now);
+            return Reading::of(agent, slot, now);
         }
     }
     let note = slot.reading.as_ref().and_then(|r| r.note.as_deref());
@@ -323,15 +352,15 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             .last_attempt
             .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < gap))
     {
-        return Reading::of(agent, slot.reading.as_ref(), false, now);
+        return Reading::of(agent, slot, now);
     }
 
     slot.in_flight = true;
     let previous_attempt = slot.last_attempt;
     slot.last_attempt = Some(now);
+    let started = Reading::of(agent, slot, now);
     let previous = slot.reading.clone();
-    let key_for_thread = key.clone();
-    let previous_for_thread = previous.clone();
+    let turn = (key.clone(), slot.turn);
     drop(guard);
 
     let deps_cloned = deps.clone();
@@ -343,7 +372,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         Err(std::io::Error::other("injected spawn failure"))
     } else {
         std::thread::Builder::new().spawn(move || {
-            let flight = Flight::new(agent, key_for_thread, previous_for_thread);
+            let flight = Flight::new(agent, turn, login, previous);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 fetch(agent, &deps_cloned, now)
             }));
@@ -357,10 +386,13 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             slot.in_flight = false;
             slot.last_attempt = previous_attempt;
         }
-        return Reading::of(agent, previous.as_ref(), false, now);
+        return Reading {
+            pending: false,
+            ..started
+        };
     }
 
-    Reading::of(agent, previous.as_ref(), true, now)
+    started
 }
 
 #[derive(Clone, Serialize)]

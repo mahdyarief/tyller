@@ -21,7 +21,7 @@ mod tests;
 pub(crate) use login::{login, next_login, Login};
 #[cfg(test)]
 pub(crate) use login::{login_in, next_login_in};
-pub(super) use own_folder::{data, path as folder, ready};
+pub(super) use own_folder::{data, default_login, path as folder, ready};
 
 const FILE: &str = "agent-accounts.json";
 const FOLDERS: &str = "agent-accounts";

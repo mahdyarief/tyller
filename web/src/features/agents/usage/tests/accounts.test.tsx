@@ -214,3 +214,31 @@ it("says that the default login was not read, beside an account that was", async
   expect(screen.getByText("Not checked yet. Refresh to see its status.")).toBeTruthy();
   expect(screen.getAllByText("30% used")).toHaveLength(1);
 });
+
+it("tells that the default login was replaced, and never puts its old numbers back", async () => {
+  for (const accounts of [undefined, [account("Work")]]) {
+    const { request } = await setup(snapshot(accounts));
+    expect(screen.getByText("5% used")).toBeTruthy();
+    const show = async (more: Partial<UsageSnapshot["clients"][number]>, text: string) => {
+      const next = snapshot(accounts);
+      Object.assign(next.clients[0], { plan: undefined, quotas: [], accountState: "unknown" }, more);
+      request.mockResolvedValue(next);
+      const refresh = screen.getByRole<HTMLButtonElement>("button", { name: "Refresh" });
+      await waitFor(() => expect(refresh.disabled).toBe(false));
+      fireEvent.click(refresh);
+      expect(await screen.findByText(text)).toBeTruthy();
+    };
+    // This page did not see the change happen, only the reading that failed after it.
+    await show({ defaultLogin: "unchecked", quotaNote: "No answer.", observedAt: at }, "No answer.");
+    expect(screen.queryByText("5% used")).toBeNull();
+    await show({ defaultLogin: "unchecked", quotaPending: true }, "Not checked yet");
+    expect(screen.queryByText("Reading quota…")).toBeNull();
+    const { plan, quotas, accountState } = snapshot([]).clients[0];
+    const line = "Default login changed outside Tyller";
+    await show({ plan, quotas, accountState, defaultLogin: "changed" }, line);
+    expect(screen.getByText("5% used")).toBeTruthy();
+    await show({ plan, quotas: [{ ...quotas[0], usedPercent: 6 }], accountState, defaultLogin: "same" }, "6% used");
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+  }
+});

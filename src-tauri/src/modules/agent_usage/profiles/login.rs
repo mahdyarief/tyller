@@ -1,5 +1,6 @@
 //! What a process gets to run with one extra account.
 
+use super::super::quota;
 use super::*;
 use crate::modules::agent_adapters::Launch;
 use portable_pty::CommandBuilder;
@@ -115,7 +116,11 @@ pub(crate) fn next_login(
     launch: &Launch,
 ) -> Result<Option<Login>, String> {
     let home = dirs::home_dir().unwrap_or_default();
-    next_login_in(dir, &home, provider, launch)
+    let login = next_login_in(dir, &home, provider, launch)?;
+    if login.is_none() {
+        quota::default_login_used(provider, &home);
+    }
+    Ok(login)
 }
 
 pub(crate) fn next_login_in(

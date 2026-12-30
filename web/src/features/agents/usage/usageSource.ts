@@ -110,6 +110,8 @@ export function createUsageSource(
           } else if (
             client.installed &&
             client.quotaNote &&
+            // What this page still has is of the login before.
+            client.defaultLogin !== "unchecked" &&
             !client.quotas.length
           ) {
             const previous = old?.clients.find(
