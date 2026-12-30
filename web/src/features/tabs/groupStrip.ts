@@ -80,16 +80,80 @@ function folderOf(tab: Tab_Serialize) {
   return dir ? tidy(dir) : undefined;
 }
 
-const last = (path: string, count = 1) =>
-  path.split("/").filter(Boolean).slice(-count).join("/") || path;
+const last = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "/";
 
-type Draft = { id: number; name: string; folder: string; given: boolean };
+type Draft = {
+  id: number;
+  name: string;
+  folder: string;
+  given: boolean;
+  shell?: string;
+};
+
+// Only the executable in an explicit shell path, never a command line.
+function shellName(tab: Tab_Serialize) {
+  if (tab.kind !== "terminal" || tab.private || !tab.shell) return;
+  return /^(?:[a-z]:)?(?:[\w.+-]*[\\/])*([\w.+-]{1,20})$/i.exec(tab.shell)?.[1];
+}
 
 function shared(drafts: readonly Draft[]) {
   const same = new Map<string, Draft[]>();
-  for (const draft of drafts)
-    same.set(draft.name, [...(same.get(draft.name) ?? []), draft]);
+  for (const draft of drafts) {
+    const group = same.get(draft.name);
+    if (group) group.push(draft);
+    else same.set(draft.name, [draft]);
+  }
   return [...same.values()].filter((group) => group.length > 1);
+}
+
+function folderLabel({ folder, name, given }: Draft) {
+  if (given || !folder) return name;
+  const parts = folder.split("/").filter(Boolean);
+  const parent = parts.at(-2);
+  const leaf = parts.at(-1);
+  const detail = leaf === name ? parent : leaf;
+  if (!detail || !/^[\p{L}\p{N}._-]{1,20}$/u.test(detail)) return name;
+  return leaf === name ? `${detail}/${name}` : `${name} · ${detail}`;
+}
+
+function qualify(drafts: Draft[]) {
+  for (const group of shared(drafts)) {
+    const labels = group.map(folderLabel);
+    if (new Set(labels).size < 2) continue;
+    group.forEach((draft, i) => {
+      draft.name = labels[i];
+    });
+  }
+  for (const group of shared(drafts)) {
+    for (const draft of group) {
+      if (!draft.given && draft.shell && draft.shell !== draft.name)
+        draft.name += ` · ${draft.shell}`;
+    }
+  }
+}
+
+/** All cards of one main tab share names, even when one is maximized. */
+export function cardTabNames(tabs: readonly Tab_Serialize[]) {
+  const drafts = tabs.map((tab) => ({
+    id: tab.id,
+    name: tabLabel(tab),
+    given: tab.kind !== "terminal" || !!tab.customTitle,
+    folder: tab.kind === "terminal" ? (folderOf(tab) ?? "") : "",
+    shell: shellName(tab),
+  }));
+  qualify(drafts);
+  const taken = new Set(drafts.map(({ name }) => name));
+  for (const group of shared(drafts)) {
+    for (const draft of group) {
+      if (draft.given) continue;
+      const base = `${draft.name} #${draft.id}`;
+      draft.name = base;
+      let n = 2;
+      while (taken.has(draft.name)) draft.name = `${base}.${n++}`;
+      taken.add(draft.name);
+    }
+  }
+  return new Map(drafts.map(({ id, name }) => [id, name]));
 }
 
 // A main tab keeps its number while its name is shared, whatever its neighbours do.
@@ -104,7 +168,12 @@ export function mainTabNames(
   for (const main of strip) {
     const agent = mainTabAgent(main);
     if (agent) {
-      names.set(main.id, displayAgent(agent));
+      drafts.push({
+        id: main.id,
+        name: displayAgent(agent),
+        folder: "",
+        given: true,
+      });
       continue;
     }
     const [tab] = main.tabs;
@@ -117,36 +186,39 @@ export function mainTabNames(
       name: title || (folder ? last(folder) : tabLabel(tab)),
       folder: folder ?? "",
       given: !!title,
+      shell: shellName(tab),
     });
   }
   for (const group of shared(drafts))
     for (const draft of group) {
       const main = strip.find(({ id }) => id === draft.id);
-      if (main?.tabs.length === 1 && main.tabs[0].kind === "editor")
+      if (
+        !draft.given &&
+        main?.tabs.length === 1 &&
+        main.tabs[0].kind === "editor"
+      )
         draft.name += ` · ${main.tabs[0].title}`;
     }
-  // More of the path where different folders have the same name.
-  for (const detail of [(path: string) => last(path, 2), (path: string) => path])
-    for (const group of shared(drafts))
-      if (
-        !group.some(({ given, folder }) => given || !folder) &&
-        new Set(group.map(({ folder }) => folder)).size > 1
-      )
-        for (const draft of group) draft.name = detail(draft.folder);
+  qualify(drafts);
+  const reserved = new Set(drafts.map(({ name }) => name));
   const numbered = new Set<number>();
   for (const group of shared(drafts)) {
     const taken = new Set<number>();
-    for (const { id, name } of group) {
+    if (group.some((draft) => draft.given)) taken.add(1);
+    const automatic = group.filter((draft) => !draft.given);
+    const available = (n: number) =>
+      !taken.has(n) && (n === 1 || !reserved.has(`${group[0].name} ${n}`));
+    for (const { id, name } of automatic) {
       numbered.add(id);
       const old = numbers.get(id);
-      if (old?.name === name && !taken.has(old.number)) taken.add(old.number);
+      if (old?.name === name && available(old.number)) taken.add(old.number);
       else numbers.delete(id);
     }
-    for (const draft of group) {
+    for (const draft of automatic) {
       let number = numbers.get(draft.id)?.number;
       if (!number) {
         number = 1;
-        while (taken.has(number)) number++;
+        while (!available(number)) number++;
         taken.add(number);
         numbers.set(draft.id, { name: draft.name, number });
       }
@@ -166,7 +238,11 @@ export function createMainTabNames(
   env: () => WorkspaceEnv | undefined,
 ) {
   const folders = createMemo(
-    () => [...new Set((strip() ?? []).flatMap(({ tabs }) => folderOf(tabs[0]) ?? []))],
+    () => [
+      ...new Set(
+        (strip() ?? []).flatMap(({ tabs }) => folderOf(tabs[0]) ?? []),
+      ),
+    ],
     { equals: (a, b) => a.join("\n") === b.join("\n") },
   );
   createEffect(

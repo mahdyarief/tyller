@@ -35,7 +35,13 @@ function mount(initial: ChatRecord_Serialize[], session?: WorkerSession) {
   const [records, set] = createSignal(initial);
   render(() => (
     <For each={rows(records())} keyed={(r) => r.seq}>
-      {(row) => <HistoryRow agents={pendingReply.access.agents} row={row()} session={session} />}
+      {(row) => (
+        <HistoryRow
+          agents={pendingReply.access.agents}
+          row={row()}
+          session={session}
+        />
+      )}
     </For>
   ));
   return (next: ChatRecord_Serialize[]) => {
@@ -52,11 +58,11 @@ it("keeps one message through queue, streaming, replacement and completion", asy
   const update = mount(start, {
     runs: () => [{ status: "running", title: "Other work" }],
   } as unknown as WorkerSession);
-  expect(screen.getByRole("status").parentElement?.textContent).toContain("Help");
-  const first = screen.getByRole("article");
-  expect(screen.getByRole("status").textContent).toContain(
-    "Queued",
+  expect(screen.getByRole("status").parentElement?.textContent).toContain(
+    "Help",
   );
+  const first = screen.getByRole("article");
+  expect(screen.getByRole("status").textContent).toContain("Queued");
   const running = [
     ...start,
     turn(3, "running"),
@@ -127,7 +133,9 @@ it("distinguishes incompatible commands from a CLI startup failure", () => {
   const update = mount([turn(1, "failed", "engine_tool_mismatch")]);
   expect(screen.getByRole("alert").textContent).toContain("matching versions");
   update([turn(1, "failed", "engine_launch_failed")]);
-  expect(screen.getByRole("alert").textContent).toContain("CLI runs in a terminal");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "CLI runs in a terminal",
+  );
 });
 
 it("keeps recovery next to the failed reply and retains it on a later turn", () => {
@@ -137,7 +145,9 @@ it("keeps recovery next to the failed reply and retains it on a later turn", () 
   update([...failure, { ...turn(2, "uncertain"), turn: "next" }]);
   expect(screen.getByText(/Sign in/).closest("details")).toBeNull();
   expect(screen.getByText("Earlier reply failed")).toBeTruthy();
-  expect(screen.getByText("This reply stopped before it finished.")).toBeTruthy();
+  expect(
+    screen.getByText("This reply stopped before it finished."),
+  ).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
@@ -207,26 +217,59 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
   expect(screen.getByText("Finished")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /Open tab|Open task|More:/ })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /Open tab|Open task|More:/ }),
+  ).toBeNull();
 });
 
 it("puts the checked result on the task card, apart from what the worker claimed", () => {
-  const [task, setTask] = createSignal({ id: 9, title: "Export", status: "waiting", note: "Reported", runs: ["one"] });
-  const session = { props: {}, catalog: () => ({ tasks: [task()] }), runs: () => [] } as unknown as WorkerSession;
+  const [task, setTask] = createSignal({
+    id: 9,
+    title: "Export",
+    status: "waiting",
+    note: "Reported",
+    runs: ["one"],
+  });
+  const session = {
+    props: {},
+    catalog: () => ({ tasks: [task()] }),
+    runs: () => [],
+  } as unknown as WorkerSession;
   mount([report(1, "helper · done · Exported", "one")], session);
   const card = screen.getByRole("article");
   expect(card.querySelector("[data-task-result]")).toBeNull();
-  setTask({ ...task(), status: "done", note: "4 files written, checksums match. Not checked: Windows" });
+  setTask({
+    ...task(),
+    status: "done",
+    note: "4 files written, checksums match. Not checked: Windows",
+  });
   flush();
-  expect(card.querySelector("[data-task-result]")?.textContent).toContain("Not checked: Windows");
+  expect(card.querySelector("[data-task-result]")?.textContent).toContain(
+    "Not checked: Windows",
+  );
   expect(card.textContent).toContain("Exported");
 });
 
 it("shows a closed task as one line with its result and links", () => {
-  mount([event(1, { kind: "closed", task: 9, revision: 4, title: "Export", result: "4 files. Not checked: Windows",
-    links: ["https://github.com/o/r/pull/12"], verdict: null, followUp: null }, null)]);
-  expect(screen.getByRole("article").textContent)
-    .toBe("Closed · Task #9 Export · 4 files. Not checked: Windows · https://github.com/o/r/pull/12");
+  mount([
+    event(
+      1,
+      {
+        kind: "closed",
+        task: 9,
+        revision: 4,
+        title: "Export",
+        result: "4 files. Not checked: Windows",
+        links: ["https://github.com/o/r/pull/12"],
+        verdict: null,
+        followUp: null,
+      },
+      null,
+    ),
+  ]);
+  expect(screen.getByRole("article").textContent).toBe(
+    "Closed · Task #9 Export · 4 files. Not checked: Windows · https://github.com/o/r/pull/12",
+  );
 });
 
 it("folds routine steps but keeps approvals and failed operations visible", () => {
@@ -236,16 +279,27 @@ it("folds routine steps but keeps approvals and failed operations visible", () =
     turn(3, "awaitingApproval"),
   ]);
   expect(screen.getByText("1 step").closest("details")?.open).toBe(false);
-  expect(screen.getByText("Waiting for approval from the Space owner").closest("details")).toBeNull();
+  expect(
+    screen
+      .getByText("Waiting for approval from the Space owner")
+      .closest("details"),
+  ).toBeNull();
   expect(screen.getByText(/Failed · assign/).closest("details")).toBeNull();
 });
 
 it("folds repeated tools in sequence without counting the engine", () => {
-  const read = { kind: "tool", name: "task_list", allowed: true, summary: "" } as const;
+  const read = {
+    kind: "tool",
+    name: "task_list",
+    allowed: true,
+    summary: "",
+  } as const;
   mount([
-    turn(1, "queued"), turn(2, "running"),
+    turn(1, "queued"),
+    turn(2, "running"),
     event(3, { kind: "effectStarted", operation: "openclaude_turn" }),
-    event(4, read), event(5, read),
+    event(4, read),
+    event(5, read),
     event(6, { kind: "effectStarted", operation: "task_create" }),
     event(7, { kind: "effectEnded", operation: "task_create", success: true }),
     event(8, { kind: "effectStarted", operation: "agent_spawn" }),
@@ -258,29 +312,48 @@ it("folds repeated tools in sequence without counting the engine", () => {
   details.open = true;
   fireEvent(details, new Event("toggle"));
   flush();
-  expect(details.textContent).toContain("Read tasks ×2› Created task› Started worker");
+  expect(details.textContent).toContain(
+    "Read tasks ×2› Created task› Started worker",
+  );
   expect(details.textContent).not.toMatch(/Turn ·|openclaude_turn|task_list/);
 });
 
-it.each(["failed", "uncertain"] as const)("keeps %s diagnostics without a second error", state => {
-  mount([
-    event(1, { kind: "effectEnded", operation: "openclaude_turn", success: false }),
-    turn(2, state, "effect_uncertain"),
-  ]);
-  expect(screen.queryByText(/Failed ·/)).toBeNull();
-  const details = screen.getByText("Technical details").closest("details");
-  if (!details) throw new Error("Missing disclosure");
-  details.open = true;
-  fireEvent(details, new Event("toggle"));
-  flush();
-  expect(details.textContent).toContain(`${state} · effect_uncertain`);
-});
+it.each(["failed", "uncertain"] as const)(
+  "keeps %s diagnostics without a second error",
+  (state) => {
+    mount([
+      event(1, {
+        kind: "effectEnded",
+        operation: "openclaude_turn",
+        success: false,
+      }),
+      turn(2, state, "effect_uncertain"),
+    ]);
+    expect(screen.queryByText(/Failed ·/)).toBeNull();
+    const details = screen.getByText("Technical details").closest("details");
+    if (!details) throw new Error("Missing disclosure");
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    flush();
+    expect(details.textContent).toContain(`${state} · effect_uncertain`);
+  },
+);
 
 it("overrides a stale running report after restart", () => {
   mount([report(1, "Worker · running", "lost")], {
-    props: {}, runs: () => [],
-    catalog: () => ({ tasks: [{ id: 9, status: "waiting", setBy: "tyller",
-      runs: ["lost"], note: "Tyller restarted, result unknown" }] }),
+    props: {},
+    runs: () => [],
+    catalog: () => ({
+      tasks: [
+        {
+          id: 9,
+          status: "waiting",
+          setBy: "tyller",
+          runs: ["lost"],
+          note: "Tyller restarted, result unknown",
+        },
+      ],
+    }),
   } as unknown as WorkerSession);
   expect(screen.getByText("Needs check")).toBeTruthy();
   expect(screen.queryByText("Running")).toBeNull();
@@ -289,7 +362,11 @@ it("overrides a stale running report after restart", () => {
 it("counts one direct action and keeps its failure visible", () => {
   const tool = { kind: "tool", name: "file_read" } as const;
   mount([
-    event(1, { ...tool, allowed: false, summary: "Awaiting approval · Read plan" }),
+    event(1, {
+      ...tool,
+      allowed: false,
+      summary: "Awaiting approval · Read plan",
+    }),
     event(2, { ...tool, allowed: true, summary: "Starting · Read plan" }),
     event(3, { ...tool, allowed: false, summary: "Failed · Read plan" }),
     turn(4, "failed"),
@@ -312,10 +389,58 @@ it("starts a new activity clock and paragraph when a reply continues", () => {
 
 it("shows a comment without its frame and links it to the task", () => {
   const openChatTask = vi.fn();
-  const said = event(1, { kind: "user", text: 'Task #9 ("Export")\nComment: Use CSV\nplease', fingerprint: "x" });
+  const said = event(1, {
+    kind: "user",
+    text: 'Task #9 ("Export")\nComment: Use CSV\nplease',
+    fingerprint: "x",
+  });
   said.request = "comment/9/a";
-  mount([said], { props: { openChatTask }, runs: () => [], catalog: () => ({ tasks: [{ id: 9, title: "Export" }] }) } as unknown as WorkerSession);
-  expect(screen.getByText((_, node) => node?.textContent === "Use CSV\nplease" && !node.children.length)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Comment on task #9 · Export" }));
+  mount([said], {
+    props: { openChatTask },
+    runs: () => [],
+    catalog: () => ({ tasks: [{ id: 9, title: "Export" }] }),
+  } as unknown as WorkerSession);
+  expect(
+    screen.getByText(
+      (_, node) =>
+        node?.textContent === "Use CSV\nplease" && !node.children.length,
+    ),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Comment on task #9 · Export" }),
+  );
   expect(openChatTask).toHaveBeenCalledWith(9);
+});
+
+it("shows the result and failed checks ahead of a routine report in Coordinator", () => {
+  const task = {
+    id: 9,
+    title: "CSV",
+    status: "done",
+    runs: ["one"],
+    note: "Windows not checked",
+    summary: { done: "Export ready", passed: 2, total: 3 },
+    testOutcome: "failed",
+    testPolicy: "investigation",
+  };
+  const session = {
+    props: {},
+    catalog: () => ({ tasks: [task] }),
+    runs: () => [
+      { runId: "one", status: "complete", tabName: "fir", provider: "local" },
+    ],
+  } as unknown as WorkerSession;
+  mount([report(1, "helper · done · Changed three files", "one")], session);
+  const card = screen.getByRole("article");
+  expect(screen.getByText("Export ready").closest("details")).toBeNull();
+  expect(screen.getByText("Windows not checked")).toBeTruthy();
+  expect(card.querySelector("[data-task-meta]")?.textContent).toContain(
+    "fir · local",
+  );
+  expect(card.querySelector("[data-task-evidence]")?.textContent).toContain(
+    "Failed (2/3)",
+  );
+  expect(screen.getByText("Changed three files").closest("details")?.open).toBe(
+    false,
+  );
 });

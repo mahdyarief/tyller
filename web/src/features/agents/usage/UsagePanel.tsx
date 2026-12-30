@@ -52,7 +52,7 @@ export default function UsagePanel(props: UsagePanelProps) {
     <aside
       aria-label="Usage"
       aria-busy={busy() ? "true" : "false"}
-      class="flex h-full w-full min-w-0 flex-col gap-3 overflow-auto bg-koma-panel p-3 font-[family-name:'Inter_Variable',sans-serif] text-xs text-koma-fg"
+      class="usage-colors flex h-full w-full min-w-0 flex-col gap-3 overflow-auto bg-koma-panel p-3 font-[family-name:'Inter_Variable',sans-serif] text-xs text-koma-fg"
     >
       <header class="flex items-center gap-2">
         <h2 class="min-w-fit flex-1 text-sm font-semibold">Usage</h2>

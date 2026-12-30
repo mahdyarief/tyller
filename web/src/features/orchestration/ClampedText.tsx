@@ -1,24 +1,49 @@
 import { Button } from "@/ui/button";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, omit, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, omit, onSettled, Show } from "solid-js";
+
+/** Measure after rendering a preview. Expanded text has no clamp to measure. */
+export function createClampedOverflow(
+  element: () => HTMLElement | undefined,
+  expanded: () => boolean,
+  content: () => unknown,
+  overflows: (element: HTMLElement) => boolean,
+) {
+  const [cut, setCut] = createSignal(false);
+  const measure = () => {
+    const box = element();
+    if (box) setCut(overflows(box));
+  };
+  createEffect(
+    () => (expanded() ? undefined : content()),
+    (preview) => {
+      if (preview !== undefined) measure();
+    },
+  );
+  onSettled(() => {
+    const box = element();
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (!expanded()) measure();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  });
+  return cut;
+}
 
 /** At most three lines, with a button for the rest when there is more. */
-export function ClampedText(props: JSX.IntrinsicElements["p"] & { text: string; class?: string }) {
+export function ClampedText(
+  props: JSX.IntrinsicElements["p"] & { text: string; class?: string },
+) {
   let box!: HTMLParagraphElement;
   const [open, setOpen] = createSignal(false);
-  const [long, setLong] = createSignal(false);
-  // An open text is not cut, so only a clamped one can tell.
-  const measure = () => {
-    if (!open()) setLong(box.scrollHeight > box.clientHeight + 1);
-  };
-  createEffect(() => props.text, measure);
-  let observer: ResizeObserver | undefined;
-  onSettled(() => {
-    if (typeof ResizeObserver === "undefined") return;
-    observer = new ResizeObserver(measure);
-    observer.observe(box);
-  });
-  onCleanup(() => observer?.disconnect());
+  const long = createClampedOverflow(
+    () => box,
+    open,
+    () => props.text,
+    (el) => el.scrollHeight > el.clientHeight + 1,
+  );
   return (
     <>
       <p

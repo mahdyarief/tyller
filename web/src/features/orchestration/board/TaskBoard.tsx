@@ -1,8 +1,8 @@
 import { useStateStreamToken } from "@/core/state";
+import { useNarrowViewport } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { LoadingStatus } from "@/ui/loading-status";
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 import {
   createEffect,
   createMemo,
@@ -18,21 +18,29 @@ import { SuggestionList } from "../SuggestionList";
 import type { Suggestion } from "../taskSuggestions";
 import AddTask from "./AddTask";
 import BoardColumn from "./BoardColumn";
+import BoardHeader from "./BoardHeader";
+import BoardTabs from "./BoardTabs";
 import { followSpace } from "./boardFeed";
 import { createBoardOlder } from "./boardOlder";
-import { type BoardReply, type BoardSend, type BoardSpace, createBoardRequests } from "./boardRequests";
+import {
+  type BoardReply,
+  type BoardSend,
+  type BoardSpace,
+  createBoardRequests,
+} from "./boardRequests";
 import {
   type BoardCard,
   type BoardView,
   COLUMNS,
   type ColumnId,
+  PAGE,
   projectBoard,
   type SpaceBoard,
   scopeText,
   suggestTasks,
 } from "./boardState";
 import { CleanupNotice } from "./CleanupNotice";
-import SpaceTiles from "./SpaceTiles";
+import "./board.css";
 
 const CleanupDialog = lazy(() => import("./CleanupDialog"));
 const TransferDialog = lazy(() => import("./TransferDialog"));
@@ -82,9 +90,15 @@ export default function TaskBoard(props: {
   const minute = createMemo(() => Math.floor(now() / 60_000) * 60_000);
   const [filter, setFilter] = createSignal(view.filter ?? "");
   const [picked, setPicked] = createSignal(view.column);
+  const narrow = useNarrowViewport();
+  const [limits, setLimits] = createSignal<Partial<Record<ColumnId, number>>>(
+    {},
+  );
   const [adding, setAdding] = createSignal(false);
   const [dialog, setDialog] = createSignal<"transfer" | "cleanup">();
-  const [boards, setBoards] = createSignal<Record<string, SpaceBoard | undefined>>({});
+  const [boards, setBoards] = createSignal<
+    Record<string, SpaceBoard | undefined>
+  >({});
   const report = (key: string, board: SpaceBoard | undefined) =>
     setBoards((previous) => {
       const { [key]: _, ...others } = previous;
@@ -97,20 +111,36 @@ export default function TaskBoard(props: {
   });
   // Only Spaces that may still be shown, under the name they have now.
   const all = createMemo(() =>
-    props.spaces.map((space) => older.withOlder({ ...boards()[space.key], space })),
+    props.spaces.map((space) =>
+      older.withOlder({ ...boards()[space.key], space }),
+    ),
   );
-  const readable = createMemo(() => all().filter((board) => board.reply?.enabled));
+  const readable = createMemo(() =>
+    all().filter((board) => board.reply?.enabled),
+  );
   /** Empty when the chosen Space is gone, which shows all. */
   const chosen = () =>
     props.spaces.some((space) => space.spaceId === filter()) ? filter() : "";
   const shown = createMemo(() =>
-    chosen() ? all().filter((board) => board.space.spaceId === chosen()) : all(),
+    chosen()
+      ? all().filter((board) => board.space.spaceId === chosen())
+      : all(),
   );
   const columns = createMemo(() => projectBoard(shown()));
   const olderDone = createMemo(() => older.more(shown()));
-  const column = () =>
-    picked() ?? (columns().needs_you.length ? "needs_you" : "working");
-  const total = () => COLUMNS.reduce((sum, { id }) => sum + columns()[id].length, 0);
+  const column = () => picked() ?? "working";
+  const total = () =>
+    COLUMNS.reduce((sum, { id }) => sum + columns()[id].length, 0);
+  // Choose once when the first cards arrive. Later requests only change the count.
+  createEffect(
+    () => {
+      if (picked() || !total()) return;
+      return columns().needs_you.length ? "needs_you" : "working";
+    },
+    (first) => {
+      if (first) setPicked(first);
+    },
+  );
   const loading = () => shown().some((board) => !board.reply && !board.problem);
   const failed = () => all().filter((board) => board.problem === "failed");
   const denied = () =>
@@ -136,32 +166,65 @@ export default function TaskBoard(props: {
       .join(" ");
   };
   const refreshAll = () => {
-    for (const board of Object.values(boards())) board?.refresh();
+    for (const board of Object.values(untrack(boards))) board?.refresh();
   };
 
   // A new connection may have missed a change that left no higher revision.
   const token = useStateStreamToken();
   let connection = untrack(token);
   // Replies from before the connection was lost: Tyller may have restarted since.
-  const [stale, setStale] = createSignal<ReadonlySet<BoardReply | undefined>>(new Set());
+  const [stale, setStale] = createSignal<ReadonlySet<BoardReply | undefined>>(
+    new Set(),
+  );
   createEffect(token, (next) => {
     if (next === connection) return;
-    if (connection) setStale(new Set(Object.values(untrack(boards)).map((board) => board?.reply)));
+    if (connection)
+      setStale(
+        new Set(Object.values(untrack(boards)).map((board) => board?.reply)),
+      );
     if (!next) return;
     if (connection) refreshAll();
     connection = next;
   });
 
+  // withOlder may copy a reply. Check the original feed object for freshness.
+  const outdated = (key: string) => {
+    const board = boards()[key];
+    return !!board?.problem || stale().has(board?.reply);
+  };
   const suggested = createMemo(() =>
     suggestTasks(
-      shown().filter((board) => !board.problem && !stale().has(board.reply)),
+      shown().filter((board) => !outdated(board.space.key)),
       minute(),
     ),
+  );
+  const covered = createMemo(() => {
+    const visible = narrow() ? [column()] : COLUMNS.map(({ id }) => id);
+    const cards = visible.flatMap((id) =>
+      columns()[id].slice(0, limits()[id] ?? (listView(id).limit || PAGE)),
+    );
+    return new Set(
+      cards.map(({ space, task }) => `${space.spaceId}:${task.id}`),
+    );
+  });
+  const suggestions = () => (
+    <SuggestionList
+      inline={!narrow()}
+      ranked={suggested()}
+      covered={({ space, task }) => covered().has(`${space}:${task.id}`)}
+      spaceName={(id) =>
+        shown().length > 1
+          ? shown().find(({ space }) => space.spaceId === id)?.space.name
+          : undefined
+      }
+      onOpen={openSuggestion}
+    />
   );
   function openSuggestion({ space: spaceId, task: { id } }: Suggestion) {
     const board = shown().find(({ space }) => space.spaceId === spaceId);
     const task = board?.reply?.tasks.find((item) => item.id === id);
-    if (board && task) open({ key: `${board.space.key}:${id}`, space: board.space, task });
+    if (board && task)
+      open({ key: `${board.space.key}:${id}`, space: board.space, task });
   }
 
   const [opening, setOpening] = createSignal<BoardCard>();
@@ -205,7 +268,8 @@ export default function TaskBoard(props: {
     }
     setOpening(card);
     timer = setTimeout(() => stopOpening(NOT_OPENED), OPEN_MS);
-    if (card.space.key !== props.currentKey) props.switchSpace(card.space.spaceId);
+    if (card.space.key !== props.currentKey)
+      props.switchSpace(card.space.spaceId);
   }
   const arrived = (card?: BoardCard) =>
     card && card.space.key === props.currentKey ? card : undefined;
@@ -230,21 +294,30 @@ export default function TaskBoard(props: {
     },
   );
 
+  let addTrigger: HTMLButtonElement | undefined;
+  const closeForm = () => {
+    setAdding(false);
+    queueMicrotask(() => addTrigger?.focus());
+  };
+
   return (
     <Dialog
       title="Board"
-      titleClass="leading-7"
+      hideHeader
+      showCloseButton={false}
       onDismiss={() => props.close()}
       onEscapeKeyDown={(event) => {
         if (!adding()) return;
         event.preventDefault();
-        setAdding(false);
+        closeForm();
       }}
-      class="flex h-[calc(100dvh-2rem)] flex-col [font-family:system-ui,sans-serif] gap-3 p-4 max-md:h-dvh max-md:max-h-dvh max-md:max-w-full max-md:rounded-none max-md:p-3 sm:max-w-[1180px]"
+      class="task-board flex h-[calc(100dvh-2rem)] flex-col gap-0 p-0 max-md:h-dvh max-md:max-h-dvh max-md:max-w-full max-md:rounded-none sm:max-w-[1180px]"
     >
       <For each={keys()}>
         {(key) => {
-          const space = untrack(() => props.spaces.find((item) => item.key === key));
+          const space = untrack(() =>
+            props.spaces.find((item) => item.key === key),
+          );
           if (space) {
             followSpace(space, requests.read, report);
             older.follow(space);
@@ -252,42 +325,42 @@ export default function TaskBoard(props: {
           return null;
         }}
       </For>
+      <BoardHeader
+        all={all()}
+        readable={readable()}
+        shown={shown()}
+        filter={chosen()}
+        choose={choose}
+        now={now()}
+        minute={minute()}
+        adding={adding()}
+        addRef={(button) => {
+          addTrigger = button;
+        }}
+        add={() => setAdding(true)}
+        manage={setDialog}
+        refresh={refreshAll}
+        close={props.close}
+      />
       <Show
         when={props.spaces.length}
-        fallback={<p class="text-koma-dim">Agent orchestration is off in every Space.</p>}
+        fallback={
+          <p class="text-koma-dim">
+            Agent orchestration is off in every Space.
+          </p>
+        }
       >
-        <Show when={readable().length}>
-          <SpaceTiles
-            boards={readable()}
-            filter={chosen()}
-            now={now()}
-            choose={choose}
-          />
-        </Show>
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="min-w-0 flex-1 basis-60 text-[11px] break-words text-koma-dim tabular-nums">
+        <Show when={props.off.length || readable().length !== all().length}>
+          <p class="text-xs text-koma-dim">
             {scopeText(all(), props.off, props.paired)}
           </p>
-          <Show when={shown().some((board) => board.reply?.enabled)}>
-            <Button size="sm" variant="ghost" onClick={() => setDialog("transfer")}>
-              Export or import
-            </Button>
-          </Show>
-          <Show when={shown().some((board) => board.reply?.canAdd)}>
-            <Button size="sm" variant="ghost" onClick={() => setDialog("cleanup")}>
-              Clean up
-            </Button>
-          </Show>
-          <Show when={shown().some((board) => board.reply?.canAdd) && !adding()}>
-            <Button size="sm" onClick={() => setAdding(true)}>
-              Add task
-            </Button>
-          </Show>
-        </div>
+        </Show>
         <Show when={dialog() === "transfer"}>
           <Loading>
             <TransferDialog
-              spaces={shown().flatMap((board) => (board.reply?.enabled ? [board.space] : []))}
+              spaces={shown().flatMap((board) =>
+                board.reply?.enabled ? [board.space] : [],
+              )}
               unread={shown().filter((board) => !board.reply).length}
               addable={addable()}
               requests={requests}
@@ -298,7 +371,9 @@ export default function TaskBoard(props: {
         <Show when={dialog() === "cleanup"}>
           <Loading>
             <CleanupDialog
-              spaces={shown().flatMap((board) => (board.reply?.canAdd ? [board.space] : []))}
+              spaces={shown().flatMap((board) =>
+                board.reply?.canAdd ? [board.space] : [],
+              )}
               leftOut={shown().flatMap(({ reply, space }) =>
                 reply?.enabled && !reply.canAdd ? [space.name] : [],
               )}
@@ -309,18 +384,23 @@ export default function TaskBoard(props: {
         </Show>
         <Show when={announced().length}>
           <CleanupNotice
-            at={Math.min(...announced().map((board) => board.reply?.cleanupAt ?? Infinity))}
+            at={Math.min(
+              ...announced().map((board) => board.reply?.cleanupAt ?? Infinity),
+            )}
             names={names(announced())}
             review={() => setDialog("cleanup")}
           />
         </Show>
         <Show when={adding()}>
           <AddTask
-            spaceId={chosen() || (props.spaces.length === 1 ? props.spaces[0].spaceId : "")}
+            spaceId={
+              chosen() ||
+              (props.spaces.length === 1 ? props.spaces[0].spaceId : "")
+            }
             spaces={addable()}
             add={requests.add}
             onAdded={(space, reply) => boards()[space.key]?.adopt(reply)}
-            close={() => setAdding(false)}
+            close={closeForm}
           />
         </Show>
         <Show when={notice()}>
@@ -328,17 +408,22 @@ export default function TaskBoard(props: {
         </Show>
         <Show when={unsaved().length}>
           <p role="alert" class="break-words text-destructive">
-            The last changes in {names(unsaved())} are not saved yet. Tyller keeps trying. Check the disk.
+            The last changes in {names(unsaved())} are not saved yet. Tyller
+            keeps trying. Check the disk.
           </p>
         </Show>
         <Show when={failed().length}>
-          <div role="alert" class="flex min-w-0 flex-wrap items-center gap-2 text-destructive">
+          <div
+            role="alert"
+            class="flex min-w-0 flex-wrap items-center gap-2 text-destructive"
+          >
             <span class="min-w-0 break-words">{failedText()}</span>
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
-                for (const { space } of failed()) boards()[space.key]?.refresh();
+                for (const { space } of failed())
+                  boards()[space.key]?.refresh();
               }}
             >
               Try again
@@ -351,49 +436,33 @@ export default function TaskBoard(props: {
         </Show>
         <Show when={denied()}>
           <p role="status" class="text-koma-dim">
-            This device may not see these tasks. Allow it in Settings on the computer running Tyller.
+            This device may not see these tasks. Allow it in Settings on the
+            computer running Tyller.
           </p>
         </Show>
-        <Show when={!loading() && !denied() && !shown().some((board) => board.problem) && !total()}>
+        <Show
+          when={
+            !loading() &&
+            !denied() &&
+            !shown().some((board) => board.problem) &&
+            !total()
+          }
+        >
           <p role="status" class="text-koma-dim">
             No tasks yet.
           </p>
         </Show>
-        <SuggestionList
-          inline
-          ranked={suggested()}
-          spaceName={(id) =>
-            shown().length > 1
-              ? shown().find(({ space }) => space.spaceId === id)?.space.name
-              : undefined
-          }
-          onOpen={openSuggestion}
-        />
         <Show when={total()}>
-          <ToggleGroup
-            type="single"
-            aria-label="Column"
-            class="w-full md:hidden"
-            value={column()}
-            onValueChange={(value) => {
-              if (!value) return;
-              view.column = value as ColumnId;
-              setPicked(view.column);
+          <BoardTabs
+            column={column()}
+            columns={columns()}
+            older={!!olderDone()}
+            pick={(id) => {
+              view.column = id;
+              setPicked(id);
             }}
-          >
-            <For each={COLUMNS}>
-              {(item) => (
-                <ToggleGroupItem value={item.id} class="min-w-0 flex-1 px-1">
-                  {item.label}{" "}
-                  <span class="tabular-nums">
-                    {columns()[item.id].length}
-                    {item.id === "done" && olderDone() ? "+" : ""}
-                  </span>
-                </ToggleGroupItem>
-              )}
-            </For>
-          </ToggleGroup>
-          <div class="grid min-h-0 flex-1 gap-2 md:grid-cols-4">
+          />
+          <div class="grid min-h-36 flex-1 grid-rows-1 gap-3 px-2.5 py-2 md:grid-cols-4 md:p-3.5">
             <For each={COLUMNS}>
               {(item) => (
                 <BoardColumn
@@ -403,15 +472,23 @@ export default function TaskBoard(props: {
                   current={column() === item.id}
                   showSpace={shown().length > 1}
                   opening={opening()?.key}
+                  outdated={outdated}
                   now={now()}
                   minute={minute()}
                   view={listView(item.id)}
+                  onLimit={(limit) =>
+                    setLimits((old) => ({ ...old, [item.id]: limit }))
+                  }
+                  footer={() =>
+                    narrow() && column() === item.id && suggestions()
+                  }
                   ready={!loading()}
                   open={open}
                 />
               )}
             </For>
           </div>
+          <Show when={!narrow()}>{suggestions()}</Show>
         </Show>
       </Show>
     </Dialog>

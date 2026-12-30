@@ -1,0 +1,63 @@
+/* Board is a lazy dialog. Keep the palette and touch rules inside its surface. */
+.task-board {
+  --board-decision: var(--status-decision);
+  font-family: Lato, "Noto Sans", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+/* A stretched title button leaves the card's link chips above its hit area. */
+.task-board [data-board-open]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  height: auto;
+  width: auto;
+  transform: none;
+}
+
+.task-board > :is(form, [role="alert"], [role="status"], p) {
+  margin: 0.5rem 0.75rem 0;
+}
+
+.task-board [data-slot="toggle-group-item"] {
+  height: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.375rem 0.125rem;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.task-board [data-slot="toggle-group-item"][aria-checked="true"] {
+  background: transparent;
+  border-bottom-color: currentColor;
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .task-board :is([data-slot="button"]:not([data-board-open]), [data-slot="select-trigger"]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .task-board [aria-label="Suggestions"] {
+    margin-top: 0.75rem;
+  }
+
+  .task-board [aria-label="Suggestions"] li {
+    flex-wrap: wrap;
+  }
+
+  .task-board [aria-label="Suggestions"] li > div {
+    flex-basis: 8rem;
+  }
+
+  .task-board [aria-label="Suggestions"] p {
+    overflow: visible;
+    white-space: normal;
+  }
+}

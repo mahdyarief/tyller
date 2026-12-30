@@ -2,17 +2,20 @@ import type { WorkerAsk } from "@/core/bindings";
 import { writeClipboardText } from "@/core/textClipboard";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
-import { Disclosure } from "@/ui/disclosure";
+import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
-import { Show } from "solid-js";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { createMemo, Show } from "solid-js";
 import { AttemptContext } from "./AttemptContext";
-import Checkout from "./Checkout";
+import { ClampedText } from "./ClampedText";
 import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
+import { AnswerDrafts } from "./coordinator-chat/AnswerDrafts";
 import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import { MoreMenu } from "./MoreMenu";
 import { PasteText } from "./PasteText";
 import { startReason } from "./StartWait";
+import { TaskCheckout } from "./TaskCheckout";
 import { TaskFolds, TaskResult } from "./TaskDetail";
 import { SummaryText, TaskPhases, TurnWait } from "./TaskFlow";
 import { TaskLines } from "./TaskLines";
@@ -77,16 +80,26 @@ export function copyBrief(
 }
 
 export function taskLiveRun(task: TaskItem, runs: Run[]): Run | undefined {
-  return taskNewestRun(task, runs.filter(run => !DONE_STATES.has(run.status)));
+  return taskNewestRun(
+    task,
+    runs.filter((run) => !DONE_STATES.has(run.status)),
+  );
 }
 
-function action<T>(label: string | (() => string), target: () => T | undefined, select: (item: T) => void) {
+function action<T>(
+  label: string | (() => string),
+  target: () => T | undefined,
+  select: (item: T) => void,
+) {
   return (
     <Show when={target() !== undefined}>
-      <MenuItem class="min-h-7 py-0 text-xs" onSelect={() => {
-        const item = target();
-        if (item !== undefined) select(item);
-      }}>
+      <MenuItem
+        class="min-h-7 py-0 text-xs max-sm:min-h-11 pointer-coarse:min-h-11"
+        onSelect={() => {
+          const item = target();
+          if (item !== undefined) select(item);
+        }}
+      >
         {typeof label === "string" ? label : label()}
       </MenuItem>
     </Show>
@@ -101,13 +114,49 @@ const EDGES = {
 const TONES = { needs_you: "plain", failed: "failed", none: "dim" } as const;
 
 export function TaskItemRow(props: TaskItemRowProps) {
-  const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
-  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, waitingBrief, reach } = rowState;
+  const rowState: ReturnType<typeof createTaskItemRow> =
+    createTaskItemRow(props);
+  const {
+    task,
+    session,
+    cancelBlocked,
+    pickStatus,
+    setStatusMenuOpen,
+    title,
+    hasActions,
+    setMoreMenuOpen,
+    openTabId,
+    newest,
+    setNotCopied,
+    writesNow,
+    writes,
+    setWriting,
+    stopRun,
+    stopWorker,
+    move,
+    canContinue,
+    rowData,
+    writing,
+    asking,
+    notCopied,
+    ask,
+    confirmCancel,
+    setAsk,
+    stopTarget,
+    waitingBrief,
+    reach,
+  } = rowState;
   const meta = () => partsMeta(rowState.meta(), session, task(), props.opened);
+  const reasons = createMemo(() => {
+    const workerQuestion = asking()?.report;
+    if (waiting(task()) && workerQuestion)
+      return [`${asking()?.tabName}: ${workerQuestion}`];
+    return rowState.reasons().filter((line) => line !== task().summary?.done);
+  });
   const heading = () => (
     <strong
       data-task-title
-      class={`w-full text-[13px] [overflow-wrap:anywhere] ${rowState.closed() ? "font-medium" : "font-semibold"} ${props.opened ? "" : "line-clamp-2"}`}
+      class={`w-full text-[0.9375rem]/5 text-koma-fg [overflow-wrap:anywhere] ${rowState.closed() ? "font-medium" : "font-semibold"} ${props.opened ? "" : "line-clamp-2"}`}
       title={title()}
     >
       {title()}
@@ -126,13 +175,23 @@ export function TaskItemRow(props: TaskItemRowProps) {
       } ${EDGES[rowState.accent() ?? "none"]}`}
     >
       <div class="agents-task-head min-w-0">
-        <Show when={rowState.hasDetail() || props.opened} fallback={<div class="agents-task-title flex flex-col">{heading()}</div>}>
+        <Show
+          when={rowState.hasDetail() || task().phases?.length || props.opened}
+          fallback={
+            <div class="agents-task-title flex flex-col">{heading()}</div>
+          }
+        >
           <button
             type="button"
-            class="agents-task-title flex flex-col"
+            class="agents-task-title flex gap-x-1"
             aria-expanded={props.opened ? "true" : "false"}
             onClick={() => props.onToggleOpened?.()}
           >
+            <Icon
+              icon={ArrowRight01Icon}
+              size={13}
+              class="mt-1 shrink-0 text-koma-dim"
+            />
             {heading()}
           </button>
         </Show>
@@ -155,58 +214,133 @@ export function TaskItemRow(props: TaskItemRowProps) {
             />
           </Show>
           <Show when={hasActions()}>
-            <MoreMenu title={title()} disabled={session.busy()} onOpenChange={setMoreMenuOpen}>
+            <MoreMenu
+              title={title()}
+              disabled={session.busy()}
+              onOpenChange={setMoreMenuOpen}
+            >
               {() => (
                 <>
-                  {action("View result", () => rowState.showsResult() ? true : undefined, rowState.reviewResult)}
-                  {action("Comment", () => rowState.canComment() ? true : undefined, rowState.comment)}
+                  {action(
+                    "View result",
+                    () => (rowState.showsResult() ? true : undefined),
+                    rowState.reviewResult,
+                  )}
+                  {action(
+                    "Comment",
+                    () => (rowState.canComment() ? true : undefined),
+                    rowState.comment,
+                  )}
                   {action("Open tab", openTabId, session.focus)}
-                  {action("Copy & open tab", () => handedBrief(newest()), run => copyBrief(run, session.focus, setNotCopied))}
-                  {action("Message", () => writesNow() ? undefined : writes(), run => setWriting(run.runId))}
+                  {action(
+                    "Copy & open tab",
+                    () => handedBrief(newest()),
+                    (run) => copyBrief(run, session.focus, setNotCopied),
+                  )}
+                  {action(
+                    "Message",
+                    () => (writesNow() ? undefined : writes()),
+                    (run) => setWriting(run.runId),
+                  )}
                   {action("Stop worker", stopRun, stopWorker)}
-                  {action("Mark as reported", () => newest()?.canReport ? newest() : undefined, run => move("markReported", run))}
-                  {action("Take over", () => newest()?.canTakeover ? newest() : undefined, run => move("takeover", run))}
-                  {action("Return to coordinator", () => newest()?.canReturn ? newest() : undefined, run => move("returnRun", run))}
-                  {action(rowState.continueLabel,
-                    () => canContinue() ? true : undefined, () => props.onContinue?.(rowData()))}
+                  {action(
+                    "Mark as reported",
+                    () => (newest()?.canReport ? newest() : undefined),
+                    (run) => move("markReported", run),
+                  )}
+                  {action(
+                    "Take over",
+                    () => (newest()?.canTakeover ? newest() : undefined),
+                    (run) => move("takeover", run),
+                  )}
+                  {action(
+                    "Return to coordinator",
+                    () => (newest()?.canReturn ? newest() : undefined),
+                    (run) => move("returnRun", run),
+                  )}
+                  {action(
+                    rowState.continueLabel,
+                    () => (canContinue() ? true : undefined),
+                    () => props.onContinue?.(rowData()),
+                  )}
                   <Show when={rowState.canComment()}>
-                    <Show when={task().snoozedUntil} fallback={
-                      <>
-                        {action("Snooze until tomorrow", () => 1, rowState.snooze)}
-                        {action("Snooze for a week", () => 7, rowState.snooze)}
-                      </>
-                    }>
+                    <Show
+                      when={task().snoozedUntil}
+                      fallback={
+                        <>
+                          {action(
+                            "Snooze until tomorrow",
+                            () => 1,
+                            rowState.snooze,
+                          )}
+                          {action(
+                            "Snooze for a week",
+                            () => 7,
+                            rowState.snooze,
+                          )}
+                        </>
+                      }
+                    >
                       {action("End snooze", () => 0, rowState.snooze)}
                     </Show>
                   </Show>
-                  {action("Cancel task", () => rowState.canCancel() ? true : undefined, () => pickStatus("canceled"))}
+                  {action(
+                    "Cancel task",
+                    () => (rowState.canCancel() ? true : undefined),
+                    () => pickStatus("canceled"),
+                  )}
                 </>
               )}
             </MoreMenu>
           </Show>
         </div>
       </div>
+      <AnswerDrafts scope={session.scope} task={task()} />
+      <Show when={waiting(task())}>
+        <OwnerQuestion
+          inline
+          place={session.props.rules}
+          scope={session.scope}
+          task={task()}
+          disabled={!session.catalog()?.canSetStatus}
+        />
+      </Show>
+      <Show when={!props.opened && task().summary?.done}>
+        {(result) => (
+          <ClampedText class="text-sm text-koma-fg" text={result()} />
+        )}
+      </Show>
+      <Show when={props.opened && task().summary}>
+        {(summary) => <SummaryText task={task()} summary={summary()} />}
+      </Show>
+      <TaskPhases
+        task={task()}
+        space={session.scope?.spaceId}
+        compact={!props.opened}
+      />
       <TaskLines
         meta={
           <>
             <Show when={rowState.provider()}>
-              {(provider) => <AgentGlyph agent={provider()} size={12} class="shrink-0" />}
+              {(provider) => (
+                <AgentGlyph agent={provider()} size={12} class="shrink-0" />
+              )}
             </Show>
-            <span class={props.opened ? "[overflow-wrap:anywhere]" : "truncate"} title={meta()}>{meta()}</span>
+            <span class="min-w-0 wrap-anywhere">{meta()}</span>
           </>
         }
-        reason={rowState.reasons()[0]}
-        more={rowState.reasons().slice(1).join("\n")}
-        tone={props.opened && !rowState.accent() ? "plain" : TONES[rowState.accent() ?? "none"]}
-        full={props.opened || !!asking()}
+        reason={reasons()[0]}
+        more={reasons().slice(1).join("\n")}
+        tone={
+          props.opened && !rowState.accent()
+            ? "plain"
+            : TONES[rowState.accent() ?? "none"]
+        }
+        full={props.opened || !!asking() || !!rowState.accent()}
         live={!!props.review?.note || !!startReason(newest(), task())}
         step={rowState.step()}
       />
-      <TaskPhases task={task()} />
       <TurnWait at={task().turnAt} />
-      <Show when={props.opened && task().summary}>
-        {(summary) => <SummaryText task={task()} summary={summary()} said={rowState.reasons()[0]} />}
-      </Show>
       <Show when={!rowState.closed() && reach()}>
         {(line) => (
           <p
@@ -217,9 +351,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
             {line()}
           </p>
         )}
-      </Show>
-      <Show when={waiting(task())}>
-        <OwnerQuestion inline place={session.props.rules} scope={session.scope} task={task()} disabled={!session.catalog()?.canSetStatus} />
       </Show>
       <Show when={writesNow()}>
         {(run) => (
@@ -235,7 +366,13 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </div>
         )}
       </Show>
-      <Show when={notCopied() && (handedBrief(newest()) ?? (props.opened || !waitingBrief() ? undefined : newest()))}>
+      <Show
+        when={
+          notCopied() &&
+          (handedBrief(newest()) ??
+            (props.opened || !waitingBrief() ? undefined : newest()))
+        }
+      >
         {(run) => (
           <div class="flex min-w-0 flex-col items-start gap-1">
             <PasteText
@@ -250,7 +387,10 @@ export function TaskItemRow(props: TaskItemRowProps) {
       <Show when={session.continuing()?.row === `task:${task().id}`}>
         <div class="min-w-0">
           <Show when={session.continuing()?.member.retryOf}>
-            <p class="break-words">Retry in existing tab. Start ends the previous process and keeps its failed result in Previous attempts.</p>
+            <p class="break-words">
+              Retry in existing tab. Start ends the previous process and keeps
+              its failed result in Previous attempts.
+            </p>
           </Show>
           <ContinueBox session={session} canStart={canContinue()} />
         </div>
@@ -283,30 +423,68 @@ export function TaskItemRow(props: TaskItemRowProps) {
         )}
       </Show>
       <ConfirmStop small session={session} target={stopTarget()} />
-      <Show when={props.opened && newest()?.status === "waiting_paste" && newest()?.brief ? newest() : undefined}>
+      <Show
+        when={
+          props.opened &&
+          newest()?.status === "waiting_paste" &&
+          newest()?.brief
+            ? newest()
+            : undefined
+        }
+      >
         {(run) => (
           <div class="flex min-w-0 flex-col items-start gap-1">
-            <Show when={!startReason(run(), task()) && pasteStateLine(run().pasteState)}>
-              {(line) => <p role="status" aria-live="polite" class="break-words text-koma-dim">{line()}</p>}
+            <Show
+              when={
+                !startReason(run(), task()) && pasteStateLine(run().pasteState)
+              }
+            >
+              {(line) => (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  class="break-words text-koma-dim"
+                >
+                  {line()}
+                </p>
+              )}
             </Show>
-            <PasteText text={run().brief!} tabId={run().tabId} focus={session.focus} typing={isTypingPaste(run())} />
+            <PasteText
+              text={run().brief!}
+              tabId={run().tabId}
+              focus={session.focus}
+              typing={isTypingPaste(run())}
+            />
           </div>
         )}
       </Show>
       <TaskResult row={rowState} />
-      <TaskLinks short={!props.opened} task={task()} folder={session.worktreeRoot()} />
-      <Show when={props.opened} fallback={
-        <>
-          <Show when={rowState.checkoutWarning()}>
-            <Disclosure open class="min-w-0 text-koma-dim" summary={<span class="block truncate text-[11px]">{rowState.checkoutLine()}</span>}>
-              <Checkout session={session} value={rowState.checkout()} />
-            </Disclosure>
+      <TaskLinks
+        short={!props.opened}
+        task={task()}
+        folder={session.worktreeRoot()}
+      />
+      <TaskCheckout row={rowState} opened={props.opened} />
+      <Show
+        when={props.opened}
+        fallback={
+          <Show when={!rowState.reasons().length}>
+            <AttemptContext attempts={rowState.attempts()} />
           </Show>
-          <Show when={!rowState.reasons().length}><AttemptContext attempts={rowState.attempts()} /></Show>
-        </>
-      }>
-        <Show when={!task().activity && task().decision?.answer ? task().decision : undefined}>
-          {(asked) => <p class="min-w-0 break-words text-koma-dim">{asked().question} Your answer: {asked().answer}</p>}
+        }
+      >
+        <Show
+          when={
+            !task().activity && task().decision?.answer
+              ? task().decision
+              : undefined
+          }
+        >
+          {(asked) => (
+            <p class="min-w-0 break-words text-koma-dim">
+              {asked().question} Your answer: {asked().answer}
+            </p>
+          )}
         </Show>
         <TaskFolds row={rowState} openTask={props.onOpenTask} />
       </Show>

@@ -78,9 +78,9 @@ function Conversation(props: CoordinatorChatProps) {
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const { media, recall, draft, edit: setDraft, submitted, rejected, accepted } = recalledDraft(scope, remote);
+  const { media, recall, draft, edit: setDraft, submitted, rejected, accepted, discard } = recalledDraft(scope, remote);
   onCleanup(media.mount());
-  const { retry, setRetry } = media;
+  const { reviewing: retry, setRetry } = media;
   const [hold, setHold] = createSignal(false);
   const [working, setBusy] = createSignal(false);
   const busy = () => working() || media.sending();
@@ -96,7 +96,7 @@ function Conversation(props: CoordinatorChatProps) {
   const viewed = () => search.page() ?? history();
   const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
   const replies = answerReplies(scope, remote, { log: () => log, rows: displayed, search, notify: setNotice,
-    locked: () => busy() || !!retry(), focus: () => composer?.focus() });
+    locked: () => busy() || retry(), focus: () => composer?.focus() });
   onCleanup(() => { disposed = true; serial++; });
   const active = () => !!connection() && ready() && !failed();
   const change = () => topic()?.value;
@@ -210,7 +210,7 @@ function Conversation(props: CoordinatorChatProps) {
   const canSend = () => maySend(snapshot(), access());
   const canStop = () => writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
   const warning = createMemo(() => pasteWarning(replies.message(draft()).text));
-  const stale = () => retry() && retry()?.generation !== generation();
+  const stale = () => media.stale(generation(), access()?.choiceRevision);
   const attached = () => media.items().length > 0;
   const intakeFiles = intake(media, remote, () => generation() ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
   const enabled = (text = draft()) =>
@@ -241,7 +241,7 @@ function Conversation(props: CoordinatorChatProps) {
     } else {
       if (!enabled(text)) return;
       search.close();
-      action = retry() ?? {
+      action = media.retry() ?? {
         kind: "sendMessage",
         choiceRevision: access()?.choiceRevision ?? undefined,
         ...replies.message(text),
@@ -253,13 +253,12 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
-      if (action.kind === "sendMessage") { media.setSending(true); submitted(); latest.sent(); }
+      if (action.kind === "sendMessage") { submitted(action); latest.sent(); }
       const result = await request(action);
       if (action.kind === "sendMessage") {
         const turn = acceptedTurn(action, result);
         if (turn) maps.sent(turn);
         accepted(isClear(action.text) ? { text: "" } : { ...action, text: replies.settle(action, true) });
-        media.clear();
       } else if (result.kind !== "changed") throw Error();
     } catch (error) {
       if (action.kind === "sendMessage") {
@@ -414,21 +413,21 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={canSend()}>
               <PasteWarning issue={warning()} />
               <Show when={retry()}>
-                <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
+                <DeliveryNotice stale={stale()} disabled={busy()} discard={discard} />
               </Show>
             </Show>
             <FollowUps {...around()} />
             <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <replies.Strip />
-                <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={generation() ?? 0} />
+                <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || retry()} generation={generation() ?? 0} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
                   context={{ recall: (key) => recall(key) || (key === "Escape" && replies.cancel()), clear: attached() ? undefined : () => void mutate(false, "/clear"),
                     manage: !!access()?.rights.manage, place: props.session?.props.rules,
                     tasks: props.toggleTasks, model: () => picker?.click(), search: () => openChatSearch(searchTrigger),
                     settings: () => openChatSettings(searchTrigger) }}
-                  readonly={busy() || !!retry()}
+                  readonly={busy() || retry()}
                   submit={() => { if (!retry()) void mutate(false); }}
                 />
               </Show>
@@ -454,7 +453,7 @@ function Conversation(props: CoordinatorChatProps) {
                 <Show when={canStop()}>
                   <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />
                 </Show>
-                <Show when={canSend()}><ImageFilePicker disabled={!active() || busy() || !!retry()} add={intakeFiles.add} /></Show>
+                <Show when={canSend()}><ImageFilePicker disabled={!active() || busy() || retry()} add={intakeFiles.add} /></Show>
                 <Show when={canSend() && (attached() || draft().trim() || !current().activeTurn)}>
                   <MessageButton disabled={!enabled()} run={() => void mutate(false)}
                     label={retry() ? "Retry message" : current().activeTurn ? "Queue message" : "Send"} />

@@ -1032,20 +1032,36 @@ it("keeps a restored Coordinator without requesting workers or enabling permissi
 });
 
 it("opens the board while any Space is on and a card in the Tasks of its Space", async () => {
-  const update = (activeId: string, on: boolean) => publish({
-    workspace: { activeId, stamp, spaces: [
-      space("a", "Project", { enabled: false, revision: 1, activationEpoch: 1 }),
-      space("b", "Other", { enabled: on, revision: 1, activationEpoch: 1 }),
-    ] },
-    "space:a": { activeTabId: null, tabs: [], tabMru: [] },
-    "space:b": { activeTabId: null, tabs: [], tabMru: [] },
-  });
+  const update = (activeId: string, on: boolean, projectOn = false) =>
+    publish({
+      workspace: {
+        activeId,
+        stamp,
+        spaces: [
+          space("a", "Project", {
+            enabled: projectOn,
+            revision: 1,
+            activationEpoch: 1,
+          }),
+          space("b", "Other", { enabled: on, revision: 1, activationEpoch: 1 }),
+        ],
+      },
+      "space:a": { activeTabId: null, tabs: [], tabMru: [] },
+      "space:b": { activeTabId: null, tabs: [], tabMru: [] },
+    });
   const tasks = [{ id: 7, title: "Ship it", status: "planned", revision: 1 }];
   const asked: string[] = [];
   helpers.worker = (request) => {
     asked.push(`${request.action.kind}:${request.spaceId}`);
     return request.action.kind === "board"
-      ? { enabled: true, activationEpoch: 1, canAdd: true, canSetStatus: true, generation: asked.length, tasks }
+      ? {
+          enabled: true,
+          activationEpoch: 1,
+          canAdd: true,
+          canSetStatus: true,
+          generation: asked.length,
+          tasks,
+        }
       : { runs: [], tasks };
   };
   update("a", false);
@@ -1056,12 +1072,35 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
   const card = await screen.findByRole("button", { name: "Ship it" });
   // The Space that is off is never asked.
   expect(asked).toEqual(["board:b"]);
+  const board = screen.getByRole("dialog", { name: "Board" });
+  expect(within(board).getByText("Other")).toBeTruthy();
+  expect(
+    within(board).queryByRole("button", { name: /^Filter by Space/ }),
+  ).toBeNull();
   fireEvent.click(card);
   flush();
   update("b", true);
-  await vi.waitFor(() => expect(document.querySelector('[data-panel-frame] [data-task-id="7"]')).toBeTruthy());
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-panel-frame] [data-task-id="7"]'),
+    ).toBeTruthy(),
+  );
   expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull();
-  // Back from a card, the board shows what it showed before.
-  fireEvent.click(within(document.querySelector("[data-panel-frame]") as HTMLElement).getByRole("button", { name: "Board" }));
-  expect((await screen.findByRole("button", { name: /^Other.*need/ })).getAttribute("aria-pressed")).toBe("false");
+  // Another Space joins while the card is open. Returning keeps the all-Spaces scope.
+  update("b", true, true);
+  fireEvent.click(
+    within(
+      document.querySelector("[data-panel-frame]") as HTMLElement,
+    ).getByRole("button", { name: "Board" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Filter by Space: All Spaces" }),
+  );
+  const spaces = within(await screen.findByRole("group", { name: "Spaces" }));
+  expect(
+    spaces.getByRole("button", { name: /^All Spaces/, pressed: true }),
+  ).toBeTruthy();
+  expect(
+    spaces.getByRole("button", { name: /^Other.*need/, pressed: false }),
+  ).toBeTruthy();
 });

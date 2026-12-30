@@ -1,7 +1,8 @@
-import { createEffect, createMemo, createSignal, onCleanup, onSettled, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, useContext } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { reviewing } from "./ApprovalBar";
 import { approvalLabel, MAX_WORKERS } from "./approveGroup";
+import { createClampedOverflow } from "./ClampedText";
 import { waiting } from "./coordinator-chat/OwnerQuestion";
 import { OpenCoordinator } from "./coordinatorTab";
 import { pasteHint } from "./PasteText";
@@ -390,19 +391,18 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     return !!(value?.dirty || value?.lowDisk || value?.history?.length);
   };
   // A title or reason that does not fit is only whole in the open card.
-  const [cut, setCut] = createSignal(false);
-  const measure = () => {
-    if (props.opened || !rowRef) return;
-    setCut([...rowRef.querySelectorAll("[data-task-title], [data-task-note] > .truncate")]
-      .some((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1));
-  };
-  createEffect(() => [title(), reasons()[0], step()?.label, pill(), props.opened], measure);
-  onSettled(() => {
-    if (!rowRef || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(rowRef);
-    return () => observer.disconnect();
-  });
+  const preview = "[data-task-title], [data-task-note] > .truncate";
+  const cut = createClampedOverflow(
+    () => rowRef,
+    () => !!props.opened,
+    () => [title(), reasons()[0], step()?.label, pill()],
+    (row) =>
+      [...row.querySelectorAll(preview)].some(
+        (el) =>
+          el.scrollHeight > el.clientHeight + 1 ||
+          el.scrollWidth > el.clientWidth + 1,
+      ),
+  );
   /** Whether the open card shows more than the closed one: each part that only it has. */
   const hasDetail = createMemo(() => {
     const { doneMeans, plan, links = [], decision, runs = [], activity = 0 } = task();
