@@ -2,6 +2,7 @@ use super::super::tests::bound_workers;
 use super::*;
 use std::sync::Mutex;
 use task_list::{Change, Status};
+use tyller_state::workspace::{persistence, PaneNode};
 
 const OWNER: Owner = Owner::Terminal(9);
 
@@ -12,9 +13,33 @@ struct Desk {
     space: String,
     runs: [String; 2],
     tasks: [u32; 2],
-    stopped: Vec<u32>,
+    terminals: Fake,
     saving: bool,
     dir: tempfile::TempDir,
+}
+
+#[derive(Default)]
+struct Fake {
+    stopped: Vec<u32>,
+    typed: bool,
+    output: u64,
+}
+
+impl Terminals for Fake {
+    fn look(&self, _: &mut Live) {}
+    fn rests(&self, _: &Live) -> u64 {
+        0
+    }
+    fn typed(&self, _: u32) -> bool {
+        self.typed
+    }
+    fn output(&self, _: u32, _: u32) -> u64 {
+        self.output
+    }
+    fn stop(&mut self, pty: u32) -> Result<(), String> {
+        self.stopped.push(pty);
+        Ok(())
+    }
 }
 
 impl Desk {
@@ -38,14 +63,13 @@ impl Desk {
             run.set_report_state("finished", None, Some("done"));
         }
         host.tasks.touch(&space);
-        let stopped = vec![];
         Self {
             host,
             model,
             space,
             runs,
             tasks,
-            stopped,
+            terminals: Fake::default(),
             saving: false,
             dir,
         }
@@ -85,22 +109,50 @@ impl Desk {
             let mut ended = self.host.tasks.ended_tabs().iter();
             ended.find(|e| e.run == self.runs[0]).map(|e| e.tab)
         });
-        let stopped = &mut self.stopped;
-        let again = self.host.end_finished(
-            &self.model,
-            "boot",
-            clock() + after,
-            self.saving,
-            |_| 0,
-            |run| {
-                stopped.push(run.pty);
-                Ok(())
-            },
-        );
+        let now = clock() + after;
+        let boot = "boot";
+        let again =
+            self.host
+                .end_finished(&self.model, boot, now, self.saving, &mut self.terminals);
         let closing = self.host.tasks.sweep_ended(&self.model);
         close_tabs(&mut self.model, closing);
+        // As after every look in the app.
+        self.save();
         let open = tab.is_some_and(|tab| self.model.space_for_tab(tab).is_some());
         (open, again)
+    }
+
+    /// Tyller starts again from its files, which give out new tab numbers.
+    /// `kept`: the terminals went on without it.
+    fn restart(&mut self, kept: bool) {
+        self.look(0);
+        self.save();
+        let saved = persistence::save_workspace(&self.model).unwrap();
+        self.model = persistence::load_workspace(&saved).unwrap();
+        if !kept {
+            let spaces = self.model.spaces_mut().iter_mut();
+            for tab in spaces.flat_map(|s| &mut s.tabs) {
+                if let TabKind::Terminal(terminal) = &mut tab.kind {
+                    if let PaneNode::Leaf { pty_id, .. } = &mut terminal.tree {
+                        *pty_id = None;
+                    }
+                }
+            }
+        }
+        self.host = Workers::default();
+        self.terminals = Fake::default();
+        let file = |name| self.dir.path().join(name);
+        self.host.tasks.ensure(&self.space, file("tasks.json"));
+        self.host.ensure_tasklist(&self.space, file("list.json"));
+        self.host
+            .note(&self.space, 5, None, "", true, true)
+            .unwrap();
+    }
+
+    fn tabs(&self) -> usize {
+        let mut spaces = self.model.spaces().iter();
+        let space = spaces.find(|s| s.meta.id == self.space).unwrap();
+        space.tabs.len()
     }
 
     /// The first task is closed and saved, and the time is over.
@@ -108,6 +160,98 @@ impl Desk {
         self.set(self.tasks[0], Status::Done);
         self.save();
         self.look(LATER).0
+    }
+}
+
+#[test]
+fn after_a_restart_the_tab_of_a_done_task_closes_too() {
+    for kept in [true, false] {
+        for (ended, first) in [(false, false), (true, false), (false, true)] {
+            let mut desk = Desk::new();
+            let run = desk.runs[0].clone();
+            if ended {
+                desk.host.leave(&run, None);
+            }
+            // Done before the restart, or only after it.
+            if first {
+                desk.set(desk.tasks[0], Status::Done);
+            }
+            desk.restart(kept);
+            let tabs = desk.tabs();
+            if !first {
+                desk.look(LATER);
+                assert_eq!(desk.tabs(), tabs, "its task is open");
+                desk.set(desk.tasks[0], Status::Done);
+                desk.save();
+            }
+            let (_, again) = desk.look(0);
+            assert!(again.is_some() && desk.tabs() == tabs, "it waits here too");
+            desk.look(LATER);
+            assert_eq!(desk.tabs(), tabs - 1, "{kept} {ended} {first}");
+            assert_eq!(desk.terminals.stopped.len(), usize::from(kept));
+            desk.look(LATER);
+            assert_eq!(desk.tabs(), tabs - 1, "the other worker's task is open");
+            let finished = desk.host.tasks.finished(&desk.space);
+            let own = finished.iter().find(|t| t.task_id == run).unwrap();
+            assert_eq!(own.report.as_deref(), Some("finished"));
+        }
+    }
+}
+
+#[test]
+fn after_a_restart_a_tab_that_is_not_only_the_workers_stays() {
+    type Edit = fn(&mut Live);
+    let before: [Edit; 5] = [
+        |r| r.coordinator = None,
+        |r| r.taken_over = true,
+        |r| r.hands.typed_at = r.hands.reported_at + 1,
+        |r| r.report_state = None,
+        |r| r.hands.asks = true,
+    ];
+    for (case, edit) in before.into_iter().enumerate() {
+        let mut desk = Desk::new();
+        desk.look(0);
+        edit(desk.run());
+        desk.set(desk.tasks[0], Status::Done);
+        desk.restart(true);
+        let tabs = desk.tabs();
+        desk.look(LATER);
+        assert_eq!(desk.tabs(), tabs, "before the restart: {case}");
+    }
+
+    let ready = || {
+        let mut desk = Desk::new();
+        desk.set(desk.tasks[0], Status::Done);
+        desk.restart(true);
+        desk
+    };
+    let mut typed = ready();
+    typed.terminals.typed = true;
+    typed.look(0);
+    typed.save();
+    // Also when it starts once more.
+    typed.restart(true);
+    let mut works = ready();
+    works.terminals.output = clock() + LATER;
+    let mut saving = ready();
+    saving.saving = true;
+    let mut opened = ready();
+    opened.set(opened.tasks[0], Status::Planned);
+    opened.save();
+    let mut unknown = ready();
+    let (mut list, _) = unknown
+        .host
+        .tasklists
+        .list_and_dirty(&unknown.space)
+        .unwrap();
+    list.tasks.retain(|t| t.id != unknown.tasks[0]);
+    unknown.host.tasklists.restore(&unknown.space, list, false);
+    let cases = [typed, works, saving, opened, unknown];
+    for (case, mut desk) in cases.into_iter().enumerate() {
+        let tabs = desk.tabs();
+        desk.look(LATER);
+        assert_eq!(desk.tabs(), tabs, "after the restart: {case}");
+        assert!(desk.terminals.stopped.is_empty());
     }
 }
 
@@ -124,7 +268,7 @@ fn a_done_or_canceled_task_closes_its_worker_after_two_quiet_minutes() {
         let (open, again) = desk.look(0);
         assert!(open && again.is_some_and(|at| at > clock()), "it waits");
         assert!(!desk.look(LATER).0, "{status:?}");
-        assert_eq!(desk.stopped.len(), 1, "the other worker goes on");
+        assert_eq!(desk.terminals.stopped.len(), 1, "the other worker goes on");
         assert!(desk.host.live.contains_key(&desk.runs[1]));
         let finished = &desk.host.tasks.finished(&desk.space)[0];
         assert_eq!(finished.report.as_deref(), Some("finished"));
@@ -173,7 +317,7 @@ fn a_worker_that_still_has_something_to_do_stays() {
         desk.set(desk.tasks[1], Status::Done);
         desk.save();
         assert!(!desk.look(LATER).0, "now all of it is closed");
-        assert_eq!(desk.stopped.len(), 2, "both at once");
+        assert_eq!(desk.terminals.stopped.len(), 2, "both at once");
     }
 
     let mut desk = Desk::new();
@@ -215,7 +359,10 @@ fn a_tab_that_a_person_opened_or_used_stays() {
         let mut desk = Desk::new();
         edit(desk.run());
         assert!(desk.settled(), "{why}");
-        assert!(desk.stopped.is_empty(), "{why}: its process goes on");
+        assert!(
+            desk.terminals.stopped.is_empty(),
+            "{why}: its process goes on"
+        );
         // Nor when the process ends by itself.
         let run = desk.runs[0].clone();
         desk.host.leave(&run, None);
@@ -235,14 +382,14 @@ fn a_worker_that_a_person_split_or_that_has_the_last_tab_goes_on() {
     for action in [PaneAction::Focus { leaf_id: pane }, split] {
         desk.model.apply_pane(tab, action).unwrap();
     }
-    assert!(desk.settled() && desk.stopped.is_empty());
+    assert!(desk.settled() && desk.terminals.stopped.is_empty());
 
     let mut desk = Desk::new();
     let tab = desk.run().tab;
     for space in desk.model.spaces_mut() {
         space.tabs.retain(|t| t.id == tab);
     }
-    assert!(desk.settled() && desk.stopped.is_empty());
+    assert!(desk.settled() && desk.terminals.stopped.is_empty());
 }
 
 #[test]
@@ -267,7 +414,7 @@ fn a_failed_save_keeps_the_tab_until_it_works() {
     desk.saving = true;
     let (open, again) = desk.look(LATER);
     assert!(open && again.is_some(), "a write that can still fail");
-    assert!(desk.stopped.is_empty());
+    assert!(desk.terminals.stopped.is_empty());
     desk.saving = false;
     assert!(!desk.look(LATER).0);
     let saved = tasks::read(&desk.dir.path().join("tasks.json"));
@@ -287,7 +434,7 @@ fn the_tab_of_an_ended_worker_stays_until_its_task_is_closed() {
         desk.save();
         assert_eq!(desk.look(LATER), (true, None), "{state:?} at {now}");
         assert!(!desk.settled(), "{state:?}");
-        assert!(desk.stopped.is_empty());
+        assert!(desk.terminals.stopped.is_empty());
     }
 }
 

@@ -2,25 +2,57 @@
 
 use super::*;
 
-pub(in super::super) fn read(path: &Path) -> Vec<Task> {
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct File {
+    pub tasks: Vec<Task>,
+    /// Pane ids of the tabs that may close with their task, by run.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub tabs: HashMap<String, String>,
+}
+
+pub(super) fn read_file(path: &Path) -> Option<File> {
     use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
     let mut bytes = Vec::new();
-    if file
+    std::fs::File::open(path)
+        .ok()?
         .take((MAX_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return Vec::new();
-    }
+        .ok()?;
     if bytes.len() > MAX_BYTES {
-        return Vec::new();
+        return None;
     }
-    serde_json::from_slice::<File>(&bytes)
-        .map(|file| file.tasks)
-        .unwrap_or_default()
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub(in super::super) fn read(path: &Path) -> Vec<Task> {
+    read_file(path).map(|file| file.tasks).unwrap_or_default()
+}
+
+impl Tasks {
+    pub(super) fn encode(&self, finished: Vec<Task>, running: Vec<Task>) -> Vec<u8> {
+        let mut tasks = running;
+        tasks.extend(finished);
+        let own = |t: &Task| {
+            Some((
+                t.task_id.clone(),
+                self.tabs.by_run.get(&t.task_id)?.pane.clone(),
+            ))
+        };
+        let tabs = tasks.iter().filter_map(own).collect();
+        let mut file = File { tasks, tabs };
+        let mut bytes = serde_json::to_vec(&file).unwrap_or_default();
+        if bytes.len() > MAX_BYTES {
+            // Running records come first, followed by the newest outcomes.
+            let mut size = bytes.len();
+            while size > MAX_BYTES {
+                let Some(last) = file.tasks.pop() else { break };
+                size = size.saturating_sub(serde_json::to_vec(&last).unwrap_or_default().len() + 1);
+            }
+            bytes = serde_json::to_vec(&file).unwrap_or_default();
+        }
+        bytes
+    }
 }
 
 pub(in super::super) fn flush(writes: Vec<(PathBuf, Vec<u8>)>) -> Vec<PathBuf> {
