@@ -4,7 +4,7 @@
 use super::*;
 
 /// UI and journal ignore operations that end with `_turn` as steps.
-const OPERATION: &str = "track_turn";
+use journal::restart::TRACK as OPERATION;
 
 /// What a turn did, from the tool events of its engine.
 #[derive(Default)]
@@ -197,28 +197,35 @@ impl Writer {
         }
         let named = self.find_task(turn, record.seq, named_task)?;
         let named = named.map_or(words, |task| vec![task]);
-        let result = host.track(&job.context, &text, record.timestamp_ms, &named);
-        let receipt = match &result {
-            Ok(task) => serde_json::json!({"task": task, "auto": true}),
-            Err(error) => serde_json::json!({"untracked": refusal(error)}),
-        };
-        for item in [
+        self.append(
+            Some(turn),
             ChatItem::EffectStarted {
                 operation: OPERATION.into(),
             },
+            Durability::Sync,
+        )?;
+        let result = host.track(&job.context, &text, turn, &named);
+        self.tracking_receipt(turn, &result)
+    }
+
+    fn tracking_receipt(&mut self, turn: &str, result: &Result<u32, String>) -> Result<(), String> {
+        let receipt = match result {
+            Ok(task) => serde_json::json!({"task": task, "auto": true}),
+            Err(error) => serde_json::json!({"untracked": refusal(error)}),
+        };
+        self.append(
+            Some(turn),
             ChatItem::EffectEnded {
                 operation: OPERATION.into(),
                 success: result.is_ok(),
                 receipt: Some(receipt.to_string()),
             },
-        ] {
-            self.append(Some(turn), item, Durability::Sync)?;
-        }
-        Ok(())
+            Durability::Sync,
+        )
     }
 
-    /// The same for a turn that a restart cut off and nothing continues. Its
-    /// journal entry is closed, so the task list alone remembers the task.
+    /// Finish a claimed write before resuming, or record accepted work that
+    /// will wait for the owner after an interruption.
     pub(super) fn track_waiting(&mut self, host: &dyn Host, turn: &str) -> Result<(), String> {
         if self.selection.before_clear(turn)
             || self.active.is_some()
@@ -253,15 +260,20 @@ impl Writer {
         };
         if stopped
             || record.source == "automatic"
-            || !accepted(&text, "", &Work::default(), true, false)
+            || !saved.tracking && !accepted(&text, "", &Work::default(), true, false)
             || !host.policy(&c, record.engine)?.mcp
         {
             return Ok(());
         }
         let named = self.find_task(turn, record.seq, named_task)?;
         let named = named.map_or_else(|| mentioned(&text), |task| vec![task]);
-        let Err(error) = host.track(&c, &text, record.timestamp_ms, &named) else {
-            return Ok(());
+        let result = host.track(&c, &text, turn, &named);
+        if saved.tracking {
+            return self.tracking_receipt(turn, &result);
+        }
+        let error = match result {
+            Ok(task) => return journal::restart::tracked(&mut *self.journal, record, task),
+            Err(error) => error,
         };
         let summary = match refusal(&error) {
             "queue_full" => "Interrupted request not tracked. The task list is full.",

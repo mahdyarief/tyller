@@ -179,7 +179,7 @@ fn alternatives() -> impl Iterator<Item = ChatEngine> {
         .map(|entry| entry.id)
 }
 impl Host for Fake {
-    fn track(&self, _: &Context, request: &str, _: u64, named: &[u64]) -> Result<u32, String> {
+    fn track(&self, _: &Context, request: &str, _: &str, named: &[u64]) -> Result<u32, String> {
         tracking::tests::track(request, named)
     }
     fn bridge_available(&self) -> bool {

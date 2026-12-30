@@ -446,6 +446,7 @@ impl Writer {
                 break;
             }
             let mut record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            restart::show_tracking(&mut record);
             if let ChatItem::Turn {
                 state: TurnState::Queued,
                 reason,

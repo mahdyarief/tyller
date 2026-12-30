@@ -8,14 +8,39 @@ const CLOSED: &str = "You closed this task. What should happen with your new req
 const WHICH: &str = "Your request names more than one task. Which one is it about?";
 const NONE: &str = "None of these, it is new work";
 
-/// The task this request belongs to. `since` is when it was sent, so the same
-/// request is recorded once, also after a restart.
-///
-/// The host cannot tell finished work from a claim, so the task waits for a look.
+impl Default for TaskList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Turn IDs are assigned by the journal. Persist the binding in the same
+/// task-list write, even when the task moves to the archive later.
 pub fn record_request(
     list: &mut TaskList,
     request: &str,
-    since: u64,
+    (activation, turn): (u64, &str),
+    now: u64,
+    named: &[u64],
+) -> Result<u32, String> {
+    if turn.is_empty() || turn.len() > 128 {
+        return Err("invalid_request".into());
+    }
+    let key = format!("{activation}/{turn}");
+    if let Some(id) = list.turns.get(&key) {
+        return Ok(*id);
+    }
+    let mut staged = list.clone();
+    let id = attach(&mut staged, request, &format!("request/{key}"), now, named)?;
+    staged.turns.insert(key, id);
+    *list = staged;
+    Ok(id)
+}
+
+fn attach(
+    list: &mut TaskList,
+    request: &str,
+    key: &str,
     now: u64,
     named: &[u64],
 ) -> Result<u32, String> {
@@ -31,19 +56,14 @@ pub fn record_request(
         .collect();
     if let [task] = named[..] {
         let id = task.id;
-        return go_on(list, id, request, since, now).map_err(|e| e.code.to_owned());
+        return go_on(list, id, request, key, now).map_err(|e| e.code.to_owned());
     }
     let first = request.trim().lines().next().unwrap_or_default();
     let title = text::one_line(first, MAX_TITLE);
     let note = text::one_line(request, MAX_NOTE);
-    let known = |t: &&Task| t.title == title && t.created_at >= since;
-    if let Some(task) = list.tasks.iter().find(known) {
-        return Ok(task.id);
-    }
     let asks = !choices.is_empty();
     let note = if note == title && !asks { "" } else { &note };
-    let mut staged = list.clone();
-    let task = create(&mut staged, &title, note, now).map_err(|e| e.code)?;
+    let task = create(list, &title, note, now).map_err(|e| e.code)?;
     let change = Change {
         status: Some(if asks {
             Status::NeedsYou
@@ -63,8 +83,7 @@ pub fn record_request(
         ..Default::default()
     };
     let worker = WorkerView::default();
-    agent_update(&mut staged, task.id, task.revision, change, worker, now).map_err(|e| e.code)?;
-    *list = staged;
+    agent_update(list, task.id, task.revision, change, worker, now).map_err(|e| e.code)?;
     Ok(task.id)
 }
 
@@ -73,17 +92,16 @@ fn go_on(
     list: &mut TaskList,
     id: u32,
     request: &str,
-    since: u64,
+    key: &str,
     now: u64,
 ) -> Result<u32, TaskError> {
-    let key = format!("request/{since}");
     let task = list.tasks[lookup(list, id)?].clone();
-    if task.history.iter().any(|e| e.key.as_ref() == Some(&key)) {
+    if task.history.iter().any(|e| e.key.as_deref() == Some(key)) {
         return Ok(id);
     }
     if task.closed_by_person() {
         if let Some(open) = follow_up(&list.tasks, id) {
-            return go_on(list, open, request, since, now);
+            return go_on(list, open, request, key, now);
         }
         let next = NextSteps {
             choices: vec![text::one_line(request, MAX_TITLE), NO_FOLLOW_UP.into()],
@@ -99,7 +117,7 @@ fn go_on(
         };
         agent_update(list, id, task.revision, change, WorkerView::default(), now)?;
     }
-    let _ = comment(list, id, &key, request, 0, now);
+    let _ = comment(list, id, key, request, 0, now);
     let index = lookup(list, id)?;
     let task = &mut list.tasks[index];
     if let Some(said) = task.history.last_mut() {
@@ -159,7 +177,7 @@ mod tests {
     }
 
     fn say(list: &mut TaskList, named: &[u64]) -> u32 {
-        record_request(list, SAID, 10, 11, named).unwrap()
+        record_request(list, SAID, (1, &format!("turn-{named:?}")), 11, named).unwrap()
     }
 
     #[test]
@@ -207,7 +225,10 @@ mod tests {
                 (SAID, Status::InProgress)
             );
             // The same number again means the work that goes on.
-            assert_eq!(record_request(&mut list, SAID, 20, 21, &[1]), Ok(2));
+            assert_eq!(
+                record_request(&mut list, SAID, (1, "again"), 21, &[1]),
+                Ok(2)
+            );
             assert_eq!((list.tasks.len(), &list.tasks[0]), (2, &closed));
         }
     }
@@ -230,7 +251,10 @@ mod tests {
         let choices = &asked.decision.as_ref().unwrap().choices;
         assert_eq!(choices, &["#1 Export", "#2 Import", NONE]);
         // A number that no task has names nothing.
-        assert_eq!(record_request(&mut list, "fix #99", 30, 31, &[99]), Ok(4));
+        assert_eq!(
+            record_request(&mut list, "fix #99", (1, "unknown"), 31, &[99]),
+            Ok(4)
+        );
     }
 
     #[test]
@@ -241,8 +265,42 @@ mod tests {
         }
         assert_eq!(say(&mut list, &[1]), 1);
         assert_eq!(list.tasks[0].owner_said(), Some(SAID));
-        let new = record_request(&mut list, "fix it", 10, 11, &[]);
+        let new = record_request(&mut list, "fix it", (1, "new"), 11, &[]);
         assert_eq!(new.unwrap_err(), "queue_full");
         assert_eq!(list.tasks.len(), MAX_OPEN);
     }
+}
+
+#[test]
+fn request_tracking_parallel_retries_and_activation_are_independent() {
+    let list = std::sync::Mutex::new(TaskList::new());
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| {
+                let mut tasks = list.lock().unwrap();
+                assert_eq!(
+                    record_request(&mut tasks, "Fix export", (1, "a"), 1, &[]),
+                    Ok(1)
+                );
+            });
+        }
+    });
+    let mut list = list.into_inner().unwrap();
+    assert_eq!(list.tasks.len(), 1);
+    assert_eq!(
+        record_request(&mut list, "Fix export", (2, "a"), 1, &[]),
+        Ok(2)
+    );
+    let mut other = TaskList::new();
+    assert_eq!(
+        record_request(&mut other, "Fix import", (2, "a"), 1, &[]),
+        Ok(1)
+    );
+    let mut legacy = serde_json::to_value(other).unwrap();
+    legacy.as_object_mut().unwrap().remove("turns");
+    let mut old = serde_json::from_value(legacy).unwrap();
+    assert_eq!(
+        record_request(&mut old, "Fix import", (2, "a"), 1, &[]),
+        Ok(2)
+    );
 }

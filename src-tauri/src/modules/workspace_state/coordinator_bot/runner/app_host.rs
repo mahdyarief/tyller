@@ -11,8 +11,8 @@ impl Host for AppHandle {
     fn comment_ended(&self, c: &Context, end: &Ended) -> Result<(), String> {
         super::super::super::worker_host::comment_ended(self, c, end)
     }
-    fn track(&self, c: &Context, request: &str, since: u64, named: &[u64]) -> Result<u32, String> {
-        super::super::super::worker_host::track_request(self, c, request, since, named)
+    fn track(&self, c: &Context, request: &str, turn: &str, named: &[u64]) -> Result<u32, String> {
+        super::super::super::worker_host::track_request(self, c, request, turn, named)
     }
     fn open_work(&self, c: &Context) -> Result<Vec<Open>, String> {
         next_move::open_work(self, c)

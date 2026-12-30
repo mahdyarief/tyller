@@ -91,8 +91,8 @@ impl Host for Fixture {
             Ok(list.task(end.task).unwrap().clone())
         })
     }
-    fn track(&self, c: &Context, request: &str, since: u64, named: &[u64]) -> Result<u32, String> {
-        restart_tests::track(self.dir.path(), c, request, since, named)
+    fn track(&self, c: &Context, request: &str, turn: &str, named: &[u64]) -> Result<u32, String> {
+        restart_tests::track(self.dir.path(), c, request, turn, named)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]

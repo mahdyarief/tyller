@@ -221,7 +221,7 @@ pub(in super::super) fn track_request(
     app: &AppHandle,
     c: &super::super::coordinator_bot::Context,
     request: &str,
-    since: u64,
+    turn: &str,
     named: &[u64],
 ) -> Result<u32, String> {
     // An old one can be in the archive only.
@@ -231,7 +231,13 @@ pub(in super::super) fn track_request(
         host.tasklists.recall(&c.space.id, id)?;
     }
     change_list(app, c, true, "unavailable", |list, now| {
-        let id = super::super::task_list::record_request(list, request, since, now, named)?;
+        let id = super::super::task_list::record_request(
+            list,
+            request,
+            (c.activation, turn),
+            now,
+            named,
+        )?;
         Ok((None, id))
     })
 }
@@ -295,7 +301,7 @@ mod tests {
         use super::super::super::task_list::{record_request, SetBy, Status, TaskList, MAX_OPEN};
         let mut list = TaskList::new();
         let text = format!("  Fix\u{202e} it\n{}", "x".repeat(300));
-        let id = record_request(&mut list, &text, 100, 110, &[]).unwrap();
+        let id = record_request(&mut list, &text, (1, "first"), 110, &[]).unwrap();
         let task = list.task(id).unwrap();
         assert_eq!(
             (task.title.as_str(), task.status),
@@ -307,23 +313,36 @@ mod tests {
         );
         // Found again also when closed. The same words sent later are new work.
         list.tasks[0].status = Status::Done;
-        assert_eq!(record_request(&mut list, &text, 100, 120, &[]), Ok(id));
-        assert_ne!(record_request(&mut list, &text, 115, 120, &[]), Ok(id));
+        assert_eq!(
+            record_request(&mut list, &text, (1, "first"), 120, &[]),
+            Ok(id)
+        );
+        assert_ne!(
+            record_request(&mut list, &text, (1, "second"), 120, &[]),
+            Ok(id)
+        );
         // The turn was about an open task, so its words make no second one.
-        let open = record_request(&mut list, "Fix P2", 200, 210, &[]).unwrap();
+        let open = record_request(&mut list, "Fix P2", (1, "third"), 210, &[]).unwrap();
         let before = list.tasks.len();
         let near = |list: &mut TaskList, named| {
-            record_request(list, "lanjut P2", 220, 230, &[u64::from(named)])
+            record_request(list, "lanjut P2", (1, "fourth"), 230, &[u64::from(named)])
         };
         assert_eq!(near(&mut list, open), Ok(open));
         assert_eq!(list.tasks.len(), before);
         list.tasks[before - 1].status = Status::Done;
         assert_eq!(near(&mut list, open), Ok(open), "also when it was closed");
         for i in list.open_count()..MAX_OPEN {
-            record_request(&mut list, &format!("Task {i}"), 0, 1, &[]).unwrap();
+            record_request(
+                &mut list,
+                &format!("Task {i}"),
+                (1, &format!("turn-{i}")),
+                1,
+                &[],
+            )
+            .unwrap();
         }
         assert_eq!(list.open_count(), MAX_OPEN);
-        let error = record_request(&mut list, "More", 0, 1, &[]).unwrap_err();
+        let error = record_request(&mut list, "More", (1, "more"), 1, &[]).unwrap_err();
         assert_eq!(error, "queue_full");
     }
     use crate::modules::workspace_state::coordinator_bot::SpaceKey;

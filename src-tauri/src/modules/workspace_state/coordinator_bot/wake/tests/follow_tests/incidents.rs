@@ -127,7 +127,8 @@ fn a_refused_request_to_verify_and_close_it() {
         let same = k.h.on_board(|b| {
             let named = [u64::from(id)];
             let said = "verify #1 and close it";
-            task_list::record_request(&mut b.list, said, at, at, &named).unwrap()
+            task_list::record_request(&mut b.list, said, (1, &format!("turn-{at}")), at, &named)
+                .unwrap()
         });
         assert_eq!(same, id, "no task #17");
         id
@@ -139,7 +140,10 @@ fn a_waiting_task_that_nobody_works_on() {
     every(|k| {
         let at = k.at * 1000;
         let said = "Verify the export and close its task";
-        k.h.on_board(|b| task_list::record_request(&mut b.list, said, at, at, &[]).unwrap())
+        k.h.on_board(|b| {
+            task_list::record_request(&mut b.list, said, (1, &format!("turn-{at}")), at, &[])
+                .unwrap()
+        })
     });
 }
 
