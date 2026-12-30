@@ -164,7 +164,18 @@ pub(super) fn worker_call(
     coordinator_live: bool,
 ) -> Result<Value, String> {
     match op {
-        "" => Ok(json!(["task_report", "task_inbox"])),
+        "" => Ok(json!(["task_report", "task_inbox", "task_list"])),
+        // Its own task only, so it finds it again after it lost its context.
+        "task_list" => {
+            let task = tasklists
+                .run_task(&meta.id, &run_id)
+                .and_then(|id| tasklists.task(&meta.id, id));
+            Ok(json!({
+                "task": task.map(|t| t.id), "title": run.title, "worker": run.name,
+                "doneMeans": task.and_then(|t| t.done_means.as_deref()),
+                "status": run_status(run), "lastReport": run.report, "brief": run.brief,
+            }))
+        }
         "task_inbox" => {
             let messages = run.inbox.list(&run_id).map_err(|e| e.code())?;
             let mut page = Vec::new();
@@ -253,6 +264,9 @@ pub(super) fn worker_call(
                 );
             }
             let mut reply = json!({"status":run_status(run)});
+            if matches!(state, "done" | "failed") {
+                reply["final"] = json!(true);
+            }
             run.show_question(&mut reply, coordinator_live);
             Ok(reply)
         }

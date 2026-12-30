@@ -1016,7 +1016,12 @@ fn the_start_adds_the_task_number_and_the_others_and_keeps_the_digest() {
     };
     let mut made = look(scope(Some(Owner::Terminal(7))));
     let digest = made.digest.clone();
-    made.complete(0, 12, vec!["web (claude, #13 Header)".into()]);
+    let start = Start {
+        task: Some(12),
+        beside: vec!["web (claude, #13 Header)".into()],
+        ..Start::default()
+    };
+    made.complete(0, start.clone());
     let brief = &made.members[0].brief;
     assert!(brief.contains("Your task is: #12 do\n"), "{brief}");
     assert!(brief.contains("own task: web (claude, #13 Header)."));
@@ -1024,7 +1029,7 @@ fn the_start_adds_the_task_number_and_the_others_and_keeps_the_digest() {
     assert_eq!(made.digest, digest);
     // Without a Coordinator the person's own words are the whole brief.
     let mut alone = look(scope(None));
-    alone.complete(0, 12, vec![]);
+    alone.complete(0, start);
     assert_eq!(alone.members[0].brief, "do");
 }
 

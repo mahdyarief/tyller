@@ -25,8 +25,8 @@ mod proposals;
 #[cfg(test)]
 mod question_tests;
 mod replies;
+mod report;
 mod reuse;
-
 pub(super) use auto::*;
 pub(crate) use calls::*;
 use dispatch::*;

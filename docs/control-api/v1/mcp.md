@@ -108,7 +108,7 @@ on every call.
 | `task_send` | Coordinator | `id`, `requestId`, `message` | Leaves a message for one worker; `id` is its `runId` from `agent_list`. Nothing is typed into its terminal. |
 | `task_artifact` | Coordinator | `id`, `requestId`, `message`, `artifact` | Same, with an existing file in the Space root, by its relative or absolute path. The file is not copied. |
 | `task_inbox` | Worker | none | Reads the messages for its own run: `requestId`, `message`, `artifact`. The newest 32 are kept. Messages from before a person took the worker over are no longer delivered. |
-| `task_report` | Worker | `message`, optional `artifact`, `state` (`progress`, default; `question`, `done` or `failed`) | Records the worker's progress report, with a result file in the Space root, by its relative or absolute path. `question` asks the person something and raises the waiting count; `done` says the work is finished and the coordinator must check it; `failed` says the worker cannot go on. A later progress report clears `question` and `failed`. `agent_list` and `agent_status` give its path as `artifact`, never its content. The next report replaces both. |
+| `task_report` | Worker | `message`, optional `artifact`, `state` (`progress`, default; `question`, `done` or `failed`), `verified`, `files`, `unchecked` | Records the worker's progress report, with a result file in the Space root, by its relative or absolute path. `question` asks the person something and raises the waiting count; `done` says the work is finished and the coordinator must check it; it needs `verified` (how it was checked) and `files` (the changed files, or `none`), else nothing is recorded and the answer is `incomplete_report` with `missing` and `advice`. These parts and `unchecked` stand under the message in the report; `failed` says the worker cannot go on. A later progress report clears `question` and `failed`. `agent_list` and `agent_status` give its path as `artifact`, never its content. The next report replaces both. |
 | `task_complete` | Coordinator | `name`, `revision` | Marks a worker complete only after a report and at the matching revision. |
 
 A settings file from an older version can still hold roles, skills and shared
@@ -206,7 +206,13 @@ conversation. `agent_spawn` and `agent_assign` without a `brief`, or without
 `incomplete_brief` with `missing` and `advice`. Tyller puts in front of the
 task that this is a worker under the Coordinator of the Space, its task number,
 title and name, the other workers that run at that moment, how to report done,
-progress, a question or a failure, and what to do after that.
+progress, a question or a failure, and what to do after that. It also names the
+folder, the branch and its first commit, which run of the task this is with the
+last report, and whether the worker goes on in its earlier conversation.
+
+A worker that lost its context calls `task_list`: it gets only its own task,
+with the whole brief. A worker cannot start workers. It asks the coordinator
+with a question that names the parts.
 
 ### Proposal flow and human review
 
@@ -416,7 +422,7 @@ tyller agent stop --tab <name> --request-id <id>
 tyller task send --id <run-id> --message "<text>" --request-id <id>
 tyller task artifact --id <run-id> --message "<text>" --request-id <id> --artifact <file>
 tyller task inbox
-tyller task report --message "<text>" [--artifact <file>] [--state progress|question|done|failed]
+tyller task report --message "<text>" [--artifact <file>] [--state progress|question|done|failed] [--verified "<how checked>"] [--files "<changed files, or none>"] [--unchecked "<what was not checked>"]
 tyller task complete --tab <name> --revision <n>
 tyller agent wait [--since <cursor>] [--seconds 1..600]
 ```
@@ -481,7 +487,7 @@ binding commands.
   wait for a human; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
   seconds, and each queue caps at 16 per coordinator. There is no self-approval or bypass.
 - **Capability-filtered surface.** In addition to the workspace tools, a worker sees only
-  `task_report` and `task_inbox`; a coordinator sees the other agent and task tools.
+  `task_report`, `task_inbox` and `task_list`; a coordinator sees the other agent and task tools.
   Missing tools are `unsupported`, not permission prompts. Duplicate worker
   names return `ambiguous_name`; unknown names `not_found`.
 - **No shell/PTY control.** The MCP surface never offers shell execution,

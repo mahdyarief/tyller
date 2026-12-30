@@ -3,7 +3,7 @@
 use super::*;
 
 pub(in super::super) fn worker_op_supported(op: &str) -> bool {
-    matches!(op, "" | "task_inbox" | "task_report")
+    matches!(op, "" | "task_inbox" | "task_report" | "task_list")
 }
 
 /// The worker run a terminal call belongs to, if any.

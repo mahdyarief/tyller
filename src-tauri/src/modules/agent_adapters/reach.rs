@@ -8,7 +8,7 @@ use tyller_state::settings::AgentBrief;
 use crate::modules::agent_command::ResolvedAgent;
 
 mod brief;
-pub use brief::{reports, WorkerBrief};
+pub use brief::{reports, Start, WorkerBrief};
 
 /// The MCP server every started Codex, Claude and OpenClaude points at Tyller.
 pub const SERVER: &str = "tyller_pane";

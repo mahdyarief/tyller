@@ -24,6 +24,8 @@ const SENT: &str = "Call agent_wait with the latest cursor until the worker repo
 const ASKED: &str =
     "The answer arrives only in task_inbox: read it again every 30 seconds until it is there.";
 
+const REPORTED: &str = "Reported. End your turn now and stay at the prompt; do not exit or poll. More work arrives here as a new brief.";
+
 /// Adds `next` to an answer when something is left to do.
 pub(crate) fn add(way: Way, answer: &mut Value, next: Option<String>) {
     let (Some(object), Some(next)) = (answer.as_object_mut(), next) else {
@@ -72,6 +74,7 @@ pub(crate) fn after_call(
             Some(rev) => format!("{ASKED} Match questionRevision {rev} in the inbox."),
             None => ASKED.into(),
         }),
+        ("task_report", _) if answer["final"] == true => Some(REPORTED.into()),
         ("task_complete", "complete") => after_wait(&state()?),
         _ => None,
     }
@@ -379,6 +382,8 @@ mod tests {
             let text = call(op, json!({"status":"delivered","runId":"r"})).unwrap();
             assert!(text.contains("agent_wait"), "{text}");
         }
+        let text = call("task_report", json!({"status":"reported","final":true})).unwrap();
+        assert!(text.contains("stay at the prompt"), "{text}");
         let text = call("task_report", json!({"status":"question"})).unwrap();
         assert!(text.contains("task_inbox"), "{text}");
         let directed = call(

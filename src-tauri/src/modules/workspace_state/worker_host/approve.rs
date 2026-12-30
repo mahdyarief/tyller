@@ -296,15 +296,16 @@ pub(super) fn approve_member(
             .map_err(failure)?;
         let task = placement.ensure_task(&mut host.tasklists, &members[i])?;
         let assignment = placement.reserve(host, &registry, &start.run_id)?;
-        let old = members[i].origin.as_deref().unwrap_or_default();
-        let beside = delegation::beside(
-            &host.live,
-            &host.tasklists,
-            &settings,
-            (&req.space_id, req.activation_epoch),
-            &[old],
-        );
-        reviewed_now.complete(i, task, beside);
+        let starting = start_facts::Starting {
+            space: &req.space_id,
+            epoch: req.activation_epoch,
+            task,
+            run: &start.run_id,
+            origin: members[i].origin.as_deref(),
+            checkout: Some(placement.summary("bound")),
+            continues: continues[i],
+        };
+        reviewed_now.complete(i, host.start_facts(starting, &settings));
         let (launch, brief) = (&reviewed_now.launches[i], &reviewed_now.members[i].brief);
         if !registry.is_authorized(&staged.root)
             || dunce::canonicalize(&staged.root).ok().as_ref() != Some(&staged.root)
@@ -406,6 +407,7 @@ pub(super) fn approve_member(
                 report: None,
                 report_state: None,
                 artifact: None,
+                brief: brief.clone(),
                 paste: launch.manual.then(|| brief.clone()),
                 handed: None,
                 watched: false,

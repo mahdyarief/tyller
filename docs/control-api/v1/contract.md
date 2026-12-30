@@ -51,7 +51,7 @@ Private terminals, remote Spaces and Spaces without a root get no operations.
 |---|---|---|
 | Workspace | `get_context`, `get_selection`, `notify`, `list_terminals`, `manage_layout`, `show_diff`, `open_file`, `show_preview`, `get_diagnostics` | Any allowed terminal, also with orchestration OFF |
 | Coordinator | `agent_list`, `agent_status`, `agent_spawn`, `agent_assign`, `agent_stop`, `task_create`, `task_update`, `task_list`, `task_send`, `task_artifact`, `task_complete` | The terminal a person bound as coordinator |
-| Worker | `task_report`, `task_inbox` | A running worker Tyller started |
+| Worker | `task_report`, `task_inbox`, `task_list` (its own task) | A running worker Tyller started |
 
 Coordinator and worker calls may pass `title` on `agent_spawn`,
 `agent_assign` and `task_create`, `task` on `agent_spawn` and `agent_assign`,
@@ -113,6 +113,7 @@ first page.
 | `id`, `requestId` | 128 bytes |
 | `brief` | 8192 bytes |
 | `message` | 2048 bytes; 256 for `notify` |
+| `verified`, `unchecked`, `files` | 1024 bytes each |
 | `artifact` | 1024 bytes, a file in the Space root: relative to it or absolute, no `.` or `..` parts. An absolute path is kept as the relative one; the file of a `task_report` is at most 10 MiB |
 | Integers | unsigned 32-bit; `line`, `column` and `tabId` start at 1; `percent` is 20 to 80 |
 | `get_selection` | 8192 bytes of text; the person has about 4 seconds to answer |
@@ -126,7 +127,8 @@ first page.
 | Connections and waiting interface requests | 32 of each |
 | Time | the interface has 5 s; the SDK allows 2 s to connect and 7 s to send or receive |
 
-Only `brief` and the `message` of `task_report` may contain newlines and tabs;
+Only `brief` and the `message`, `verified`, `unchecked` and `files` of `task_report` may
+contain newlines and tabs;
 other control characters are refused everywhere except in paths, where only NUL
 is.
 
@@ -146,6 +148,8 @@ An error has a `code` for programs and a `message` for people. Match on `code`.
 | `not_a_repository`, `repo_unavailable`, `status_unavailable`, `no_changes` | `show_diff` has no repository, cannot read it, or the file has no such change. |
 | `open_failed` | The tab could not be opened. |
 | `not_found`, `ambiguous_name` | No such worker or file; for an attached file the message says that it must be in the workspace folder, the same for a missing file and one outside; two workers share the name. A worker that has exited is found only by `agent_assign` and `task_create`; without one of that name their message holds the `agent spawn` command that starts it. |
+| `incomplete_brief`, `incomplete_report` | A worker request or a done report lacks a part. Nothing happened; the message names `missing` and says what to send. |
+| `worker_only` | A worker tried to start or assign a worker. It asks the coordinator instead. |
 | `list_too_large` | The task list does not fit one message; read it with `after`. |
 | `too_large` | The result file of a `task_report` is over 10 MiB. |
 | `unknown_role`, `unknown_agent`, `provider_mismatch` | The agent is missing from the call, not configured or turned off; the message of `unknown_agent` lists the agents that are turned on. The other two come only from a follow-up of a worker that an older version started with a role, when that role is gone or names another agent. |

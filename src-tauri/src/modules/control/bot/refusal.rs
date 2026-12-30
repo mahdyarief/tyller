@@ -3,7 +3,7 @@
 use crate::modules::workspace_state::worker_host::failed_code;
 
 /// Tyller writes the text after these codes for an agent.
-const WRITTEN: [&str; 15] = [
+const WRITTEN: [&str; 16] = [
     "list_too_large",
     "not_found",
     "name_in_use",
@@ -16,6 +16,7 @@ const WRITTEN: [&str; 15] = [
     "steps_open",
     "criteria_changed",
     "criteria_not_saved",
+    "incomplete_brief",
     "invalid_params",
     "model_not_allowed",
     "review_scope",
@@ -111,6 +112,7 @@ mod tests {
             "worker_idle: this worker has reported and reads no messages now.",
             "task_held: pull request #12 was open when the owner last read it",
             "criteria_not_saved:{\"task\":14}",
+            "incomplete_brief:{\"missing\":[\"doneMeans\"]}",
             "model_not_allowed:Nothing was started",
             "review_scope:This turn reviews only task #14.",
         ] {

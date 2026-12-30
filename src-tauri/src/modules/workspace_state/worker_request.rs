@@ -1,7 +1,7 @@
 //! Private 0P messages. Identity, permissions, executable and root are host-owned.
 use super::coordinator_bot::Owner;
 use super::worker_roles::Team;
-use crate::modules::agent_adapters::reach::{self, Reach, WorkerBrief};
+use crate::modules::agent_adapters::reach::{self, Reach, Start, WorkerBrief};
 use crate::modules::agent_adapters::{executable, launch, permission_args, Launch};
 use crate::modules::agent_command;
 use crate::modules::agent_resume::continue_args;
@@ -306,15 +306,13 @@ pub(super) struct Review {
 }
 
 impl Review {
-    /// Puts what is known only at the start into one brief: its task number
-    /// and who works beside it. Not in the digest, as others come and go
-    /// between the review and the approval.
-    pub fn complete(&mut self, i: usize, task: u32, beside: Vec<String>) {
+    /// Puts what is known only at the start into one brief. Not in the digest,
+    /// as others come and go between the review and the approval.
+    pub fn complete(&mut self, i: usize, start: Start) {
         let Some(Some(brief)) = self.briefs.get_mut(i) else {
             return;
         };
-        brief.task = Some(task);
-        brief.beside = beside;
+        brief.start = start;
         let old = std::mem::replace(&mut self.members[i].brief, brief.render());
         for word in &mut self.launches[i].argv {
             if *word == old {
@@ -424,8 +422,10 @@ pub(super) fn review(
                 space: scope.space.to_owned(),
                 name: member.tab_name.clone(),
                 title: member.title.clone().unwrap_or_default(),
-                task: member.task,
-                beside: Vec::new(),
+                start: Start {
+                    task: member.task,
+                    ..Start::default()
+                },
                 reports: reach::reports(way, pasted),
                 text: std::mem::take(&mut member.brief),
             };

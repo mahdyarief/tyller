@@ -4,24 +4,32 @@ use crate::modules::workspace_state::{public_context, worker_host::public_agent,
 use tyller_control_protocol::public::{validate, OPS};
 use tyller_state::settings_store::SettingsStore;
 
+/// A public error carries a detail only after these codes: the current task, the
+/// agents that are turned on, what to do with an attached file, how to read in
+/// pages, the models there are, who has a name, what a brief or a report lacks,
+/// and what a worker does instead of starting workers.
+const DETAILED: [&str; 9] = [
+    "stale_context",
+    "unknown_agent",
+    "not_found",
+    "list_too_large",
+    "model_not_allowed",
+    "name_in_use",
+    "incomplete_brief",
+    "incomplete_report",
+    "worker_only",
+];
+
+fn detailed(error: &str) -> Option<(&str, &str)> {
+    error
+        .split_once(':')
+        .filter(|(code, _)| DETAILED.contains(code))
+}
+
 /// Only these codes reach an agent; anything else may describe the host.
 fn public_code(error: &str) -> &str {
-    if error.starts_with("stale_context:") {
-        return "stale_context";
-    }
-    if error.starts_with("unknown_agent:") {
-        return "unknown_agent";
-    }
-    if error.starts_with("not_found:") {
-        return "not_found";
-    }
-    if error.starts_with("list_too_large:") {
-        return "list_too_large";
-    }
-    for code in ["model_not_allowed", "name_in_use"] {
-        if error.strip_prefix(code).is_some_and(|d| d.starts_with(':')) {
-            return code;
-        }
+    if let Some((code, _)) = detailed(error) {
+        return code;
     }
     match error {
         "stale_context"
@@ -45,18 +53,9 @@ fn public_code(error: &str) -> &str {
     }
 }
 
-/// A public error carries a detail only after `stale_context` (the current
-/// task), `unknown_agent` (the agents that are turned on), `not_found` (what
-/// to do with an attached file), `list_too_large` (how to read it in pages),
-/// `model_not_allowed` (the names there are) and `name_in_use` (by whom).
 fn public_message(error: &str) -> &str {
-    error
-        .strip_prefix("stale_context:")
-        .or_else(|| error.strip_prefix("unknown_agent:"))
-        .or_else(|| error.strip_prefix("not_found:"))
-        .or_else(|| error.strip_prefix("list_too_large:"))
-        .or_else(|| error.strip_prefix("model_not_allowed:"))
-        .or_else(|| error.strip_prefix("name_in_use:"))
+    detailed(error)
+        .map(|(_, detail)| detail)
         .filter(|detail| !detail.is_empty())
         .unwrap_or("Public operation rejected")
 }
@@ -259,6 +258,11 @@ mod tests {
             "Agents turned on: claude."
         );
         assert_eq!(public_code("not_found:Save it."), "not_found");
+        for code in ["incomplete_brief", "incomplete_report", "worker_only"] {
+            let told = format!("{code}:{{\"missing\":[\"files\"]}}");
+            assert_eq!(public_code(&told), code);
+            assert_eq!(public_message(&told), "{\"missing\":[\"files\"]}");
+        }
         assert_eq!(public_message("not_found:Save it."), "Save it.");
         assert_eq!(public_message("not_found"), "Public operation rejected");
         for code in [

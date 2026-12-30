@@ -2,6 +2,9 @@
 
 use super::*;
 
+const WORKER_ONLY: &str = "worker_only:A worker cannot start or assign workers. Ask the \
+    Coordinator with task_report, state question, and name the parts: it starts the workers.";
+
 pub(super) fn dispatch_scoped(
     s: &super::super::super::Session,
     app: &AppHandle,
@@ -86,6 +89,9 @@ pub(super) fn dispatch_scoped(
         if run.complete {
             return Err("stale_context".into());
         }
+        if matches!(op, "agent_spawn" | "agent_assign") {
+            return Err(WORKER_ONLY.into());
+        }
         if !worker_op_supported(op) {
             return Err("permission_denied".into());
         }
@@ -109,7 +115,7 @@ pub(super) fn dispatch_scoped(
                         .is_some_and(|c| run.coordinator == Some(Owner::Terminal(c.pty))));
         return worker_call(
             op,
-            args,
+            &report::whole(op, args)?,
             meta,
             (run_id, run),
             (tasks, tasklists),
