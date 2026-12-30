@@ -549,6 +549,45 @@ mod with_gh {
     }
 
     #[test]
+    fn a_task_discovers_capability_offline_and_reads_only_the_matching_head() {
+        let folder = TestRepo::new();
+        let root = folder.root.to_str().unwrap();
+        let head = "b".repeat(40);
+        let fake=Fake::new(r#"if [ "$1" = repo ]; then cat view; else cat pull; fi"#)
+            .answer("view",&json!({"url":"https://github.com/team/app"}))
+            .answer("pull",&json!({"data":{"repository":{"nameWithOwner":"team/app","pullRequest":{
+                "number":12,"state":"OPEN","isDraft":true,"headRefOid":head,
+                "commits":{"nodes":[{"commit":{"oid":head,"statusCheckRollup":{"state":"FAILURE"}}}]}
+            }}}}));
+        let capability = || fake.github.task_capability(&folder.registry, root);
+        assert_eq!(capability(), (None, false));
+        folder.git(&["remote", "add", "origin", "git@github.com:team/app.git"]);
+        assert_eq!(capability(), (Some("github.com/team/app".into()), true));
+        assert!(fake.asked().is_empty());
+        let repo = fake
+            .github
+            .repository(&folder.registry, root, &WorkspaceEnv::Local)
+            .unwrap();
+        let seen = fake.github.task_pull(&repo, 12).unwrap();
+        assert_eq!(seen.head, head);
+        assert_eq!(seen.state, GithubState::Draft);
+        assert_eq!(seen.checks, Some(GithubCheckState::Failed));
+        let asked = fake.asked();
+        assert_eq!(asked.len(), 2);
+        assert!(asked[1].starts_with("api graphql --hostname github.com"));
+        assert!(asked[1].contains("headRefOid") && asked[1].contains("statusCheckRollup"));
+        assert!(!asked[1].contains("author") && !asked[1].contains("body"));
+        folder.git(&[
+            "remote",
+            "set-url",
+            "origin",
+            "git@github.com:team/another.git",
+        ]);
+        assert_eq!(capability().0.as_deref(), Some("github.com/team/another"));
+        assert_eq!(fake.asked().len(), 2);
+    }
+
+    #[test]
     fn a_folder_asks_gh_once_until_its_remotes_change() {
         let folder = TestRepo::new();
         let fake = Fake::new("cat view").answer(
