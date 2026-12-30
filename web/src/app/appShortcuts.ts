@@ -51,8 +51,9 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
     later,
   } = app;
   createAppWorkNotices(app, openChat);
+  const zoomLevel = () => (prefs ?? app.remotePrefs)?.value?.zoomLevel ?? 1;
   function zoom(delta: number) {
-    const current = prefs?.value?.zoomLevel ?? 1;
+    const current = zoomLevel();
     const next =
       delta === 0
         ? 1
@@ -62,13 +63,10 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
         .settingsUpdate({ zoomLevel: next }, null)
         .catch(reportError);
   }
-  createEffect(
-    () => prefs?.value?.zoomLevel ?? 1,
-    (value) => {
-      document.documentElement.style.setProperty("--app-zoom", String(value));
-      return () => document.documentElement.style.removeProperty("--app-zoom");
-    },
-  );
+  createEffect(zoomLevel, (value) => {
+    document.documentElement.style.setProperty("--app-zoom", String(value));
+    return () => document.documentElement.style.removeProperty("--app-zoom");
+  });
   // /app/ shows Settings over the page, addressed by `#settings/<tab>` as
   // the React build did, so Back closes it.
   const settingsHash = () => {
