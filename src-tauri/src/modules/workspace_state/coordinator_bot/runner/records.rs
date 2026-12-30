@@ -22,7 +22,13 @@ impl Writer {
             revision: 0,
             turn: turn.map(String::from),
             request: None,
-            source: if matches!(item, ChatItem::EngineChanged { .. }) {
+            source: if matches!(
+                item,
+                ChatItem::EngineChanged {
+                    handover: Some(_),
+                    ..
+                }
+            ) {
                 self.selection.engine_source()?
             } else if matches!(
                 item,
