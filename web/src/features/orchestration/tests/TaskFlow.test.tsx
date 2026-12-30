@@ -207,6 +207,10 @@ it("does not claim verification for zero tests or repeat the result above", () =
   });
   view.open();
   expect(view.card.querySelector("[data-task-evidence]")?.textContent).toBe(
+    "Tests not checked",
+  );
+  const detail = within(view.getByRole("region", { name: "Summary" }));
+  expect(detail.getByText("Tests").nextElementSibling?.textContent).toBe(
     "Not checked",
   );
   expect(view.queryByText(/checked by the Coordinator/i)).toBeNull();
@@ -256,7 +260,7 @@ it("keeps a negative review visible before another check", () => {
 
 it("keeps Done independent of absent, failing and passing test evidence without phases", () => {
   for (const [data, label] of [
-    [{}, "Not checked"],
+    [{}, "Tests not checked"],
     [
       { testOutcome: "failed", testCounts: { passed: 0, total: 1 } },
       "Failed (0/1)",
@@ -264,7 +268,7 @@ it("keeps Done independent of absent, failing and passing test evidence without 
     [{ summary: { ...summary, passed: 12 } }, "12/12 tests passed"],
     [
       { testOutcome: "passed", testCounts: { passed: 0, total: 0 } },
-      "Not checked",
+      "Tests not checked",
     ],
   ] as const) {
     const view = row({ status: "done", ...data });
@@ -306,7 +310,7 @@ it("retires prior combined evidence on a refreshed task without leaking across S
   );
   switchSpace("different");
   flush();
-  expect(view.container.textContent).toContain("Not checked");
+  expect(view.container.textContent).toContain("Tests not checked");
   expect(view.container.textContent).not.toContain("Previous");
 });
 
@@ -498,7 +502,7 @@ it.each([
   flush();
   const results = view.container.querySelectorAll("[data-task-evidence]");
   expect(results).toHaveLength(1);
-  expect(results[0].textContent).toBe("Combined · Not checked");
+  expect(results[0].textContent).toBe("Combined · Tests not checked");
 });
 
 it("waits for a newer revision and remembers creation across partial replies", () => {
@@ -518,7 +522,7 @@ it("waits for a newer revision and remembers creation across partial replies", (
   const view = render(() => <TaskPhases task={current()} space="work" />);
   update(base);
   flush();
-  expect(view.container.textContent).toBe("Combined · Not checked");
+  expect(view.container.textContent).toBe("Combined · Tests not checked");
   update({ ...base, revision: 9 });
   flush();
   expect(view.container.textContent).toBe(
@@ -526,5 +530,5 @@ it("waits for a newer revision and remembers creation across partial replies", (
   );
   update({ ...base, revision: 10, createdAt: 2000 });
   flush();
-  expect(view.container.textContent).toBe("Combined · Not checked");
+  expect(view.container.textContent).toBe("Combined · Tests not checked");
 });

@@ -48,7 +48,7 @@ function tests(task: TaskItem, withdrawn = false, detail?: TaskSummary) {
   if (!counts && !task.combined && outcome === "passed")
     return { text: "Tests passed" };
   if (withdrawn) return { text: "Previous tests no longer current" };
-  return { text: "Not checked" };
+  return { text: detail ? "Not checked" : "Tests not checked" };
 }
 
 export function summaryTests(summary: TaskSummary, task: TaskItem) {

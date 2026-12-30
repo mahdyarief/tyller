@@ -214,11 +214,48 @@ it("does not send a reviewer to a previous result after history expires", () => 
   expect(view.getByText(/Review result$/)).toBeTruthy();
 });
 
-it("shows running without a review prompt while the Coordinator works alone", () => {
+it("keeps the task open without claiming a run for coordinator-only work", () => {
   const view = row({ status: "in_progress", runs: [] });
-  expect(view.getByText("Running")).toBeTruthy();
+  expect(view.getByText("In progress")).toBeTruthy();
   expect(view.queryByText("Review task")).toBeNull();
 });
+
+it("keeps a finished worker distinct from an open task and its checks", () => {
+  const view = row(
+    {
+      status: "in_progress",
+      phases: [{ name: "test", done: false, now: true }],
+      reviewResult: "passed",
+    },
+    { finished: [{ taskId: "r", state: "done", tabName: "oak" }] },
+  );
+  expect(view.getByText("In progress")).toBeTruthy();
+  expect(view.getByText(/oak · finished/)).toBeTruthy();
+  expect(view.getByText("Test")).toBeTruthy();
+  expect(view.getByText("Review passed").parentElement?.textContent).toBe(
+    "Review passed · Tests not checked",
+  );
+  expect(view.queryByText("Running")).toBeNull();
+});
+
+it.each([
+  [{ status: "running" }, "Running"],
+  [{ status: "running", complete: true }, "In progress"],
+  [{ status: "complete", free: true }, "In progress"],
+  [{ status: "stopped" }, "In progress"],
+  [{ status: "failed" }, "Failed"],
+] as const)(
+  "describes the current run %j without changing task status",
+  (state, label) => {
+    const view = row(
+      { status: "in_progress" },
+      { runs: [{ ...run, ...state }], canSetStatus: true },
+    );
+    expect(
+      view.getByRole("button", { name: /Status: In progress/ }).textContent,
+    ).toBe(label);
+  },
+);
 
 it.each([
   ["needs_you", { status: "needs_you", reason: "question" }, {}],

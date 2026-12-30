@@ -997,7 +997,7 @@ it("retires combined evidence only on the card whose checks disappeared", async 
     "Combined · Review passed · 2/2 tests passed",
   );
   const betaCard = await card("Beta check");
-  expect(evidence(betaCard)).toBe("Combined · Not checked");
+  expect(evidence(betaCard)).toBe("Combined · Tests not checked");
   alphaCard.focus();
   replies.a = () =>
     boardReply([task(1, "Alpha check", { ...base, revision: 2 })]);
@@ -1009,7 +1009,9 @@ it("retires combined evidence only on the card whose checks disappeared", async 
   );
   expect(document.activeElement).toBe(alphaCard);
   await press(/^Beta/);
-  expect(evidence(await card("Beta check"))).toBe("Combined · Not checked");
+  expect(evidence(await card("Beta check"))).toBe(
+    "Combined · Tests not checked",
+  );
   expect(screen.queryByText(/Previous/)).toBeNull();
 });
 
@@ -1042,7 +1044,7 @@ it.each([
       .closest("li")
       ?.querySelectorAll("[data-task-evidence]");
     expect(results).toHaveLength(1);
-    expect(results?.[0].textContent).toBe("Combined · Not checked");
+    expect(results?.[0].textContent).toBe("Combined · Tests not checked");
   };
   check(replacement);
   await press(/^Beta/);

@@ -233,13 +233,19 @@ it("separates a retained worktree from the test verdict and never infers success
       },
     }),
   );
-  expect(item.getByText("Not checked")).toBeTruthy();
+  expect(item.getByText("Tests not checked")).toBeTruthy();
   expect(item.getByText(/Worktree retained for task #2/)).toBeTruthy();
   expect(item.queryByText(/passed|still open/i)).toBeNull();
 });
 
 it.each([
   [{ testOutcome: "passed" }, "Tests passed", false, false],
+  [
+    { reviewResult: "passed" },
+    "Review passed · Tests not checked",
+    false,
+    false,
+  ],
   [
     { testPolicy: "investigation", testOutcome: "untested" },
     "Untested",
@@ -254,11 +260,16 @@ it.each([
   ],
   [
     { testOutcome: "passed", testCounts: { passed: 0, total: 0 } },
-    "Not checked",
+    "Tests not checked",
     false,
     false,
   ],
-  [{ combined: true, testPolicy: "must_pass" }, "Not checked", false, false],
+  [
+    { combined: true, testPolicy: "must_pass" },
+    "Tests not checked",
+    false,
+    false,
+  ],
   [
     {
       combined: true,
@@ -271,13 +282,13 @@ it.each([
   ],
   [
     { combined: true, reviewResult: "failed" },
-    "Review failed · Not checked",
+    "Review failed · Tests not checked",
     false,
     true,
   ],
   [
     { combined: true, reviewResult: "unchecked" },
-    "Review incomplete · Not checked",
+    "Review incomplete · Tests not checked",
     false,
     false,
   ],

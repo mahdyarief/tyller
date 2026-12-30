@@ -45,7 +45,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (reason === "question" || newest()?.status === "question") return "Question";
     if (newest()?.status === "failed" || lastFinished()?.state === "failed") return "Failed";
     if (quiet()) return "Needs check";
-    if (status === "in_progress") return "Running";
+    const run = newest();
+    const running = run?.status === "running" && !run.complete && !run.free;
+    if (status === "in_progress" && running) return "Running";
     return waitingLabel(task(), newest(), lastFinished()?.state);
   };
   const nextAction = createMemo(() =>
