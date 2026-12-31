@@ -160,8 +160,12 @@ function Answer(props: {
     return [...first, ...all.filter((choice) => choice !== best())];
   };
   const options = () => [
-    ...ordered().map((label) => ({ label, recommended: label === best() })),
-    { label: "Other" },
+    ...ordered().map((label) => ({
+      label,
+      recommended: label === best(),
+      opens: asksChanges(label),
+    })),
+    { label: "Other", opens: true },
   ];
   // Read from the host's own order, before the recommended choice moves first.
   const closes = (choice: string) => {
@@ -172,6 +176,10 @@ function Answer(props: {
   // Only the explicit choice carries the pending plan question's revision.
   const plan = () =>
     decision()?.planApproval === true && !!approvalPlan(props.task);
+  /** This choice sends nothing itself: it asks what should change. */
+  const asksChanges = (choice: string) =>
+    (!!decision()?.confirm && !closes(choice)) ||
+    (plan() && choice === decision()?.choices[1]);
   const typing = () => !!field() || !ordered().length;
   const disabled = () => props.disabled || busy();
 
@@ -213,11 +221,7 @@ function Answer(props: {
     if (!current() || disabled() || transaction.locked() || typing()) return;
     const choice = ordered()[index];
     if (choice === undefined) open("other");
-    else if (
-      (decision()?.confirm && !closes(choice)) ||
-      (plan() && choice === decision()?.choices[1])
-    )
-      open("changes");
+    else if (asksChanges(choice)) open("changes");
     else void send(choice, closes(choice));
   }
   async function send(value: string, close = false) {
@@ -231,7 +235,7 @@ function Answer(props: {
       fail(gone(e) ?? "Check Tasks and try again.");
       queueMicrotask(() => {
         if (!current()) return;
-        if (selected instanceof HTMLElement && choices?.contains(selected))
+        if (selected instanceof HTMLElement && section?.contains(selected))
           selected.focus();
         else showQuestion(section);
       });
@@ -253,7 +257,7 @@ function Answer(props: {
         data-owner-question={props.task.id}
         tabindex={-1}
         aria-label="Needs you"
-        class={`owner-question flex flex-col ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
+        class={`owner-question flex flex-col ${props.inline ? "" : "decision-form"}`}
       >
         <Show when={!props.inline}>
           <DecisionHead task={props.task} open={props.open} />
@@ -265,9 +269,10 @@ function Answer(props: {
               choices = list;
             }}
             label="Answers"
+            question={decision()?.question}
             options={options()}
             disabled={disabled()}
-            onPick={pick}
+            onAnswer={pick}
           />
         </Show>
         <Show when={typing()}>

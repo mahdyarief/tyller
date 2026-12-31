@@ -61,6 +61,8 @@ it.each(["answer", "approval"] as const)(
     ));
     fireEvent.click(screen.getByText(fixture[kind].text));
     flush();
+    expect(api).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Send answer/ }));
     await screen.findByText(new RegExp(`You · ${fixture[kind].text}`));
     expect(api).toHaveBeenCalledExactlyOnceWith(scope, fixture[kind]);
   },
@@ -142,6 +144,7 @@ it("keeps a replacement question with the same labels separate from plan approva
   expect(screen.queryByText("Plan approval")).toBeNull();
   fireEvent.click(screen.getByText("Start with this plan"));
   flush();
+  fireEvent.click(screen.getByRole("button", { name: /^Send answer/ }));
   await screen.findByText(/You · Start with this plan/);
   expect(api).toHaveBeenCalledExactlyOnceWith(scope, {
     ...fixture.answer,

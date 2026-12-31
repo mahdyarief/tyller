@@ -58,7 +58,7 @@ export function QuestionGroup(props: GroupProps) {
           tabindex={-1}
           data-owner-question={props.task.id}
           aria-label="Needs you"
-          class={`owner-question flex flex-col ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
+          class={`owner-question flex flex-col ${props.inline ? "" : "decision-form"}`}
         >
           <Show when={!props.inline}>
             <DecisionHead task={props.task} open={props.open} />

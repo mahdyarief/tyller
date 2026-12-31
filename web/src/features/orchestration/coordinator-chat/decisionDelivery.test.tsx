@@ -457,6 +457,8 @@ it("requires explicit plan approval even when the draft matches the approval lab
   flush();
   fireEvent.click(screen.getByText("Start with this plan"));
   flush();
+  expect(sent()).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: /^Send answer/ }));
   await screen.findByText(/You · Start with this plan/);
   expect(sent()).toEqual([
     [

@@ -1139,3 +1139,31 @@ it("keeps every open decision in Needs you and suggests a different task in this
   for (const task of tasks)
     expect(view.getAllByText(task.decision.question)).toHaveLength(1);
 });
+
+it("puts a failure after the decisions in Needs you, and suggestions after the open work", async () => {
+  const { view } = await mount({
+    initial: {
+      ...base,
+      tasks: [
+        { id: 1, title: "Build", status: "waiting", attention: "failed", revision: 1 },
+        { id: 2, title: "Choose", status: "needs_you", revision: 1 },
+        { id: 3, title: "Deploy", status: "waiting", revision: 1 },
+        { id: 4, title: "Later", status: "planned", revision: 1 },
+      ],
+    },
+  });
+  expect(
+    [...view.container.querySelectorAll("h3, [data-task-id], [aria-label=Suggestions]")]
+      .map(
+        (item) =>
+          (item as HTMLElement).dataset.taskId ??
+          item.getAttribute("aria-label") ??
+          item.textContent,
+      )
+      .filter((name) => name !== "Finished"),
+  ).toEqual([
+    "Needs you2", "2", "1", "Waiting1", "3", "Suggestions", "Planned1", "4",
+  ]);
+  const failed = view.container.querySelector("[data-task-id='1']");
+  expect(failed?.querySelector(".task-pill")?.textContent).toBe("Failed");
+});

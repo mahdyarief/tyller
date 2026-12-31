@@ -232,7 +232,7 @@
 }
 
 :is(.task-board, .agents-task-card, .owner-question, .usage-colors, .task-summary)
-  :focus-visible:not([data-board-open]) {
+  :focus-visible:not([data-board-open], .message-field > textarea) {
   outline: 2px solid var(--status-focus);
   outline-offset: 1px;
 }

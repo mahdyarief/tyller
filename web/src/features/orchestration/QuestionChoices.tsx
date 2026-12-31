@@ -18,7 +18,7 @@ export default function QuestionChoices(props: {
             label="Answers"
             options={choices().map((label, index) => ({ label, recommended: index === props.run.suggestedIndex }))}
             disabled={props.disabled}
-            onPick={(index) => props.answer(choices()[index])}
+            onAnswer={(index) => props.answer(choices()[index])}
           />
         )}
       </Show>

@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { createOlderTasks } from "./olderTasks";
 import { continueRow, createMinuteClock, DONE_STATES, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { awaitingReview, byHost } from "./waitingLabel";
+import { awaitingReview, byHost, needsYou } from "./waitingLabel";
 
 export function taskNextAction(
   task: TaskItem,
@@ -43,7 +43,7 @@ export const GROUPS = ["needs_you", "in_progress", "waiting", "planned"] as cons
 
 export type Entry = {
   key: string;
-  kind: "header" | "more" | "task";
+  kind: "header" | "more" | "task" | "suggestions";
   group?: string;
   count?: number;
   /** The count is only of the tasks read so far. */
@@ -148,11 +148,13 @@ export function createTaskListState(props: TasksPageProps) {
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
       (task) =>
-        task.status === status &&
+        (needsYou(task) ? "needs_you" : task.status) === status &&
         task.status !== "done" &&
         task.status !== "canceled",
     );
-    return list.sort((a, b) => a.id - b.id);
+    // A decision holds up more than a failure.
+    const failed = (task: TaskItem) => Number(task.attention === "failed");
+    return list.sort((a, b) => failed(a) - failed(b) || a.id - b.id);
   };
   const closedTasks = () =>
     liveTasks()

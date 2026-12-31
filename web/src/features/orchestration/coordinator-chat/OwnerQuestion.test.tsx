@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -48,6 +49,12 @@ const session = (tasks: TaskItem[], openChatTask?: (task: number) => void) =>
     catalog: () => ({ tasks }),
   }) as unknown as WorkerSession;
 type View = ReturnType<typeof render>;
+/** Chooses, then sends: a choice alone is no answer. */
+function choose(view: Pick<View, "getByRole">, option: HTMLElement) {
+  fireEvent.click(option);
+  flush();
+  fireEvent.click(view.getByRole("button", { name: /^Send answer/ }));
+}
 async function write(view: View, text: string) {
   fireEvent.input(await view.findByRole("textbox"), {
     target: { value: text },
@@ -81,8 +88,18 @@ it("sends one answer across rapid clicks and shows stale replies", async () => {
   send.mockRejectedValue("already answered");
   const view = render(() => <OwnerQuestion scope={scope} task={task} />);
   const button = view.getByRole("button", { name: /Tomorrow.*Recommended/ });
+  const reply = view.getByRole<HTMLButtonElement>("button", {
+    name: "Send answer to When?",
+  });
+  expect(reply.disabled).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Today" }));
   fireEvent.click(button);
-  fireEvent.click(button);
+  flush();
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(send).not.toHaveBeenCalled();
+  reply.focus();
+  fireEvent.click(reply);
+  fireEvent.click(reply);
   expect(send).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledWith(scope, {
     kind: "answerTask",
@@ -94,11 +111,14 @@ it("sends one answer across rapid clicks and shows stale replies", async () => {
   await waitFor(() =>
     expect(view.getByRole("alert").textContent).toContain("already answered"),
   );
+  // The choice stays, and the same button sends it again.
+  expect(document.activeElement).toBe(reply);
+  expect(button.getAttribute("aria-pressed")).toBe("true");
 });
 it("takes a choice that the host settles without a turn", async () => {
   answers(() => Promise.resolve({ kind: "changed", change: {} }));
   const view = render(() => <OwnerQuestion scope={scope} task={task} />);
-  fireEvent.click(view.getByRole("button", { name: "Today" }));
+  choose(view, view.getByRole("button", { name: "Today" }));
   expect(await view.findByText("You · Today")).toBeTruthy();
   expect(view.queryByRole("alert")).toBeNull();
 });
@@ -127,7 +147,7 @@ it("lists the recommended choice first and Other last, which opens a focused fie
   accept();
   const view = render(() => <OwnerQuestion scope={scope} task={task} />);
   const labels = () => view.getAllByRole("button").map((b) => b.textContent);
-  expect(labels()).toEqual(["Tomorrow Recommended", "Today", "Other"]);
+  expect(labels()).toEqual(["Tomorrow Recommended", "Today", "Other", "Send answer"]);
   expect(view.getByText("Recommended").classList.contains("basis-full")).toBe(
     false,
   );
@@ -168,6 +188,7 @@ it("never recommends closing by its place and asks a missing fact directly", asy
     "Yes, close it",
     "Needs changes",
     "Other",
+    "Send answer",
   ]);
   view.unmount();
   const fact = {
@@ -204,8 +225,9 @@ it("starts the recommended next step and stops only on the last choice", async (
       "Test phones",
       "Close without follow-up",
       "Other",
+      "Send answer",
     ]);
-    fireEvent.click(view.getByText(label));
+    choose(view, view.getByText(label));
     expect(send).toHaveBeenLastCalledWith(
       scope,
       expect.objectContaining({ text, close }),
@@ -234,7 +256,7 @@ it("keeps what each button does when the recommended choice moves first", () => 
   expect(sent()).toHaveLength(0);
   fireEvent.click(view.getByText("Back"));
   flush();
-  fireEvent.click(view.getByText("Yes, close it"));
+  choose(view, view.getByText("Yes, close it"));
   expect(send).toHaveBeenCalledWith(
     scope,
     expect.objectContaining({ text: "", close: true }),
@@ -378,7 +400,7 @@ it("goes to the next open question of the list after an answer, and to none afte
   const question = (id: number) =>
     view.container.querySelector<HTMLElement>(`[data-owner-question="${id}"]`);
   const answer = (id: number) =>
-    fireEvent.click(question(id)!.querySelector("button")!);
+    choose(within(question(id)!), question(id)!.querySelector("button")!);
   answer(2);
   await waitFor(() => expect(document.activeElement).toBe(question(3)));
   expect(question(2)).toBeNull();
@@ -426,7 +448,7 @@ it("puts the decision and impact before an expandable plan and keeps long choice
   expect(view.getByText("Recommended").classList.contains("basis-full")).toBe(
     true,
   );
-  fireEvent.click(answer);
+  choose(view, answer);
   flush();
   expect(view.getByRole("status").textContent).toBe("Sending answer…");
   expect(answer.disabled).toBe(true);

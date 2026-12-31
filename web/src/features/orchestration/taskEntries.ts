@@ -1,5 +1,6 @@
 import { createEffect, createSignal } from "solid-js";
 import type { createTaskListState, Entry } from "./taskListState";
+import { needsYou } from "./waitingLabel";
 
 export function createTaskEntries(taskState: ReturnType<typeof createTaskListState>) {
   const { liveTasks, order, closedOpen, holdsBox, closedTasks, hasOlder, openGroup, plannedLimit, setMenuIds, setOpened, session } = taskState;
@@ -52,6 +53,14 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
         result.push({ key, kind: "header", group, count });
       }
     }
+    // What waits comes first, then what to look at next, then the backlog.
+    const later = result.findIndex(
+      ({ group }) => group === "planned" || group === "closed",
+    );
+    result.splice(later < 0 ? result.length : later, 0, {
+      key: "suggestions",
+      kind: "suggestions",
+    });
     return result;
   };
 
@@ -91,7 +100,7 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
         knownNeeds = new Set<number>();
         setNeedsSpoken("");
       }
-      const needs = tasks.filter((task) => task.status === "needs_you");
+      const needs = tasks.filter(needsYou);
       const fresh = needs.filter((task) => !knownNeeds.has(task.id));
       knownNeeds = new Set(needs.map((task) => task.id));
       if (fresh.length)

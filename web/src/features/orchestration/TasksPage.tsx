@@ -22,6 +22,7 @@ import { maintainTaskOrder } from "./taskOrder";
 import { createTaskReviews } from "./taskReviews";
 import type { TaskItem, TaskStatus } from "./WorkerPanel";
 import WorkerWorktrees from "./WorkerWorktrees";
+import { needsYou } from "./waitingLabel";
 
 const CleanupDialog = lazy(() => import("./board/CleanupDialog"));
 
@@ -62,7 +63,7 @@ export default function TasksPage(props: TasksPageProps) {
     () =>
       new Set(
         entries().flatMap(({ task }) =>
-          task?.status === "needs_you" ? [task.id] : [],
+          task && needsYou(task) ? [task.id] : [],
         ),
       ),
   );
@@ -131,11 +132,6 @@ export default function TasksPage(props: TasksPageProps) {
           </For>
         }
       >
-        <TaskSuggestions
-          session={session}
-          onOpen={showTask}
-          visibleNeeds={visibleNeeds()}
-        />
         <Show
           when={session.catalog()?.canClear && session.catalog()?.cleanupAt}
         >
@@ -215,6 +211,13 @@ export default function TasksPage(props: TasksPageProps) {
                         </Show>
                       </Show>
                     </h3>
+                  </Match>
+                  <Match when={entry().kind === "suggestions"}>
+                    <TaskSuggestions
+                      session={session}
+                      onOpen={showTask}
+                      visibleNeeds={visibleNeeds()}
+                    />
                   </Match>
                   <Match when={entry().key === "m:closed"}>
                     <div class="flex min-w-0 flex-col gap-1 py-1">

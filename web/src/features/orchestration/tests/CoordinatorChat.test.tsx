@@ -517,6 +517,8 @@ it("answers the current worker question with both revisions, then removes the ca
     <ApprovalBar spaceId="a" bootId="boot" activationEpoch={4} send={send} />
   </>);
   fireEvent.click(await screen.findByText("Only tests"));
+  flush();
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
   await waitFor(() => expect(screen.queryByText("Which files?")).toBeNull());
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({
     kind: "sendMessage", runId: "w", revision: 4, questionRevision: 3,

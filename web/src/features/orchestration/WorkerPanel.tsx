@@ -54,16 +54,15 @@ function Panel(props: WorkerPanelProps) {
       aria-label="Tasks"
       class="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-hidden md:gap-2! overflow-y-auto border-l border-koma-border bg-koma-panel p-3 text-xs text-koma-fg"
     >
-      {/* One row beside the chat. A phone keeps the tabs in their own. */}
-      <header class="flex min-w-0 flex-wrap items-center gap-3 md:gap-1!">
+      <header class="flex min-w-0 flex-wrap items-center gap-1!">
         <strong
           class="min-w-0 flex-[1_1_4rem] truncate"
           title={`Tasks · ${props.name}`}
         >
-          <span class="md:sr-only">Tasks · </span>
+          <span class="sr-only">Tasks · </span>
           {props.name}
         </strong>
-        <nav aria-label="Tasks and sessions" class="flex gap-1 max-md:order-last max-md:basis-full">
+        <nav aria-label="Tasks and sessions" class="flex gap-1!">
           <Button
             size="sm"
             variant={showSessions() ? "ghost" : "secondary"}
@@ -81,7 +80,7 @@ function Panel(props: WorkerPanelProps) {
             Sessions
           </Button>
           <Show when={props.openBoard}>
-            <Button size="sm" variant="ghost" class="ml-auto" onClick={() => props.openBoard?.()}>
+            <Button size="sm" variant="ghost" onClick={() => props.openBoard?.()}>
               Board
             </Button>
           </Show>
