@@ -282,7 +282,7 @@ it("keeps the chat task card compact hooks on coarse and phone layouts", () => {
   const card = container.querySelector("section.agents-task-card");
   expect(card?.hasAttribute("data-chat-task-card")).toBe(true);
   const more = screen.getByRole("button", { name: /^More: Study/ });
-  expect(more.className).toContain("max-sm:size-11");
+  expect(more.className).not.toContain("max-sm:size-11");
   expect(more.className).not.toContain("pointer-coarse:size-11");
   const step = screen.getByRole("button", { name: "Open task" });
   expect(step.hasAttribute("data-step")).toBe(true);

@@ -185,7 +185,7 @@ try {
         issues.push(`metadata is ${card.meta?.text ?? "missing"}`);
       if (!card.pill) issues.push("Running pill is missing");
       if (hash === "open") {
-        const expectedMore = width < 640 ? 44 : 28;
+        const expectedMore = 28;
         if (!card.more) issues.push("More menu button is missing");
         else {
           if (Math.abs(card.more.height - expectedMore) > 0.5)

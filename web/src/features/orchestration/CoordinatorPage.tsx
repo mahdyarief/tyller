@@ -95,15 +95,14 @@ export default function CoordinatorPage(props: {
       const viewport = window.visualViewport;
       if (!viewport || !visible) return;
       const updateHeight = () => {
+        const scale = viewport.scale === 1;
         const room =
           viewport.offsetTop +
           viewport.height -
           frame.getBoundingClientRect().top;
-        const keyboard =
-          viewport.scale === 1 && viewport.height + 120 < window.innerHeight;
+        const keyboard = scale && viewport.height + 120 < innerHeight;
         frame.toggleAttribute("data-keyboard", keyboard);
-        frame.style.maxHeight =
-          viewport.scale === 1 ? `${Math.max(0, room)}px` : "";
+        frame.style.maxHeight = scale ? `${Math.max(0, room)}px` : "";
       };
       updateHeight();
       viewport.addEventListener("resize", updateHeight);

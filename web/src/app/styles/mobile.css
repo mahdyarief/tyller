@@ -150,7 +150,7 @@
     margin-inline: 8px;
   }
 
-  [data-slot="popover-content"] [data-slot="button"][data-size^="icon"].conversations-new {
+  [data-slot="popover-content"] [data-ch] [data-slot="button"][aria-label="New chat"] {
     margin-inline: 0;
   }
 
@@ -183,6 +183,12 @@
 /* On a phone the writer takes the full row and the compact picker and
    actions sit right below it, 4 px under the last text line. */
 @media (width < 40rem) {
+  .workspace-header .agents-button {
+    min-width: 1.75rem;
+    gap: 0;
+    padding-inline: 0;
+  }
+
   .agents-ui .coordinator-composer {
     grid-template-columns: max-content minmax(0, 1fr) auto;
     row-gap: 4px;

@@ -34,7 +34,9 @@ describe("compact phone button faces", () => {
     expect(mobile).toMatch(
       /\.agents-ui \.chat-history > \[data-slot="button"\][^{]*\{\s*position: absolute;\s*margin: 0/,
     );
-    expect(mobile).toContain(".conversations-new");
+    expect(mobile).toMatch(
+      /\[data-slot="popover-content"\] \[data-ch\] \[data-slot="button"\]\[aria-label="New chat"\]\s*\{\s*margin-inline: 0/,
+    );
     expect(mobile).toMatch(
       /\.chat-header > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto;\s*margin-right: 0/,
     );
@@ -45,9 +47,11 @@ describe("compact phone button faces", () => {
 
   it("keeps the app header Coordinator bot on a 28 px face like Search and Board", () => {
     expect(agentsButton).not.toContain("max-sm:h-11");
-    expect(agentsButton).toContain("max-sm:min-w-7");
-    expect(agentsButton).toContain("max-sm:gap-0");
-    expect(agentsButton).toContain("max-sm:px-0");
+    expect(agentsButton).not.toContain("max-sm:min-w-7");
+    expect(agentsButton).toContain("agents-button");
+    expect(mobile).toMatch(
+      /\.workspace-header \.agents-button\s*\{\s*min-width: 1\.75rem;\s*gap: 0;\s*padding-inline: 0;/,
+    );
   });
 
   it("puts Chat settings at the right edge below 48 rem", () => {
@@ -60,7 +64,7 @@ describe("compact phone button faces", () => {
 describe("phone composer and jump control", () => {
   it("stacks writing above the compact picker and action row with a 4 px gap", () => {
     expect(mobile).toMatch(
-      /@media \(width < 40rem\)\s*\{\s*\.agents-ui \.coordinator-composer\s*\{[^}]*grid-template-columns: max-content minmax\(0, 1fr\) auto;\s*row-gap: 4px;/,
+      /@media \(width < 40rem\)\s*\{[\s\S]*?\.agents-ui \.coordinator-composer\s*\{[^}]*grid-template-columns: max-content minmax\(0, 1fr\) auto;\s*row-gap: 4px;/,
     );
     expect(mobile).toMatch(
       /\.agents-ui \.coordinator-composer \.message-field,\s*\.agents-ui \.coordinator-composer \.message-field\[data-footer\]\s*\{[^}]*grid-column: 1 \/ -1;\s*order: -1;\s*margin-block: 0/,
@@ -71,9 +75,9 @@ describe("phone composer and jump control", () => {
     expect(mobile).toMatch(
       /\.agents-ui \.coordinator-composer \.composer-actions \[data-slot="button"\]::after\s*\{\s*inset: 0 auto auto 50%;\s*transform: translateX\(-50%\)/,
     );
-    expect(switcher).toContain("data-conversations-header");
-    expect(switcher).toContain("data-conversations-list");
-    expect(switcher).toContain("data-conversations-handoff");
+    expect(switcher).toContain("data-ch");
+    expect(switcher).toContain("data-cl");
+    expect(switcher).toContain("data-cs");
   });
 
   it("keeps the jump control 28 px and 8 px under the log with its own target", () => {

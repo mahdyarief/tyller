@@ -706,11 +706,11 @@ it("puts labeled New chat in the title, marks the current chat and Home, and sep
   await screen.findByText("Left history");
   await menu();
   const dialog = await screen.findByRole("dialog", { name: "Conversations" });
-  const header = dialog.querySelector("[data-conversations-header]");
+  const header = dialog.querySelector("[data-ch]");
   const plus = screen.getByRole("button", { name: "New chat" });
   expect(header?.contains(plus)).toBe(true);
   expect(plus.getAttribute("title")).toBe("New chat");
-  const list = dialog.querySelector("[data-conversations-list]");
+  const list = dialog.querySelector("[data-cl]");
   const row = list?.querySelector<HTMLButtonElement>(
     'button[aria-current="true"]',
   );
@@ -720,12 +720,12 @@ it("puts labeled New chat in the title, marks the current chat and Home, and sep
   expect(row?.textContent).toContain("Home");
   const handoff = screen.getByText("Hand off and archive…").closest("button");
   expect(list?.contains(handoff)).toBe(false);
-  expect(handoff?.closest("[data-conversations-handoff]")).toBeTruthy();
+  expect(handoff?.closest("[data-cs]")).toBeTruthy();
   if (!handoff) throw new Error("missing handoff button");
   // Opening handoff changes nothing until an active destination is chosen.
   fireEvent.click(handoff);
   expect(await screen.findByText("Move to Chat 2")).toBeTruthy();
-  const handoffSection = document.querySelector("[data-conversations-handoff]");
+  const handoffSection = document.querySelector("[data-cs]");
   const cancel = handoffSection?.querySelector("button");
   expect(cancel?.textContent).toBe("Cancel");
   expect(

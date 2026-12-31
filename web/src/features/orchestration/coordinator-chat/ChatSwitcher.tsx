@@ -84,14 +84,12 @@ export function ChatSwitcher(props: {
       }
     }
   }
-  const row =
-    "h-auto min-h-7 w-full justify-start gap-2 px-2 py-0 text-left text-xs whitespace-normal wrap-anywhere aria-[current=true]:bg-koma-active";
+  const row = "cvr";
   return (
     <Popover
       label="Conversations"
       align="end"
-      initialFocus="button[aria-current='true']:enabled, button:not([aria-label='New chat']):enabled"
-      class="w-68 max-w-[calc(100vw-1rem)] gap-0 p-1.5 text-xs"
+      initialFocus="[aria-current]"
       onOpen={() => {
         setMoving(false);
         setError("");
@@ -100,7 +98,6 @@ export function ChatSwitcher(props: {
         <Button
           variant="ghost"
           size="sm"
-          class="max-sm:min-h-11"
           title="Switch conversations"
           aria-label={`Conversations · ${name(props.chats.current)}`}
           aria-haspopup="dialog"
@@ -114,18 +111,14 @@ export function ChatSwitcher(props: {
     >
       {(close) => (
         <>
-          <div
-            class="flex min-h-7 items-center justify-between gap-1 pl-1.5"
-            data-conversations-header=""
-          >
-            <strong class="min-w-0 truncate px-0.5">
+          <div data-ch="">
+            <strong>
               {moving() ? "Hand off and archive" : "Conversations"}
             </strong>
             <Show when={!moving() && props.manage && !current()?.archived}>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                class="conversations-new"
                 aria-label="New chat"
                 title="New chat"
                 disabled={pending()}
@@ -137,20 +130,16 @@ export function ChatSwitcher(props: {
                 }
               >
                 <Icon icon={PlusSignIcon} size={16} />
-                <span class="sr-only">New chat</span>
               </Button>
             </Show>
           </div>
           <Show when={moving()}>
-            <p class="px-2 pb-1 text-koma-dim">
+            <p>
               Move unfinished work and queued messages. Active replies finish
               first. Earlier messages stay here.
             </p>
           </Show>
-          <div
-            class="grid max-h-[40dvh] overflow-auto"
-            data-conversations-list=""
-          >
+          <div data-cl="">
             <For each={props.chats.items} keyed={(item) => item.id}>
               {(item) => (
                 <Show
@@ -175,21 +164,16 @@ export function ChatSwitcher(props: {
                       });
                     }}
                   >
-                    <span
-                      aria-hidden="true"
-                      class="flex size-4 shrink-0 items-center justify-center"
-                    >
+                    <span>
                       <Show when={item().id === props.chats.current}>
                         <Icon icon={Tick02Icon} size={14} strokeWidth={2} />
                       </Show>
                     </span>
-                    <span class="min-w-0 shrink-0">
+                    <span>
                       {moving() && "Move to "}
                       {name(item().id)}
                     </span>
-                    <span class="ml-auto whitespace-normal text-right text-koma-dim">
-                      {detail(item(), props.chats.home)}
-                    </span>
+                    <span>{detail(item(), props.chats.home)}</span>
                   </Button>
                 </Show>
               )}
@@ -229,10 +213,7 @@ export function ChatSwitcher(props: {
             <Show
               when={!moving()}
               fallback={
-                <div
-                  class="grid border-t border-koma-border"
-                  data-conversations-handoff=""
-                >
+                <div data-cs="">
                   <Button
                     variant="ghost"
                     class={row}
@@ -245,10 +226,7 @@ export function ChatSwitcher(props: {
               }
             >
               <Show when={props.chats.home !== props.chats.current}>
-                <div
-                  class="grid border-t border-koma-border"
-                  data-conversations-home=""
-                >
+                <div data-cs="">
                   <Button
                     variant="ghost"
                     class={row}
@@ -265,10 +243,7 @@ export function ChatSwitcher(props: {
                 </div>
               </Show>
               <Show when={canMove()}>
-                <div
-                  class="grid border-t border-koma-border"
-                  data-conversations-handoff=""
-                >
+                <div data-cs="">
                   <Button
                     variant="ghost"
                     class={row}
