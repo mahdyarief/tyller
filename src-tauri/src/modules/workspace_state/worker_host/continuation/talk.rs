@@ -97,6 +97,9 @@ pub(in super::super) struct Talk {
 }
 
 impl Talk {
+    pub(in super::super) fn pid(&self) -> u32 {
+        self.ended.pid()
+    }
     pub(in super::super) fn folder(&self) -> &str {
         &self.root
     }

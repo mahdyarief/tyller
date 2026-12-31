@@ -10,6 +10,8 @@ pub(super) struct Found {
     again: Option<u64>,
     /// A worker that waited for a place has one.
     held: bool,
+    /// The worker of a task is being replaced.
+    switches: bool,
 }
 
 /// `closing`: when a tab of a finished worker may close.
@@ -35,10 +37,15 @@ pub(super) fn look(app: &AppHandle, host: &mut Workers, closing: Option<u64>, no
     let mut look = host.wake_leaders(&on, seen, now);
     let last = |pane, pty| output(pane, pty).max(contact(pty));
     let (stuck, later) = host.stuck_parents(&ptys, last, now);
-    let next = [look.again.take(), later, closing]
-        .into_iter()
-        .flatten()
-        .min();
+    let next = [
+        look.again.take(),
+        later,
+        closing,
+        host.tasks.switches.due(now),
+    ]
+    .into_iter()
+    .flatten()
+    .min();
     // One timer: an earlier or equal one looks again by itself.
     let planned = host.leaders_at.filter(|at| *at > now);
     let again = next.filter(|at| planned.is_none_or(|planned| *at < planned));
@@ -48,6 +55,7 @@ pub(super) fn look(app: &AppHandle, host: &mut Workers, closing: Option<u64>, no
         stuck,
         again,
         held: host.has_held(),
+        switches: !host.tasks.switches.waiting().is_empty(),
     }
 }
 
@@ -63,6 +71,11 @@ impl Found {
         if self.held {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || start_held(&app));
+        }
+        #[cfg(unix)]
+        if self.switches {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || drive_switches(&app));
         }
         if !self.stuck.is_empty() {
             let app = app.clone();

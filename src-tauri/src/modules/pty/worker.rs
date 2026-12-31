@@ -394,6 +394,12 @@ fn stop_with(
     Ok(())
 }
 
+/// Hangs up a session of `spawn_probe` as `stop` does.
+#[cfg(all(test, unix))]
+pub(crate) fn stop_probe(state: &PtyState, id: u32) -> Result<(), String> {
+    stop_with(state, id, || ())
+}
+
 /// Spawns a hidden worker-like session into `state`, wired exactly as
 /// `spawn_worker` wires it, for real-PTY tests without the app.
 #[cfg(all(test, unix))]

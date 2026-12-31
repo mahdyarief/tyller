@@ -17,17 +17,23 @@ mod lists;
 mod pages;
 mod retention;
 mod runs;
+#[cfg_attr(
+    not(unix),
+    allow(
+        dead_code,
+        reason = "Only the chat asks for a switch, and it is Unix only"
+    )
+)]
 mod switch;
 mod tabs;
 mod views;
 pub(super) use retention::Around;
-#[cfg(test)]
-pub(crate) use switch::{SwitchIntent, SwitchPhase};
 
 pub(super) use attempts::*;
 pub(super) use disk::*;
 pub(super) use lists::*;
 pub(in super::super) use pages::page;
+pub(super) use switch::*;
 pub(super) use tabs::*;
 pub(super) use views::*;
 
@@ -157,7 +163,7 @@ pub(super) struct Tasks {
     loaded: HashSet<String>,
     dirty: HashSet<String>,
     pub(super) tabs: OwnTabs,
-    pub(super) switches: switch::SwitchStore,
+    pub(super) switches: Switches,
 }
 
 impl Tasks {
@@ -183,7 +189,7 @@ impl Tasks {
         entries.sort_by_key(|entry| std::cmp::Reverse((entry.ended_at, entry.started_at)));
         entries.truncate(MAX_FINISHED);
         self.finished.insert(space.to_owned(), entries);
-        self.switches.ensure(space, &path);
+        self.switches.ensure(space, &path, clock());
         self.restore_tabs(space, &path, clock());
     }
 
@@ -196,6 +202,7 @@ impl Tasks {
         self.paths.remove(space);
         self.loaded.remove(space);
         self.dirty.remove(space);
+        self.switches.forget(space);
         self.tabs.by_run.retain(|_, tab| tab.space != space);
     }
 

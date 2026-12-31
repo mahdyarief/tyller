@@ -97,6 +97,9 @@ export function watchWorkerScope(page) {
   }));
 }
 
+/** The Space and activation that the page last asked about. */
+export const workerScope = (page) => scopes.get(page);
+
 export async function openTasks(page) {
   const tasks = page.getByRole("complementary", { name: "Tasks", exact: true });
   if (!await tasks.isVisible()) {

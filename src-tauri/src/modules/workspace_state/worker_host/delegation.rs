@@ -5,8 +5,7 @@ use super::super::{
 };
 use super::*;
 use crate::modules::agent_command::{self, ResolveError};
-use crate::modules::pty::worker::TypeBrief;
-use crate::modules::pty::PaneTarget;
+use crate::modules::pty::{worker::TypeBrief, PaneTarget};
 use crate::modules::{agent_adapters::check_model, agent_resume};
 use tyller_state::settings::Settings;
 
@@ -28,11 +27,12 @@ mod question_tests;
 mod replies;
 pub(super) mod report;
 mod reuse;
+#[cfg(unix)]
+pub(super) mod switching;
 pub(super) use auto::*;
 pub(crate) use calls::*;
 use dispatch::*;
-pub(super) use proposals::*;
-pub(super) use replies::*;
+pub(super) use {proposals::*, replies::*};
 
 /// A person who was away still finds the question. It ends with its coordinator.
 pub(super) const PROPOSAL_TTL_MS: u64 = 24 * 60 * 60 * 1000;

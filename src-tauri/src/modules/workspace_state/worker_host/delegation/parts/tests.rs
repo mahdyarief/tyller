@@ -402,6 +402,7 @@ fn a_start_is_checked_again_when_it_begins() {
         team_revision: 1,
         by: Some("lead".into()),
         waited: false,
+        switch: None,
     };
     let always = Team {
         approval: Some(Approval::Always),

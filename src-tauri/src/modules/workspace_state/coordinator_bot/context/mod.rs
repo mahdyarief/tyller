@@ -2,6 +2,7 @@ mod guides;
 mod history;
 mod phases;
 mod script;
+mod switching;
 use super::super::{team_store, worker_host, worker_request::fingerprint};
 use super::*;
 pub(super) use guides::guide;

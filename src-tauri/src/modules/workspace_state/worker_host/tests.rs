@@ -2194,7 +2194,8 @@ mod bot_workers;
 mod by_hand;
 mod clean_requests;
 mod failed_start;
-mod switch_auto;
+#[cfg(unix)]
+mod switching;
 
 struct AutoRig {
     _dir: tempfile::TempDir,

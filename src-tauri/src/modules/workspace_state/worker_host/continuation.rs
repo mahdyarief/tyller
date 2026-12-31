@@ -448,7 +448,7 @@ impl Workers {
     }
 
     /// Another agent started by the worker does not change its conversation.
-    /// True when the turn of a worker with parts is over.
+    /// True when the turn of a worker is over that has parts or is to be replaced.
     fn session_seen(&mut self, pane: u32, pty: u32, agent: &str, id: &str, kind: HookKind) -> bool {
         let own = |r: &Live| r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent);
         let mut over = None;
@@ -458,13 +458,15 @@ impl Workers {
             if !run.hands.turn_over() {
                 run.talk.news.works();
             } else {
-                over = Some(run_id.clone());
+                over = Some((run.space.clone(), run_id.clone()));
             }
         }
         for coordinator in self.coordinators.values_mut() {
             coordinator.session_seen(pane, pty, agent, id);
         }
-        over.is_some_and(|run| self.has_parts(&run))
+        over.is_some_and(|(space, run)| {
+            self.has_parts(&run) || self.tasks.switches.waits_for(&space, &run)
+        })
     }
 }
 

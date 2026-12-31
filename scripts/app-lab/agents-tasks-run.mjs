@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import { holdPort1420 } from "./dev-page.mjs";
 import { prepareInstall } from "./install-flow.mjs";
 import { prepareWalk } from "./groups-walk.mjs";
+import { prepareSwitch } from "./switch-flow.mjs";
 import { enableAgents, fail, freePort, note, portFree, randomCode, readJsonLines } from "./lab-common.mjs";
 import {
   BASE_ID,
@@ -146,6 +147,7 @@ exec "$(dirname "$0")/claude" "$@"
       fs.writeFileSync(path.join(fakebin, "claude"), `#!/bin/sh\nunset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME\nexport HOME=${JSON.stringify(os.homedir())} DISABLE_AUTOUPDATER=1 DISABLE_INSTALLATION_CHECKS=1\nexec ${JSON.stringify(real)} --setting-sources project --settings ${JSON.stringify(path.join(this.root, "claude-settings.json"))} --model haiku --permission-mode acceptEdits --disallowedTools=Bash "$@"\n`, { mode: 0o755 });
     }
     if (this.options.case === "install") prepareInstall(this, fakebin);
+    if (this.options.case === "switch") prepareSwitch(fakebin);
     if (this.options.case.startsWith("groups-walk")) prepareWalk(this, BASE_ID);
   }
 

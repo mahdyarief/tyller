@@ -44,6 +44,9 @@ pub(super) fn restrict(
         }
     }
     if let Some((task, run)) = &review {
+        if args.get("switch").is_some() {
+            return Err(format!("switch_needs_owner:Nothing was stopped. A review never replaces a worker that still runs. Ask the owner about task #{task} with ask_owner. Their answer can"));
+        }
         let valid = match tool {
             ReadTool::TaskList | ReadTool::AgentStatus | ReadTool::RequestStatus => true,
             ReadTool::TaskSend => args["id"] == *run,

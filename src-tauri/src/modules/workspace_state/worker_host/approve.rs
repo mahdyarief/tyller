@@ -456,8 +456,10 @@ pub(super) fn approve_member(
             &start.run_id,
             person_start.then_some(caller),
             !person_start && team.approval_mode() == Approval::Always,
-            auto.and_then(|s| s.permit.as_ref())
-                .map(|permit| permit.request.as_str()),
+            auto.and_then(|s| {
+                let turn = s.permit.as_ref().map(|permit| permit.request.as_str());
+                turn.or(s.switch.as_deref())
+            }),
         );
         begun.started(task, &start.run_id);
         service.changed(s);

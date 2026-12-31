@@ -214,6 +214,7 @@ impl ReviewPlacement {
                 return Err("worker_still_running".into());
             }
         }
+        host.tasks.switches.check(&self.space, self.task)?;
         let Some(plan) = &self.plan else {
             return Ok(None);
         };

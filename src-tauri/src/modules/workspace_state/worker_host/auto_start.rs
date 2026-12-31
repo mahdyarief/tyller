@@ -77,8 +77,8 @@ pub(crate) fn failed_code(error: &str) -> String {
     .to_owned()
 }
 
-/// Why a start failed, in plain words.
-fn failed_reason(code: &str) -> &'static str {
+/// Why it failed, in plain words.
+pub(super) fn failed_reason(code: &str) -> &'static str {
     match code {
         "cli_unavailable" | "spawn_failed" => "This agent is not installed, or its program is not on PATH.",
         "shared_required" => {
@@ -340,7 +340,7 @@ pub(super) fn may_begin(
         let host = state.lock().map_err(|_| "worker registry unavailable")?;
         return host.may_start_part(start, run, &s.path, meta);
     }
-    if start.waited {
+    if start.outlives_turn() {
         let root = meta.root.as_deref().unwrap_or_default();
         let team = team_store::load(&team_store::path(&s.path, &meta.id, root)?)?;
         return match starts_all(&start.owner, team).approval_mode() {

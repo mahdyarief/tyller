@@ -92,6 +92,9 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
         fields["testPolicy"] = test_policy();
         fields["kind"]["description"] = json!("Only without task: fix, risky_fix or question. A feature needs task_create with its plan first.");
     }
+    if op == "agent_spawn" {
+        entry["inputSchema"]["properties"]["switch"] = json!({"type":"string","enum":flow::SWITCHES,"description":"Only when the owner explicitly asked to replace the worker that has this task now. Never for a preferred agent for later work. Needs task, provider and a brief of at most 7500 characters. Tyller ends the old worker itself, waits until its process is gone and then starts this one, so nobody presses Stop. safe waits until the old one has reported or ended its turn. now is for an owner who said not to wait: its unfinished step can be lost."});
+    }
     match op {
         "agent_spawn" => entry["description"] = json!("Propose a worker for repository, command, git, PR, web or long work. Include provider, goal, relative folder, checks and authorized actions. Without task it creates one from title and doneMeans. Reuse free workers via agent_assign. Up to four independent proposals. A request without brief or doneMeans is refused with what is missing. Report status and stop. Never poll. If the answer is waiting_paste, give the owner the returned prompt unchanged."),
         "agent_assign" => entry["description"] = json!("Give a worker of yours its next task, by name. In a review of one task it always goes to the worker that reported. outcome is resume (same conversation), fresh (new one with the last report quoted) or blocked with a reason. When the criteria change, save them with task_update first."),
@@ -159,7 +162,7 @@ fn only_the_private_catalog_offers_owner_decisions() {
     for (op, own) in [
         ("task_create", &["kind", "plan", "testPolicy"][..]),
         ("task_update", &["kind", "plan", "summary", "testPolicy"]),
-        ("agent_spawn", &["kind", "phase", "testPolicy"]),
+        ("agent_spawn", &["kind", "phase", "testPolicy", "switch"]),
         ("agent_assign", &["kind", "phase", "testPolicy"]),
     ] {
         for field in own {

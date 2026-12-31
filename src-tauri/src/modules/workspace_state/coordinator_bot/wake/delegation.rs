@@ -227,7 +227,7 @@ pub(in super::super::super::super) fn approved_request(
 }
 
 #[cfg(any(unix, test))]
-pub(in super::super::super) fn issued(
+pub(in super::super::super::super) fn issued(
     root: &Path,
     space: &SpaceKey,
     epoch: u64,

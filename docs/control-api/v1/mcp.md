@@ -339,6 +339,20 @@ with `newWorker: true` (`--new-worker`). A worker that already has a next task
 waiting does not count. It does not matter who started the worker before.
 After a restart of Tyller there is no free worker.
 
+### Replacing the worker of a task
+
+Only the Coordinator of the Space chat can do this, when the owner asks for it
+there. It is not part of the public operations: `switch` is refused on a call
+from a terminal. The host saves the request beside the runs of the Space, ends
+the old worker at a safe point, and starts the new one with `newWorker` on the
+same task only once the old process group is gone.
+
+A safe point is a final report, the end of a turn that the hooks of the agent
+report, a prompt that nobody has pasted yet, or the end of the process. Silence
+is none: after two quiet minutes the Coordinator is told to ask the owner. A
+process that ignores the stop blocks every other start on that task. With Ask
+first nothing is stopped, because the owner approves each worker.
+
 ### Continuing a conversation
 
 A follow-up from `agent_assign` or `task_create` continues the worker's old

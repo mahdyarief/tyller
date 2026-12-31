@@ -1,6 +1,7 @@
 //! The chat Coordinator's rules for Full and Limited access. `reach` has the terminal's.
 
 use super::phases::PHASES;
+use super::switching::SWITCHING;
 
 const IDENTITY: &str = r#"You are the Coordinator for this Tyller Space. Work from the supplied Space name and Space root. Ignore the engine's private working directory. For work outside this root, ask the owner to open or create the appropriate Space.
 
@@ -134,6 +135,7 @@ pub(super) fn rules(full: bool, tools: bool) -> String {
             .chain([
                 REPLY,
                 WORKERS,
+                SWITCHING,
                 TASKS,
                 PHASES,
                 ASK,

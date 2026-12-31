@@ -6,6 +6,41 @@ use super::*;
 const STOPPED: &str = "Stopped together with the task it is a part of";
 
 impl Workers {
+    /// The one way an agent's stop ends a worker. `end` hangs its terminal up.
+    pub(in super::super::super) fn stop_worker(
+        &mut self,
+        (boot, space): (&str, &str),
+        run_id: &str,
+        end: impl Fn(u32) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let run = self.live.get(run_id).ok_or("not_found")?;
+        let (pty, provider, epoch) = (run.pty, run.provider.clone(), run.epoch);
+        end(pty)?;
+        let scope = SpaceScope::new(boot, space, "worker").map_err(failure)?;
+        let view = HostView {
+            scope: &scope,
+            enabled: true,
+            activation_epoch: epoch,
+            permissions: Permissions::none(),
+            now_ms: clock(),
+        };
+        let task = self.tasklists.run_task(space, run_id);
+        let _ = self.registry.record_exit(&view, run_id, &pty.to_string());
+        continuation::leave_run_bare(
+            &mut self.live,
+            &mut self.tasks,
+            &mut self.exited,
+            &mut self.tasklists,
+            run_id,
+            Some("stopped"),
+            true,
+        );
+        if let Some(task) = task {
+            self.stop_parts(&view, task, "stopped", |run| end(run.pty));
+        }
+        allow::log_auto_stop(space, &provider);
+        Ok(())
+    }
     /// The open parts below this task, the deepest first.
     fn below(&self, space: &str, task: u32, found: &mut Vec<u32>) {
         let parts: Vec<u32> = open_parts(self.tasklists.tasks(space), task)

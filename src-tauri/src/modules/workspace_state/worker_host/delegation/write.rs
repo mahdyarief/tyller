@@ -41,6 +41,9 @@ pub(in super::super::super) fn bot_write(
     host.tasks
         .ensure(&key.id, team_store::tasks_path(&s.path, &key.id, &root)?);
     host.ensure_tasklist(&key.id, list::tasklist_path(&s.path, &key.id, &root)?);
+    if let Some(reply) = host.switch_call((s, app, meta), (&owner, &team), op, args)? {
+        return Ok(reply);
+    }
     let roots = app.state::<workspace::WorkspaceRegistry>();
     if op == "task_update" {
         evidence::pulls::At::new(s, meta, &team).update(gate, &mut host.tasklists, args)?;
@@ -178,9 +181,6 @@ pub(super) fn apply(
         Some(args) => ("agent_spawn", args),
         None => (op, args),
     };
-    if op == "agent_spawn" && args.get("switch").and_then(Value::as_bool).unwrap_or(false) {
-        return tasks.switch_receipt(&meta.id, tasklists, live, args, clock());
-    }
     if matches!(op, "agent_spawn" | "agent_assign") {
         let at = by_hand::Again {
             space: &meta.id,

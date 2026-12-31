@@ -17,6 +17,10 @@ pub(super) use bot::refresh_proposal;
 pub(super) use bot::{answer_task, ask_lost, bot_read, track_request, Prepare};
 pub(super) mod next_move;
 #[cfg(unix)]
+use delegation::switching::drive as drive_switches;
+#[cfg(unix)]
+pub(super) use delegation::switching::resume as resume_switches;
+#[cfg(unix)]
 pub(super) use delegation::{bot_write, check_asked_model, finish_call, flow::after_part};
 #[cfg(unix)]
 pub(super) use tasks::page;
@@ -227,6 +231,8 @@ pub(super) fn remove_space_files(workspace: &std::path::Path, space: &str, root:
             .map(|path| super::team_store::plan_first_path(&path)),
         super::team_store::tasks_path(workspace, space, root),
         super::team_store::tasks_path(workspace, space, root).map(|path| tasks::tabs_path(&path)),
+        super::team_store::tasks_path(workspace, space, root)
+            .map(|path| tasks::switches_path(&path)),
         super::task_list::tasklist_path(workspace, space, root),
         super::usage::ledger_path(workspace, space, root),
     ]

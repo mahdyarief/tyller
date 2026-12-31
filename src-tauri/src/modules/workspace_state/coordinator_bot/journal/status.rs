@@ -208,6 +208,7 @@ pub(in super::super) fn lookup(
             }
             let (status, next) = match value["status"].as_str() {
                 Some("failed") if assignment(op) => ("failed", "retry_failed_start"),
+                Some("switching") => ("pending", "check_worker"),
                 Some("pending_review") => ("pending", "check_approval"),
                 Some("claimed" | "already_proposed") => ("uncertain", "check_worker"),
                 Some("declined" | "blocked" | "limit_reached" | "expired" | "worker_free") => {

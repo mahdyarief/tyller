@@ -99,39 +99,14 @@ pub(super) fn complete(
 }
 
 /// Ends a worker that Tyller started by itself, with the workers of its parts.
-fn stop(
+pub(super) fn stop(
     (s, app, meta): (&Session, &AppHandle, &SpaceMeta),
     host: &mut Workers,
     run_id: &str,
 ) -> Result<Value, String> {
     let state = app.state::<PtyState>();
-    let end = |run: &Live| crate::modules::pty::worker::stop(app, &state, run.pty);
-    let run = host.live.get(run_id).ok_or("not_found")?;
-    let (pty, provider, epoch) = (run.pty, run.provider.clone(), run.epoch);
-    end(run)?;
-    let scope = SpaceScope::new(s.stamp.boot_id.as_str(), &meta.id, "worker").map_err(failure)?;
-    let view = HostView {
-        scope: &scope,
-        enabled: true,
-        activation_epoch: epoch,
-        permissions: Permissions::none(),
-        now_ms: clock(),
-    };
-    let task = host.tasklists.run_task(&meta.id, run_id);
-    let _ = host.registry.record_exit(&view, run_id, &pty.to_string());
-    continuation::leave_run_bare(
-        &mut host.live,
-        &mut host.tasks,
-        &mut host.exited,
-        &mut host.tasklists,
-        run_id,
-        Some("stopped"),
-        true,
-    );
-    if let Some(task) = task {
-        host.stop_parts(&view, task, "stopped", end);
-    }
-    allow::log_auto_stop(&meta.id, &provider);
+    let end = |pty| crate::modules::pty::worker::stop(app, &state, pty);
+    host.stop_worker((s.stamp.boot_id.as_str(), &meta.id), run_id, end)?;
     Ok(json!({"status":"stopped","runId":run_id}))
 }
 

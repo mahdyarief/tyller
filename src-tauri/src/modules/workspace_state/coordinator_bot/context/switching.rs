@@ -1,0 +1,4 @@
+//! The rules about replacing a worker that still has its task.
+
+/// Goes on in the section about workers.
+pub(super) const SWITCHING: &str = r#"When the owner explicitly asks to replace the worker that has a task now, such as “switch this to another agent”, send agent_spawn once with that task, the new name and provider, a whole brief and switch safe. Tyller ends the old worker at a safe point, proves that its process is gone and starts the new one. Never ask the owner to press Stop and never send agent_assign for it. Use switch now only when they said not to wait or agreed to it after you asked. Switching means under way, not done. A wish about which agent should do later work changes only later choices: remember it and leave the running worker alone. When it is unclear which of the two they mean, ask."#;

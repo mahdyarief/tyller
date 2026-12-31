@@ -3,7 +3,7 @@
 use crate::modules::workspace_state::worker_host::{failed_code, FLOW_CODES};
 
 /// Tyller writes the text after these codes for an agent.
-const WRITTEN: [&str; 16] = [
+const WRITTEN: [&str; 27] = [
     "list_too_large",
     "not_found",
     "name_in_use",
@@ -20,6 +20,17 @@ const WRITTEN: [&str; 16] = [
     "invalid_params",
     "model_not_allowed",
     "review_scope",
+    "conflict",
+    "prompt_too_large",
+    "switch_needs_owner",
+    "switch_no_worker",
+    "switch_not_allowed",
+    "switch_not_yours",
+    "switch_refused",
+    "switch_running",
+    "task_closed",
+    "unknown_agent",
+    "worker_still_running",
 ];
 
 fn explained(reason: &str) -> Option<&'static str> {
@@ -120,6 +131,8 @@ mod tests {
             "incomplete_brief:{\"missing\":[\"doneMeans\"]}",
             "model_not_allowed:Nothing was started",
             "review_scope:This turn reviews only task #14.",
+            "switch_not_allowed: Nothing was stopped. The owner approves every worker",
+            "worker_still_running: Nothing was started. The old worker still runs",
         ] {
             assert_eq!(public_error(text.into()), text);
         }

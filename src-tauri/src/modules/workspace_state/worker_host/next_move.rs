@@ -195,6 +195,10 @@ impl Workers {
         terminal: Option<&delegation::Coordinator>,
         now: u64,
     ) -> Option<Next> {
+        // It tells the Coordinator itself how it ends.
+        if self.tasks.switches.active(space, task.id).is_some() {
+            return Some(Next::Event);
+        }
         let run = task.current_run().and_then(|id| self.live.get(id));
         // The review of its report answers a question for the Coordinator.
         let theirs =

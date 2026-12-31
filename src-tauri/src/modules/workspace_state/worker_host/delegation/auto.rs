@@ -23,6 +23,23 @@ pub(in super::super::super) struct PendingStart {
     /// Its card was open when the owner chose to allow everything, so no turn
     /// waits for it any more.
     pub(in super::super) waited: bool,
+    /// The saved switch it belongs to, so no turn has to last until then.
+    pub(in super::super) switch: Option<String>,
+}
+
+impl PendingStart {
+    /// It starts later than the turn that asked for it.
+    pub(in super::super) fn outlives_turn(&self) -> bool {
+        self.waited || self.switch.is_some()
+    }
+}
+
+/// Outside Git there is only one folder to work in.
+pub(super) fn settle_folder(member: &mut Member, root: &str) {
+    use crate::modules::git::task_worktree::placement::outside_git;
+    if member.placement.is_none() && member.target.is_none() && outside_git(Path::new(root)) {
+        member.placement = Some("shared".into());
+    }
 }
 
 /// Why a start waits for a person. The code goes to the log, the line to the card.
@@ -189,14 +206,9 @@ pub(in super::super) fn admit_auto(
     );
     let proposal = c.proposals.get_mut(proposal_id)?;
     proposal.member.take()?;
-    // Nobody is asked here, and outside Git there is only one folder to work in.
-    if allow_id.is_none()
-        && !clean_only
-        && member.placement.is_none()
-        && member.target.is_none()
-        && crate::modules::git::task_worktree::placement::outside_git(Path::new(ctx.root))
-    {
-        member.placement = Some("shared".into());
+    // Nobody is asked here.
+    if allow_id.is_none() && !clean_only {
+        settle_folder(&mut member, ctx.root);
     }
     *ctx.seq = ctx.seq.saturating_add(1);
     let n = *ctx.seq;
@@ -217,5 +229,6 @@ pub(in super::super) fn admit_auto(
         team_revision: ctx.team.revision,
         by: None,
         waited: false,
+        switch: None,
     })
 }

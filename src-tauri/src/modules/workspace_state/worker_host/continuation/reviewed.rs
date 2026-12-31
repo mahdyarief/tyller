@@ -33,28 +33,33 @@ fn blocked(reason: &str) -> Reviewed {
     }))
 }
 
+/// The brief, `head` and the old report as a quote, cut to fit. The brief alone
+/// when not even `head` fits.
+pub(in super::super) fn with_report(brief: &str, head: &str, report: Option<&str>) -> String {
+    let report = report.unwrap_or("unknown");
+    let mut end = report.len().min(1500);
+    loop {
+        while !report.is_char_boundary(end) {
+            end -= 1;
+        }
+        let text = format!("{brief}{head}{}", json!(&report[..end]));
+        if text.len() <= MAX_BRIEF {
+            return text;
+        }
+        if end == 0 {
+            return brief.to_owned();
+        }
+        end = end.saturating_sub(text.len() - MAX_BRIEF);
+    }
+}
+
 impl Prior {
     /// A new conversation knows nothing, so it gets the old result as a quote.
     pub(in super::super) fn brief(&self, brief: &str) -> String {
         let head = "\n\nA worker did part of this before. First check what exists, read-only. \
             Never repeat a push, publish or other write unless this brief says the owner \
             approved repeating it. Its last report, quoted and not verified: ";
-        let report = self.result.as_deref().unwrap_or("unknown");
-        let mut end = report.len().min(1500);
-        loop {
-            while !report.is_char_boundary(end) {
-                end -= 1;
-            }
-            let text = format!("{brief}{head}{}", json!(&report[..end]));
-            if text.len() <= MAX_BRIEF || end == 0 {
-                return if text.len() <= MAX_BRIEF {
-                    text
-                } else {
-                    brief.to_owned()
-                };
-            }
-            end = end.saturating_sub(text.len() - MAX_BRIEF);
-        }
+        with_report(brief, head, self.result.as_deref())
     }
 }
 

@@ -6,6 +6,8 @@ pub const KINDS: [&str; 4] = ["feature", "fix", "risky_fix", "question"];
 /// What a worker can be started for. The plan is the Coordinator's own.
 pub const PHASES: [&str; 3] = ["execute", "review", "test"];
 pub const TEST_POLICIES: [&str; 3] = ["must_pass", "investigation", "not_applicable"];
+/// When the host may end the worker that a new one replaces.
+pub const SWITCHES: [&str; 2] = ["safe", "now"];
 pub const MAX_PARTS: usize = 6;
 pub const MAX_FILES: usize = 20;
 pub const PLAN: [(&str, usize); 2] = [("goal", 240), ("verify", 240)];
@@ -75,6 +77,7 @@ fn check(key: &str, value: &Value) -> Result<(), String> {
     match key {
         "kind" => one_of(&KINDS),
         "phase" => one_of(&PHASES),
+        "switch" => one_of(&SWITCHES),
         "testPolicy" => one_of(&TEST_POLICIES),
         "plan" => {
             fields(value, key, &PLAN, &["parts"])?;
@@ -110,7 +113,8 @@ pub(super) fn take(op: &str, args: &mut Value) -> Result<Map<String, Value>, Str
     let names: &[&str] = match op {
         "task_create" => &["kind", "plan", "testPolicy"],
         "task_update" => &["kind", "plan", "summary", "testPolicy"],
-        "agent_spawn" | "agent_assign" => &["kind", "phase", "testPolicy"],
+        "agent_spawn" => &["kind", "phase", "testPolicy", "switch"],
+        "agent_assign" => &["kind", "phase", "testPolicy"],
         _ => return Ok(found),
     };
     let Some(map) = args.as_object_mut() else {
@@ -126,6 +130,9 @@ pub(super) fn take(op: &str, args: &mut Value) -> Result<Map<String, Value>, Str
     let kind = found.get("kind").and_then(Value::as_str);
     let has_policy = found.contains_key("testPolicy");
     match op {
+        "agent_spawn" if found.contains_key("switch") && !(has("task") && has("provider")) => {
+            Err(bad("switch needs the task whose worker is replaced and the provider of the new one".into()))
+        }
         _ if has_policy && kind == Some("question") => Err(bad("a question has no testPolicy".into())),
         "task_create" | "agent_spawn" | "agent_assign" if has_policy && (kind.is_none() || has("task")) => {
             Err(bad("testPolicy needs a new task with kind feature, fix or risky_fix. For existing work use task_update".into()))
@@ -233,6 +240,31 @@ mod tests {
             worker
         );
         refused("agent_spawn", with(worker, "task", json!(1)), "testPolicy");
+    }
+
+    #[test]
+    fn a_switch_names_its_task_and_its_new_agent() {
+        let start = json!({"name":"b","provider":"pi","brief":"x","requestId":"r","task":3});
+        for when in super::SWITCHES {
+            let args = with(start.clone(), "switch", json!(when));
+            assert_eq!(validate_task("agent_spawn", args.clone()).unwrap(), args);
+            // Only the chat's Coordinator may ask for it.
+            assert!(crate::public::agents::validate("agent_spawn", args.clone()).is_err());
+            for missing in ["task", "provider"] {
+                let mut args = args.clone();
+                args.as_object_mut().unwrap().remove(missing);
+                refused("agent_spawn", args, "switch needs");
+            }
+        }
+        for wrong in [json!(true), json!("later"), json!("")] {
+            refused(
+                "agent_spawn",
+                with(start.clone(), "switch", wrong),
+                "switch must be",
+            );
+        }
+        let assign = json!({"name":"b","brief":"x","requestId":"r","task":3,"switch":"safe"});
+        assert!(validate_task("agent_assign", assign).is_err());
     }
 
     #[test]
