@@ -79,21 +79,28 @@
   background-color: var(--color-koma-active);
 }
 
-.cvr > span:first-child {
-  display: flex;
+.cvr:has(> span)::before {
+  --cvr-tick: linear-gradient(transparent, transparent);
+  content: "";
+  display: block;
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
+  background-color: currentColor;
+  -webkit-mask: var(--cvr-tick) center / 14px no-repeat;
+  mask: var(--cvr-tick) center / 14px no-repeat;
 }
 
-.cvr > span:nth-child(2) {
+.cvr[aria-current="true"]:has(> span) {
+  --cvr-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 14L8.5 17.5L19 6.5'/%3E%3C/svg%3E");
+}
+
+.cvr > span:first-child {
   min-width: 0;
   flex-shrink: 0;
 }
 
-.cvr > span:nth-child(3) {
+.cvr > span:nth-child(2) {
   margin-left: auto;
   white-space: normal;
   text-align: right;

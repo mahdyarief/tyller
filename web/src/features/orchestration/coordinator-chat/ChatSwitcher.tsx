@@ -6,7 +6,7 @@ import type {
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
-import { PlusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 type Chats = NonNullable<ChatSnapshot_Serialize["chats"]>;
@@ -164,11 +164,6 @@ export function ChatSwitcher(props: {
                       });
                     }}
                   >
-                    <span>
-                      <Show when={item().id === props.chats.current}>
-                        <Icon icon={Tick02Icon} size={14} strokeWidth={2} />
-                      </Show>
-                    </span>
                     <span>
                       {moving() && "Move to "}
                       {name(item().id)}

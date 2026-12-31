@@ -715,7 +715,6 @@ it("puts labeled New chat in the title, marks the current chat and Home, and sep
     'button[aria-current="true"]',
   );
   expect(row?.getAttribute("aria-current")).toBe("true");
-  expect(row?.querySelector("svg")).toBeTruthy();
   expect(row?.textContent).toContain("Chat 1");
   expect(row?.textContent).toContain("Home");
   const handoff = screen.getByText("Hand off and archive…").closest("button");
