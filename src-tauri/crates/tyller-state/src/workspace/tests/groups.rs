@@ -292,6 +292,34 @@ fn a_page_opens_beside_its_own_tab_and_a_window_beside_the_one_it_shows() {
 }
 
 #[test]
+fn two_devices_that_open_the_coordinator_share_one_tab() {
+    let (mut ws, t) = workspace(3);
+    ws.spaces[0].use_card_of(t[1]);
+    let open = |url: &str, activate| WorkspaceCommand::OpenTab {
+        space_id: "a".into(),
+        tab: OpenTab::Preview { url: url.into() },
+        activate,
+    };
+    let coordinator = "tyller://Coordinator";
+    let phone = ws.apply_for_browser(open(coordinator, true), 0.0).unwrap();
+    let before = strip(&ws);
+    run(&mut ws, FocusTab { tab_id: t[0] });
+    let desktop = ws
+        .apply_in_window("main", open(coordinator, true), 0.0)
+        .unwrap();
+    assert_eq!((desktop, ws.spaces[0].active_tab_id), (phone, phone));
+    // No tab moved to another card, and none is new.
+    assert_eq!(strip(&ws), before);
+    run(&mut ws, FocusTab { tab_id: t[0] });
+    assert_eq!(run(&mut ws, open(coordinator, false)), phone);
+    assert_eq!(ws.spaces[0].active_tab_id, Some(t[0]));
+    // Other pages may still be open twice.
+    let page = "https://example.com";
+    let first = run(&mut ws, open(page, false)).unwrap();
+    assert_ne!(run(&mut ws, open(page, false)).unwrap(), first);
+}
+
+#[test]
 fn a_preview_gives_its_place_only_within_its_row() {
     let (mut ws, t) = workspace(2);
     let file = |ws: &mut Workspace, path: &str| {

@@ -9,6 +9,9 @@ use super::spaces::validate_name;
 use super::tab::{basename, title_from_url};
 use super::{pane, GitDiffMode, Space, Tab, TabId, TabKind, Workspace, WorkspaceError};
 
+/// The page of the Coordinator, as `coordinatorUrl` in the web code. A Space has one.
+const COORDINATOR_URL: &str = "tyller://Coordinator";
+
 impl Workspace {
     pub(crate) fn fresh_terminal(
         &mut self,
@@ -249,6 +252,17 @@ impl Workspace {
                 )?
             }
             OpenTab::Preview { url } => {
+                // Two devices can ask for the Coordinator before either sees its tab.
+                let shown = |tab: &&Tab| matches!(&tab.kind, TabKind::Preview { url } if url == COORDINATOR_URL);
+                if let Some(id) = (url == COORDINATOR_URL)
+                    .then(|| tabs.iter().find(shown).map(|tab| tab.id))
+                    .flatten()
+                {
+                    if activate {
+                        self.focus_tab(space_index, id)?;
+                    }
+                    return Ok(id);
+                }
                 self.make_tab(title_from_url(&url), TabKind::Preview { url })?
             }
             OpenTab::GitDiff {
