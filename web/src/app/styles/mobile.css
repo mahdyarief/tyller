@@ -67,6 +67,10 @@
     row-gap: 2px;
   }
 
+  .agents-ui .agents-task-card[data-chat-task-card] {
+    row-gap: 2px;
+  }
+
   .agents-task-card,
   .owner-question {
     font-family: system-ui, sans-serif;

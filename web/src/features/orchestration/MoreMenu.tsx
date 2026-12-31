@@ -27,7 +27,7 @@ export function MoreMenu(props: {
             id={triggerId}
             variant="ghost"
             size="icon-sm"
-            class="z-1 max-sm:size-11 pointer-coarse:size-11"
+            class="z-1 max-sm:size-11"
             title={`More: ${props.title}`}
             aria-haspopup="menu"
             aria-expanded={open() ? "true" : "false"}

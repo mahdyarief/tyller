@@ -194,7 +194,7 @@ export function TaskCard(
     ].filter((step) => !!step);
   });
   return (
-    <section class="agents-task-card flex min-w-0 flex-col gap-1.5 rounded-lg border border-koma-border bg-koma-panel px-3 py-2">
+    <section data-chat-task-card class="agents-task-card flex min-w-0 flex-col gap-1.5 rounded-lg border border-koma-border bg-koma-panel px-3 py-2">
       <div class="flex min-w-0 flex-wrap items-start gap-2">
         <strong class="min-w-0 flex-[1_1_8rem] text-[0.9375rem]/5 wrap-anywhere">
           {current().title}

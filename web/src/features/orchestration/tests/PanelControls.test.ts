@@ -54,6 +54,15 @@ describe("Agents panel controls", () => {
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
+  it("keeps the chat task card compact on coarse pointers and phones", () => {
+    const mobile = read("../../../app/styles/mobile.css");
+    expect(css).toMatch(/@media \(pointer: coarse\), \(width < 40rem\)\s*\{\s*\.agents-task-lines > \[data-step\]\s*\{\s*margin-block: 0;\s*height: auto;\s*min-height: 44px/);
+    expect(css).toMatch(/\[class~="flex-col"\]:not\(\[data-chat-task-card\]\)/);
+    expect(css).toMatch(/\.agents-ui \.agents-task-card \{\s*display: flex;\s*flex-direction: column;\s*row-gap: 0\.375rem;\s*\}/);
+    expect(css).toMatch(/\.agents-ui \.agents-task-card\[data-chat-task-card\] \.agents-task-lines > \[data-step\] \{ height: 1\.5rem; min-height: 0; margin-block: -4px; \}/);
+    expect(mobile).toMatch(/@media \(width < 48rem\)[\s\S]*?\.agents-ui \.agents-task-card\[data-chat-task-card\] \{\s*row-gap: 2px;\s*\}/);
+  });
+
   it("scopes WorkerPanel and ApprovalBar and imports the stylesheet", () => {
     expect(app).toContain(
       'import "@/features/orchestration/panel-controls.css";',
