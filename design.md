@@ -213,6 +213,16 @@ Keep “Status limited” distinct from “Limit reached”. The account state c
 
 ## Visual review checklist
 
+### Impeccable regression checks
+
+- [ ] Open the same Space on two clients and launch Coordinator simultaneously. Both clients must converge on one Coordinator tab. Preserve other tabs, split positions and drafts. Compare duplicate terminal labels in the tab strip and the Space menu on both clients.
+- [ ] At 360 × 780, load a pending decision alongside suggestions. Verify that the first choice is visible before scrolling. Rotate to 844 × 390, open the keyboard and reach the prompt and send action. Measure the clickable bounds of header actions, tab close and Space list close. Aim for 44 × 44 CSS px without enlarging the icon or overlapping adjacent targets.
+- [ ] Compare a question, a grouped decision and a failure across Tasks, Board and the bell. Check matching labels and counts for the same scope. Keep the amber cue and a text label on grouped questions. On desktop, balance the space above and below the question and its action.
+- [ ] Tap a choice, change it with a number key in the focused list and type digits in the answer field. Verify one focus ring on the field, no obstructing tooltip and zero submissions until **Send answer**. A double tap on Send must produce only one response.
+- [ ] Tab through Space, SSH and the selected tab into its content. Check focus visibility in both themes. Measure normal-size text against its rendered background, including CPU usage and the active Space. Require at least 4.5:1 contrast.
+
+### General checks
+
 - [ ] On desktop and phone, inspect the initial view without hovering. Can you identify the current state, the most important decision and the next action without relying on color? Activate it by keyboard and touch and verify that the result matches the label.
 - [ ] Compare sparse and crowded views. Remove repeated summaries and empty rows. Check that compact controls leave text readable and selectable, and that secondary details remain easy to find, open and close.
 
