@@ -87,7 +87,7 @@ describe("phone composer and jump control", () => {
     expect(log).not.toContain("pointer-coarse:size-11");
     expect(log).not.toContain("pointer-coarse:mb-11");
     expect(log).toMatch(/\.chat-history:has\(> button\)\s*\{\s*@apply mb-9;/);
-    expect(log).toMatch(/\.cvr\[aria-current="true"\]:has\(> span\)\s*\{[^}]*--cvr-tick: url/);
+    expect(log).toMatch(/\.cvr\[aria-current="true"\]:has\(> span\)::before\s*\{[^}]*mask: url/);
     expect(log).toMatch(
       /\.chat-history > button\s*\{[^}]*top: calc\(100% \+ 8px\);/,
     );
