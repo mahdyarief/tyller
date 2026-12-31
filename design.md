@@ -168,6 +168,10 @@ Use “Last known result” when a Board reply is no longer fresh. Show “Previ
 
 For a completed task with no checks and a retained worktree, use separate labels such as “Done”, “Tests not checked” and “Worktree retained”. [TaskCheckout](web/src/features/orchestration/TaskCheckout.tsx) identifies the owning task. Describe cleanup history in the past tense. If another task blocks cleanup, identify it explicitly.
 
+### Markdown file preview
+
+In [file and Split previews](web/src/features/markdown/markdown-preview.css), center headings, paragraphs, lists and table frames in the same responsive column, up to 64 rem. Retain marker indentation and typography. Keep the outline alongside the document when it fits. Give Mind map, Split and Raw a wrapping row above the content. Scroll wide tables inside their own viewport and keep Copy and Download available. Embedded Markdown and Coordinator chat keep their own layouts.
+
 ### Terminal
 
 Keep the sidebar, main tabs, card tabs, split proportions and configured `--pane-radius`. [AppPanes](web/src/app/AppPanes.tsx) shares [tab names](web/src/features/tabs/groupStrip.ts) across the cards of one main tab. Preserve manual names exactly, even when identical. Agent-managed titles follow the agent. Distinguish automatic duplicates with short folder context or an explicit shell executable, for example `api/src` and `ui/src`. For remaining collisions, main tabs keep stable sequence numbers and card tabs use tab IDs such as `home #7` and `home #9`. When a terminal has no folder or usable title, show its stable ID as `Tab 7` in the sidebar and both tab strips. Never expand an automatic label into a full path or command line. Keep private context out of the label and its tooltip. Keep generated suffixes out of rename input.
