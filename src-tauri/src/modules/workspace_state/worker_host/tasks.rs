@@ -17,9 +17,12 @@ mod lists;
 mod pages;
 mod retention;
 mod runs;
+mod switch;
 mod tabs;
 mod views;
 pub(super) use retention::Around;
+#[cfg(test)]
+pub(crate) use switch::{SwitchIntent, SwitchPhase};
 
 pub(super) use attempts::*;
 pub(super) use disk::*;
@@ -154,6 +157,7 @@ pub(super) struct Tasks {
     loaded: HashSet<String>,
     dirty: HashSet<String>,
     pub(super) tabs: OwnTabs,
+    pub(super) switches: switch::SwitchStore,
 }
 
 impl Tasks {
@@ -179,6 +183,7 @@ impl Tasks {
         entries.sort_by_key(|entry| std::cmp::Reverse((entry.ended_at, entry.started_at)));
         entries.truncate(MAX_FINISHED);
         self.finished.insert(space.to_owned(), entries);
+        self.switches.ensure(space, &path);
         self.restore_tabs(space, &path, clock());
     }
 

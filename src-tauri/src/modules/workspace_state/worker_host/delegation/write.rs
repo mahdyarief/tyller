@@ -178,6 +178,9 @@ pub(super) fn apply(
         Some(args) => ("agent_spawn", args),
         None => (op, args),
     };
+    if op == "agent_spawn" && args.get("switch").and_then(Value::as_bool).unwrap_or(false) {
+        return tasks.switch_receipt(&meta.id, tasklists, live, args, clock());
+    }
     if matches!(op, "agent_spawn" | "agent_assign") {
         let at = by_hand::Again {
             space: &meta.id,

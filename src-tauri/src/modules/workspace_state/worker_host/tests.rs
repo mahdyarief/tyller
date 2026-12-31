@@ -2189,11 +2189,12 @@ fn desktop_session(caller: &Caller) -> String {
 }
 
 mod always_allow;
-#[cfg(unix)]
+
 mod bot_workers;
 mod by_hand;
 mod clean_requests;
 mod failed_start;
+mod switch_auto;
 
 struct AutoRig {
     _dir: tempfile::TempDir,

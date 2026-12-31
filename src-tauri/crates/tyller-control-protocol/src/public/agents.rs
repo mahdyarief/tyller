@@ -60,6 +60,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("doneMeans", 0, false),
             ("requestId", 128, false),
             ("newWorker", 0, false),
+            ("switch", 0, false),
         ],
         "agent_assign" => &[
             ("name", 64, false),
@@ -141,7 +142,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         let optional = match (op, key) {
             // The host answers a missing provider with the names it can use.
             ("task_list", "after")
-            | ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
+            | ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker" | "switch")
             | ("agent_assign", "title" | "task")
             | ("agent_spawn" | "agent_assign", "placement" | "target" | "doneMeans")
             | ("task_create", "note" | "doneMeans")
@@ -261,7 +262,7 @@ fn clean(
             .filter(|s| matches!(*s, "worktree" | "shared"))
             .ok_or_else(|| format!("{called} must be worktree or shared"))?
             .into(),
-        "newWorker" => value
+        "newWorker" | "switch" => value
             .as_bool()
             .ok_or_else(|| format!("{called} must be true or false"))?
             .into(),
