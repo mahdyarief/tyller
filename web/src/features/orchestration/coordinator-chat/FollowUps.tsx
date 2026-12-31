@@ -16,6 +16,7 @@ type Wake = NonNullable<Extract<ChatReply_Serialize, { kind: "snapshot" }>["wake
 type Around = {
   session?: WorkerSession;
   wake?: Wake;
+  decided?: (task: number) => boolean;
   canAct: boolean;
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
   refresh: () => void;
@@ -31,7 +32,11 @@ const reminders = (props: Around) => (props.wake?.reminders ?? []).filter((item)
 export function FollowUps(props: Around) {
   return (
     <>
-      <WorkSummary session={props.session} wake={props.wake} />
+      <WorkSummary
+        session={props.session}
+        wake={props.wake}
+        decided={props.decided}
+      />
       <Reminders
         items={reminders(props)}
         canCancel={props.canAct}

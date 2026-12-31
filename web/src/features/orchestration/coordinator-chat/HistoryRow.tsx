@@ -3,6 +3,8 @@ import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 import { reviewing } from "../ApprovalBar";
+import { hasEvidence } from "../TaskEvidence";
+import { taskRunId } from "../TaskRowModel";
 import type { WorkerSession } from "../WorkerPanel";
 import { choiceLabel } from "./AgentPicker";
 import { SentImages } from "./attachments/Photo";
@@ -70,6 +72,8 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
 export function HistoryRow(
   props: import("./Events").ReviewProps & {
     scope?: Scope;
+    /** Whether the decision block of the log stands for this task. */
+    decided?: (task: string | null) => boolean;
     canApprove?: boolean;
     visible?: boolean;
     liveContext?: import("@/core/bindings").TurnContext | null;
@@ -147,10 +151,26 @@ export function HistoryRow(
       ? `Your message was not delivered. ${detail}`
       : detail;
   };
+  /** The card adds nothing to the decision block of the same task. */
+  const repeated = (worker: NonNullable<HistoryEntry["worker"]>) => {
+    if (worker.run || props.review || !props.decided?.(worker.task))
+      return false;
+    const task = props.session
+      ?.catalog?.()
+      ?.tasks?.find((t) => String(t.id) === worker.task);
+    return (
+      !!task &&
+      !taskRunId(task, props.session) &&
+      !task.phases?.length &&
+      !hasEvidence(task)
+    );
+  };
   const covered = () => {
     const worker = row().worker;
     if (!worker || (row().report && row().status !== "question")) return false;
-    return reviewing(props.session?.key, worker.task, worker.run);
+    return (
+      reviewing(props.session?.key, worker.task, worker.run) || repeated(worker)
+    );
   };
   const stopNotice = () => {
     const [now, cause] = stopped(row(), agent());

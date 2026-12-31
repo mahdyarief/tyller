@@ -65,6 +65,18 @@ type Seen = {
   reviewAt?: number;
 };
 
+/** Whether a task has a result, check or review to show. */
+export const hasEvidence = (t: TaskItem) =>
+  !!(
+    t.status === "done" ||
+    t.testPolicy ||
+    t.combined ||
+    t.reviewResult ||
+    t.testOutcome ||
+    t.testCounts ||
+    t.summary
+  );
+
 /** A combined check can disappear when the host retires an earlier result. */
 export function TaskEvidence(props: {
   task: TaskItem;
@@ -108,20 +120,8 @@ export function TaskEvidence(props: {
       .filter(Boolean)
       .join(" · ");
   });
-  const visible = () => {
-    const t = props.task;
-    return (
-      t.status === "done" ||
-      t.testPolicy ||
-      t.combined ||
-      t.reviewResult ||
-      t.testOutcome ||
-      t.testCounts ||
-      t.summary
-    );
-  };
   return (
-    <Show when={visible()}>
+    <Show when={hasEvidence(props.task)}>
       <p data-task-evidence class="min-w-0 text-xs text-koma-dim wrap-anywhere">
         {props.outdated && "Last known result · "}
         {policy()}

@@ -220,6 +220,7 @@ export function useConversation(
   const around = () => ({
     session: props.session,
     wake: wake(),
+    decided: questions.decided,
     canAct: active() && canSend(),
     canCheck: !!(active() && writable() && snapshot()?.canAssign),
     request,

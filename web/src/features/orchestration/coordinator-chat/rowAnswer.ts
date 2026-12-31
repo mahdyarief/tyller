@@ -16,6 +16,7 @@ export type GroupProps = {
   scope: Parameters<typeof chatRequest>[0] & { generation?: number };
   disabled?: boolean;
   inline?: boolean;
+  open?: (task: number) => void;
 };
 
 export function groupKey({ scope, task }: GroupProps) {

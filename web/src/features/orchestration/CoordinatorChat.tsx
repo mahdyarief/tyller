@@ -16,6 +16,7 @@ import {
   MessageInput,
 } from "./coordinator-chat/Composer";
 import { ConnectionStatus } from "./coordinator-chat/ConnectionStatus";
+import { ContextRing, contextReading } from "./coordinator-chat/ContextUsage";
 import { ConversationLog } from "./coordinator-chat/ConversationLog";
 import { chatSelection } from "./coordinator-chat/chatNavigation";
 import { chatRequest } from "./coordinator-chat/chatRequest";
@@ -143,6 +144,8 @@ function Conversation(
     search,
     setComposer,
   } = view;
+  const reading = contextReading(view);
+  const meter = () => <ContextRing reading={reading()} />;
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   return (
     <section
@@ -396,10 +399,13 @@ function Conversation(
                   }}
                 />
               </Show>
-              <Show when={active() && snapshot()}>
+              <Show
+                when={active() && snapshot()}
+                fallback={<div class="agent-choice">{meter()}</div>}
+              >
                 {(current) => (
                   <EngineSelector
-                    liveContext={progress()?.context}
+                    meter={meter()}
                     fullAccess={
                       props.session?.catalog?.()?.access !== "limited"
                     }

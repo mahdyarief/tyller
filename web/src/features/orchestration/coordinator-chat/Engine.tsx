@@ -14,9 +14,8 @@ import { Checkbox } from "@/ui/checkbox";
 import { Dialog } from "@/ui/dialog";
 import { Disclosure } from "@/ui/disclosure";
 import { Radio } from "@/ui/radio";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, type Element, For, Show, untrack } from "solid-js";
 import { AgentPicker, choiceLabel } from "./AgentPicker";
-import { ContextRing, measuredWindow } from "./ContextUsage";
 import { describe } from "./history";
 import { Readiness } from "./Policy";
 
@@ -88,7 +87,7 @@ const sharingOptions: [boolean, string][] = [
 ];
 
 export function EngineSelector(props: {
-  liveContext?: import("@/core/bindings").TurnContext | null;
+  meter?: Element;
   fullAccess?: boolean;
   snapshot: ChatSnapshot_Serialize;
   disabled: boolean;
@@ -367,13 +366,7 @@ export function EngineSelector(props: {
             />
           )}
         </Show>
-        <ContextRing
-          value={measuredWindow(
-            props.snapshot,
-            props.access,
-            props.liveContext,
-          )}
-        />
+        {props.meter}
       </div>
       <Show
         when={

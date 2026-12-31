@@ -1,0 +1,110 @@
+/* Open tasks above the composer: title first, then its number and state. */
+.space-work {
+  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 48rem;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+  font-size: 0.75rem;
+}
+
+.space-work .work-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.5rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.space-work .work-row > strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.space-work .work-row > strong > span {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.agents-ui .space-work summary {
+  padding: 0 0.5rem;
+}
+
+.space-work summary .work-row {
+  padding-inline: 0;
+}
+
+.space-work summary:hover {
+  background: var(--sidebar-accent);
+}
+
+.agents-ui .space-work ul {
+  padding-top: 0;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.space-work li {
+  border-top: 1px solid var(--sidebar-border);
+}
+
+/* Buttons are 28px tall there, so each row makes room for a 44px target. */
+@media (pointer: coarse) and (width >= 48rem) {
+  .space-work li {
+    padding-block: 0.5rem;
+  }
+}
+
+.decision-head {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.decision-head > button {
+  min-width: 0;
+  flex-shrink: 1;
+  justify-content: start;
+  padding-inline: 0.25rem;
+  color: inherit;
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
+.decision-head > button:hover {
+  color: var(--foreground);
+}
+
+/* One decision: marker and task, then the question, then its one action. */
+.decision-block {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  border: 1px solid var(--sidebar-border);
+  border-left: 2px solid var(--color-amber-500);
+  border-radius: var(--radius-lg);
+  padding: 0.5rem 0.625rem;
+  background: var(--sidebar);
+}
+
+.decision-block > strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}

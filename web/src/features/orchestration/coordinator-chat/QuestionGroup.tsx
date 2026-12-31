@@ -2,6 +2,8 @@ import { Button } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
 import { Input } from "@/ui/input";
 import { createUniqueId, For, Show, untrack } from "solid-js";
+import { TaskPill } from "../TaskPill";
+import type { TaskItem } from "../workerSessionModel";
 import { draftContext } from "./draft";
 import {
   type QuestionRow,
@@ -10,6 +12,30 @@ import {
   rowKey,
 } from "./questionRows";
 import { createRowAnswer, type GroupProps, groupKey } from "./rowAnswer";
+
+/** One marker for the decision, with its task as a link to the details. */
+export function DecisionHead(props: {
+  task: TaskItem;
+  open?: (task: number) => void;
+}) {
+  const name = () => `#${props.task.id} ${props.task.title}`;
+  return (
+    <div class="decision-head">
+      <TaskPill label="Needs you" />
+      <Show when={props.open} fallback={<span>{name()}</span>}>
+        <Button
+          variant="link"
+          size="xs"
+          title={props.task.title}
+          aria-label={`Open task ${name()}`}
+          onClick={() => props.open?.(props.task.id)}
+        >
+          <span class="truncate">{name()}</span>
+        </Button>
+      </Show>
+    </div>
+  );
+}
 
 export function QuestionGroup(props: GroupProps) {
   const context = draftContext();
@@ -22,6 +48,9 @@ export function QuestionGroup(props: GroupProps) {
           aria-label="Needs you"
           class={`owner-question flex flex-col ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
         >
+          <Show when={!props.inline}>
+            <DecisionHead task={props.task} open={props.open} />
+          </Show>
           <div class="flex flex-wrap items-baseline justify-between gap-x-2">
             <strong class="text-[0.9375rem]/5">
               {props.task.decision?.question}

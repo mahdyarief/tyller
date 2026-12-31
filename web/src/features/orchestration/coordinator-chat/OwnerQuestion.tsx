@@ -18,7 +18,7 @@ import type { TaskItem } from "../workerSessionModel";
 import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
-import { QuestionGroup } from "./QuestionGroup";
+import { DecisionHead, QuestionGroup } from "./QuestionGroup";
 import { questionsLeft, tasksForChat } from "./questionRows";
 import TaskComposer, { type TaskMessage } from "./TaskComposer";
 import { delivery } from "./taskDelivery";
@@ -55,6 +55,7 @@ export function OwnerQuestion(props: {
   scope: Scope;
   disabled?: boolean;
   inline?: boolean;
+  open?: (task: number) => void;
   place?: RulesPlace;
 }) {
   return (
@@ -123,6 +124,7 @@ function Answer(props: {
   scope: Scope;
   inline?: boolean;
   disabled?: boolean;
+  open?: (task: number) => void;
   place?: RulesPlace;
 }) {
   const [field, open] = createSignal<"" | "changes" | "other">("");
@@ -253,14 +255,7 @@ function Answer(props: {
         class={`owner-question flex flex-col ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
       >
         <Show when={!props.inline}>
-          <div class="flex items-center gap-2 text-xs">
-            <strong class="shrink-0 text-amber-800 dark:text-amber-300">
-              Needs you
-            </strong>
-            <span class="min-w-0 wrap-anywhere text-koma-dim">
-              #{props.task.id} · {props.task.title}
-            </span>
-          </div>
+          <DecisionHead task={props.task} open={props.open} />
         </Show>
         <DecisionContext task={props.task} />
         <Show when={!typing()}>
@@ -349,8 +344,8 @@ export function ownerQuestions(
     ),
   );
   const show = (task: TaskItem) => {
-    const openTask = session()?.props?.openChatTask;
-    if (openTask) openTask(task.id);
+    const open = openTask();
+    if (open) open(task.id);
     else
       showQuestion(log()?.querySelector(`[data-owner-question="${task.id}"]`));
   };
@@ -410,40 +405,36 @@ export function ownerQuestions(
       </Show>
     );
   }
+  const openTask = () => session()?.props?.openChatTask;
   const card = (task: () => TaskItem) => (
     <Show
-      when={
-        !task().decision?.questions?.length && session()?.props?.openChatTask
-      }
+      when={!task().decision?.questions?.length && openTask()}
       fallback={
-        <OwnerQuestion scope={scope} task={task()} disabled={disabled()} />
+        <OwnerQuestion
+          scope={scope}
+          task={task()}
+          disabled={disabled()}
+          open={openTask()}
+        />
       }
     >
-      <div
-        data-owner-question={task().id}
-        role="group"
-        aria-label="Needs you"
-        class="owner-question grid grid-cols-[minmax(0,1fr)_auto] items-center border-l-2 border-amber-500 pl-2"
-      >
-        <strong class="col-span-full text-xs text-amber-800 dark:text-amber-300">
-          Needs you
-        </strong>
-        <div class="min-w-0">
+      {(open) => (
+        <div
+          data-owner-question={task().id}
+          role="group"
+          aria-label="Needs you"
+          class="owner-question decision-block"
+        >
+          <DecisionHead task={task()} open={open()} />
           <strong>{task().decision?.question}</strong>
           <Show when={approvalPlan(task())?.goal}>
             {(goal) => <p class="text-koma-dim">{goal()}</p>}
           </Show>
+          <Button size="sm" onClick={() => open()(task().id)}>
+            Review decision
+          </Button>
         </div>
-        <Button
-          size="xs"
-          variant="outline"
-          class="max-sm:min-h-11"
-          aria-label={`Open ${task().title}`}
-          onClick={() => session()?.props.openChatTask?.(task().id)}
-        >
-          Open
-        </Button>
-      </div>
+      )}
     </Show>
   );
   function At(props: { row: HistoryEntry }) {
@@ -482,5 +473,8 @@ export function ownerQuestions(
       </>
     );
   }
-  return { Jump, At, Earlier };
+  /** Every open question of this chat has its block in the log. */
+  const decided = (task?: number | string | null) =>
+    open().some((t) => String(t.id) === String(task));
+  return { Jump, At, Earlier, decided };
 }

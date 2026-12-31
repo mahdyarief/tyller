@@ -13,13 +13,15 @@ function remaining(task: TaskItem) {
 }
 
 function count(value: number, word: string) {
-  return `${value} ${word}${value === 1 ? "" : "s"}`;
+  return value && `${value} ${word}${value === 1 ? "" : "s"}`;
 }
 
 /** This Space's work outlives the current conversation and engine. */
 export function WorkSummary(props: {
   session?: WorkerSession;
   wake?: WakeStatus_Serialize;
+  /** The log already shows the decision of this task. */
+  decided?: (task: number) => boolean;
 }) {
   const current = () => {
     const s = props.session;
@@ -32,70 +34,95 @@ export function WorkSummary(props: {
       .filter(openTask)
       .map((task) => ({
         task,
-        decisions: remaining(task),
+        decisions: props.decided?.(task.id) ? 0 : remaining(task),
         waits: waits.filter((w) => w.task === task.id).length,
       }))
+      .filter((r) => r.waits || !props.decided?.(r.task.id))
       .sort((a, b) => b.decisions - a.decisions || b.waits - a.waits);
   });
-  const summary = () => {
-    const decisions = rows().reduce((n, r) => n + r.decisions, 0);
-    const waits = rows().reduce((n, r) => n + r.waits, 0);
-    return [
-      `${rows().length} open`,
-      count(decisions, "decision"),
-      count(waits, "wait"),
-    ].join(" · ");
+  const total = (key: "decisions" | "waits") =>
+    rows().reduce((n, r) => n + r[key], 0);
+  const rest = () =>
+    [rows().length, count(total("waits"), "wait")].filter(Boolean).join(" · ");
+  const Row = (p: { row: ReturnType<typeof rows>[number] }) => {
+    const label = () => `#${p.row.task.id} ${p.row.task.title}`;
+    const text = (action?: boolean) => (
+      <>
+        <strong>
+          <span>#{p.row.task.id}</span> {p.row.task.title}
+        </strong>{" "}
+        <Show
+          when={p.row.decisions}
+          fallback={
+            <span>
+              {[count(p.row.waits, "wait"), action && "Open task"]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          }
+        >
+          <span class="task-pill" data-label="Needs you">
+            {action ? "Review decision" : "Needs you"}
+          </span>
+        </Show>
+      </>
+    );
+    return (
+      <Show
+        when={current()?.props.openChatTask}
+        fallback={
+          <div class="work-row" title={label()}>
+            {text()}
+          </div>
+        }
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          class="work-row"
+          title={label()}
+          onClick={() => current()?.props.openChatTask?.(p.row.task.id)}
+        >
+          {text(true)}
+        </Button>
+      </Show>
+    );
   };
   return (
     <Show when={rows().length}>
-      <Disclosure
-        class="mx-auto w-full min-w-0 max-w-3xl text-xs text-koma-dim"
-        summaryClass="min-h-7 pointer-coarse:min-h-11"
-        summaryLabel={`Space work: ${summary()}`}
-        summary={
-          <span class="block truncate tabular-nums text-koma-fg">
-            {summary()}
-          </span>
-        }
+      <section
+        aria-label="Space work"
+        class="space-work"
       >
-        <ul class="max-h-40 min-w-0 overflow-y-auto">
-          <For each={rows()} keyed={(row) => row.task.id}>
-            {(row) => {
-              const label = () => `#${row().task.id} ${row().task.title}`;
-              const detail = () =>
-                [
-                  row().decisions && count(row().decisions, "decision"),
-                  row().waits && count(row().waits, "automatic wait"),
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-              return (
-                <li class="flex min-w-0 flex-wrap items-center gap-x-1">
-                  <Show
-                    when={current()?.props.openChatTask}
-                    fallback={<span class="min-w-0 truncate">{label()}</span>}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="min-w-0 shrink justify-start px-1 pointer-coarse:min-h-11"
-                      title={label()}
-                      onClick={() =>
-                        current()?.props.openChatTask?.(row().task.id)
-                      }
-                    >
-                      <span class="truncate text-koma-fg">{label()}</span>
-                    </Button>
-                  </Show>
-                  <Show when={detail()}>
-                    <span>{detail()}</span>
-                  </Show>
-                </li>
-              );
-            }}
-          </For>
-        </ul>
-      </Disclosure>
+        <Show when={rows().length > 1} fallback={<Row row={rows()[0]} />}>
+          <Disclosure
+            summary={
+              <span class="work-row">
+                <strong>
+                  Open work <span>{rest()}</span>
+                </strong>{" "}
+                <Show when={count(total("decisions"), "decision")}>
+                  {(text) => (
+                    <span class="task-pill" data-label="Needs you">
+                      {text()}
+                    </span>
+                  )}
+                </Show>
+              </span>
+            }
+          >
+            <ul>
+              <For each={rows()} keyed={(row) => row.task.id}>
+                {(row) => (
+                  <li>
+                    <Row row={row()} />
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Disclosure>
+        </Show>
+      </section>
     </Show>
   );
 }

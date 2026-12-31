@@ -259,8 +259,8 @@ it("keeps decisions in their chat and targets Space checks at each task owner", 
   await screen.findByText("Name 1?");
   expect(screen.queryByText("Name 2?")).toBeNull();
   expect(
-    screen.getAllByLabelText("Space work: 2 open · 2 decisions · 0 waits"),
-  ).toHaveLength(1);
+    screen.getByRole("region", { name: "Space work" }).textContent,
+  ).toMatch(/^#2 .*Review decision$/);
   await select(2);
   expect(await screen.findByText("Name 2?")).toBeTruthy();
   expect(screen.queryByText("Name 1?")).toBeNull();

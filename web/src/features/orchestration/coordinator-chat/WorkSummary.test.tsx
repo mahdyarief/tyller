@@ -70,24 +70,28 @@ function mount() {
 }
 it("keeps one compact summary with no reminders, updates pending counts and targets task IDs", () => {
   const { answer, wait, close, request, openChatTask } = mount();
-  const summary = screen.getByLabelText(
-    "Space work: 3 open · 3 decisions · 2 waits",
-  );
+  const work = screen.getByRole("region", { name: "Space work" });
+  const summary = work.querySelector("summary")!;
+  expect(summary.textContent).toBe("Open work 3 · 2 waits 3 decisions");
   const details = summary.closest("details");
   expect(details?.open).toBe(false);
-  expect(summary.className).toContain("pointer-coarse:min-h-11");
   fireEvent.click(summary);
   flush();
   expect(details?.open).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "#2 Invoices" }));
+  fireEvent.click(screen.getByRole("button", { name: "#2 Invoices Review decision" }));
   expect(openChatTask).toHaveBeenCalledWith(2);
   expect(screen.queryByText(/#3 Closed/)).toBeNull();
+  // Decisions come first, and an action never promises a decision that is not there.
+  expect([...work.querySelectorAll("li")].map((row) => row.textContent)).toEqual([
+    "#2 Invoices Review decision",
+    "#5 Older question Review decision",
+    "#1 Invoices 1 wait · Open task",
+  ]);
   answer(true);
   wait(false);
   flush();
-  expect(
-    screen.getByLabelText("Space work: 3 open · 2 decisions · 0 waits"),
-  ).toBe(summary);
+  expect(work.querySelector("summary")).toBe(summary);
+  expect(summary.textContent).toBe("Open work 3 2 decisions");
   expect(details?.open).toBe(true);
   fireEvent.click(summary);
   flush();
@@ -156,12 +160,12 @@ it("keeps one task summary after /clear and an engine change without a reminder"
   flush();
   fireEvent.click(screen.getByText("Send"));
   await screen.findByText("New conversation");
-  const summary = screen.getByLabelText(
-    "Space work: 1 open · 0 decisions · 0 waits",
-  );
-  fireEvent.click(summary);
-  flush();
-  fireEvent.click(screen.getByRole("button", { name: "#7 Audit" }));
+  const work = screen.getByRole("region", { name: "Space work" });
+  expect(work.querySelector("details")).toBeNull();
+  expect(work.textContent).toBe("#7 Audit Open task");
+  const open = screen.getByRole("button", { name: "#7 Audit Open task" });
+  expect(open.title).toBe("#7 Audit");
+  fireEvent.click(open);
   expect(openChatTask).toHaveBeenCalledWith(7);
   expect(
     coordinatorChat.mock.calls.filter(

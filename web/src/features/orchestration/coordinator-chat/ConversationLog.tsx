@@ -97,6 +97,7 @@ export function ConversationLog(
                 <HistoryRow
                   canApprove={canApprove()}
                   scope={scope}
+                  decided={questions.decided}
                   visible={(props.focused ?? 1) > 0}
                   memory={memory}
                   agents={access()?.agents}

@@ -292,10 +292,11 @@ it("names an open question in one line that opens its task", () => {
     return <q.Earlier />;
   });
   expect(view.getByRole("group", { name: "Needs you" }).textContent).toBe(
-    "Needs youWhen?Open",
+    "Needs you#2 ShipWhen?Review decision",
   );
-  fireEvent.click(view.getByRole("button", { name: /^Open / }));
-  expect(open).toHaveBeenCalledWith(2);
+  fireEvent.click(view.getByRole("button", { name: "Review decision" }));
+  fireEvent.click(view.getByRole("button", { name: "Open task #2 Ship" }));
+  expect(open.mock.calls).toEqual([[2], [2]]);
   expect(send).not.toHaveBeenCalled();
 });
 
