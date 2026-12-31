@@ -159,3 +159,15 @@
 .board-state[data-state="failed"] {
   @apply bg-red-700 dark:bg-red-500;
 }
+
+/* Only the single-column Board uses the compact phone card. */
+@media (width < 48rem) {
+  .task-board {
+    font-family: system-ui, sans-serif;
+  }
+
+  /* Touch slots already include the gutter around each icon. */
+  .task-board .board-header .board-actions.flex:has(> [data-slot="button"][data-size^="icon"]) {
+    gap: 4px;
+  }
+}

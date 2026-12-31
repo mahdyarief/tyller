@@ -1,0 +1,126 @@
+/* Keep the shared button face inside a dedicated touch slot. The horizontal
+   margin on icons is part of the slot, never borrowed from the next action. */
+@media (width < 48rem) {
+  :is([aria-label="Suggestions"], .task-board .board-actions, .task-board .board-scope, .chat-header, .context-review,
+      .agent-choice, .composer-actions, .owner-question, .agents-task-head)
+    [data-slot="button"]:not([data-number]),
+  .usage-colors [role="group"][aria-label="Date range"] > button {
+    position: relative;
+    min-height: 28px;
+    height: auto;
+    margin-block: 8px;
+  }
+
+  :is([aria-label="Suggestions"], .task-board .board-actions, .chat-header, .composer-actions, .owner-question, .agents-task-head)
+    [data-slot="button"][data-size^="icon"] {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    margin-inline: 8px;
+  }
+
+  :is([aria-label="Suggestions"], .task-board .board-actions, .task-board .board-scope, .chat-header, .context-review,
+      .agent-choice, .composer-actions, .owner-question, .agents-task-head)
+    [data-slot="button"]:not([data-number])::after,
+  .usage-colors [role="group"][aria-label="Date range"] > button::after,
+  .agents-task-lines > [data-step]::after,
+  [data-cards="phone"] [data-tab-strip] button::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  [data-cards="phone"] [data-tab-strip] button {
+    position: relative;
+  }
+
+  /* A native date field cannot grow a pseudo-element outside its own box. */
+  .usage-colors input[type="date"],
+  .owner-question fieldset [data-slot="input"] {
+    border-block: 8px solid transparent;
+    background-clip: padding-box;
+    border-radius: var(--radius-md) / calc(var(--radius-md) + 8px);
+    min-height: 44px;
+  }
+}
+
+@media (width < 40rem) {
+  .workspace-header button {
+    position: relative;
+  }
+  .workspace-header button::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (width < 48rem) {
+  .agents-ui .agents-task-list {
+    row-gap: 4px;
+  }
+
+  .agents-ui .agents-task-card[data-task-id] {
+    padding: 4px 10px;
+    row-gap: 2px;
+  }
+
+  .agents-task-card,
+  .owner-question {
+    font-family: system-ui, sans-serif;
+  }
+
+  .agents-task-card [data-task-title] {
+    display: block;
+  }
+
+  .agents-task-card [data-task-title],
+  .owner-question > strong,
+  .owner-question > div > strong {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .agents-ui .owner-question {
+    margin-block: 0;
+    row-gap: 4px;
+  }
+
+  .agents-ui .agents-task-head {
+    align-items: center;
+    row-gap: 0;
+  }
+
+  .agents-ui button.agents-task-title {
+    align-items: center;
+  }
+
+  .agents-ui .agents-task-head > div {
+    column-gap: 4px;
+  }
+
+  .agents-task-lines {
+    row-gap: 2px;
+  }
+
+  .agents-task-lines > [data-step] {
+    height: auto;
+    position: relative;
+    min-height: 24px;
+    margin-block: 10px;
+  }
+
+  .agents-task-card [data-task-note] {
+    line-height: 18px;
+  }
+
+  .agents-ui .coordinator-composer {
+    border-radius: var(--radius-md);
+  }
+}

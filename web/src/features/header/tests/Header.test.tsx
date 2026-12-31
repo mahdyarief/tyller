@@ -318,13 +318,17 @@ it("reserves a title and a separate new-tab button inside the phone bar", () => 
   const phone = headerCss.split("@media (width < 40rem)")[1];
   expect(phone).toContain("height: 44px");
   expect(phone).toMatch(
-    /\.workspace-header > button,[^{]+\{\s*min-width: 44px;\s*min-height: 44px/,
+    /\.workspace-header > button,[^{]+\{[^}]*width: 28px;[^}]*height: 28px;[^}]*margin-inline: 8px/,
   );
-  expect(phone).toMatch(/button::after\s*\{\s*content: none/);
   expect(paneCss).toMatch(
     /\[data-tab-strip="main"\]\s*\{\s*min-width: 92px;\s*scroll-padding-inline-end: 48px/,
   );
   expect(paneCss).toMatch(
-    /\[data-tab-strip="main"\] button\s*\{\s*min-width: 44px/,
+    /\[data-tab-strip="main"\] \[role="tab"\]\s*\{\s*min-width: 44px/,
   );
+  expect(paneCss).toContain('[data-cards=""] .workspace-card:not([data-idle])');
+  expect(paneCss).toMatch(
+    /\[data-cards="phone"\] \.card-header \[role="tablist"\]\s*\{\s*height: 44px/,
+  );
+  expect(paneCss).not.toMatch(/\[data-tab-pill\][^{]*\{[^}]*height: 44px/);
 });

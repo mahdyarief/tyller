@@ -105,3 +105,13 @@ it("reserves scrollable history and separates the editor from its actions", () =
   );
   expect(css).toMatch(/\.composer-actions\s*\{[^}]*flex-wrap: wrap/);
 });
+
+it("keeps compact cards and the reserved button space inside phone breakpoints", () => {
+  const mobile = read("../../../app/styles/mobile.css");
+  expect(app).toContain('import "@/app/styles/mobile.css"');
+  expect(mobile).toMatch(/@media \(width < 48rem\)[^{]*\{\s*\.agents-ui \.agents-task-list\s*\{\s*row-gap: 4px/);
+  expect(mobile).toMatch(/\.agents-task-card\[data-task-id\]\s*\{\s*padding: 4px 10px;\s*row-gap: 2px/);
+  expect(mobile).toMatch(/min-height: 28px;[^}]*margin-block: 8px/);
+  expect(mobile).toMatch(/\.workspace-header button::after\s*\{[^}]*width: max\(100%, 44px\);\s*height: max\(100%, 44px\)/);
+  expect(mobile).not.toContain("zoom:");
+});

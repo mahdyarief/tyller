@@ -31,6 +31,7 @@ import { SpaceSwitcher } from "@/features/spaces";
 import { groupStrip } from "@/features/tabs";
 import { createCoordinatorTab } from "./coordinatorTab";
 import "@/features/orchestration/panel-controls.css";
+import "@/app/styles/mobile.css";
 import AgentsButton from "@/features/orchestration/AgentsButton";
 import WaitingSpaces from "@/features/orchestration/WaitingSpaces";
 import { Button } from "@/ui/button";
@@ -320,7 +321,7 @@ export function App(props: AppProps) {
                   size="icon"
                   title="Board"
                   aria-label="Board"
-                  class="max-sm:size-11 text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
+                  class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
                   onClick={() => app.setBoard({})}
                 >
                   <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />

@@ -171,6 +171,8 @@ export function TabBar(props: TabBarProps) {
             {(tab, index) => {
               const active = () => tab().id === activeId();
               const main = () => mainOf(tab().id);
+              const shortTitle = () =>
+                props.compact && !props.groups && tab().kind === "terminal";
               const preview = () => {
                 const item = tab();
                 return (
@@ -255,6 +257,9 @@ export function TabBar(props: TabBarProps) {
                             type="button"
                             role="tab"
                             title={labelOf(tab())}
+                            aria-label={
+                              shortTitle() ? labelOf(tab()) : undefined
+                            }
                             aria-selected={active() ? "true" : "false"}
                             tabindex={
                               active() || (activeId() === null && index() === 0)
@@ -349,7 +354,7 @@ export function TabBar(props: TabBarProps) {
                               )}
                             </Show>
                             <span class={["truncate", preview() && "italic"]}>
-                              {labelOf(tab())}
+                              {shortTitle() ? tabLabel(tab()) : labelOf(tab())}
                             </span>
                             <Show when={dirty()}>
                               <span

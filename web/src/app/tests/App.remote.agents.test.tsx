@@ -290,7 +290,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
 
   update(true, 4);
   const button = await view.findByRole("button", { name: /Open Coordinator.*1 decision waiting/ });
-  expect(button.classList.contains("max-sm:size-11")).toBe(true);
+  expect(button.closest(".workspace-header")).toBeTruthy();
   await vi.dynamicImportSettled();
   fireEvent.click(button);
   expect(commands.workspaceCommand).toHaveBeenCalledWith({
@@ -1071,7 +1071,7 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
   expect(view.queryByRole("button", { name: "Board" })).toBeNull();
   update("a", true);
   const trigger = view.getByRole("button", { name: "Board" });
-  expect(trigger.classList.contains("max-sm:size-11")).toBe(true);
+  expect(trigger.getAttribute("data-size")).toBe("icon");
   fireEvent.click(trigger);
   const card = await screen.findByRole("button", { name: "Ship it" });
   // The Space that is off is never asked.

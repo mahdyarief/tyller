@@ -56,18 +56,30 @@
 .workspace-card[data-current] {
   border-color: var(--sidebar-ring);
 }
-.workspace-card:not([data-idle]) [data-tab-active] [role="tab"] {
+[data-cards=""] .workspace-card:not([data-idle]) [data-tab-active] [role="tab"] {
   font-weight: 700;
 }
-[data-cards="phone"] .card-header :is([role="tablist"], [data-tab-id], [data-tab-pill], button) {
+/* The strip reserves 44px for fingers. The selected surface stays 28px. */
+[data-cards="phone"] [data-tab-strip] {
+  scroll-padding-inline-end: 48px;
+}
+[data-cards="phone"] .card-header [role="tablist"] {
   height: 44px;
 }
 [data-cards="phone"] .card-header button {
   min-width: 44px;
   justify-content: center;
 }
+[data-cards="phone"] .card-header [role="tab"] {
+  padding-inline: 5px;
+}
+[data-cards="phone"] .card-header [data-tab-id] > button:not([role], [data-tab-language]) {
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  margin-inline: 8px;
+}
 @media (width < 40rem) {
-  /* A title, a 4px gutter and the sticky New main tab button. */
   [data-tab-strip="main"] {
     min-width: 92px;
     scroll-padding-inline-end: 48px;
@@ -75,10 +87,10 @@
   [data-tab-strip="main"] > div {
     gap: 0;
   }
-  [data-tab-strip="main"] :is([role="tablist"], [data-tab-id], button) {
+  [data-tab-strip="main"] [role="tablist"] {
     height: 44px;
   }
-  [data-tab-strip="main"] button {
+  [data-tab-strip="main"] [role="tab"] {
     min-width: 44px;
   }
   [data-tab-strip="main"] [data-tab-id] {
@@ -92,6 +104,17 @@
     [data-tab-strip="main"] [role="tab"] > span:first-child > svg:only-child {
       display: none;
     }
+  }
+}
+@media (width < 48rem) {
+  [data-tab-strip="card"] > div,
+  [data-tab-strip="card"] [role="tablist"] {
+    gap: 0;
+  }
+  [data-tab-strip="card"] .sticky button {
+    width: 36px;
+    min-width: 0;
+    margin-inline: 4px;
   }
 }
 .workspace-card[data-idle] [data-tab-pill] {

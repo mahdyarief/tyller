@@ -10,7 +10,7 @@ Follow [the UI conventions](TYLLER.md#ui-conventions) and [code standards](docs/
 2. Put the agent, provider, model, relevant Space and time next. Keep these readable when controls appear. Use tabular figures for counts and changing times.
 3. Keep one clear next action. Put history, paths, logs and additional management commands behind named controls. Preserve all routes to inspect evidence and recover from errors.
 
-Use the existing UI face for prose. The app bundles Inter Variable and JetBrains Mono in [fonts.css](web/src/app/styles/fonts.css). Board and task cards prefer Lato with local sans-serif fallbacks. Use monospace for commands, paths and commit IDs. The shell's `--font-sans` currently resolves to JetBrains Mono. Keep [terminal font selection](web/src/features/theme/resolveTerminalFont.ts) independent. Respect the user's zoom, terminal metrics and theme. Avoid extra font loads.
+Use the existing UI face for prose. The app bundles Inter Variable and JetBrains Mono in [fonts.css](web/src/app/styles/fonts.css). Desktop Board and task cards prefer Lato with local sans-serif fallbacks. The single-column Board and phone task cards use the system UI face. Use monospace for commands, paths and commit IDs. The shell's `--font-sans` currently resolves to JetBrains Mono. Keep [terminal font selection](web/src/features/theme/resolveTerminalFont.ts) independent. Respect the user's zoom, terminal metrics and theme. Avoid extra font loads.
 
 | Role | Target at normal scale | Treatment |
 | --- | --- | --- |
@@ -50,6 +50,12 @@ Use [shared Solid and Kobalte controls](web/src/ui/) such as `Button`, `IconButt
 - Aim for 44 × 44 CSS px per touch target. [Shared hit areas](web/src/app/styles/globals.css) can enlarge a small icon. Check the real tappable area for clipping, overlap and accidental activation of adjacent commands. Avoid hover-only actions.
 - Keep focus, selection and status updates inside reserved space. Use the shared motion durations and honor reduced motion and inactive windows. Avoid persistent animation, blur and additional compositing layers on the terminal surface.
 - Use Tailwind `md` (48 rem) for the Board's four-column layout. Below it, show one column with a tab strip and counts. The paired app uses [the narrow viewport query](web/src/core/useNarrowViewport.ts) through 767 px for the drawer and single card. Respect container width too. At 360 px or narrower inside a card, split commands remain accessible through the tab menu where supported.
+
+### Phone controls and density
+
+Use the phone layout through 767 px and the compact app header below 40 rem. Preserve the desktop shell, controls and task list from `458a9906`, including narrow splits on a wide screen. At 100% zoom, match the core proportions from `b8efc4f2` on phones. Keep the JetBrains Mono shell, 12 px medium tab labels, existing icon sizes, theme tokens and configured pane corners. Keep the shared 28 px button face with 8 px of reserved space on each side of its shorter axis. A 24 px action needs 10 px per side. Wrap long labels. Test the center and all four edges of each 44 px touch area, including adjacent close and add buttons. Never change zoom to achieve a smaller face.
+
+Use 4 px between phone Tasks cards, 4 px vertical and 10 px horizontal padding, 2 px between content rows and 13 px wrapping titles. Give questions and their actions enough room to remain distinct. Keep the selection, workspace identity, current phase, evidence and approval controls legible.
 
 ### UI zoom
 
@@ -164,11 +170,11 @@ For a completed task with no checks and a retained worktree, use separate labels
 
 Keep the sidebar, main tabs, card tabs, split proportions and configured `--pane-radius`. [AppPanes](web/src/app/AppPanes.tsx) shares [tab names](web/src/features/tabs/groupStrip.ts) across the cards of one main tab. Preserve manual names exactly, even when identical. Agent-managed titles follow the agent. Distinguish automatic duplicates with short folder context or an explicit shell executable, for example `api/src` and `ui/src`. For remaining collisions, main tabs keep stable sequence numbers and card tabs use tab IDs such as `home #7` and `home #9`. When a terminal has no folder or usable title, show its stable ID as `Tab 7` in the sidebar and both tab strips. Never expand an automatic label into a full path or command line. Keep private context out of the label and its tooltip. Keep generated suffixes out of rename input.
 
-[TabBar](web/src/features/tabs/TabBar.tsx) keeps an accessible name and selection per strip. [Pane styles](web/src/features/panes/panes.css) emphasize the current frame and selected title. Preserve focus and terminal geometry while badges, activity and titles change. Reuse the existing pane and canvas across focus changes.
+[TabBar](web/src/features/tabs/TabBar.tsx) keeps an accessible name and selection per strip. [Pane styles](web/src/features/panes/panes.css) emphasize the current frame and selected title on desktop. In phone layout show the short, safe terminal name on the card tab. Keep duplicate qualifiers in its accessible name and tooltip. Keep manual names intact and restore visible qualifiers on return to desktop. Preserve focus and terminal geometry while badges, activity and titles change. Reuse the existing pane and canvas across focus changes.
 
 On phones below 40 rem, keep the [app header](web/src/features/header/Header.tsx) at 44 px. Give each action its own 44 × 44 px touch target. Below 480 px of header width, keep the sidebar, notifications, Spaces, Board and Coordinator directly accessible where available. Group [Search and tools](web/src/features/header/SearchInline.tsx) behind the ellipsis. The search field comes first, followed by Command palette and Settings. The search shortcut focuses the field directly. Escape closes the popover and returns focus to the ellipsis.
 
-The card tab bar reserves 29 px on desktop and 45 px in phone layout, including the 1 px divider. Verify that 44 px phone controls remain reachable and compare terminal rows with the previous 29 px bar. Reserve at least 92 px for the main strip, including a 44 px tab title, a 4 px gap and the 44 px New main tab button. Truncate a long title visually while retaining its accessible name. Keep the active tab reachable as the strip scrolls.
+The card tab bar reserves 29 px on desktop and 45 px in phone layout, including the 1 px divider. Center the 28 px tab faces and 24 px add button in the phone row. Keep the rounded main indicator and the square card indicator with its top accent. Verify that 44 px phone controls remain reachable and compare terminal rows with the previous 29 px bar. Reserve at least 92 px for the main strip, including a 44 px tab title, a 4 px gap and the 44 px New main tab button. Truncate a long title visually while retaining its accessible name. Keep the active tab reachable as the strip scrolls.
 
 ### Usage
 

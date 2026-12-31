@@ -108,14 +108,20 @@
     gap: 0;
   }
   .workspace-header > button,
+  .workspace-header > .contents > button,
   .header-start > button,
-  .search-slot,
   .search-slot > button {
-    min-width: 44px;
-    min-height: 44px;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    margin-inline: 8px;
   }
-  .workspace-header button::after {
-    content: none;
+  .search-slot {
+    width: 44px;
+  }
+  .header-tabs [data-tab-strip] .sticky button {
+    width: 36px;
+    margin-inline: 4px;
   }
   .search-slot .app-search {
     top: 100%;
