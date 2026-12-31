@@ -1763,3 +1763,49 @@ fn when_every_run_was_refused_the_newest_id_still_names_the_failure() {
     assert_eq!(task.current_run().map(String::as_str), Some("fail-2"));
     assert!(task.is_failed_start_run("fail-2"));
 }
+
+#[test]
+fn a_real_run_with_a_report_or_outcome_is_never_a_failed_start() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "REST handoff", "", 1).unwrap().id;
+    let real = "run-real".to_owned();
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::Started { run: real.clone() },
+        true,
+        2,
+    )
+    .unwrap();
+    report(
+        &mut list,
+        &real,
+        "studio-rest",
+        Some(("done", "REST API configured")),
+        3,
+    );
+    link_failed(
+        &mut list,
+        id,
+        "run-fail",
+        "worker_still_running",
+        false,
+        true,
+        4,
+    )
+    .unwrap();
+    let task = list.task(id).unwrap();
+    assert!(!task.is_failed_start_run("run-real"));
+    assert!(task.is_failed_start_run("run-fail"));
+    assert_eq!(task.current_run().map(String::as_str), Some("run-real"));
+
+    // Even if a later build attached a failed outcome to the real start entry,
+    // its Report entry proves it actually ran, so it stays the current run.
+    let task = list.tasks.iter_mut().find(|t| t.id == id).unwrap();
+    task.history
+        .iter_mut()
+        .filter(|e| e.kind == EntryKind::Worker && e.run.as_deref() == Some("run-real"))
+        .for_each(|e| e.outcome = Some("failed".to_owned()));
+    assert!(!task.is_failed_start_run("run-real"));
+    assert_eq!(task.current_run().map(String::as_str), Some("run-real"));
+}

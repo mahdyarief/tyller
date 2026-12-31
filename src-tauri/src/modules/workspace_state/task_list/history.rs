@@ -124,14 +124,22 @@ impl Task {
     }
 
     /// A run that was linked to the task but refused before a tab or process
-    /// existed. `not_started` marks its Worker history entry with the failure.
-    /// Such an id is an attempt, not a worker run.
+    /// existed. `not_started` marks its Worker history entry with the exact
+    /// `failed` outcome. A real worker keeps `outcome = None` on its start
+    /// entry (its result lands on Report/Status entries), and a run that sent
+    /// a report really started, so it is never classified here even if an
+    /// outcome is later attached to its start entry.
     pub fn is_failed_start_run(&self, run: &str) -> bool {
-        self.history.iter().any(|entry| {
+        let marked = self.history.iter().any(|entry| {
             entry.kind == EntryKind::Worker
                 && entry.run.as_deref() == Some(run)
-                && entry.outcome.is_some()
-        })
+                && entry.outcome.as_deref() == Some("failed")
+        });
+        let reported = self
+            .history
+            .iter()
+            .any(|entry| entry.kind == EntryKind::Report && entry.run.as_deref() == Some(run));
+        marked && !reported
     }
 
     /// The newest run that really started. A pre-spawn failure never shadows
