@@ -6,6 +6,10 @@ Follow [the UI conventions](TYLLER.md#ui-conventions) and [code standards](docs/
 
 ## Visual hierarchy
 
+A first-time visitor should be able to identify what needs attention and where to act before opening any details. Use a consistent type scale, aligned edges and tighter spacing within groups than between them. Reserve stronger weight, contrast and subtle surface changes for the most important information. Giving every row the same visual weight makes urgent decisions hard to find.
+
+Make actions recognizable at rest. Use a familiar icon or a short verb that describes the actual outcome. Pair status colors with text or a meaningful symbol. Give interactive elements distinct hover, keyboard focus and pressed states. Keep essential cues visible on touchscreens.
+
 1. Lead with the task title, question or result. Give the current phase and a genuine blocker more weight than routine activity.
 2. Put the agent, provider, model, relevant Space and time next. Keep these readable when controls appear. Use tabular figures for counts and changing times.
 3. Keep one clear next action. Put history, paths, logs and additional management commands behind named controls. Preserve all routes to inspect evidence and recover from errors.
@@ -191,6 +195,9 @@ Reserve 29 px for the card tab bar, including the 1 px divider. Keep the rounded
 Keep “Status limited” distinct from “Limit reached”. The account state controls that label. Preserve the age, reset and unavailable-data explanation. Offer a switch only when supported, authorized and backed by a recent reading with room. Wait for the person's choice and explain that running workers keep their accounts.
 
 ## Visual review checklist
+
+- [ ] On desktop and phone, inspect the initial view without hovering. Can you identify the current state, the most important decision and the next action without relying on color? Activate it by keyboard and touch and verify that the result matches the label.
+- [ ] Compare sparse and crowded views. Remove repeated summaries and empty rows. Check that compact controls leave text readable and selectable, and that secondary details remain easy to find, open and close.
 
 Use the same revision and comparable sample state across the native desktop and `/app`. Record viewport, theme, zoom, input method and whether the phone is emulated or physical. Separate observed results from targets.
 
