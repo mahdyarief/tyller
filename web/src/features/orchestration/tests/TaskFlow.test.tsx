@@ -341,8 +341,12 @@ it.each([1, 42])(
       },
     });
     expect(view.getByText("Done")).toBeTruthy();
-    expect(view.getByText("The export works")).toBeTruthy();
+    // The closed card keeps the verdict. The result and the checkout open with it.
     expect(view.card.textContent).toContain("Failed (11/12)");
+    expect(view.queryByText("The export works")).toBeNull();
+    expect(view.queryByText(/Worktree retained/)).toBeNull();
+    view.open();
+    expect(view.getByText("The export works")).toBeTruthy();
     const fold = view.getByText(/Worktree retained/).closest("details");
     expect(fold?.open).toBe(false);
     expect(fold?.textContent).toContain(`Task #${task} was open at that time.`);
@@ -351,11 +355,9 @@ it.each([1, 42])(
     expect(fold?.querySelector("button")?.getAttribute("aria-label")).toBe(
       `Copy ${path}`,
     );
-    view.open();
     expect(view.getByText("View evidence").closest("details")?.open).toBe(
       false,
     );
-    expect(view.getByText(/Worktree retained/).closest("details")).toBe(fold);
     view.update((current) => {
       const checkout = current.checkout;
       if (!checkout) throw new Error("Missing checkout");

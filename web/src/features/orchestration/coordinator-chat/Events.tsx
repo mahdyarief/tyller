@@ -82,8 +82,7 @@ export function TaskCard(
     const row = props.row;
     const catalog = props.session?.catalog();
     const task = catalog?.tasks?.find((t) => String(t.id) === row.worker?.task);
-    const id =
-      taskRunId(task, props.session) ?? row.worker?.run;
+    const id = taskRunId(task, props.session) ?? row.worker?.run;
     const run = id
       ? props.session?.runs().find((r) => r.runId === id)
       : undefined;
@@ -116,6 +115,7 @@ export function TaskCard(
         !waiting && ["running", "starting", "progress"].includes(status ?? ""),
       attention: status === "manual" || status === "waiting_paste",
       retry: status === "failed" || status === "ended",
+      asks: status === "question" || run?.status === "question",
       tab: run?.tabId,
       id,
       title:
@@ -196,9 +196,12 @@ export function TaskCard(
     ].filter((step) => !!step);
   });
   return (
-    <section data-chat-task-card class="agents-task-card flex min-w-0 flex-col gap-1.5 rounded-lg border border-koma-border bg-koma-panel px-3 py-2">
+    <section
+      data-chat-task-card
+      class="agents-task-card flex min-w-0 flex-col gap-1 rounded-lg border border-koma-border bg-koma-panel px-2.5 py-1.5"
+    >
       <div class="flex min-w-0 flex-wrap items-start gap-2">
-        <strong class="min-w-0 flex-[1_1_8rem] text-[0.9375rem]/5 wrap-anywhere">
+        <strong class="min-w-0 flex-[1_1_8rem] py-1 text-[13px]/[18px] wrap-anywhere">
           {current().title}
         </strong>
         <span role="status" data-task-status={current().task?.status}>
@@ -220,7 +223,7 @@ export function TaskCard(
       </div>
       <Show when={current().result}>
         {(result) => (
-          <div data-task-result="" class="min-w-0 text-sm text-koma-fg">
+          <div data-task-result="" class="min-w-0 text-[13px]/5 text-koma-fg">
             <strong class="sr-only">Result</strong>
             <ClampedText text={result()} />
             <Show when={note()}>
@@ -261,12 +264,7 @@ export function TaskCard(
       <Show when={current().report}>
         {(report) => (
           <Show
-            when={
-              current().result &&
-              !current().retry &&
-              !current().attention &&
-              current().run?.status !== "question"
-            }
+            when={!current().retry && !current().attention && !current().asks}
             fallback={
               <>
                 <strong>Worker report</strong>
@@ -277,7 +275,7 @@ export function TaskCard(
             <Disclosure
               summary="Worker report"
               class="text-xs text-koma-dim"
-              summaryClass="max-sm:min-h-11 pointer-coarse:min-h-11"
+              summaryClass="w-fit max-md:min-h-11"
             >
               <div class="pl-5 text-koma-fg">
                 <ChatMarkdown text={report()} />

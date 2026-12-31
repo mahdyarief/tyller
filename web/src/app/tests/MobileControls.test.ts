@@ -38,7 +38,7 @@ describe("compact phone button faces", () => {
       /\[data-slot="popover-content"\] \[data-ch\] \[data-slot="button"\]\[aria-label="New chat"\]\s*\{\s*margin-inline: 0/,
     );
     expect(mobile).toMatch(
-      /\.chat-header > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto;\s*margin-right: 0/,
+      /\.chat-actions > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto;\s*margin-right: 0/,
     );
     expect(mobile).toMatch(
       /\.coordinator-frame\[data-keyboard\] \.space-chat\s*\{\s*padding-bottom: 4px/,
@@ -56,7 +56,7 @@ describe("compact phone button faces", () => {
 
   it("puts Chat settings at the right edge below 48 rem", () => {
     expect(mobile).toMatch(
-      /\.chat-header > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto/,
+      /\.chat-actions > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto/,
     );
   });
 });

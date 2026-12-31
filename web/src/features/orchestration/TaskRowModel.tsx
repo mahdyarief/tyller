@@ -222,7 +222,7 @@ export const taskRunId = (
  * report progress, so only settled attempts belong in history. Refused starts
  * stay in history but never become the current attempt. A newest id with no
  * record leaves `current` empty and the newest available older attempt as the
- * collapsed `history[0]`, which the card labels “Last available”. */
+ * collapsed `history[0]`. The open card names it as an earlier attempt. */
 export function taskAttempts(
   ids: readonly string[],
   runs: Run[],
@@ -243,7 +243,7 @@ export function taskAttempts(
     else history.push(attempt);
   }
   // A collapsed card shows the current attempt only; with none it keeps the
-  // newest available fallback for the “Last available” line.
+  // newest available one as the fallback.
   if (!expanded) history.length = current ? 0 : Math.min(history.length, 1);
   return { current, history };
 }

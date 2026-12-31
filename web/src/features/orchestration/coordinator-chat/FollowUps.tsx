@@ -48,11 +48,11 @@ export function ChatTitle(
 ) {
   return (
     <div class="chat-title">
-      <strong class="min-w-0 grow basis-0 truncate">
+      <strong class="min-w-0 max-w-64 truncate" title={props.session?.props.name}>
         {props.session?.props.name || "Coordinator"}
       </strong>
       <Show when={props.ready}>
-        <div class="order-last flex min-w-0 basis-full gap-4 empty:hidden">
+        <div class="flex min-w-0 gap-3 empty:hidden">
           <TaskWait session={props.session} wake={props.wake} />
           <TaskPullRequest
             tasks={tasks(props)}

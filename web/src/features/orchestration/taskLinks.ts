@@ -27,6 +27,10 @@ export function readLink(text: string, here?: GithubRepo): TaskLink {
   return text.startsWith("#") ? link("pull", text.slice(1), here) : link("commit", text, here);
 }
 
+/** What a closed card in Tasks keeps. Its commits are in the open one. */
+export const pullLinks = (links: readonly string[] = []) =>
+  links.filter((text) => readLink(text).kind === "pull");
+
 /** The few links a closed row has room for: pull requests first, then the newest commits. */
 export function mainLinks(links: readonly string[], room = 3) {
   const isPull = (text: string) => readLink(text).kind === "pull";

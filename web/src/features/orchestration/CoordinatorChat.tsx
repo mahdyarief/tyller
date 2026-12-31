@@ -149,62 +149,64 @@ function Conversation(
       onDragOver={blockFileNavigation}
       onDrop={blockFileNavigation}
       aria-label="Space chat"
-      class="space-chat flex flex-col gap-2 bg-koma-bg text-xs text-koma-fg"
+      class="space-chat flex flex-col gap-2 md:gap-2! bg-koma-bg text-xs text-koma-fg"
     >
       <header class="chat-header shrink-0 border-b border-koma-border pb-2">
         <ChatTitle {...around()} />
-        <Show when={active() && snapshot()?.chats}>
-          {(chats) => (
-            <ChatSwitcher
-              chats={chats()}
-              manage={!!access()?.rights.manage && !!writable()}
-              request={request}
-              refresh={refresh}
-              select={props.select}
-            />
-          )}
-        </Show>
-        <questions.Jump />
-        <Show when={active()}>
-          <span class="contents" ref={searchTrigger}>
-            <search.Toggle />
-          </span>
-        </Show>
-        <Show when={props.toggleTasks}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => props.toggleTasks?.()}
-          >
-            Tasks
-          </Button>
-        </Show>
-        <Show when={(props.focused ?? 1) > 0 && (snapshot() || props.controls)}>
-          <ChatSettings
-            active={active()}
-            controls={props.controls}
-            look={{ ...next, wake: wake(), openTasks: props.toggleTasks }}
-            memory={() => memory.open("index")}
-            setup={
-              active() && canSend() && needsSetup(access())
-                ? () => setSetup(true)
-                : undefined
-            }
-            advanced={() => (
-              <ChatAdvanced
-                snapshot={snapshot()}
-                wake={wake()}
-                active={active()}
-                manager={manager()}
-                busy={busy()}
-                canSend={canSend()}
-                tasks={chatTasks()}
+        <div class="chat-actions">
+          <Show when={active() && snapshot()?.chats}>
+            {(chats) => (
+              <ChatSwitcher
+                chats={chats()}
+                manage={!!access()?.rights.manage && !!writable()}
                 request={request}
                 refresh={refresh}
+                select={props.select}
               />
             )}
-          />
-        </Show>
+          </Show>
+          <questions.Jump />
+          <Show when={active()}>
+            <span class="contents" ref={searchTrigger}>
+              <search.Toggle />
+            </span>
+          </Show>
+          <Show when={props.toggleTasks}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => props.toggleTasks?.()}
+            >
+              Tasks
+            </Button>
+          </Show>
+          <Show when={(props.focused ?? 1) > 0 && (snapshot() || props.controls)}>
+            <ChatSettings
+              active={active()}
+              controls={props.controls}
+              look={{ ...next, wake: wake(), openTasks: props.toggleTasks }}
+              memory={() => memory.open("index")}
+              setup={
+                active() && canSend() && needsSetup(access())
+                  ? () => setSetup(true)
+                  : undefined
+              }
+              advanced={() => (
+                <ChatAdvanced
+                  snapshot={snapshot()}
+                  wake={wake()}
+                  active={active()}
+                  manager={manager()}
+                  busy={busy()}
+                  canSend={canSend()}
+                  tasks={chatTasks()}
+                  request={request}
+                  refresh={refresh}
+                />
+              )}
+            />
+          </Show>
+        </div>
       </header>
       <search.Panel />
       <Announcement snapshot={ready() ? snapshot() : undefined} />

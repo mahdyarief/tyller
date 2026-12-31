@@ -469,9 +469,10 @@ it("says who canceled a task instead of an old warning, and shows the result of 
     ] },
   );
   expect(view.queryByText(/disconnected/)).toBeNull();
-  expect(view.getByText("Canceled by you · just now")).toBeTruthy();
+  expect(view.queryByText(/Canceled by you/)).toBeNull();
   fireEvent.click(title(view));
   flush();
+  expect(view.getByText("Canceled by you · just now")).toBeTruthy();
   expect(view.queryByText(/disconnected/)).toBeNull();
   expect(view.queryByRole("button", { name: "Open tab" })).toBeNull();
   const result = within(view.getByRole("region", { name: "From an earlier attempt · three" }));
@@ -479,6 +480,28 @@ it("says who canceled a task instead of an old warning, and shows the result of 
   expect(result.getByRole("button", { name: `Copy ${hash}` }).textContent).toBe("2ed720b");
   expect(view.getAllByText("Ready")).toHaveLength(1);
   expect(view.getByText("2 failed attempts").closest("details")?.open).toBe(false);
+});
+
+it("keeps the pull request on a closed card and its commits in the open one", () => {
+  const view = row({ status: "done", links: ["#4", "1111111"] } as never);
+  expect(view.getByText("#4")).toBeTruthy();
+  expect(view.queryByText("1111111")).toBeNull();
+  fireEvent.click(title(view));
+  flush();
+  expect(view.getByText("1111111")).toBeTruthy();
+});
+
+it("names uncommitted work on a closed card and keeps an ordinary folder for the open one", () => {
+  const checkout = { root: "/p", path: "/p", task: 1, state: "retained", dirty: false };
+  const plain = row({ status: "done", checkout } as never);
+  expect(plain.queryByText("Shared folder")).toBeNull();
+  fireEvent.click(title(plain));
+  flush();
+  expect(plain.getByText("Shared folder")).toBeTruthy();
+  cleanup();
+  const dirty = row({ status: "done", checkout: { ...checkout, dirty: true } } as never);
+  const fold = dirty.getByText("Shared folder · Uncommitted changes").closest("details");
+  expect(fold?.open).toBe(false);
 });
 
 it("keeps the result when only a note that is no longer shown says the same", () => {

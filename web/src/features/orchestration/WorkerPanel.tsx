@@ -52,40 +52,42 @@ function Panel(props: WorkerPanelProps) {
   return (
     <aside
       aria-label="Tasks"
-      class="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-hidden overflow-y-auto border-l border-koma-border bg-koma-panel p-3 text-xs text-koma-fg"
+      class="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-hidden md:gap-2! overflow-y-auto border-l border-koma-border bg-koma-panel p-3 text-xs text-koma-fg"
     >
-      <header class="flex min-w-0 items-center gap-2">
+      {/* One row beside the chat. A phone keeps the tabs in their own. */}
+      <header class="flex min-w-0 flex-wrap items-center gap-3 md:gap-1!">
         <strong
-          class="min-w-0 flex-1 truncate"
+          class="min-w-0 flex-[1_1_4rem] truncate"
           title={`Tasks · ${props.name}`}
         >
-          Tasks · {props.name}
+          <span class="md:sr-only">Tasks · </span>
+          {props.name}
         </strong>
+        <nav aria-label="Tasks and sessions" class="flex gap-1 max-md:order-last max-md:basis-full">
+          <Button
+            size="sm"
+            variant={showSessions() ? "ghost" : "secondary"}
+            aria-pressed={showSessions() ? "false" : "true"}
+            onClick={() => setShowSessions(false)}
+          >
+            Tasks
+          </Button>
+          <Button
+            size="sm"
+            variant={showSessions() ? "secondary" : "ghost"}
+            aria-pressed={showSessions() ? "true" : "false"}
+            onClick={() => setShowSessions(true)}
+          >
+            Sessions
+          </Button>
+          <Show when={props.openBoard}>
+            <Button size="sm" variant="ghost" class="ml-auto" onClick={() => props.openBoard?.()}>
+              Board
+            </Button>
+          </Show>
+        </nav>
         <IconButton label="Close" icon={Cancel01Icon} onClick={props.close} />
       </header>
-      <nav aria-label="Tasks and sessions" class="flex gap-1">
-        <Button
-          size="sm"
-          variant={showSessions() ? "ghost" : "secondary"}
-          aria-pressed={showSessions() ? "false" : "true"}
-          onClick={() => setShowSessions(false)}
-        >
-          Tasks
-        </Button>
-        <Button
-          size="sm"
-          variant={showSessions() ? "secondary" : "ghost"}
-          aria-pressed={showSessions() ? "true" : "false"}
-          onClick={() => setShowSessions(true)}
-        >
-          Sessions
-        </Button>
-        <Show when={props.openBoard}>
-          <Button size="sm" variant="ghost" class="ml-auto" onClick={() => props.openBoard?.()}>
-            Board
-          </Button>
-        </Show>
-      </nav>
       <div class={showSessions() ? "hidden" : "contents"}>
         <Show when={props.openChat} fallback={<CoordinatorPage session={session} />}>
           <OpenCoordinator {...props} />

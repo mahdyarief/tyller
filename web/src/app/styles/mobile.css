@@ -71,6 +71,12 @@
     row-gap: 2px;
   }
 
+  .agents-ui .agents-task-card[data-chat-task-card] .agents-task-lines > [data-step] {
+    height: 1.5rem;
+    min-height: 0;
+    margin-block: -4px;
+  }
+
   .agents-task-card,
   .owner-question {
     font-family: system-ui, sans-serif;
@@ -93,8 +99,13 @@
   }
 
   .agents-ui .agents-task-head {
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
     align-items: center;
-    row-gap: 0;
+  }
+
+  .agents-task-head button {
+    height: auto;
+    min-height: 44px;
   }
 
   .agents-ui button.agents-task-title {
@@ -154,7 +165,7 @@
     margin-inline: 0;
   }
 
-  .chat-header > [data-slot="button"][data-size^="icon"][aria-label="Chat settings"] {
+  .chat-actions > [data-slot="button"][data-size^="icon"][aria-label="Chat settings"] {
     margin-left: auto;
     margin-right: 0;
   }
@@ -268,5 +279,28 @@
     grid-column: auto;
     justify-content: flex-start;
     margin-left: 0;
+  }
+}
+
+/* A phone groups the Space and its counts above the actions. */
+@media (width < 48rem) {
+  .chat-actions {
+    display: contents;
+  }
+
+  @container (width < 30rem) {
+    .chat-title {
+      flex-basis: 100%;
+      gap: 8px;
+    }
+
+    .chat-title > strong {
+      flex: 1 0 min(33%, 8rem);
+      max-width: none;
+    }
+
+    .chat-title > div {
+      justify-content: flex-end;
+    }
   }
 }

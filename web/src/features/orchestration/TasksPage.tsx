@@ -84,7 +84,7 @@ export default function TasksPage(props: TasksPageProps) {
     });
   };
   return (
-    <section aria-label="Tasks" class="flex min-w-0 flex-col gap-3">
+    <section aria-label="Tasks" class="flex min-w-0 flex-col gap-3 md:gap-2!">
       <Show when={session.catalog() && !hasWork()}>
         <p class="break-words text-koma-dim">No tasks yet.</p>
       </Show>

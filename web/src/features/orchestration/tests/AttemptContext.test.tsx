@@ -78,7 +78,8 @@ function mount(ids: string[], canOpen = false, conversation = "continues") {
 it("shows the latest update on the panel clock and wraps long reports on expansion", () => {
   const { view, tick, changeSpace } = mount(["first", "second"]);
   expect(view.queryByText(/Continued|Updated/)).toBeNull();
-  expect(view.getByText(/Long/).classList.contains("truncate")).toBe(true);
+  // A report is a detail of the open card.
+  expect(view.queryByText(/Long/)).toBeNull();
   expect(view.queryByText("First result")).toBeNull();
   fireEvent.click(view.getByText("Export"));
   flush();
@@ -117,6 +118,8 @@ it("opens only the referenced previous artifact in scope, skipping missing runs"
 
 it("does not infer continuity or another task's report from a reused tab", () => {
   const { view } = mount(["first"]);
+  fireEvent.click(view.getByText("Export"));
+  flush();
   expect(view.getByText(/First result/)).toBeTruthy();
   expect(view.queryByText(/Long|Continued|New conversation/)).toBeNull();
 });
@@ -139,15 +142,14 @@ it("leaves absent history empty", () => {
 
 it("marks an older report when the newest attempt is missing", () => {
   const { view } = mount(["first", "missing"]);
-  expect(view.getByText(/Last available/).textContent).toContain(
-    "First result",
-  );
+  fireEvent.click(view.getByText("Export"));
+  flush();
+  const result = view.getByRole("region", { name: "From an earlier attempt · shared" });
+  expect(result.textContent).toContain("First result");
 });
 
 it("keeps fallback reports in history and out of the current result", () => {
   const { view } = mount(["first", "second", "missing"]);
-  expect(view.getByText(/Last available/).textContent).toContain("First result");
-  expect(view.queryByText(/Long/)).toBeNull();
   fireEvent.click(view.getByText("Export"));
   flush();
   expect(view.getByText("First result").closest("details")?.textContent).toContain("1 earlier attempt");

@@ -24,24 +24,18 @@ export function TaskCheckout(props: {
   row: ReturnType<typeof createTaskItemRow>;
   opened?: boolean;
 }) {
-  const { task, session, attempts } = props.row;
+  const { task, session } = props.row;
+  /** A closed card names its checkout only for something to look after. */
   const checkout = () => {
     const value = props.row.checkout();
-    if (!value) return attempts().current?.checkout;
-    if (
-      props.opened ||
-      props.row.closed() ||
-      props.row.checkoutWarning() ||
-      value.task !== task().id
-    )
-      return value;
+    return props.opened || value?.dirty || value?.lowDisk ? value : undefined;
   };
   return (
     <Show when={checkout()}>
       {(value) => (
         <Disclosure
           class="min-w-0 text-koma-dim wrap-anywhere"
-          open={!!(value().dirty || value().lowDisk)}
+          open={!!(props.opened && (value().dirty || value().lowDisk))}
           summary={checkoutLabel(value(), task().id)}
         >
           <div class="pl-5">

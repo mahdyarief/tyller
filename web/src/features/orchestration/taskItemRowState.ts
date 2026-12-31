@@ -12,7 +12,7 @@ import { copyBrief, taskLiveRun } from "./TaskItemRow";
 import type { Step } from "./TaskLines";
 import type { TaskRowData } from "./TaskRowModel";
 import { conversationLabel, createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
-import { mainLinks } from "./taskLinks";
+import { mainLinks, pullLinks } from "./taskLinks";
 import { taskNextAction } from "./taskListState";
 import { taskEnded, taskResult } from "./taskOutcome";
 import { askNote } from "./taskReviews";
@@ -91,7 +91,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
         (!closed() && workerOutcome(run, lastFinished()?.state)) || (run?.free && "Free"),
         time(),
         number,
-        props.opened && shown?.retryOf && "Retry",
+        shown?.retryOf && "Retry",
         props.opened && conversationLabel(shown?.conversation),
       ].filter(Boolean).join(" · ");
     }
@@ -106,11 +106,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (pill() === "Failed") return "failed";
     return task().status === "needs_you" ? "needs_you" : undefined;
   };
-  const checkout = () => task().checkout ?? newest()?.checkout;
-  const checkoutLine = () => {
-    const value = checkout();
-    return value && (value.branch ? `Worktree ${value.branch}` : "Shared folder");
-  };
+  const checkout = () => task().checkout ?? newest()?.checkout ?? attempts().current?.checkout;
+  const ended = () => taskEnded(task(), now());
   const proposalForTask = () =>
     (props.proposals ?? []).find((item) => item.member?.task === task().id);
   const noteText = () => {
@@ -330,7 +327,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       startReason(run, task()),
       failed && note,
       ask && askNote(ask, session.runs().find((item) => item.runId === ask.run), now()),
-      held, hand, note, taskEnded(task(), now()), step()?.why, rest,
+      held, hand, note, ended(), step()?.why, rest,
     ];
     return [...new Set(all.filter((text): text is string => !!text))];
   });
@@ -375,10 +372,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     props.onOpen?.();
   }
 
-  const checkoutWarning = () => {
-    const value = checkout();
-    return !!(value?.dirty || value?.lowDisk || value?.history?.length);
-  };
   // A title or reason that does not fit is only whole in the open card.
   const preview = "[data-task-title], [data-task-note] > .truncate";
   const cut = createClampedOverflow(
@@ -402,13 +395,14 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       // What the action is for is also in its tooltip and in More.
       reasons().filter((text) => text !== step()?.why && text !== nextAction()?.text).length > 1,
       doneMeans || plan || task().summary,
-      links.length > mainLinks(links).length,
-      checkoutLine() && !checkoutWarning(),
+      links.length > mainLinks(pullLinks(links)).length,
+      checkout(),
+      ended(),
       !asking() && reportText(),
       run?.status === "waiting_paste" && run.brief,
       artifactPath(),
       run?.messages?.length,
-      current && (current.conversation || current.retryOf || (current.run && current.updatedAt !== undefined)),
+      current && (current.conversation || (current.run && current.updatedAt !== undefined)),
       decision?.answer,
       history.length,
       // Its first entry only says that it was added. Comments are entries too.
@@ -456,10 +450,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     canContinue,
     rowData,
     attempts,
-    checkoutWarning,
     hasDetail,
     checkout,
-    checkoutLine,
+    ended,
     accent,
     closed,
     provider: () => (newest() ?? lastFinished())?.provider,

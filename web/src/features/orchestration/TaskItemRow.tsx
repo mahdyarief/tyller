@@ -6,8 +6,6 @@ import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, Show } from "solid-js";
-import { AttemptContext } from "./AttemptContext";
-import { ClampedText } from "./ClampedText";
 import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
 import { AnswerDrafts } from "./coordinator-chat/AnswerDrafts";
@@ -25,6 +23,7 @@ import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { StatusText } from "./TaskStatus";
 import { createTaskItemRow } from "./taskItemRowState";
+import { pullLinks } from "./taskLinks";
 import type { TaskReview } from "./taskReviews";
 import { MessageForm } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
@@ -148,12 +147,19 @@ export function TaskItemRow(props: TaskItemRowProps) {
     const workerQuestion = asking()?.report;
     if (waiting(task()) && workerQuestion)
       return [`${asking()?.tabName}: ${workerQuestion}`];
-    return rowState.reasons().filter((line) => line !== task().summary?.done);
+    // Who closed a task is a detail of the open card.
+    return rowState
+      .reasons()
+      .filter(
+        (line) =>
+          line !== task().summary?.done &&
+          (props.opened || line !== rowState.ended()),
+      );
   });
   const heading = () => (
     <strong
       data-task-title
-      class={`w-full text-[0.9375rem]/5 text-koma-fg [overflow-wrap:anywhere] ${rowState.closed() ? "font-medium" : "font-semibold"} ${props.opened ? "" : "line-clamp-2"}`}
+      class={`w-full text-[13px]/[18px] font-semibold text-koma-fg [overflow-wrap:anywhere] ${props.opened ? "" : "line-clamp-2"}`}
       title={title()}
     >
       {title()}
@@ -167,7 +173,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       }}
       data-task-id={task().id}
       data-accent={rowState.accent()}
-      class={`agents-task-card min-w-0 scroll-mt-10 rounded-md border px-2.5 py-2 ${
+      class={`agents-task-card min-w-0 scroll-mt-10 rounded-md border px-2.5 py-1.5 ${
         rowState.closed() && !props.opened ? "text-koma-dim" : "bg-koma-bg"
       } ${EDGES[rowState.accent() ?? "none"]}`}
     >
@@ -180,14 +186,14 @@ export function TaskItemRow(props: TaskItemRowProps) {
         >
           <button
             type="button"
-            class="agents-task-title flex gap-x-1"
+            class="agents-task-title hit-area relative flex gap-x-1"
             aria-expanded={props.opened ? "true" : "false"}
             onClick={() => props.onToggleOpened?.()}
           >
             <Icon
               icon={ArrowRight01Icon}
               size={13}
-              class="mt-1 shrink-0 text-koma-dim"
+              class="mt-[3px] shrink-0 text-koma-dim"
             />
             {heading()}
           </button>
@@ -301,11 +307,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
           task={task()}
           disabled={!session.catalog()?.canSetStatus}
         />
-      </Show>
-      <Show when={!props.opened && task().summary?.done}>
-        {(result) => (
-          <ClampedText class="text-sm text-koma-fg" text={result()} />
-        )}
       </Show>
       <Show when={props.opened && task().summary}>
         {(summary) => <SummaryText task={task()} summary={summary()} />}
@@ -458,18 +459,13 @@ export function TaskItemRow(props: TaskItemRowProps) {
       <TaskResult row={rowState} />
       <TaskLinks
         short={!props.opened}
-        task={task()}
+        task={
+          props.opened ? task() : { ...task(), links: pullLinks(task().links) }
+        }
         folder={session.worktreeRoot()}
       />
       <TaskCheckout row={rowState} opened={props.opened} />
-      <Show
-        when={props.opened}
-        fallback={
-          <Show when={!rowState.reasons().length}>
-            <AttemptContext attempts={rowState.attempts()} />
-          </Show>
-        }
-      >
+      <Show when={props.opened}>
         <Show
           when={
             !task().activity && task().decision?.answer

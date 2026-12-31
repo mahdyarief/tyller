@@ -195,7 +195,7 @@ it("updates one task through approval, running, question and a retry without sta
   expect(screen.queryByRole("button", { name: /^More:/ })).toBeNull();
   expect(focus).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Failed")).toBeTruthy();
-  expect(screen.getByText("Disk full")).toBeTruthy();
+  expect(screen.getByText("Disk full").closest("details")).toBeNull();
   expect(screen.queryByText("Which file?")).toBeNull();
 });
 
@@ -214,6 +214,8 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).toContain("CSV · export");
   expect(card.textContent).toContain("Worker report");
   expect(card.textContent).toContain("Exported · 4 files\nAll checked");
+  // A finished report is a detail, a failure or a question is not.
+  expect(screen.getByText("Worker report").closest("details")?.open).toBe(false);
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
   expect(screen.getByText("Finished")).toBeTruthy();

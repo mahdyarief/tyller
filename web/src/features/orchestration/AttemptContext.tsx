@@ -3,25 +3,9 @@ import { For, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { ChatMarkdown } from "./coordinator-chat/ChatMarkdown";
 import { PathText } from "./PathText";
-import { conversationLabel, formatTaskTime, type TaskRowData, type taskAttempts } from "./TaskRowModel";
+import { conversationLabel, formatTaskTime, type TaskRowData } from "./TaskRowModel";
 import { OpenFileButton } from "./WorkerHandoff";
 import type { WorkerSession } from "./WorkerPanel";
-
-/** What a closed card says of its attempts when it has no reason to show. */
-export function AttemptContext(props: { attempts: ReturnType<typeof taskAttempts> }) {
-  const summary = () => {
-    const { current, history } = props.attempts;
-    const item = current ?? history[0];
-    if (!item) return "";
-    return [!current && "Last available", item.retryOf && "Retry", item.report && `Report: ${item.report}`]
-      .filter(Boolean).join(" · ");
-  };
-  return (
-    <Show when={summary()}>
-      {(line) => <p class="min-w-0 truncate text-koma-dim">{line()}</p>}
-    </Show>
-  );
-}
 
 /** The report of one attempt as formatted text, and its file. */
 export function AttemptOutput(props: { session: WorkerSession; item: TaskRowData; report?: string }) {

@@ -167,7 +167,7 @@ try {
     if (card.missing) issues.push("Task #50 Open task card is missing");
     else {
       const compact = width < 768;
-      const expectedRowGap = compact ? 2 : 6;
+      const expectedRowGap = compact ? 2 : 4;
       if (Math.abs(card.rowGap - expectedRowGap) > 0.5)
         issues.push(`card row-gap ${card.rowGap} px, expected ${expectedRowGap}`);
       if (card.children !== 4) issues.push(`card has ${card.children} direct children, expected 4`);

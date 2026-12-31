@@ -152,7 +152,7 @@ const kinds = (send: Mounted["send"]) =>
 
 it("heads with the Space and shows one page without tabs or a worker form", async () => {
   const { view } = await mount();
-  expect(view.getByText("Tasks · A")).toBeTruthy();
+  expect(view.getByTitle("Tasks · A")).toBeTruthy();
   expect(view.queryByRole("tab")).toBeNull();
   for (const name of ["Refresh", "Start...", "Add worker", "Review tasks"])
     expect(view.queryByRole("button", { name })).toBeNull();
