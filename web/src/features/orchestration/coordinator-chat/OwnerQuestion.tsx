@@ -17,6 +17,7 @@ import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
 import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
+import { DecisionBlock } from "./DecisionBlock";
 import type { HistoryEntry } from "./history";
 import { DecisionHead, QuestionGroup } from "./QuestionGroup";
 import { questionsLeft, tasksForChat } from "./questionRows";
@@ -406,7 +407,7 @@ export function ownerQuestions(
     );
   }
   const openTask = () => session()?.props?.openChatTask;
-  const card = (task: () => TaskItem) => (
+  const card = (task: () => TaskItem, recorded?: number) => (
     <Show
       when={!task().decision?.questions?.length && openTask()}
       fallback={
@@ -419,21 +420,12 @@ export function ownerQuestions(
       }
     >
       {(open) => (
-        <div
-          data-owner-question={task().id}
-          role="group"
-          aria-label="Needs you"
-          class="owner-question decision-block"
-        >
-          <DecisionHead task={task()} open={open()} />
-          <strong>{task().decision?.question}</strong>
-          <Show when={approvalPlan(task())?.goal}>
-            {(goal) => <p class="text-koma-dim">{goal()}</p>}
-          </Show>
-          <Button size="sm" onClick={() => open()(task().id)}>
-            Review decision
-          </Button>
-        </div>
+        <DecisionBlock
+          task={task()}
+          open={open()}
+          goal={approvalPlan(task())?.goal}
+          recorded={recorded}
+        />
       )}
     </Show>
   );
@@ -457,7 +449,7 @@ export function ownerQuestions(
           </p>
         }
       >
-        {card}
+        {(task) => card(task, props.row.record.timestampMs)}
       </Show>
     );
   }
@@ -468,7 +460,7 @@ export function ownerQuestions(
           {(task) => <AnswerDrafts scope={scope} task={task()} />}
         </For>
         <For each={missing()} keyed={(t) => t.id}>
-          {card}
+          {(task) => card(task)}
         </For>
       </>
     );

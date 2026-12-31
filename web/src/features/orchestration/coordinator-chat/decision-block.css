@@ -92,19 +92,78 @@
   color: var(--foreground);
 }
 
-/* One decision: marker and task, then the question, then its one action. */
-.decision-block {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
+.decision-head > time {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* One decision: marker, task and time, then the question with its options.
+   The one action is at the bottom right, or right of the text with room. */
+.agents-ui .owner-question.decision-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
   border: 1px solid var(--sidebar-border);
   border-left: 2px solid var(--color-amber-500);
   border-radius: var(--radius-lg);
   padding: 0.5rem 0.625rem;
-  background: var(--sidebar);
+  background: color-mix(in srgb, var(--color-amber-500) 4%, var(--sidebar));
+}
+
+.decision-block > :not(button) {
+  grid-column: 1 / -1;
+}
+
+.decision-block > :is(strong, p) {
+  margin-top: 0.25rem;
+}
+
+.decision-block > .decision-counts {
+  grid-column: 1;
+  align-self: center;
+  margin-top: 0;
+}
+
+.decision-block > button {
+  grid-column: 2;
+  margin-top: 0.25rem;
 }
 
 .decision-block > strong {
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+/* The height keeps the centered button clear of the time above it. */
+@media (width >= 48rem) {
+  @container (width >= 30rem) {
+    .agents-ui .owner-question.decision-block {
+      grid-template-rows: auto auto auto 1fr;
+      min-height: 5.75rem;
+    }
+
+    .decision-block > .decision-head {
+      grid-row: 1;
+    }
+
+    .decision-block > :is(strong, p) {
+      grid-column: 1;
+    }
+
+    .decision-block > .decision-counts {
+      align-self: start;
+      margin-top: 0.25rem;
+    }
+
+    .decision-block > button {
+      grid-row: 1 / -1;
+      align-self: center;
+      margin-block: 0;
+    }
+
+    .decision-block > .decision-head > button {
+      margin-block: -2px;
+    }
+  }
 }

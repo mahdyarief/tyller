@@ -12,7 +12,7 @@
 
   .agents-ui .agents-task-card [data-task-title],
   .agents-ui [data-chat-task-card] > div > strong,
-  .agents-ui .decision-head > :not(.task-pill),
+  .agents-ui .decision-head > :not(.task-pill, time),
   .space-work .work-row > strong {
     font-size: 12px;
     font-weight: 600;
@@ -28,7 +28,7 @@
 
   .agents-ui
     :is(.agents-task-card, .owner-question)
-    :is(summary, .task-pill, [data-task-meta], [data-task-phases], [data-task-evidence], [data-task-evidence] span, [data-turn-wait], fieldset > span),
+    :is(summary, .task-pill, [data-task-meta], [data-task-phases], [data-task-evidence], [data-task-evidence] span, [data-turn-wait], fieldset > span, time, .decision-counts),
   .space-work .work-row > span,
   .space-work .work-row > strong > span {
     font-size: 11px;

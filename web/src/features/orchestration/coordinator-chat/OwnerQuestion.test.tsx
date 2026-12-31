@@ -292,7 +292,7 @@ it("names an open question in one line that opens its task", () => {
     return <q.Earlier />;
   });
   expect(view.getByRole("group", { name: "Needs you" }).textContent).toBe(
-    "Needs you#2 ShipWhen?Review decision",
+    "Needs you#2 ShipWhen?2 options · 1 recommendedReview decision",
   );
   fireEvent.click(view.getByRole("button", { name: "Review decision" }));
   fireEvent.click(view.getByRole("button", { name: "Open task #2 Ship" }));

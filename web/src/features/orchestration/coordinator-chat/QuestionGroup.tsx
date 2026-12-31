@@ -3,6 +3,7 @@ import { CopyButton } from "@/ui/copy-button";
 import { Input } from "@/ui/input";
 import { createUniqueId, For, Show, untrack } from "solid-js";
 import { TaskPill } from "../TaskPill";
+import { createMinuteClock, formatTaskTime } from "../TaskRowModel";
 import type { TaskItem } from "../workerSessionModel";
 import { draftContext } from "./draft";
 import {
@@ -17,6 +18,7 @@ import { createRowAnswer, type GroupProps, groupKey } from "./rowAnswer";
 export function DecisionHead(props: {
   task: TaskItem;
   open?: (task: number) => void;
+  asked?: number;
 }) {
   const name = () => `#${props.task.id} ${props.task.title}`;
   return (
@@ -33,7 +35,17 @@ export function DecisionHead(props: {
           <span class="truncate">{name()}</span>
         </Button>
       </Show>
+      <Show when={props.asked}>{(at) => <AskedTime at={at()} />}</Show>
     </div>
+  );
+}
+
+function AskedTime(props: { at: number }) {
+  const now = createMinuteClock();
+  return (
+    <time title={`Asked ${new Date(props.at).toLocaleString()}`}>
+      {formatTaskTime(props.at, now(), false)}
+    </time>
   );
 }
 

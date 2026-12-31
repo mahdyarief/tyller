@@ -4,8 +4,9 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
 import type { WorkerSession } from "../WorkerPanel";
-import { sessionKey } from "../workerSessionModel";
+import { sessionKey, type TaskItem } from "../workerSessionModel";
 import { record, reply } from "./fixtures";
+import { optionCounts } from "./questionRows";
 
 const coordinatorChat = vi.hoisted(() => vi.fn());
 vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat } }));
@@ -71,7 +72,7 @@ it("shows one decision once, and each usual view again after the answer", async 
   const { set, openChatTask } = await mount([asks(39)], [event(1, 39)]);
   const block = await screen.findByRole("group", { name: "Needs you" });
   expect(block.textContent).toBe(
-    `Needs you#39 ${title}Install now?Review decision`,
+    `Needs you#39 ${title}Install now?2 optionsReview decision`,
   );
   expect(cards()).toHaveLength(0);
   expect(work()).toBeNull();
@@ -117,4 +118,47 @@ it.each([
   await mount([asks(39, more)], [event(1, 39)]);
   await screen.findByRole("group", { name: "Needs you" });
   expect(cards()).toHaveLength(1);
+});
+
+it("counts the options that the question has and names no others", () => {
+  const counts = (decision: object) =>
+    optionCounts({ decision } as unknown as TaskItem);
+  const choices = ["Yes", "No", "Later"];
+  expect(counts({ choices, recommended: "No" })).toBe(
+    "3 options · 1 recommended",
+  );
+  expect(counts({ choices, recommended: null })).toBe("3 options");
+  expect(counts({ choices, recommended: "Gone" })).toBe("3 options");
+  expect(counts({ choices: ["Yes"] })).toBe("1 option");
+  expect(counts({ choices: [] })).toBeUndefined();
+});
+
+it("shows when the question was asked, and nothing when that is unknown", async () => {
+  const hour = 3_600_000;
+  const now = Date.now();
+  const ask = {
+    ...record(1, ""),
+    source: "tool" as const,
+    timestampMs: now - 3 * hour,
+    item: {
+      kind: "effectEnded" as const,
+      operation: "ask_owner",
+      success: true,
+      receipt: JSON.stringify({ task: 39, revision: 1, question: "Install?" }),
+    },
+  };
+  // A later change moves the task's own time, never that of the question.
+  const changed = { revision: 5, updatedAt: now - hour };
+  const { set } = await mount(
+    [asks(39, changed), asks(40, changed), asks(41, { updatedAt: now - hour })],
+    [ask as never],
+  );
+  await screen.findAllByRole("group", { name: "Needs you" });
+  const time = (id: number) =>
+    document.querySelector(`[data-owner-question="${id}"] time`);
+  expect(time(39)?.textContent).toBe("3 h ago");
+  expect(time(40)).toBeNull();
+  expect(time(41)?.textContent).toBe("1 h ago");
+  set([asks(41, { updatedAt: undefined })]);
+  expect(time(41)).toBeNull();
 });
