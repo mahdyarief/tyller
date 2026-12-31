@@ -9,6 +9,7 @@ import { htmlEntitiesPlugin } from "./htmlEntitiesPlugin.ts";
 import { iconPathsPlugin } from "./iconPathsPlugin.ts";
 import { sharedChevrotainPlugin } from "./sharedChevrotainPlugin.ts";
 import { sharedJisonPlugin } from "./sharedJisonPlugin.ts";
+import { sharedMermaidIconPlugin } from "./sharedMermaidIconPlugin.ts";
 
 const root = import.meta.dirname;
 const bench = process.env.TYLLER_BENCH === "1";
@@ -53,6 +54,7 @@ export default defineConfig(async () => ({
     iconPathsPlugin(),
     sharedChevrotainPlugin(),
     sharedJisonPlugin(),
+    sharedMermaidIconPlugin(),
     editorLanguageCatalogPlugin(),
     fileIconAssetsPlugin(),
     solid(),
