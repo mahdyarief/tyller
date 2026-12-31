@@ -12,11 +12,12 @@
 
 /* Keep the jump target and its touch area clear of messages and decisions. */
 .chat-history:has(> button) {
-  @apply mb-7 pointer-coarse:mb-11;
+  @apply mb-9;
 }
 
 .chat-history > button {
-  @apply absolute top-full left-1/2 -translate-x-1/2 pointer-coarse:size-11;
+  @apply absolute left-1/2 -translate-x-1/2;
+  top: calc(100% + 8px);
 }
 
 .chat-history > [role="log"] > div > article {

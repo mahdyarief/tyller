@@ -4,7 +4,9 @@ import type {
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
+import { PlusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 type Chats = NonNullable<ChatSnapshot_Serialize["chats"]>;
@@ -83,13 +85,13 @@ export function ChatSwitcher(props: {
     }
   }
   const row =
-    "h-auto min-h-7 w-full justify-start gap-2 py-1 text-left text-xs whitespace-normal wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11";
+    "h-auto min-h-7 w-full justify-start gap-2 px-2 py-0 text-left text-xs whitespace-normal wrap-anywhere aria-[current=true]:bg-koma-active";
   return (
     <Popover
       label="Conversations"
       align="end"
-      initialFocus="button:not(:disabled)"
-      class="w-72 max-w-[calc(100vw-1rem)] gap-1 p-2 text-xs"
+      initialFocus="button[aria-current='true']:enabled, button:not([aria-label='New chat']):enabled"
+      class="w-68 max-w-[calc(100vw-1rem)] gap-0 p-1.5 text-xs"
       onOpen={() => {
         setMoving(false);
         setError("");
@@ -112,16 +114,43 @@ export function ChatSwitcher(props: {
     >
       {(close) => (
         <>
-          <strong class="px-2 pt-1">
-            {moving() ? "Hand off and archive" : "Conversations"}
-          </strong>
+          <div
+            class="flex min-h-7 items-center justify-between gap-1 pl-1.5"
+            data-conversations-header=""
+          >
+            <strong class="min-w-0 truncate px-0.5">
+              {moving() ? "Hand off and archive" : "Conversations"}
+            </strong>
+            <Show when={!moving() && props.manage && !current()?.archived}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                class="conversations-new"
+                aria-label="New chat"
+                title="New chat"
+                disabled={pending()}
+                onClick={() =>
+                  void edit(close, {
+                    kind: "createChat",
+                    revision: props.chats.revision,
+                  })
+                }
+              >
+                <Icon icon={PlusSignIcon} size={16} />
+                <span class="sr-only">New chat</span>
+              </Button>
+            </Show>
+          </div>
           <Show when={moving()}>
-            <p class="px-2 text-koma-dim">
+            <p class="px-2 pb-1 text-koma-dim">
               Move unfinished work and queued messages. Active replies finish
               first. Earlier messages stay here.
             </p>
           </Show>
-          <div class="max-h-[40dvh] overflow-auto">
+          <div
+            class="grid max-h-[40dvh] overflow-auto"
+            data-conversations-list=""
+          >
             <For each={props.chats.items} keyed={(item) => item.id}>
               {(item) => (
                 <Show
@@ -146,7 +175,15 @@ export function ChatSwitcher(props: {
                       });
                     }}
                   >
-                    <span class="shrink-0">
+                    <span
+                      aria-hidden="true"
+                      class="flex size-4 shrink-0 items-center justify-center"
+                    >
+                      <Show when={item().id === props.chats.current}>
+                        <Icon icon={Tick02Icon} size={14} strokeWidth={2} />
+                      </Show>
+                    </span>
+                    <span class="min-w-0 shrink-0">
                       {moving() && "Move to "}
                       {name(item().id)}
                     </span>
@@ -192,53 +229,55 @@ export function ChatSwitcher(props: {
             <Show
               when={!moving()}
               fallback={
-                <Button
-                  variant="ghost"
-                  class={row}
-                  disabled={pending()}
-                  onClick={() => setMoving(false)}
+                <div
+                  class="grid border-t border-koma-border"
+                  data-conversations-handoff=""
                 >
-                  Cancel
-                </Button>
+                  <Button
+                    variant="ghost"
+                    class={row}
+                    disabled={pending()}
+                    onClick={() => setMoving(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
               }
             >
-              <Button
-                variant="ghost"
-                class={row}
-                disabled={pending()}
-                onClick={() =>
-                  void edit(close, {
-                    kind: "createChat",
-                    revision: props.chats.revision,
-                  })
-                }
-              >
-                New chat
-              </Button>
               <Show when={props.chats.home !== props.chats.current}>
-                <Button
-                  variant="ghost"
-                  class={row}
-                  disabled={pending()}
-                  onClick={() =>
-                    void edit(close, {
-                      kind: "makeHome",
-                      revision: props.chats.revision,
-                    })
-                  }
+                <div
+                  class="grid border-t border-koma-border"
+                  data-conversations-home=""
                 >
-                  Make this Home
-                </Button>
+                  <Button
+                    variant="ghost"
+                    class={row}
+                    disabled={pending()}
+                    onClick={() =>
+                      void edit(close, {
+                        kind: "makeHome",
+                        revision: props.chats.revision,
+                      })
+                    }
+                  >
+                    Make this Home
+                  </Button>
+                </div>
               </Show>
               <Show when={canMove()}>
-                <Button
-                  variant="ghost"
-                  class={row}
-                  disabled={pending()}
-                  onClick={() => setMoving(true)}
+                <div
+                  class="grid border-t border-koma-border"
+                  data-conversations-handoff=""
                 >
-                  Hand off and archive…
-                </Button>
+                  <Button
+                    variant="ghost"
+                    class={row}
+                    disabled={pending()}
+                    onClick={() => setMoving(true)}
+                  >
+                    Hand off and archive…
+                  </Button>
+                </div>
               </Show>
             </Show>
           </Show>
