@@ -721,8 +721,9 @@ it("puts labeled New chat in the title, marks the current chat and Home, and sep
   const handoff = screen.getByText("Hand off and archive…").closest("button");
   expect(list?.contains(handoff)).toBe(false);
   expect(handoff?.closest("[data-conversations-handoff]")).toBeTruthy();
+  if (!handoff) throw new Error("missing handoff button");
   // Opening handoff changes nothing until an active destination is chosen.
-  fireEvent.click(handoff!);
+  fireEvent.click(handoff);
   expect(await screen.findByText("Move to Chat 2")).toBeTruthy();
   const handoffSection = document.querySelector("[data-conversations-handoff]");
   const cancel = handoffSection?.querySelector("button");
@@ -730,7 +731,8 @@ it("puts labeled New chat in the title, marks the current chat and Home, and sep
   expect(
     api.request.mock.calls.some(([r]) => r.action.kind === "handoffChat"),
   ).toBe(false);
-  fireEvent.click(cancel!);
+  if (!cancel) throw new Error("missing cancel button");
+  fireEvent.click(cancel);
   await screen.findByText("Chat 1");
   expect(screen.queryByText("Move to Chat 2")).toBeNull();
 });
