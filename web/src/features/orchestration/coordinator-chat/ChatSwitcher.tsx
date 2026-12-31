@@ -4,9 +4,7 @@ import type {
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
-import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 type Chats = NonNullable<ChatSnapshot_Serialize["chats"]>;
@@ -128,9 +126,7 @@ export function ChatSwitcher(props: {
                     revision: props.chats.revision,
                   })
                 }
-              >
-                <Icon icon={PlusSignIcon} size={16} />
-              </Button>
+              />
             </Show>
           </div>
           <Show when={moving()}>
