@@ -8,8 +8,6 @@ import type { WorkerRequest } from "./WorkerPanel";
 
 type Scope = Pick<WorkerRequest, "spaceId" | "activationEpoch" | "bootId">;
 export type AgentsButtonProps = {
-  /** Keep the icon and accessible label even on the narrowest screens. */
-  compact?: () => boolean;
   open: boolean;
   /** Agent Orchestration is on for this Space. */
   on?: boolean;
@@ -35,14 +33,14 @@ export default function AgentsButton(props: AgentsButtonProps) {
   return (
     <Button
       variant="ghost"
-      class="gap-1 px-1.5 font-normal text-koma-dim hover:bg-koma-hover hover:text-koma-fg aria-[current=page]:bg-koma-active aria-[current=page]:text-koma-fg"
+      class="gap-1 border-koma-border px-1.5 font-normal text-koma-fg hover:bg-koma-hover aria-[current=page]:bg-koma-hover max-sm:h-11"
       aria-current={props.open ? "page" : undefined}
       title="Open Coordinator"
       onClick={() => props.toggle()}
     >
       <span class="sr-only">Open Coordinator</span>
-      <Icon icon={BotIcon} size={16} strokeWidth={1.75} class="shrink-0" />
-      <span aria-hidden="true" class={props.compact?.() ? "max-[379px]:hidden" : undefined}>Coordinator</span>
+      <Icon icon={BotIcon} size={16} strokeWidth={1.75} class="size-4 shrink-0" />
+      <span aria-hidden="true" class="max-sm:hidden">Coordinator</span>
       <Show when={waiting()}>
         <Show keyed when={props.key}>
           {(_key: string) => <Waiting {...props} />}

@@ -40,7 +40,7 @@ const at = (revision: number, waiting: number, activationEpoch = 1) => ({
   waiting,
 });
 
-function setup(options: { on?: boolean; compact?: boolean } = {}) {
+function setup(options: { on?: boolean } = {}) {
   const [space, change] = createSignal("A");
   const [on, setOn] = createSignal(options.on ?? true);
   const send = vi.fn().mockResolvedValue({ waiting: 0 });
@@ -52,7 +52,6 @@ function setup(options: { on?: boolean; compact?: boolean } = {}) {
       activationEpoch={1}
       bootId="boot"
       on={on()}
-      compact={() => options.compact ?? false}
       open={false}
       toggle={toggle}
       send={send}
@@ -133,14 +132,8 @@ it("never shows a count or a late reply of one Space in another", async () => {
 });
 
 it("keeps the word for wide headers and hides it visually when compact", () => {
-  const wide = setup({ compact: false });
-  const word = wide.view.getByText("Coordinator");
-  expect(word.className).not.toContain("sr-only");
-  wide.view.unmount();
-  cleanup();
-  const compact = setup({ compact: true });
-  expect(compact.view.getByText("Coordinator").className).toContain("max-[379px]:hidden");
-  const hidden = compact.view.getByText("Open Coordinator");
-  expect(hidden.className).toContain("sr-only");
-  compact.view.getByRole("button", { name: /Open Coordinator/ });
+  const { view } = setup();
+  expect(view.getByText("Coordinator").className).toContain("max-sm:hidden");
+  expect(view.getByText("Open Coordinator").className).toContain("sr-only");
+  view.getByRole("button", { name: /Open Coordinator/ });
 });

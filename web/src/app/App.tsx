@@ -313,7 +313,7 @@ export function App(props: AppProps) {
           registerSearchFocus={(fn) => {
             refs.focusSearch = fn;
           }}
-          agentsButton={(compact) => (
+          agentsButton={() => (
             <>
               <Show when={app.boardSpaces().length}>
                 <Button
@@ -327,26 +327,22 @@ export function App(props: AppProps) {
                   <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
                 </Button>
               </Show>
-              {/* A phone has room for both only without the visible label. */}
-              <span class="contents max-sm:[&_button>span:nth-of-type(2)]:hidden">
-                <Show when={agentsContext()}>
-                  {(context) => (
-                    <AgentsButton
-                      compact={compact}
-                      open={isCoordinator(app.active())}
-                      on={context().enabled}
-                      key={context().key}
-                      spaceId={context().spaceId}
-                      activationEpoch={context().activationEpoch}
-                      bootId={context().bootId}
-                      toggle={openChat}
-                      send={(request) =>
-                        workersRequest<{ waiting?: number }>(request)
-                      }
-                    />
-                  )}
-                </Show>
-              </span>
+              <Show when={agentsContext()}>
+                {(context) => (
+                  <AgentsButton
+                    open={isCoordinator(app.active())}
+                    on={context().enabled}
+                    key={context().key}
+                    spaceId={context().spaceId}
+                    activationEpoch={context().activationEpoch}
+                    bootId={context().bootId}
+                    toggle={openChat}
+                    send={(request) =>
+                      workersRequest<{ waiting?: number }>(request)
+                    }
+                  />
+                )}
+              </Show>
             </>
           )}
           spaceSwitcher={

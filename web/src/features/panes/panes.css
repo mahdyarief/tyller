@@ -9,8 +9,8 @@
   border-radius: var(--pane-radius);
   transition: border-color var(--dur-fast) var(--ease-soft);
 }
-[data-active-panel="true"] [data-pane-split] [data-pane-focused] {
-  border-color: var(--sidebar-ring);
+[data-pane-split] [data-pane-focused] {
+  border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
 }
 .pane-divider[aria-orientation="vertical"] {
   width: 6px;
@@ -29,7 +29,6 @@
 }
 /* A phone shows one card, and the pane around it has the frame. */
 [data-cards="phone"] {
-  --card-bar: 45px;
   margin: 0;
 }
 [data-zen] [data-cards] {
@@ -54,68 +53,28 @@
   container-type: inline-size;
 }
 .workspace-card[data-current] {
-  border-color: var(--sidebar-ring);
+  border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
 }
-[data-cards=""] .workspace-card:not([data-idle]) [data-tab-active] [role="tab"] {
-  font-weight: 700;
+/* Match the sticky add control (2px gap, 4px gutter, 36px button).
+   scrollIntoView must see the final tab width, even on its first frame. */
+[data-cards="phone"] [data-tab-strip="card"] {
+  scroll-padding-inline-end: 42px;
 }
-/* The strip reserves 44px for fingers. The selected surface stays 28px. */
-[data-cards="phone"] [data-tab-strip] {
-  scroll-padding-inline-end: 48px;
-}
-[data-cards="phone"] .card-header [role="tablist"] {
-  height: 44px;
-}
-[data-cards="phone"] .card-header button {
-  min-width: 44px;
-  justify-content: center;
-}
-[data-cards="phone"] .card-header [role="tab"] {
-  padding-inline: 5px;
+[data-cards="phone"] [data-tab-id].tyller-tab-in {
+  animation: none;
 }
 [data-cards="phone"] .card-header [data-tab-id] > button:not([role], [data-tab-language]) {
-  width: 28px;
-  height: 28px;
-  min-width: 0;
-  margin-inline: 8px;
+  position: relative;
+  padding: 6px;
+  opacity: 0.6;
 }
-@media (width < 40rem) {
-  [data-tab-strip="main"] {
-    min-width: 92px;
-    scroll-padding-inline-end: 48px;
-  }
-  [data-tab-strip="main"] > div {
-    gap: 0;
-  }
-  [data-tab-strip="main"] [role="tablist"] {
-    height: 44px;
-  }
-  [data-tab-strip="main"] [role="tab"] {
-    min-width: 44px;
-  }
-  [data-tab-strip="main"] [data-tab-id] {
-    max-width: calc(100cqw - 48px);
-  }
-  @container (width < 136px) {
-    [data-tab-strip="main"] [role="tab"] {
-      gap: 2px;
-      padding-inline: 2px;
-    }
-    [data-tab-strip="main"] [role="tab"] > span:first-child > svg:only-child {
-      display: none;
-    }
-  }
+[data-cards="phone"] .card-header [data-tab-id] > button:not([role], [data-tab-language])::after {
+  content: "";
+  position: absolute;
+  inset: -2px -1px -2px 0;
 }
-@media (width < 48rem) {
-  [data-tab-strip="card"] > div,
-  [data-tab-strip="card"] [role="tablist"] {
-    gap: 0;
-  }
-  [data-tab-strip="card"] .sticky button {
-    width: 36px;
-    min-width: 0;
-    margin-inline: 4px;
-  }
+[data-cards="phone"] .card-header .sticky button {
+  width: 36px;
 }
 .workspace-card[data-idle] [data-tab-pill] {
   border-top-color: var(--border);

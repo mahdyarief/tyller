@@ -48,8 +48,8 @@ const COMPACT_WIDTH = 720;
 export function Header(props: Props) {
   const [width, setWidth] = createSignal(Infinity);
   const compact = () => width() < COMPACT_WIDTH;
-  // Seven direct buttons plus Spaces and the main strip need at least 444px.
-  const phone = () => width() < 480;
+  // Keep the direct tools while Spaces and a compact main tab fit.
+  const groupTools = () => width() < 348;
   let root!: HTMLDivElement;
 
   onSettled(() => {
@@ -112,11 +112,11 @@ export function Header(props: Props) {
     <div
       ref={root}
       data-tauri-drag-region=""
-      class={`workspace-header hit-dense ${IS_MAC ? "pr-2 pl-20" : "pr-0 sm:pl-2"}`}
+      class={`workspace-header hit-dense ${IS_MAC ? "pr-2 pl-20" : "pr-0 pl-2"}`}
     >
       <div class="header-start">
         {action("Toggle sidebar")}
-        {!phone() && action("Command palette")}
+        {!groupTools() && action("Command palette")}
         {!IS_MAC && notifications()}
       </div>
 
@@ -136,7 +136,7 @@ export function Header(props: Props) {
 
       <SearchInline
         tools={
-          phone()
+          groupTools()
             ? (close) => (
                 <>
                   {action("Command palette", close)}
@@ -151,7 +151,7 @@ export function Header(props: Props) {
       />
       {IS_MAC && notifications()}
       {props.agentsButton?.(compact)}
-      {!phone() && action("Settings")}
+      {!groupTools() && action("Settings")}
       {USE_CUSTOM_WINDOW_CONTROLS && (
         <>
           <span class="ml-1 h-5 w-px shrink-0 bg-koma-border" />

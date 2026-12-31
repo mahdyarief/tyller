@@ -75,8 +75,9 @@
 }
 
 .task-board [data-slot="toggle-group-item"] {
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  gap: 2px;
   height: auto;
   min-height: 44px;
   min-width: 44px;
@@ -169,11 +170,13 @@
 
 /* Match the single-column surface to the phone task list. */
 @media (width < 48rem) {
-  .task-board {
-    font-family: system-ui, sans-serif;
+  .task-board [data-slot="toggle-group"] {
+    gap: 0;
+    padding-inline: 2px;
   }
 
   .task-board [data-board-card] {
+    font-family: system-ui, sans-serif;
     background: var(--background);
   }
 

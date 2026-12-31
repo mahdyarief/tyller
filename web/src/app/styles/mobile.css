@@ -23,18 +23,13 @@
       .agent-choice, .composer-actions, .owner-question, .agents-task-head)
     [data-slot="button"]:not([data-number])::after,
   .usage-colors [role="group"][aria-label="Date range"] > button::after,
-  .agents-task-lines > [data-step]::after,
-  [data-cards="phone"] [data-tab-strip] button::after {
+  .agents-task-lines > [data-step]::after {
     content: "";
     position: absolute;
     inset: 50% auto auto 50%;
     width: max(100%, 44px);
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
-  }
-
-  [data-cards="phone"] [data-tab-strip] button {
-    position: relative;
   }
 
   /* A native date field cannot grow a pseudo-element outside its own box. */
@@ -48,14 +43,15 @@
 }
 
 @media (width < 40rem) {
-  .workspace-header button {
+  .header-tabs button {
     position: relative;
   }
-  .workspace-header button::after {
+  .header-tabs button::after {
     content: "";
     position: absolute;
-    inset: 50% auto auto 50%;
-    width: max(100%, 44px);
+    /* Center the target over the full header, including its 1px divider. */
+    inset: calc(50% + 0.5px) auto auto 50%;
+    width: 100%;
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }

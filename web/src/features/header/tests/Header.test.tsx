@@ -74,11 +74,13 @@ it("dispatches toolbar actions and manages compact search focus and navigation",
 
   expect(view.getByText("Tabs")).toBeDefined();
   observerCallback?.(
-    [{ contentRect: { width: 600 } } as ResizeObserverEntry],
+    [{ contentRect: { width: 352 } } as ResizeObserverEntry],
     new Observer(vi.fn()),
   );
   flush();
   expect(view.getByText("Compact tabs")).toBeDefined();
+  expect(view.getByRole("button", { name: "Command palette" })).toBeDefined();
+  expect(view.getByRole("button", { name: "Settings" })).toBeDefined();
   expect(view.queryByRole("textbox")).toBeNull();
 
   view.getByRole("button", { name: "Search" }).click();
@@ -232,7 +234,7 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
   expect(document.activeElement).toBe(bell);
 });
 
-it.each([360, 390])(
+it.each([320, 340])(
   "keeps tools and keyboard search reachable at %i px",
   async (width) => {
     const settings = vi.fn();
@@ -266,7 +268,7 @@ it.each([360, 390])(
           search = fn;
         }}
         renderTabs={() => <span>Main tabs</span>}
-        agentsButton={() => width === 360 && <span>Coordinator</span>}
+        agentsButton={() => width === 320 && <span>Coordinator</span>}
       />
     ));
     const button = (name: string) => screen.getByRole("button", { name });
@@ -275,7 +277,7 @@ it.each([360, 390])(
     });
     expect(button("Toggle sidebar")).toBeDefined();
     expect(button("Agent notifications")).toBeDefined();
-    expect(!!screen.queryByText("Coordinator")).toBe(width === 360);
+    expect(!!screen.queryByText("Coordinator")).toBe(width === 320);
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
     expect(tools.getAttribute("aria-expanded")).toBe("false");
     search?.();
@@ -317,18 +319,15 @@ it("reserves a title and a separate new-tab button inside the phone bar", () => 
   );
   const phone = headerCss.split("@media (width < 40rem)")[1];
   expect(phone).toContain("height: 44px");
-  expect(phone).toMatch(
-    /\.workspace-header > button,[^{]+\{[^}]*width: 28px;[^}]*height: 28px;[^}]*margin-inline: 8px/,
+  expect(phone).toContain("min-width: 112px");
+  expect(paneCss).toContain("--card-bar: 29px");
+  expect(paneCss).not.toContain("--card-bar: 45px");
+  expect(paneCss).toMatch(
+    /\[data-cards="phone"\] \[data-tab-strip="card"\]\s*\{\s*scroll-padding-inline-end: 42px/,
   );
   expect(paneCss).toMatch(
-    /\[data-tab-strip="main"\]\s*\{\s*min-width: 92px;\s*scroll-padding-inline-end: 48px/,
+    /\[data-cards="phone"\] \[data-tab-id\]\.tyller-tab-in\s*\{\s*animation: none/,
   );
-  expect(paneCss).toMatch(
-    /\[data-tab-strip="main"\] \[role="tab"\]\s*\{\s*min-width: 44px/,
-  );
-  expect(paneCss).toContain('[data-cards=""] .workspace-card:not([data-idle])');
-  expect(paneCss).toMatch(
-    /\[data-cards="phone"\] \.card-header \[role="tablist"\]\s*\{\s*height: 44px/,
-  );
+  expect(paneCss).not.toContain("font-weight: 700");
   expect(paneCss).not.toMatch(/\[data-tab-pill\][^{]*\{[^}]*height: 44px/);
 });
