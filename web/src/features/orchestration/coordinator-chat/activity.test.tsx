@@ -271,6 +271,24 @@ it("keeps Open task in the meta line of a finished task", () => {
   expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Task #1").closest(".agents-task-lines"));
 });
 
+it("keeps the chat task card compact hooks on coarse and phone layouts", () => {
+  const session = {
+    props: { openChatTask: vi.fn() },
+    catalog: () => ({ tasks: [{ id: 1, title: "Study", status: "in_progress", runs: ["a"], phases: [{ name: "execute", done: false, now: true }], testPolicy: "must_pass" }] }),
+    runs: () => [{ runId: "a", status: "running", tabId: 5, tabName: "studio-rest", provider: "codex" }],
+  } as unknown as WorkerSession;
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  const { container } = render(() => <TaskCard session={session} row={{ worker, seq: 1, record: record(1, ""), events: [] }} />);
+  const card = container.querySelector("section.agents-task-card");
+  expect(card?.hasAttribute("data-chat-task-card")).toBe(true);
+  const more = screen.getByRole("button", { name: /^More: Study/ });
+  expect(more.className).not.toContain("max-sm:size-11");
+  expect(more.className).not.toContain("pointer-coarse:size-11");
+  const step = screen.getByRole("button", { name: "Open task" });
+  expect(step.hasAttribute("data-step")).toBe(true);
+  expect(step.className).toContain("h-6");
+});
+
 it("shares one clock across visible live cards and releases the last subscription", () => {
   vi.useFakeTimers();
   const [visible, show] = createSignal(true);

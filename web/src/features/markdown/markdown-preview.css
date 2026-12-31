@@ -16,8 +16,7 @@
     color: var(--markdown-text);
   }
 
-  /* Text keeps a readable line. Tables, code and diagrams line up with it and
-   * grow past it only when their content is wider. */
+  /* Embedded previews keep the narrower default column. */
   .markdown-body > * {
     max-width: var(--markdown-column);
     margin-inline: auto;
@@ -29,6 +28,13 @@
   }
   .markdown-body > .markdown-diagram {
     max-width: 64rem;
+  }
+
+  /* File and split previews share one edge even for a small table. */
+  .markdown-file > :is(h1, h2, h3, h4, h5, h6, p, ul, ol, .markdown-table) {
+    width: 100%;
+    max-width: 64rem;
+    overflow-wrap: anywhere;
   }
 
   .markdown-body
@@ -321,6 +327,32 @@
     border-radius: var(--markdown-radius);
     background: color-mix(in oklab, var(--muted) 30%, transparent);
     font-size: 12px;
+  }
+}
+
+/* Keep the tools in their own row above the first heading. */
+.markdown-file-tools {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-bottom: 12px;
+  background: var(--background);
+}
+
+.markdown-file-tools [data-slot="button"] {
+  padding-inline: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+@media (pointer: coarse) {
+  .markdown-file-tools [data-slot="button"] {
+    margin-block: 10px;
   }
 }
 

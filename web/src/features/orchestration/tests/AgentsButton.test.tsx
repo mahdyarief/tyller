@@ -135,5 +135,8 @@ it("keeps the word for wide headers and hides it visually when compact", () => {
   const { view } = setup();
   expect(view.getByText("Coordinator").className).toContain("max-sm:hidden");
   expect(view.getByText("Open Coordinator").className).toContain("sr-only");
-  view.getByRole("button", { name: /Open Coordinator/ });
+  const button = view.getByRole("button", { name: /Open Coordinator/ });
+  expect(button.className).not.toContain("max-sm:h-11");
+  expect(button.className).toContain("agents-button");
+  expect(button.className).not.toContain("max-sm:min-w-7");
 });

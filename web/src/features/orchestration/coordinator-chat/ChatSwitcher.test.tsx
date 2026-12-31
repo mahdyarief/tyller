@@ -135,7 +135,7 @@ it("creates a chat then forgets the selection when activation changes", async ()
   const [epoch, setEpoch] = createSignal(4);
   render(() => <CoordinatorChat spaceId="switch" activationEpoch={epoch()} />);
   await menu();
-  fireEvent.click(screen.getByText("New chat"));
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
   await screen.findByText("Right history");
   setEpoch(5);
   flush();
@@ -699,4 +699,39 @@ it("retires a timed-out destination only on its own mount and lets a new click w
   } finally {
     now.mockRestore();
   }
+});
+
+it("puts labeled New chat in the title, marks the current chat and Home, and separates handoff", async () => {
+  mount();
+  await screen.findByText("Left history");
+  await menu();
+  const dialog = await screen.findByRole("dialog", { name: "Conversations" });
+  const header = dialog.querySelector("[data-ch]");
+  const plus = screen.getByRole("button", { name: "New chat" });
+  expect(header?.contains(plus)).toBe(true);
+  expect(plus.getAttribute("title")).toBe("New chat");
+  const list = dialog.querySelector("[data-cl]");
+  const row = list?.querySelector<HTMLButtonElement>(
+    'button[aria-current="true"]',
+  );
+  expect(row?.getAttribute("aria-current")).toBe("true");
+  expect(row?.textContent).toContain("Chat 1");
+  expect(row?.textContent).toContain("Home");
+  const handoff = screen.getByText("Hand off and archive…").closest("button");
+  expect(list?.contains(handoff)).toBe(false);
+  expect(handoff?.closest("[data-cs]")).toBeTruthy();
+  if (!handoff) throw new Error("missing handoff button");
+  // Opening handoff changes nothing until an active destination is chosen.
+  fireEvent.click(handoff);
+  expect(await screen.findByText("Move to Chat 2")).toBeTruthy();
+  const handoffSection = document.querySelector("[data-cs]");
+  const cancel = handoffSection?.querySelector("button");
+  expect(cancel?.textContent).toBe("Cancel");
+  expect(
+    api.request.mock.calls.some(([r]) => r.action.kind === "handoffChat"),
+  ).toBe(false);
+  if (!cancel) throw new Error("missing cancel button");
+  fireEvent.click(cancel);
+  await screen.findByText("Chat 1");
+  expect(screen.queryByText("Move to Chat 2")).toBeNull();
 });

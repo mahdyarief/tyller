@@ -1,0 +1,99 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (rel: string) =>
+  readFileSync(new URL(rel, import.meta.url), "utf8");
+
+const mobile = read("../styles/mobile.css");
+const log = read(
+  "../../features/orchestration/coordinator-chat/conversation-log.css",
+);
+const agentsButton = read("../../features/orchestration/AgentsButton.tsx");
+const switcher = read(
+  "../../features/orchestration/coordinator-chat/ChatSwitcher.tsx",
+);
+const page = read("../../features/orchestration/CoordinatorPage.tsx");
+const guide = read("../../../../design.md");
+
+describe("compact phone button faces", () => {
+  it("covers every panel and shared surface with a 28 px face and 44 px target", () => {
+    expect(mobile).toMatch(
+      /:is\(\.agents-ui, \[data-slot="popover-content"\], \[data-slot="dialog-content"\], \[data-slot="alert-dialog-content"\], \[data-slot="dropdown-menu-content"\], \[data-slot="context-menu-content"\]\)\s*\[data-slot="button"\]:not\(\[data-number\]\):not\(\[data-board-open\]\):not\(\[data-step\]\)\s*\{\s*min-height: 28px;\s*height: auto;\s*margin-block: 8px;/,
+    );
+    expect(mobile).toMatch(
+      /\[data-slot="button"\]\[class\*="absolute"\][^{]*\{\s*min-height: 28px;\s*height: auto;\s*margin: 0;/,
+    );
+    expect(mobile).toMatch(
+      /:is\(\.agents-ui, \[data-slot="popover-content"\], \[data-slot="dialog-content"\], \[data-slot="alert-dialog-content"\]\)\s*\[data-slot="button"\]\[data-size\^="icon"\]\s*\{\s*width: 28px;\s*height: 28px;\s*min-width: 28px;\s*margin-inline: 8px;/,
+    );
+    expect(mobile).toMatch(
+      /\[data-slot="button"\]:not\(\[data-number\]\):not\(\[data-board-open\]\):not\(\[data-step\]\)::after\s*\{[^}]*width: max\(100%, 44px\);[^}]*height: max\(100%, 44px\)/,
+    );
+    expect(mobile).toMatch(/\.agents-task-lines > \[data-step\]\s*\{[^}]*min-height: 24px;\s*margin-block: 10px/);
+    expect(mobile).toMatch(
+      /\.agents-ui \.chat-history > \[data-slot="button"\][^{]*\{\s*position: absolute;\s*margin: 0/,
+    );
+    expect(mobile).toMatch(
+      /\[data-slot="popover-content"\] \[data-ch\] \[data-slot="button"\]\[aria-label="New chat"\]\s*\{\s*margin-inline: 0/,
+    );
+    expect(mobile).toMatch(
+      /\.chat-header > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto;\s*margin-right: 0/,
+    );
+    expect(mobile).toMatch(
+      /\.coordinator-frame\[data-keyboard\] \.space-chat\s*\{\s*padding-bottom: 4px/,
+    );
+  });
+
+  it("keeps the app header Coordinator bot on a 28 px face like Search and Board", () => {
+    expect(agentsButton).not.toContain("max-sm:h-11");
+    expect(agentsButton).not.toContain("max-sm:min-w-7");
+    expect(agentsButton).toContain("agents-button");
+    expect(mobile).toMatch(
+      /\.workspace-header \.agents-button\s*\{\s*min-width: 1\.75rem;\s*gap: 0;\s*padding-inline: 0;/,
+    );
+  });
+
+  it("puts Chat settings at the right edge below 48 rem", () => {
+    expect(mobile).toMatch(
+      /\.chat-header > \[data-slot="button"\]\[data-size\^="icon"\]\[aria-label="Chat settings"\]\s*\{[^}]*margin-left: auto/,
+    );
+  });
+});
+
+describe("phone composer and jump control", () => {
+  it("stacks writing above the compact picker and action row with a 4 px gap", () => {
+    expect(mobile).toMatch(
+      /@media \(width < 40rem\)\s*\{[\s\S]*?\.agents-ui \.coordinator-composer\s*\{[^}]*grid-template-columns: max-content minmax\(0, 1fr\) auto;\s*row-gap: 4px;/,
+    );
+    expect(mobile).toMatch(
+      /@media \(pointer: coarse\)\s*\{\s*\.agents-ui \.coordinator-composer\s*\{\s*row-gap: 4px;\s*\}[\s\S]*?\.coordinator-composer \.message-field\[data-footer\]\s*\{\s*margin-block: 0;/,
+    );
+    expect(mobile).toMatch(
+      /\.agents-ui \.coordinator-composer \.message-field,\s*\.agents-ui \.coordinator-composer \.message-field\[data-footer\]\s*\{[^}]*grid-column: 1 \/ -1;\s*order: -1;\s*margin-block: 0/,
+    );
+    expect(mobile).toMatch(
+      /\.agents-ui \.coordinator-composer \.agent-choice \[data-slot="button"\],\s*\.agents-ui \.coordinator-composer \.composer-actions \[data-slot="button"\]\s*\{\s*margin-block: 0/,
+    );
+    expect(mobile).toMatch(
+      /\.agents-ui \.coordinator-composer \.composer-actions \[data-slot="button"\]::after\s*\{\s*inset: 0 auto auto 50%;\s*transform: translateX\(-50%\)/,
+    );
+    expect(switcher).toContain("data-ch");
+    expect(switcher).toContain("data-cl");
+    expect(switcher).toContain("data-cs");
+  });
+
+  it("keeps the jump control 28 px and 8 px under the log with its own target", () => {
+    expect(log).not.toContain("pointer-coarse:size-11");
+    expect(log).not.toContain("pointer-coarse:mb-11");
+    expect(log).toMatch(/\.chat-history:has\(> button\)\s*\{\s*@apply mb-9;/);
+    expect(log).toMatch(/\.cvr\[aria-current="true"\]:has\(> span\)::before\s*\{[^}]*mask: url/);
+    expect(log).toMatch(
+      /\.chat-history > button\s*\{[^}]*top: calc\(100% \+ 8px\);/,
+    );
+    expect(guide).toContain("28 px across");
+    expect(guide).toContain("16 px gaps");
+    expect(page).toContain('frame.toggleAttribute("data-keyboard", keyboard)');
+    expect(page).toContain('frame.removeAttribute("data-keyboard")');
+  });
+});

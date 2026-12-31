@@ -566,3 +566,68 @@ it("leaves the focus on an opened reply while updates arrive", async () => {
   await new Promise((done) => setTimeout(done, 20));
   expect(document.activeElement).toBe(summary);
 });
+
+it("marks the Coordinator frame while a phone keyboard shrinks the visual viewport", async () => {
+  const listeners = new Map<string, Set<() => void>>();
+  const viewport = {
+    height: 350,
+    offsetTop: 0,
+    scale: 1,
+    addEventListener(type: string, fn: () => void) {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener(type: string, fn: () => void) {
+      listeners.get(type)?.delete(fn);
+    },
+  };
+  const originalViewport = Object.getOwnPropertyDescriptor(
+    window,
+    "visualViewport",
+  );
+  const originalHeight = window.innerHeight;
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    value: viewport,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    value: 800,
+  });
+  const session = {
+    props: { spaceId: "a", activationEpoch: 4 },
+    catalog: () => ({ approval: "ask" }),
+    busy: () => false,
+    config: () => undefined,
+    runs: () => [],
+  } as unknown as WorkerSession;
+  try {
+    const view = render(() => <CoordinatorPage chat session={session} />);
+    await screen.findByRole("textbox");
+    const frame = view.container.querySelector<HTMLElement>(
+      ".coordinator-frame",
+    );
+    expect(frame).toBeTruthy();
+    expect(frame?.hasAttribute("data-keyboard")).toBe(true);
+    expect(frame?.style.maxHeight).toBe("350px");
+    viewport.height = 760;
+    for (const listener of listeners.get("resize") ?? []) listener();
+    expect(frame?.hasAttribute("data-keyboard")).toBe(false);
+    expect(frame?.style.maxHeight).toBe("760px");
+    view.unmount();
+  } finally {
+    if (originalViewport)
+      Object.defineProperty(window, "visualViewport", originalViewport);
+    else
+      delete (window as unknown as { visualViewport?: unknown })
+        .visualViewport;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: originalHeight,
+    });
+  }
+});

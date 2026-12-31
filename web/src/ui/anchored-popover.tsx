@@ -53,6 +53,7 @@ export default function AnchoredPopover(props: {
           {(placement) => (
             <Content
               data-placement={placement()}
+              data-slot="popover-content"
               ref={panel}
               id={props.id}
               aria-label={props.label}

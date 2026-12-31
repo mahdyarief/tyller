@@ -5,12 +5,14 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
+import { inspectMenu, inspectTaskCard } from "./chat-task-card.mjs";
 
 const root = fileURLToPath(new URL("../web", import.meta.url));
 const out = process.env.TYLLER_VISUAL_OUT;
 const preview = `
 import "@/app/styles/globals.css";
 import "@/features/orchestration/panel-controls.css";
+import "@/app/styles/mobile.css";
 import { render } from "@solidjs/web";
 import { CoordinatorChat } from "@/features/orchestration/CoordinatorChat";
 import { session } from "/src/chat-width-data.ts";
@@ -61,6 +63,8 @@ for (const [i, state] of ["progress", "question", "failed", "done"].entries()) {
   add(null, { kind: "worker", run: "w" + i, task: String(40 + i), summary: "worker · " + state + " · " + markdown });
 }
 add(null, { kind: "worker", run: "listed", task: "21", summary: "worker · done · " + all });
+const cardTitle = "Open task card with a long title " + phrase;
+add(null, { kind: "worker", run: "w-open", task: "50", summary: "" });
 add(null, { kind: "worker", run: null, task: null, summary: all });
 add(null, { kind: "closed", task: 20, title: all, result: all, links: [url], followUp: { task: 21 } });
 add(null, { kind: "memoryUpdated", document: word, fact: all, undo: "u", first: true });
@@ -73,11 +77,14 @@ ended("last", "offer", { next: { turn: "last", task: 20, revision: 1, generation
 turn("last", "completed", null, { stats: { input: 90000, output: 12000, total: 102000 } });
 
 const task = (id, title, more = {}) => ({ id, title, status: "in_progress", setBy: "person", note: all, links: [url], runs: [], revision: 1, updatedAt: now, ...more });
+const runs = [{ runId: "w-open", tabName: "studio-rest", provider: "codex", title: cardTitle, status: "running", revision: 2, tabId: 9, startedAt: now - 45_000, updatedAt: now - 5_000, report: "" }];
 const tasks = [task(20, phrase), task(21, word), task(22, url), task(23, file),
   task(30, all, { status: "needs_you", decision: { revision: 1, question: all, choices: [phrase, word], recommended: word } }),
   task(31, all, { status: "needs_you", decision: { revision: 1, question: all, choices: [] } }),
-  task(32, all, { status: "waiting" })];
-export const session = { key: "k", scope: { spaceId: "a", activationEpoch: 4 }, runs: () => [], busy: () => false, confirmStop: () => undefined, setConfirmStop() {}, continuing: () => undefined, error: () => undefined, worktreeRoot: () => undefined, focus() {}, onOpenFile() {}, openContinue() {},
+  task(32, all, { status: "waiting" }),
+  task(50, cardTitle, { runs: ["w-open"], revision: 2, updatedAt: now - 5_000, testPolicy: "must_pass",
+    phases: [{ name: "plan", done: true, now: false }, { name: "execute", done: false, now: true }, { name: "review", done: false, now: false }, { name: "test", done: false, now: false }] })];
+export const session = { key: "k", scope: { spaceId: "a", activationEpoch: 4 }, runs: () => runs, busy: () => false, confirmStop: () => undefined, setConfirmStop() {}, continuing: () => undefined, error: () => undefined, worktreeRoot: () => undefined, focus() {}, onOpenFile() {}, openContinue() {},
   catalog: () => ({ tasks, canSetStatus: true, canStart: true, finished: [] }), props: { name: word, openChatTask: location.hash === "#open" ? () => {} : undefined } };
 export const useStateStreamToken = () => () => "open";
 export const useTopic = () => ({ value: { activationEpoch: 4, generation: 2, revision: 1 } });
@@ -96,7 +103,8 @@ const server = await createServer({
     },
     transform(code, id) {
       if (id.endsWith("/orchestration/CoordinatorChat.tsx")) return code.replace('"@/core/state"', '"/src/chat-width-data.ts"');
-      if (id.endsWith("/coordinator-chat/chatRequest.ts")) return code.replace('"@/core/bindings"', '"/src/chat-width-data.ts"');
+      if (id.endsWith("/orchestration/coordinator-chat/useChatWindow.ts")) return code.replace('"@/core/state"', '"/src/chat-width-data.ts"');
+      if (id.endsWith("/orchestration/coordinator-chat/chatRequest.ts")) return code.replace('"@/core/bindings"', '"/src/chat-width-data.ts"');
     },
     configureServer: (s) => void s.middlewares.use("/app", (_, r) => {
       r.setHeader("Content-Type", "text/html");
@@ -119,13 +127,26 @@ function tooWide() {
   });
 }
 
+const cases = [
+  [320, true, "open"],
+  [360, true, "open"],
+  [390, true, "open"],
+  [390, true, "plain"],
+  [900, false, "open"],
+  [900, false, "plain"],
+  [1440, false, "open"],
+  [1440, true, "open"],
+];
+
 let failed = false;
 let browser;
 try {
   await server.listen();
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] });
   const { port } = server.httpServer.address();
-  await Promise.all([[320, true, "open"], [390, true, "open"], [390, true, "plain"], [900, false, "open"], [900, false, "plain"]].map(async ([width, touch, hash]) => {
+  await Promise.all(cases.map(async ([width, touch, hash]) => {
+    const pointer = touch ? "coarse" : "fine";
+    const label = `${width}-${pointer}`;
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: touch, deviceScaleFactor: 2 });
     page.on("pageerror", (e) => { failed = true; console.log("page error", e.stack.slice(0, 600)); });
     if (touch) await (await page.context().newCDPSession(page)).send("Emulation.setEmulatedMedia", { features: [{ name: "pointer", value: "coarse" }] });
@@ -140,11 +161,73 @@ try {
     const rows = await log.locator("article").count();
     if (found.length || !own || rows < 20) failed = true;
     console.log(found.length ? "FAIL" : "ok  ", `${width} px, ${hash}: ${rows} rows, ${own} code blocks and tables scroll on their own`, found.length ? `\n${found.join("\n")}` : "");
+
+    const issues = [];
+    const card = await inspectTaskCard(page);
+    if (card.missing) issues.push("Task #50 Open task card is missing");
+    else {
+      const compact = width < 768;
+      const expectedRowGap = compact ? 2 : 6;
+      if (Math.abs(card.rowGap - expectedRowGap) > 0.5)
+        issues.push(`card row-gap ${card.rowGap} px, expected ${expectedRowGap}`);
+      if (card.children !== 4) issues.push(`card has ${card.children} direct children, expected 4`);
+      for (const [i, gap] of card.gaps.entries())
+        if (Math.abs(gap - expectedRowGap) > 0.75)
+          issues.push(`card gap ${i + 1} is ${gap.toFixed(1)} px, expected ${expectedRowGap}`);
+      if (card.overflowX) issues.push(`card scrolls sideways: ${card.scrollWidth} in ${card.clientWidth}`);
+      if (!card.titleLines || card.titleLines < 2)
+        issues.push(`long title is ${card.titleLines ?? 0} line(s), expected 2+`);
+      if (!card.phaseNow?.includes("Execute"))
+        issues.push(`current phase is ${card.phaseNow ?? "missing"}, expected Execute`);
+      if (!card.evidence?.text.includes("Tests must pass · Tests not checked"))
+        issues.push(`evidence is ${card.evidence?.text ?? "missing"}`);
+      if (!card.meta?.text.includes("studio-rest · Codex · <1 min · Task #50"))
+        issues.push(`metadata is ${card.meta?.text ?? "missing"}`);
+      if (!card.pill) issues.push("Running pill is missing");
+      if (hash === "open") {
+        const expectedMore = 28;
+        if (!card.more) issues.push("More menu button is missing");
+        else {
+          if (Math.abs(card.more.height - expectedMore) > 0.5)
+            issues.push(`More button height ${card.more.height} px, expected ${expectedMore}`);
+          if (!card.more.hit) issues.push("More button is not reachable at its center");
+          if (touch && (card.more.targetWidth < 43.5 || card.more.targetHeight < 43.5))
+            issues.push(`More touch target ${card.more.targetWidth.toFixed(1)} x ${card.more.targetHeight.toFixed(1)}, expected 44 x 44`);
+        }
+        if (!card.step) issues.push("Open task step is missing");
+        else {
+          if (Math.abs(card.step.height - 24) > 0.5)
+            issues.push(`Open task visible height ${card.step.height} px, expected 24`);
+          if (!card.step.hit) issues.push("Open task is not reachable at its center");
+          if (touch && (card.step.targetWidth < 43.5 || card.step.targetHeight < 43.5))
+            issues.push(`Open task touch target ${card.step.targetWidth.toFixed(1)} x ${card.step.targetHeight.toFixed(1)}, expected 44 x 44`);
+        }
+        const menu = await inspectMenu(page, out ? `${out}/task-card-menu-${label}.png` : undefined);
+        if (!menu?.opened) issues.push("More menu did not open");
+        else {
+          if (!menu.items.length) issues.push("More menu has no items");
+          if (menu.left < 0 || menu.top < 0 || menu.right > menu.viewport.width + 0.5 || menu.bottom > menu.viewport.height + 0.5)
+            issues.push(`More menu is outside the viewport: ${JSON.stringify(menu)}`);
+          if (menu.items.some((item) => item.bottom > menu.viewport.height + 0.5 || item.right > menu.viewport.width + 0.5))
+            issues.push("a More menu item is outside the viewport");
+        }
+      }
+    }
+    if (issues.length) failed = true;
+    console.log(issues.length ? "FAIL" : "ok  ", `task card ${label} ${hash}: cards=${card.missing ? 0 : 1}` +
+      (card.missing ? "" : ` rowGap=${card.rowGap}px more=${card.more?.height ?? "-"}px step=${card.step?.height ?? "-"}px title=${card.titleLines}L`));
+    for (const issue of issues) console.log(`  [${label}] ${issue}`);
+
     if (out) {
       fs.mkdirSync(out, { recursive: true });
       await log.evaluate((e) => { e.scrollTop = 0; e.scrollLeft = 200; });
       await page.waitForTimeout(100);
-      await page.screenshot({ path: `${out}/${width}-${hash}.png` });
+      await page.screenshot({ path: `${out}/${label}-${hash}.png` });
+      const cardLocator = page.locator(".agents-task-card").filter({ hasText: "Task #50" });
+      if (await cardLocator.count()) {
+        await cardLocator.first().scrollIntoViewIfNeeded();
+        await cardLocator.first().screenshot({ path: `${out}/task-card-${label}.png` });
+      }
     }
     await page.close();
   }));

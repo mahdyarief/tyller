@@ -12,11 +12,109 @@
 
 /* Keep the jump target and its touch area clear of messages and decisions. */
 .chat-history:has(> button) {
-  @apply mb-7 pointer-coarse:mb-11;
+  @apply mb-9;
 }
 
 .chat-history > button {
-  @apply absolute top-full left-1/2 -translate-x-1/2 pointer-coarse:size-11;
+  @apply absolute left-1/2 -translate-x-1/2;
+  top: calc(100% + 8px);
+}
+
+[data-slot="popover-content"][aria-label="Conversations"] {
+  width: 17rem;
+  max-width: calc(100vw - 1rem);
+  gap: 0;
+  padding: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+[data-ch] {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-left: 0.375rem;
+}
+
+[data-ch] > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 0.125rem;
+}
+
+[data-slot="popover-content"][aria-label="Conversations"] [data-ch] [aria-label="New chat"]::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4V20M20 12H4'/%3E%3C/svg%3E") center / 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4V20M20 12H4'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+
+[data-ch] + p {
+  padding: 0 0.5rem 0.25rem;
+  color: var(--color-koma-dim);
+}
+
+[data-cl] {
+  display: grid;
+  max-height: 40dvh;
+  overflow: auto;
+}
+
+[data-cs] {
+  display: grid;
+  border-top: 1px solid var(--color-koma-border);
+}
+
+.cvr {
+  height: auto;
+  min-height: 1.75rem;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  text-align: left;
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cvr[aria-current="true"] {
+  background-color: var(--color-koma-active);
+}
+
+.cvr:has(> span)::before {
+  content: "";
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: linear-gradient(transparent, transparent);
+  mask: linear-gradient(transparent, transparent);
+}
+
+.cvr[aria-current="true"]:has(> span)::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 14L8.5 17.5L19 6.5'/%3E%3C/svg%3E") center / 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 14L8.5 17.5L19 6.5'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+.cvr > span:first-child {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.cvr > span:nth-child(2) {
+  margin-left: auto;
+  white-space: normal;
+  text-align: right;
+  color: var(--color-koma-dim);
 }
 
 .chat-history > [role="log"] > div > article {

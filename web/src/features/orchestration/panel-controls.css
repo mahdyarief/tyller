@@ -99,7 +99,7 @@
   .agents-ui[class~="flex-wrap"],
   .agents-ui[class~="grid"],
   .agents-ui
-    :where(div, section, aside, header, form, article, ul, li)[class~="flex-col"],
+    :where(div, section, aside, header, form, article, ul, li)[class~="flex-col"]:not([data-chat-task-card]),
   .agents-ui
     :where(div, section, aside, header, form, article, ul, li)[class~="flex-wrap"],
   .agents-ui
@@ -310,6 +310,8 @@
     height: auto;
     min-height: 44px;
   }
+
+  .agents-ui .agents-task-card[data-chat-task-card] .agents-task-lines > [data-step] { height: 1.5rem; min-height: 0; margin-block: -4px; }
 
   .agents-ui .agents-task-head {
     grid-template-columns: minmax(0, 1fr) fit-content(60%);

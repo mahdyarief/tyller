@@ -82,14 +82,12 @@ export function ChatSwitcher(props: {
       }
     }
   }
-  const row =
-    "h-auto min-h-7 w-full justify-start gap-2 py-1 text-left text-xs whitespace-normal wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11";
+  const row = "cvr";
   return (
     <Popover
       label="Conversations"
       align="end"
-      initialFocus="button:not(:disabled)"
-      class="w-72 max-w-[calc(100vw-1rem)] gap-1 p-2 text-xs"
+      initialFocus="[aria-current]"
       onOpen={() => {
         setMoving(false);
         setError("");
@@ -98,7 +96,6 @@ export function ChatSwitcher(props: {
         <Button
           variant="ghost"
           size="sm"
-          class="max-sm:min-h-11"
           title="Switch conversations"
           aria-label={`Conversations · ${name(props.chats.current)}`}
           aria-haspopup="dialog"
@@ -112,16 +109,33 @@ export function ChatSwitcher(props: {
     >
       {(close) => (
         <>
-          <strong class="px-2 pt-1">
-            {moving() ? "Hand off and archive" : "Conversations"}
-          </strong>
+          <div data-ch="">
+            <strong>
+              {moving() ? "Hand off and archive" : "Conversations"}
+            </strong>
+            <Show when={!moving() && props.manage && !current()?.archived}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="New chat"
+                title="New chat"
+                disabled={pending()}
+                onClick={() =>
+                  void edit(close, {
+                    kind: "createChat",
+                    revision: props.chats.revision,
+                  })
+                }
+              />
+            </Show>
+          </div>
           <Show when={moving()}>
-            <p class="px-2 text-koma-dim">
+            <p>
               Move unfinished work and queued messages. Active replies finish
               first. Earlier messages stay here.
             </p>
           </Show>
-          <div class="max-h-[40dvh] overflow-auto">
+          <div data-cl="">
             <For each={props.chats.items} keyed={(item) => item.id}>
               {(item) => (
                 <Show
@@ -146,13 +160,11 @@ export function ChatSwitcher(props: {
                       });
                     }}
                   >
-                    <span class="shrink-0">
+                    <span>
                       {moving() && "Move to "}
                       {name(item().id)}
                     </span>
-                    <span class="ml-auto whitespace-normal text-right text-koma-dim">
-                      {detail(item(), props.chats.home)}
-                    </span>
+                    <span>{detail(item(), props.chats.home)}</span>
                   </Button>
                 </Show>
               )}
@@ -192,53 +204,46 @@ export function ChatSwitcher(props: {
             <Show
               when={!moving()}
               fallback={
-                <Button
-                  variant="ghost"
-                  class={row}
-                  disabled={pending()}
-                  onClick={() => setMoving(false)}
-                >
-                  Cancel
-                </Button>
+                <div data-cs="">
+                  <Button
+                    variant="ghost"
+                    class={row}
+                    disabled={pending()}
+                    onClick={() => setMoving(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
               }
             >
-              <Button
-                variant="ghost"
-                class={row}
-                disabled={pending()}
-                onClick={() =>
-                  void edit(close, {
-                    kind: "createChat",
-                    revision: props.chats.revision,
-                  })
-                }
-              >
-                New chat
-              </Button>
               <Show when={props.chats.home !== props.chats.current}>
-                <Button
-                  variant="ghost"
-                  class={row}
-                  disabled={pending()}
-                  onClick={() =>
-                    void edit(close, {
-                      kind: "makeHome",
-                      revision: props.chats.revision,
-                    })
-                  }
-                >
-                  Make this Home
-                </Button>
+                <div data-cs="">
+                  <Button
+                    variant="ghost"
+                    class={row}
+                    disabled={pending()}
+                    onClick={() =>
+                      void edit(close, {
+                        kind: "makeHome",
+                        revision: props.chats.revision,
+                      })
+                    }
+                  >
+                    Make this Home
+                  </Button>
+                </div>
               </Show>
               <Show when={canMove()}>
-                <Button
-                  variant="ghost"
-                  class={row}
-                  disabled={pending()}
-                  onClick={() => setMoving(true)}
-                >
-                  Hand off and archive…
-                </Button>
+                <div data-cs="">
+                  <Button
+                    variant="ghost"
+                    class={row}
+                    disabled={pending()}
+                    onClick={() => setMoving(true)}
+                  >
+                    Hand off and archive…
+                  </Button>
+                </div>
               </Show>
             </Show>
           </Show>

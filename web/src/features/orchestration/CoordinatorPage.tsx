@@ -95,12 +95,14 @@ export default function CoordinatorPage(props: {
       const viewport = window.visualViewport;
       if (!viewport || !visible) return;
       const updateHeight = () => {
+        const scale = viewport.scale === 1;
         const room =
           viewport.offsetTop +
           viewport.height -
           frame.getBoundingClientRect().top;
-        frame.style.maxHeight =
-          viewport.scale === 1 ? `${Math.max(0, room)}px` : "";
+        const keyboard = scale && viewport.height + 120 < innerHeight;
+        frame.toggleAttribute("data-keyboard", keyboard);
+        frame.style.maxHeight = scale ? `${Math.max(0, room)}px` : "";
       };
       updateHeight();
       viewport.addEventListener("resize", updateHeight);
@@ -111,11 +113,12 @@ export default function CoordinatorPage(props: {
         viewport.removeEventListener("scroll", updateHeight);
         window.removeEventListener("resize", updateHeight);
         frame.style.maxHeight = "";
+        frame.removeAttribute("data-keyboard");
       };
     },
   );
   return (
-    <div ref={frame} class="h-full min-h-0 min-w-0">
+    <div ref={frame} class="coordinator-frame h-full min-h-0 min-w-0">
       <CoordinatorChat
         focused={props.focused}
         toggleTasks={props.toggleTasks}
