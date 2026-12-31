@@ -19,7 +19,7 @@ function mockMatchMedia(opts: { narrow: boolean; coarse: boolean }) {
   const matchMedia = vi.fn((query: string): FakeList => {
     const listeners = new Set<(e: { matches: boolean }) => void>();
     const matches =
-      query === "(max-width: 767px)"
+      query.includes("max-width: 767px")
         ? opts.narrow
         : query === "(pointer: coarse)"
           ? opts.coarse

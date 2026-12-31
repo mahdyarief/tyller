@@ -12,7 +12,7 @@ export default function BoardTabs(props: {
     <ToggleGroup
       type="single"
       aria-label="Column"
-      class="w-full shrink-0 flex-wrap items-stretch border-b border-koma-border px-2 text-koma-dim md:hidden"
+      class="hidden w-full shrink-0 flex-wrap items-stretch border-b border-koma-border px-2 text-koma-dim max-md:flex"
       spacing={1}
       value={props.column}
       onValueChange={(value) => {

@@ -276,7 +276,7 @@
 }
 
 /* The report is the last line of a chat card, so its target fits around it. */
-@media (pointer: coarse) and (width >= 48rem) {
+@media (pointer: coarse) and (width >= 48rem) and (device-width > 500px) and (device-height > 500px) {
   .agents-ui [data-chat-task-card] summary {
     min-height: 28px;
   }
@@ -397,6 +397,13 @@
 /* Let the whole chat scroll on short screens before the log collapses. */
 .space-chat > :has(> [role="log"]) {
   min-height: 8rem;
+}
+
+/* A phone in landscape has room for the message box only when the log gives way. */
+@media (height < 500px) {
+  .space-chat > :has(> [role="log"]) {
+    min-height: 4rem;
+  }
 }
 
 .chat-decisions,

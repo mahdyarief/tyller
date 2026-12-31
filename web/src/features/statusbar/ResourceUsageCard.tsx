@@ -35,7 +35,7 @@ const BAR: Record<UsageLevel, string> = {
   busy: "bg-red-500",
 };
 
-const BUSY_TEXT = "text-amber-600 dark:text-amber-400";
+const BUSY_TEXT = "text-amber-700 dark:text-amber-400";
 
 function Meter(props: {
   icon: typeof CpuIcon;
@@ -232,7 +232,6 @@ export function ResourceUsageView(props: {
   folder?: string | null;
   folderSize?: FolderSizeState | null;
   folderNote?: string | null;
-  compact?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -374,20 +373,18 @@ export function ResourceUsageView(props: {
         }}
       >
         <Icon icon={DashboardSpeed01Icon} size={12} strokeWidth={2} />
-        <Show when={!props.compact}>
-          <span class={shown().cpu.level === "busy" ? BUSY_TEXT : undefined}>
-            {shown().cpu.label}
-          </span>
-          <span class={shown().memory.level === "busy" ? BUSY_TEXT : undefined}>
-            {shown().memory.label}
-          </span>
-          <Show when={barShown()}>
-            {(d) => (
-              <span class={d().level === "busy" ? BUSY_TEXT : undefined}>
-                {d().label}
-              </span>
-            )}
-          </Show>
+        <span class={shown().cpu.level === "busy" ? BUSY_TEXT : undefined}>
+          {shown().cpu.label}
+        </span>
+        <span class={shown().memory.level === "busy" ? BUSY_TEXT : undefined}>
+          {shown().memory.label}
+        </span>
+        <Show when={barShown()}>
+          {(d) => (
+            <span class={d().level === "busy" ? BUSY_TEXT : undefined}>
+              {d().label}
+            </span>
+          )}
         </Show>
       </button>
       <Show when={props.open}>

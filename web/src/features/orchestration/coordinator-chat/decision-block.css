@@ -62,7 +62,7 @@
 }
 
 /* Buttons are 28px tall there, so each row makes room for a 44px target. */
-@media (pointer: coarse) and (width >= 48rem) {
+@media (pointer: coarse) and (width >= 48rem) and (device-width > 500px) and (device-height > 500px) {
   .space-work li {
     padding-block: 0.5rem;
   }
@@ -100,15 +100,18 @@
 
 /* One decision: marker, task and time, then the question with its options.
    The one action is at the bottom right, or right of the text with room. */
-.agents-ui .owner-question.decision-block {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 0.75rem;
+.agents-ui .owner-question:is(.decision-block, .decision-form) {
   border: 1px solid var(--sidebar-border);
   border-left: 2px solid var(--color-amber-500);
   border-radius: var(--radius-lg);
   padding: 0.5rem 0.625rem;
   background: color-mix(in srgb, var(--color-amber-500) 4%, var(--sidebar));
+}
+
+.agents-ui .owner-question.decision-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
 }
 
 .decision-block > :not(button) {
@@ -140,7 +143,7 @@
   @container (width >= 30rem) {
     .agents-ui .owner-question.decision-block {
       grid-template-rows: auto auto auto 1fr;
-      min-height: 5.75rem;
+      min-height: 5.375rem;
     }
 
     .decision-block > .decision-head {

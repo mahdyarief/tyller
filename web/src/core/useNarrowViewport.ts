@@ -1,6 +1,8 @@
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 
-export const NARROW_QUERY = "(max-width: 767px)";
+/** A narrow window, or a phone in landscape; `max-md` in globals.css is the same rule. */
+export const NARROW_QUERY =
+  "(max-width: 767px), (pointer: coarse) and (max-device-width: 500px), (pointer: coarse) and (max-device-height: 500px)";
 const COARSE_QUERY = "(pointer: coarse)";
 
 function useMediaQuery(query: string): Accessor<boolean> {
@@ -16,6 +18,12 @@ function useMediaQuery(query: string): Accessor<boolean> {
 export function useNarrowViewport(): Accessor<boolean> {
   return useMediaQuery(NARROW_QUERY);
 }
+
+/** This key moves the focus. A touch keyboard also sends keys, for text only. */
+export const movesFocus = (key: string) =>
+  key === "Tab" ||
+  typeof matchMedia !== "function" ||
+  !matchMedia(COARSE_QUERY).matches;
 
 export function useCoarsePointer(): Accessor<boolean> {
   return useMediaQuery(COARSE_QUERY);

@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   localStorage.clear();
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === "(max-width: 767px)",
+    matches: query.includes("max-width: 767px"),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));

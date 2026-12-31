@@ -64,7 +64,7 @@ export function CwdBreadcrumb(props: {
             )}
           </Show>
           <Show when={parents().length}>
-            <BreadcrumbItem class="md:hidden">
+            <BreadcrumbItem class="hidden max-md:inline-flex">
               <DropdownMenu
                 label="Hidden folders"
                 side="top"

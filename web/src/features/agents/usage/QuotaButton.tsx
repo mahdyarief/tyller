@@ -67,6 +67,7 @@ export function QuotaButton(props: {
   return (
     <button
       type="button"
+      data-leaves-status=""
       aria-expanded={props.expanded ? "true" : "false"}
       aria-label={label()}
       title={label()}
@@ -78,7 +79,7 @@ export function QuotaButton(props: {
         <For each={entries()}>
           {(entry) => (
             <span
-              class={`${entry === highest() ? "inline-flex" : "hidden md:inline-flex"} items-center gap-1`}
+              class={`${entry === highest() ? "inline-flex" : "inline-flex max-md:hidden"} items-center gap-1`}
             >
               <AgentGlyph agent={entry.provider} size={13} />
               <span

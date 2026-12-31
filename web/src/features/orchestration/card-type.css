@@ -1,6 +1,6 @@
 /* Compact type of the task and decision cards on a desktop: question 13px, title
    and text 12px, metadata 11px. mobile.css sizes the same cards on a phone. */
-@media (width >= 48rem) {
+@media (width >= 48rem) and (device-width > 500px) and (device-height > 500px) {
   .agents-ui :is(.agents-task-card, .owner-question),
   .agents-ui
     :is(.agents-task-card, .owner-question)

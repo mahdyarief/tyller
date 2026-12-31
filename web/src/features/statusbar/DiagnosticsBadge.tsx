@@ -19,6 +19,7 @@ export function DiagnosticsBadge(props: {
       <button
         type="button"
         onClick={() => props.onOpen?.()}
+        data-leaves-status=""
         aria-label="Open problems panel"
         class="tyller-pill-in flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-[11px] font-medium tabular-nums outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary/40"
       >

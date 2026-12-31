@@ -1,6 +1,6 @@
 /* Keep the shared button face inside a dedicated touch slot. The horizontal
    margin on icons is part of the slot, never borrowed from the next action. */
-@media (width < 48rem) {
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
   :is([aria-label="Suggestions"], .task-board .board-actions, .task-board .board-scope, .chat-header, .context-review,
       .agent-choice, .composer-actions, .owner-question, .agents-task-head)
     [data-slot="button"]:not([data-number]),
@@ -57,7 +57,7 @@
   }
 }
 
-@media (width < 48rem) {
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
   .agents-ui .agents-task-list {
     row-gap: 4px;
   }
@@ -133,7 +133,7 @@
 
 /* The compact 28 px face with its own 44 px target applies across the
    Coordinator, Tasks, popovers, dialogs and shared controls. */
-@media (width < 48rem) {
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
   :is(.agents-ui, [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"])
     [data-slot="button"]:not([data-number]):not([data-board-open]):not([data-step]) {
     min-height: 28px;
@@ -277,7 +277,7 @@
 }
 
 /* A phone groups the Space and its counts above the actions. */
-@media (width < 48rem) {
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
   .chat-actions {
     display: contents;
   }
@@ -297,4 +297,15 @@
       justify-content: flex-end;
     }
   }
+}
+
+/* Every control of the phone status panel is a full touch target. */
+.phone-status > div > :not(div, nav),
+.phone-status button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.phone-status button {
+  justify-content: center;
 }

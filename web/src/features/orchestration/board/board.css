@@ -3,7 +3,6 @@
 /* Board is a lazy dialog. Keep the palette and touch rules inside its surface. */
 .task-board {
   --board-decision: var(--status-decision);
-  font-family: Lato, "Noto Sans", sans-serif;
   overflow-wrap: anywhere;
 }
 
@@ -23,7 +22,7 @@
 }
 
 .task-board .board-review {
-  @apply justify-self-start rounded-md bg-(--board-decision) px-2 py-1 font-semibold text-koma-bg;
+  @apply justify-self-start rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground;
 }
 
 /* Keep scope and actions on the same wrapping rhythm at every width. */
@@ -36,7 +35,7 @@
 }
 
 .task-board .board-header {
-  @apply shrink-0 border-b border-koma-border px-3 py-1 md:px-4 md:py-2.5;
+  @apply shrink-0 border-b border-koma-border px-4 py-2.5 max-md:px-3 max-md:py-1;
 }
 
 .task-board .board-scope {
@@ -169,14 +168,13 @@
 }
 
 /* Match the single-column surface to the phone task list. */
-@media (width < 48rem) {
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
   .task-board [data-slot="toggle-group"] {
     gap: 0;
     padding-inline: 2px;
   }
 
   .task-board [data-board-card] {
-    font-family: system-ui, sans-serif;
     background: var(--background);
   }
 

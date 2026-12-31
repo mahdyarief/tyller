@@ -1,3 +1,4 @@
+import { movesFocus } from "@/core/useNarrowViewport";
 import { TooltipText, tooltipSurface } from "@/ui/tooltip-surface";
 import { Positioner, Root } from "@kobalte/core/popper";
 import { render } from "@solidjs/web";
@@ -175,7 +176,7 @@ export function installTitleHost(first?: Event, keyboard = true) {
   document.addEventListener(
     "keydown",
     (event) => {
-      keyboard = true;
+      keyboard = movesFocus(event.key);
       if (["Escape", "Enter", " "].includes(event.key)) dismiss();
     },
     options,

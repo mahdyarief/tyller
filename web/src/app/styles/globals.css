@@ -13,6 +13,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A phone: a narrow window, or a touch device whose short side is a phone's, so
+   it stays a phone in landscape. The size of the device does not change when a
+   keyboard opens. `NARROW_QUERY` in core/useNarrowViewport.ts is the same rule. */
+@custom-variant max-md {
+  @media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+    @slot;
+  }
+}
+
 /* Tailwind v4 only applies hover styles inside `@media (hover: hover)`. A
    touchscreen laptop can report `hover: none` even while a mouse is in use,
    which switched off every hover style in the app. Apply them unconditionally. */

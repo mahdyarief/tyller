@@ -464,7 +464,7 @@ export default function TaskBoard(props: {
               setPicked(id);
             }}
           />
-          <div class="grid min-h-36 flex-1 grid-rows-1 gap-3 px-2.5 py-2 md:grid-cols-4 md:p-3.5">
+          <div class="grid min-h-36 flex-1 grid-rows-1 gap-3 grid-cols-4 p-3.5 max-md:grid-cols-none max-md:px-2.5 max-md:py-2">
             <For each={COLUMNS}>
               {(item) => (
                 <BoardColumn

@@ -65,7 +65,7 @@ describe("Agents panel controls", () => {
   it("sets card type on a desktop only and leaves font, zoom and Board alone", () => {
     expect(css).toContain('@import "./card-type.css";');
     // The phone sizes in mobile.css start right below this width.
-    expect(type.match(/@media[^{]*/g)).toEqual(["@media (width >= 48rem) "]);
+    expect(type.match(/@media[^{]*/g)).toEqual(["@media (width >= 48rem) and (device-width > 500px) and (device-height > 500px) "]);
     expect(type).not.toMatch(/font-family|zoom:|!important|board/);
     const size = (selector: string) => {
       const rule = type.split("}").find((part) => part.includes(selector));
@@ -127,7 +127,7 @@ it("keeps preview and approval targets in separate rows in the portal", () => {
 it("groups the Space and counts by panel width and contains touch targets", () => {
   // A phone always has two rows, a split beside the panel only without room.
   expect(read("../../../app/styles/mobile.css")).toMatch(
-    /@media \(width < 48rem\) \{\s*\.chat-actions \{\s*display: contents;\s*\}\s*@container \(width < 30rem\)\s*\{\s*\.chat-title\s*\{[^}]*flex-basis: 100%/,
+    /@media \(width < 48rem\)[^{]*\{\s*\.chat-actions \{\s*display: contents;\s*\}\s*@container \(width < 30rem\)\s*\{\s*\.chat-title\s*\{[^}]*flex-basis: 100%/,
   );
   expect(css).not.toContain("flex-basis: 100%");
   expect(css).toMatch(/\n\.chat-title \{\s*display: flex;\s*flex: 1 1 auto/);

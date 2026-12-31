@@ -93,7 +93,7 @@ it("queries WSL distros on demand and routes workspace selection through the sup
   });
 });
 
-it("compact keeps the breadcrumb, dev servers and environment, as the React bar did", async () => {
+it("puts every control of a phone behind one Status button", async () => {
   native.listSubdirs.mockResolvedValue([]);
   const view = render(() => (
     <StatusBar
@@ -101,17 +101,46 @@ it("compact keeps the breadcrumb, dev servers and environment, as the React bar 
       home="/home/dev"
       privateActive
       compact
-      spaceName="Mobile app"
       onCd={vi.fn()}
-      devServers={[{ port: 3000, url: "http://localhost:3000", host: null }]}
       environment={{ kind: "wsl", distro: "Debian" }}
       onWorkspaceChange={vi.fn()}
+      onOpenProblems={vi.fn()}
       diagnostics={{ errors: 1, warnings: 0 }}
     />
   ));
-  expect(view.queryByText("Mobile app")).toBeNull();
+  const status = await view.findByRole("button", { name: "Status: project · Private" });
+  expect(view.getAllByRole("button")).toEqual([status]);
+  const panel = () => view.queryByRole("group", { name: "Status" });
+  const toggle = () => {
+    fireEvent.click(status);
+    flush();
+  };
+  toggle();
+  expect(status.getAttribute("aria-controls")).toBe(panel()?.id);
   expect(view.getByRole("button", { name: "Workspace environment" })).toBeDefined();
   expect(await view.findByRole("button", { name: "Host resources" })).toBeDefined();
+  // A menu of the panel is outside of it and must not close it.
+  fireEvent.click(view.getByRole("button", { name: "project" }));
+  flush();
+  fireEvent.pointerDown(await screen.findByRole("menu"));
+  flush();
+  expect(panel()).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  flush();
+  expect(panel()).toBeTruthy();
+  fireEvent.keyDown(status, { key: "Escape" });
+  flush();
+  expect(panel()).toBeNull();
+  expect(document.activeElement).toBe(status);
+  toggle();
+  fireEvent.pointerDown(document.body);
+  flush();
+  expect(panel()).toBeNull();
+  // Problems open somewhere else, so the panel leaves.
+  toggle();
+  fireEvent.click(await view.findByRole("button", { name: "Open problems panel" }));
+  flush();
+  expect(panel()).toBeNull();
 });
 
 it("gives a narrow bar to the current folder and keeps the others in the menu", () => {
