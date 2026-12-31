@@ -1,5 +1,6 @@
 @import "./coordinator-chat/decision-block.css";
 @import "./card-type.css";
+@import "./task-fold.css";
 
 .agents-ui summary {
   box-sizing: border-box;

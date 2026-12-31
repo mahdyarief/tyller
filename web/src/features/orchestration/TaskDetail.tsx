@@ -110,7 +110,11 @@ export function TaskFolds(
       <TaskParts session={session} task={task()} open={props.openTask} />
       <Show when={!planInQuestion() && task().doneMeans}>
         {(text) => (
-          <Disclosure open={!newest() && !result()} summary="Done means">
+          <Disclosure
+            class="task-fold"
+            open={!newest() && !result()}
+            summary="Done means"
+          >
             <p class="min-w-0 pl-5 text-koma-fg/80 [overflow-wrap:anywhere]">
               {text()}
             </p>
@@ -136,6 +140,7 @@ export function TaskFolds(
       <Show when={events() > 1 || commenting()}>
         <div class="relative">
           <Disclosure
+            class="task-fold"
             open={activity()}
             onToggle={(event) => setActivity(event.currentTarget.open)}
             summary={plural(events(), "event")}
@@ -153,14 +158,12 @@ export function TaskFolds(
             </Show>
           </Disclosure>
           <Show when={canComment() && !commenting()}>
-            <Button
-              size="xs"
-              variant="ghost"
-              class="absolute top-0 right-0"
-              onClick={comment}
-            >
-              Comment
-            </Button>
+            {/* As high as the label's row, so both share one center line. */}
+            <div class="absolute top-0 right-0 flex h-7 items-center max-sm:h-11 pointer-coarse:h-11">
+              <Button size="xs" variant="ghost" onClick={comment}>
+                Comment
+              </Button>
+            </div>
           </Show>
         </div>
       </Show>

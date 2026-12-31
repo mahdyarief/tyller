@@ -88,6 +88,20 @@ describe("Agents panel controls", () => {
     expect(mobile).toMatch(/@media \(width < 48rem\)[\s\S]*?\.agents-ui \.agents-task-card\[data-chat-task-card\] \{\s*row-gap: 2px;\s*\}/);
   });
 
+  it("opens Done means and events close to their label without shrinking the row", () => {
+    const fold = read("../task-fold.css");
+    expect(css).toContain('@import "./task-fold.css";');
+    expect(css).toMatch(/@media \(pointer: coarse\), \(width < 40rem\) \{\s*\.agents-ui :is\(\.agents-task-card, \.owner-question\) summary \{\s*min-height: 44px/);
+    expect(fold.match(/@media[^{]*/g)).toEqual(["@media (pointer: coarse), (width < 40rem) "]);
+    expect(fold).toMatch(/:not\(summary\) \{\s*margin-top: -8px;\s*padding-top: 0;/);
+    expect(fold).toMatch(/> button:first-child, \[role="alert"\]/);
+    expect(fold).not.toMatch(/font|min-height/);
+    const detail = read("../TaskDetail.tsx");
+    expect(detail.match(/class="task-fold"/g)).toHaveLength(2);
+    // Same heights as the label's row in panel-controls.css.
+    expect(detail).toContain("flex h-7 items-center max-sm:h-11 pointer-coarse:h-11");
+  });
+
   it("scopes WorkerPanel and ApprovalBar and imports the stylesheet", () => {
     expect(app).toContain(
       'import "@/features/orchestration/panel-controls.css";',
