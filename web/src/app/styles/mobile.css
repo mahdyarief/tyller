@@ -230,6 +230,17 @@
   }
 }
 
+@media (pointer: coarse) {
+  .agents-ui .coordinator-composer {
+    row-gap: 4px;
+  }
+
+  .agents-ui .coordinator-composer .message-field,
+  .agents-ui .coordinator-composer .message-field[data-footer] {
+    margin-block: 0;
+  }
+}
+
 @container (width < 20rem) {
   .agents-ui .coordinator-composer {
     grid-template-columns: minmax(5rem, 1fr) minmax(0, max-content);

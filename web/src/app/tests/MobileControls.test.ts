@@ -67,6 +67,9 @@ describe("phone composer and jump control", () => {
       /@media \(width < 40rem\)\s*\{[\s\S]*?\.agents-ui \.coordinator-composer\s*\{[^}]*grid-template-columns: max-content minmax\(0, 1fr\) auto;\s*row-gap: 4px;/,
     );
     expect(mobile).toMatch(
+      /@media \(pointer: coarse\)\s*\{\s*\.agents-ui \.coordinator-composer\s*\{\s*row-gap: 4px;\s*\}[\s\S]*?\.coordinator-composer \.message-field\[data-footer\]\s*\{\s*margin-block: 0;/,
+    );
+    expect(mobile).toMatch(
       /\.agents-ui \.coordinator-composer \.message-field,\s*\.agents-ui \.coordinator-composer \.message-field\[data-footer\]\s*\{[^}]*grid-column: 1 \/ -1;\s*order: -1;\s*margin-block: 0/,
     );
     expect(mobile).toMatch(
