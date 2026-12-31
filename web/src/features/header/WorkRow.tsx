@@ -98,11 +98,10 @@ export function WorkRow(props: {
         <Show when={inline()}>
           <Button
             size="sm"
-            variant="outline"
             aria-expanded={answering() ? "true" : "false"}
             onClick={() => setAnswering((open) => !open)}
           >
-            {answering() ? "Close" : "Answer"}
+            {answering() ? "Close" : "Review decision"}
           </Button>
         </Show>
         <button

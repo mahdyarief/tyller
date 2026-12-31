@@ -11,6 +11,10 @@ import { formatTaskTime } from "../TaskRowModel";
 import { noteOf } from "../waitingLabel";
 import { type BoardCard, cardLabel, formatElapsed } from "./boardState";
 
+/** What a card has room for; the task has the rest. */
+const firstSentence = (text?: string) =>
+  text && (/^.+?[.!?](?=\s+\p{Lu})/su.exec(text)?.[0] ?? text);
+
 export default function Card(props: {
   card: BoardCard;
   attention: boolean;
@@ -40,15 +44,18 @@ export default function Card(props: {
     if (!props.attention || decision?.answer || decision?.closed) return;
     return decision?.question;
   };
+  /** A failure or a missing prompt is work to continue, not a decision. */
+  const decides = () =>
+    !!question() ||
+    !!remainingLabel(task()) ||
+    !["failed", "brief"].includes(task().attention ?? "");
   const context = createMemo(() => {
-    if (!props.attention) return [];
-    const lines = [task().plan?.goal, noteOf(task()), task().doneMeans];
-    return [...new Set(lines)].filter(
-      (line) =>
-        line &&
-        line !== task().title &&
-        line !== question() &&
-        line !== run()?.progress,
+    if (!props.attention) return;
+    const known = [task().title, question(), run()?.progress];
+    return firstSentence(
+      [task().plan?.goal, noteOf(task()), task().doneMeans].find(
+        (line) => line && !known.includes(line),
+      ),
     );
   });
   const note = () =>
@@ -89,7 +96,7 @@ export default function Card(props: {
         variant="ghost"
         data-board-open=""
         aria-label={
-          question() ? `Review options for ${task().title}` : task().title
+          question() ? `Review decision for ${task().title}` : task().title
         }
         aria-describedby={props.attention ? `${about}-request ${about}` : about}
         aria-busy={props.opening ? "true" : undefined}
@@ -98,17 +105,23 @@ export default function Card(props: {
         <span class="board-title">{task().title}</span>
         <Show when={props.attention}>
           <span id={`${about}-request`} class="board-request">
-            <span class="font-bold text-(--board-decision)">
+            <span
+              class={
+                task().attention === "failed"
+                  ? "font-bold text-(--status-failure)"
+                  : "font-bold text-(--board-decision)"
+              }
+            >
               {remainingLabel(task()) ?? label()[0]}
             </span>
             <Show when={question() && question() !== task().title}>
               <span class="board-title">{question()}</span>
             </Show>
-            <Show when={context().length}>
-              <span class="board-context">{context().join(" · ")}</span>
+            <Show when={context()}>
+              <span class="board-context">{context()}</span>
             </Show>
             <span class="board-review">
-              {question() ? "Review options" : "Review request"}
+              {decides() ? "Review decision" : "Open task"}
             </span>
           </span>
         </Show>

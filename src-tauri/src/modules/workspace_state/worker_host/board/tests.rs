@@ -115,12 +115,11 @@ fn the_board_gives_all_six_statuses_and_who_needs_the_person() {
         ]
     );
     // The rows are those of the Tasks page.
-    let mut rows = reply["tasks"].clone();
-    for row in rows.as_array_mut().unwrap() {
+    let rows = &reply["tasks"];
+    for row in rows.as_array().unwrap() {
         assert!(row.get("agent").is_none(), "no run, no agent");
-        row.as_object_mut().unwrap().remove("attention");
     }
-    assert_eq!(rows, host.snapshot(&host_view(&scope))["tasks"]);
+    assert_eq!(*rows, host.snapshot(&host_view(&scope))["tasks"]);
 }
 
 #[test]

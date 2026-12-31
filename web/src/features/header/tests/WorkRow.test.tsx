@@ -30,7 +30,7 @@ const row = (over: Partial<WorkNotice> = {}): WorkNotice => ({
   revision: 3,
   title: "Fix the login",
   note: "Two ways",
-  label: "Needs your answer",
+  label: "Needs you",
   kind: "attention",
   group: "needs",
   agent: "worker",
@@ -97,7 +97,7 @@ it("groups the work and says what, where, who and when", async () => {
   const needs = screen.getByRole("region", { name: "Needs you" });
   const fresh = screen.getByRole("region", { name: "New" });
   expect(needs.textContent).toContain("Fix the login");
-  expect(needs.textContent).toMatch(/5m agoNeeds your answer· Alpha · Codex/);
+  expect(needs.textContent).toMatch(/5m agoNeeds you· Alpha · Codex/);
   expect(fresh.textContent).toContain("Write the notes");
   expect(fresh.textContent).toMatch(
     /Replied· Beta · Coordinator · Claude Code/,
@@ -141,7 +141,7 @@ it("counts what needs the person apart from what finished", () => {
   expect(bell.title).toBe("Agent notifications · 2 need you · 3 finished");
   expect(
     [...bell.querySelectorAll("span")].map((el) => el.textContent),
-  ).toEqual(["2", "3"]);
+  ).toEqual(["2", ""]);
 });
 
 it("answers a question with options from the row", async () => {
@@ -154,8 +154,15 @@ it("answers a question with options from the row", async () => {
   };
   await open({ work: [row({ question })] });
   expect(screen.queryByText("Which one?")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review decision" }));
   fireEvent.click(await screen.findByRole("button", { name: "Cookies" }));
+  flush();
+  expect(native.coordinatorChat).not.toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: expect.objectContaining({ kind: "answerTask" }),
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Send answer/ }));
   await waitFor(() =>
     expect(native.coordinatorChat).toHaveBeenCalledWith({
       spaceId: "a",
@@ -250,12 +257,16 @@ it("answers matching task numbers in two Spaces without navigating", async () =>
       }),
     ],
   });
-  for (const answer of screen.getAllByRole("button", { name: "Answer" })) {
+  for (const answer of screen.getAllByRole("button", { name: "Review decision" })) {
     fireEvent.click(answer);
     const container = answer.closest<HTMLElement>("[data-work]");
     if (!container) throw new Error("Missing work row");
     fireEvent.click(
       await within(container).findByRole("button", { name: "Proceed" }),
+    );
+    flush();
+    fireEvent.click(
+      within(container).getByRole("button", { name: /^Send answer/ }),
     );
   }
   await waitFor(() => expect(native.coordinatorChat).toHaveBeenCalledTimes(2));
@@ -278,7 +289,7 @@ it("opens a restored question's task without offering a cached answer", async ()
   const opened = vi.fn();
   workNotices.open = opened;
   await open({ work: [saved] });
-  expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review decision" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Fix the login/ }));
   expect(opened).toHaveBeenCalledExactlyOnceWith(saved);
   expect(native.coordinatorChat).not.toHaveBeenCalled();
@@ -292,11 +303,11 @@ it("opens a whole question group from one notification without a legacy answer e
     confirm: false,
     remaining: 2,
   };
-  const saved = row({ question, label: "2 questions left · Review options" });
+  const saved = row({ question, label: "2 questions left" });
   const opened = vi.fn();
   workNotices.open = opened;
   await open({ work: [saved] });
-  expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review decision" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /2 questions left/ }));
   expect(opened).toHaveBeenCalledExactlyOnceWith(saved);
   expect(native.coordinatorChat).not.toHaveBeenCalled();

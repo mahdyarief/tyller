@@ -1,8 +1,10 @@
 import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
 import { createSignal } from "solid-js";
+import type { Attention } from "./board/boardRequests";
 import type { QuestionRow } from "./coordinator-chat/questionRows";
 import type { RulesPlace } from "./rules";
 import type { StopRequest } from "./StopRequests";
+import type { TaskSummary, TestOutcome } from "./taskSummary";
 
 /** The stored team file. The panel changes only mcp and preserves other fields. */
 export type Team = {
@@ -216,21 +218,6 @@ export type TaskPlan = {
   approved?: boolean;
 };
 
-type TestOutcome = "passed" | "failed" | "untested" | "not_applicable";
-
-export type TaskSummary = {
-  testOutcome?: TestOutcome;
-  done: string;
-  /** How, one per part of the plan. */
-  parts: string[];
-  files: string[];
-  passed: number;
-  total: number;
-  unchecked: string;
-  /** The worker that ran the tests, else the Coordinator did. */
-  testedBy?: string;
-};
-
 export type TaskItem = {
   /** None on questions and on tasks from before phases. */
   phases?: TaskPhase[];
@@ -277,6 +264,8 @@ export type TaskItem = {
   links?: string[];
   branch?: string;
   reason?: TaskReason;
+  /** What the host says about it now; an older host says it only on the Board. */
+  attention?: Attention;
   createdAt?: number;
   updatedAt?: number;
   /** Only while it is snoozed and nothing open asks. */

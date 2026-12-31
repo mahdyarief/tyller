@@ -97,7 +97,7 @@ fn a_pending_chat_proposal_asks_for_approval_in_the_bell() {
     };
     chat.propose(&request, &team, &Default::default()).unwrap();
     host.bots.insert("a".into(), chat);
-    assert_eq!(notices(&host).0, [(1, "Needs your approval".into())]);
+    assert_eq!(notices(&host).0, [(1, "Waiting for approval".into())]);
     // An earlier activation asks for nothing.
     let old = Place {
         epoch: 6,
@@ -144,11 +144,29 @@ fn a_worker_names_its_terminal_and_a_second_failure_is_a_new_state() {
     assert_ne!(first, sign(&task));
     let notice = row(&place(), Some(1), String::new(), 1);
     let failed = task_item(&task, Some("failed"), notice).unwrap().notice;
-    // It happened. What the owner has to decide comes as a question.
+    // Someone has to continue it, so it counts with what needs the person.
     assert_eq!(
         (failed.kind, failed.group),
-        (Kind::Error, NotificationGroup::New)
+        (Kind::Error, NotificationGroup::Needs)
     );
+}
+
+#[test]
+fn a_new_name_for_a_state_keeps_the_sign_of_a_saved_bell() {
+    let (host, _dir) = host(&["Work"]);
+    let task = &host.tasklists.tasks("a")[0];
+    let told = |reason| {
+        let item = task_item(task, Some(reason), row(&place(), Some(1), String::new(), 1)).unwrap();
+        (item.notice.label, item.sign)
+    };
+    for (reason, label, sign) in [
+        ("approval", "Waiting for approval", "Needs your approval:0:"),
+        ("question", "Question", "Needs your answer:0:"),
+        ("exited", "Worker ended", "Worker ended:0:"),
+        ("quiet", "Quiet", "Worker is quiet:0:"),
+    ] {
+        assert_eq!(told(reason), (label.into(), sign.into()));
+    }
 }
 
 #[test]
@@ -315,10 +333,7 @@ fn grouped_question_has_one_target_with_remaining_count_and_no_cached_choices() 
         .ask_owner("a", &args, Default::default(), 1)
         .unwrap();
     let (rows, read, _) = notices(&host);
-    assert_eq!(
-        rows,
-        [(task.id, "2 questions left · Review options".into())]
-    );
+    assert_eq!(rows, [(task.id, "2 questions left".into())]);
     let notice = &read.items[0].notice;
     assert_eq!(notice.question_revision(), Some(task.revision));
     let question = notice.question.as_ref().unwrap();

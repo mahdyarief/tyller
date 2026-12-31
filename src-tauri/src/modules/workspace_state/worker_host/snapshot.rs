@@ -188,7 +188,14 @@ impl Workers {
         )
         .into_iter()
         .next();
+        let attention = reason
+            .as_ref()
+            .map(|reason| reason.as_str())
+            .or_else(|| self.attention(task, space));
         let mut row = tasks::task_json(task, reason, false);
+        if let Some(attention) = attention {
+            row["attention"] = json!(attention);
+        }
         let list = self.tasklists.tasks(space);
         let leader = delegation::parts::leads(&self.live, list, task);
         if let Some(leader) = leader.and_then(|id| self.live.get(&id)) {

@@ -126,9 +126,9 @@ export function NotificationBell(props: {
             />
           </Show>
           <Show when={finished() > 0}>
-            <CountBadge
-              of={finished()}
-              class={`bg-accent text-foreground ring-1 ring-border ${needs() > 0 ? "-bottom-0.5" : "-top-0.5"}`}
+            <span
+              aria-hidden="true"
+              class={`absolute right-1 size-1.5 rounded-full bg-primary ${needs() > 0 ? "bottom-1" : "top-1"}`}
             />
           </Show>
         </Button>

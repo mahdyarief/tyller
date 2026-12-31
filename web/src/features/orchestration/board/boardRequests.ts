@@ -52,7 +52,6 @@ export type BoardRun = {
 };
 
 export type BoardTask = TaskItem & {
-  attention?: Attention;
   /** The open question, proposals or stop requests; an older host sends none. */
   evidence?: string;
   agent?: BoardAgent;

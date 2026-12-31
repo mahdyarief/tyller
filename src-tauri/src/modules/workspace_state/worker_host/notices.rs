@@ -234,6 +234,20 @@ fn reminded(
     item
 }
 
+/// The name of a state as Board and Tasks show it (`ATTENTION_LABEL` in the web code).
+/// Saved bells compare the older words, so a new name must not repeat an alert.
+fn shown_label<'a>(sign: &'a str, attention: Option<&str>) -> &'a str {
+    match sign {
+        "Needs your approval" => "Waiting for approval",
+        "Needs your answer" if attention == Some("question") => "Question",
+        "Needs your answer" => "Needs you",
+        "Asks to stop a worker" => "Stop requested",
+        "Needs its brief" => "Waiting for input",
+        "Worker is quiet" => "Quiet",
+        sign => sign.strip_suffix(" · Review options").unwrap_or(sign),
+    }
+}
+
 fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -> Option<WorkItem> {
     let question = task.decision.as_ref().filter(|_| task.pending());
     match (task.status, attention) {
@@ -261,9 +275,11 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
                 _ => (Kind::Attention, "Needs you"),
             };
             notice.set(kind, label);
-            // These say what happened. There is nothing to decide.
-            if matches!(reason, "review" | "failed" | "stopped" | "exited" | "quiet") {
-                notice.group = NotificationGroup::New;
+            // These say what happened. A failure waits for someone to continue it.
+            match reason {
+                "failed" => notice.group = NotificationGroup::Needs,
+                "review" | "stopped" | "exited" | "quiet" => notice.group = NotificationGroup::New,
+                _ => {}
             }
         }
     }
@@ -307,8 +323,10 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
     });
     let asked = question.map_or(0, |asked| asked.revision);
     let run = task.current_run().map_or("", String::as_str);
+    let sign = format!("{}:{asked}:{run}", notice.label);
+    notice.label = shown_label(&notice.label, attention).to_owned();
     Some(WorkItem {
-        sign: format!("{}:{asked}:{run}", notice.label),
+        sign,
         weak: attention == Some("quiet"),
         notice,
     })

@@ -3641,7 +3641,7 @@ fn the_list_reply_carries_one_task_per_status() {
             {"id":1,"title":"Planned work","status":"planned","stored":"planned","note":"","setBy":"agent","revision":1,"activity":1,"runs":[],"createdAt":100,"updatedAt":100},
             {"id":2,"title":"Running work","status":"in_progress","stored":"in_progress","note":"","setBy":"tyller","revision":2,"activity":2,"runs":["run-2"],"createdAt":110,"updatedAt":111},
             {"id":3,"title":"Waiting work","status":"waiting","stored":"waiting","note":"Waiting for review","setBy":"agent","revision":2,"activity":2,"runs":[],"createdAt":120,"updatedAt":121},
-            {"id":4,"title":"Needs work","status":"needs_you","stored":"needs_you","note":"Which file?","setBy":"person","revision":2,"activity":2,"runs":[],"createdAt":130,"updatedAt":131},
+            {"id":4,"title":"Needs work","status":"needs_you","stored":"needs_you","attention":"asked","note":"Which file?","setBy":"person","revision":2,"activity":2,"runs":[],"createdAt":130,"updatedAt":131},
             {"id":5,"title":"Done work","status":"done","stored":"done","note":"","setBy":"person","revision":2,"activity":2,"runs":[],"createdAt":140,"updatedAt":141},
             {"id":6,"title":"Canceled work","status":"canceled","stored":"canceled","note":"","setBy":"person","revision":2,"activity":2,"runs":[],"createdAt":150,"updatedAt":151}
         ])

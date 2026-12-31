@@ -6,12 +6,8 @@ import { type Element, For, Show } from "solid-js";
 import { ClampedText } from "./ClampedText";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { summaryTests, TaskEvidence } from "./TaskEvidence";
-import type {
-  TaskItem,
-  TaskPhase,
-  TaskPlan,
-  TaskSummary,
-} from "./workerSessionModel";
+import type { TaskSummary } from "./taskSummary";
+import type { TaskItem, TaskPhase, TaskPlan } from "./workerSessionModel";
 
 const NAMES: Record<TaskPhase["name"], string> = {
   plan: "Plan",

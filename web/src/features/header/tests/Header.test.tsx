@@ -207,8 +207,10 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
       }}
     />
   ));
-  expect(view.getByText("9+")).toBeDefined();
   const bell = view.getByRole("button", { name: "Agent notifications" });
+  // Results get a dot; only what needs the person has a number.
+  expect(bell.title).toBe("Agent notifications · 11 finished");
+  expect(bell.querySelector("span")?.textContent).toBe("");
   bell.click();
   flush();
   expect(native.agentAcknowledge).toHaveBeenCalledWith({

@@ -1194,7 +1194,7 @@ it("alerts only for decisions outside the selected Board filter and phone column
   };
   try {
     fireEvent.click(view.getByRole("button", { name: "Board" }));
-    await screen.findByRole("button", { name: "Review options for b" });
+    await screen.findByRole("button", { name: "Review decision for b" });
     const select = async (name: RegExp) => {
       fireEvent.click(screen.getByRole("button", { name: /^Filter by Space/ }));
       const group = await screen.findByRole("group", { name: "Spaces" });
@@ -1203,7 +1203,7 @@ it("alerts only for decisions outside the selected Board filter and phone column
     };
     await select(/^Beta/);
     expect(
-      screen.queryByRole("button", { name: "Review options for a" }),
+      screen.queryByRole("button", { name: "Review decision for a" }),
     ).toBeNull();
     expect(announce(row("a", 1), row("b", 1))).toEqual([["task:a:1", "a"]]);
     expect(announce()).toEqual([]);

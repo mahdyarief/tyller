@@ -102,8 +102,7 @@ it.each([
   ["waiting", undefined, "Waiting"],
   ["in_progress", "quiet", "Quiet"],
   ["in_progress", "stopped", "Stopped"],
-  ["in_progress", "exited", "Exited"],
-  ["in_progress", "failed", "Failed"],
+  ["in_progress", "exited", "Worker ended"],
   ["in_progress", "review", "Ready for review"],
 ] as const)("keeps %s / %s beside the phase", (status, attention, label) => {
   const { item } = show(
@@ -149,10 +148,10 @@ it("opens a real question and its impact for review without acting on the recomm
   expect(item.queryByText("Include")).toBeNull();
   expect(
     item.getByRole("button", {
-      name: "Review options for Export lists as CSV",
+      name: "Review decision for Export lists as CSV",
     }),
   ).toBe(title);
-  fireEvent.click(item.getByText("Review options"));
+  fireEvent.click(item.getByText("Review decision"));
   expect(open.mock.calls).toEqual([[card]]);
 });
 
@@ -173,10 +172,10 @@ it("keeps a new request actionable when an older question already has an answer"
   );
   expect(item.queryByText("Keep the draft?")).toBeNull();
   expect(item.getByText("Waiting for approval")).toBeTruthy();
-  expect(item.getByText("Review request")).toBeTruthy();
+  expect(item.getByText("Review decision")).toBeTruthy();
 });
 
-it("keeps failures in Working and leaves empty Needs you neutral", () => {
+it("puts a failure in Needs you as work to continue, and leaves empty Needs you neutral", () => {
   const { item } = show(
     task(3, "Build", {
       status: "waiting",
@@ -186,7 +185,8 @@ it("keeps failures in Working and leaves empty Needs you neutral", () => {
   );
   expect(item.getByText("Failed")).toBeTruthy();
   expect(item.getByText("Compiler failed")).toBeTruthy();
-  expect(screen.getByRole("region", { name: "Working" })).toBeTruthy();
+  expect(item.getByText("Open task")).toBeTruthy();
+  cleanup();
   render(() => (
     <BoardColumn
       column={COLUMNS[2]}
@@ -376,7 +376,7 @@ it("counts only unanswered rows on one review target", () => {
     }),
   );
   expect(item.getByText("1 question left")).toBeTruthy();
-  fireEvent.click(item.getByText("Review options"));
+  fireEvent.click(item.getByText("Review decision"));
   expect(open).toHaveBeenCalledExactlyOnceWith(card);
 });
 

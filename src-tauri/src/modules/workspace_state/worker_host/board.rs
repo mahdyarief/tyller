@@ -100,15 +100,10 @@ impl Workers {
         let mut rows = self.task_rows(view, clock());
         let mut counted = std::collections::HashSet::new();
         for (row, task) in rows.iter_mut().zip(self.tasklists.tasks(space)) {
-            let attention = match row["reason"].as_str() {
-                Some(reason) => Some(reason.to_owned()),
-                None => self.attention(task, space).map(str::to_owned),
-            };
             let evidence = row["reason"]
                 .as_str()
                 .and_then(|reason| self.evidence(task, reason, view));
             put(row, "evidence", evidence);
-            put(row, "attention", attention);
             // A card shows the phases only.
             let fields = row.as_object_mut();
             fields.map(|row| ["plan", "summary"].map(|key| row.remove(key)));
@@ -313,9 +308,9 @@ impl Workers {
         state
     }
 
-    /// What the board says about a task without an open request. Only `asked` is
-    /// for the person.
-    fn attention(&self, task: &ListTask, space: &str) -> Option<&'static str> {
+    /// What Board and Tasks say about a task without an open request. Only `asked`
+    /// and `failed` are for the person.
+    pub(super) fn attention(&self, task: &ListTask, space: &str) -> Option<&'static str> {
         let newest = task.current_run();
         let run = newest
             .and_then(|id| self.live.get(id))

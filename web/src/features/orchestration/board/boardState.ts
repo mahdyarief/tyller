@@ -1,6 +1,6 @@
 import { statusLabel } from "../TaskStatus";
 import { attentionOf, rankSuggestions } from "../taskSuggestions";
-import { REVIEW } from "../waitingLabel";
+import { ATTENTION_LABEL } from "../waitingLabel";
 import type {
   Attention,
   BoardCoordinator,
@@ -55,10 +55,9 @@ export type BoardView = {
 };
 export type ListView = { limit: number; top: number };
 
-/** These say what became of the worker. The person has nothing to decide. */
+/** These say what became of the worker. The person has nothing to do. */
 const TOLD: readonly Attention[] = [
   "review",
-  "failed",
   "exited",
   "stopped",
   "quiet",
@@ -74,18 +73,14 @@ export function columnOf(task: BoardTask): ColumnId {
 const AMBER = "bg-amber-500/20 text-amber-900 dark:text-amber-200";
 const PLAIN = "bg-foreground/10 text-koma-fg";
 
-/** The label and colours of each reason; only Failed is a solid colour. */
-const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
-  approval: ["Waiting for approval", AMBER],
-  question: ["Question", "bg-sky-500/20 text-sky-900 dark:text-sky-200"],
-  stop: ["Stop requested", AMBER],
-  brief: ["Waiting for input", AMBER],
-  asked: ["Needs you", AMBER],
-  review: [REVIEW, "bg-violet-500/20 text-violet-900 dark:text-violet-200"],
-  failed: ["Failed", "bg-red-700 font-semibold text-white"],
-  exited: ["Exited", "bg-orange-500/20 text-orange-900 dark:text-orange-200"],
-  stopped: ["Stopped", PLAIN],
-  quiet: ["Quiet", "border-dashed border-foreground/50 text-koma-fg"],
+/** The colours of each reason; only Failed is a solid colour. */
+const TONE: Partial<Record<Attention, string>> = {
+  question: "bg-sky-500/20 text-sky-900 dark:text-sky-200",
+  review: "bg-violet-500/20 text-violet-900 dark:text-violet-200",
+  failed: "bg-red-700 font-semibold text-white",
+  exited: "bg-orange-500/20 text-orange-900 dark:text-orange-200",
+  stopped: PLAIN,
+  quiet: "border-dashed border-foreground/50 text-koma-fg",
 };
 
 const activeRuns = (task: BoardTask) =>
@@ -96,7 +91,10 @@ export function cardLabel(
   task: BoardTask,
 ): readonly [label: string, tone: string] {
   if (task.attention && columnOf(task) !== "done")
-    return ATTENTION[task.attention] || ATTENTION.asked;
+    return [
+      ATTENTION_LABEL[task.attention] ?? ATTENTION_LABEL.asked,
+      TONE[task.attention] ?? AMBER,
+    ];
   if (task.status === "in_progress" && activeRuns(task))
     return ["Running", "bg-sidebar-ring/20 text-koma-fg"];
   return [

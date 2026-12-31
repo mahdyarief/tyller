@@ -39,7 +39,7 @@ it("puts all six statuses in their column with their own label", () => {
   ]);
 });
 
-it("asks the person only for a decision and tells the rest beside the task", () => {
+it("asks the person for a decision or a failure and tells the rest beside the task", () => {
   const row = (
     status: "in_progress" | "waiting" | "done",
     attention: "quiet" | "review" | "question",
@@ -49,7 +49,10 @@ it("asks the person only for a decision and tells the rest beside the task", () 
   expect(columnOf(row("waiting", "review"))).toBe("working");
   expect(cardLabel(row("waiting", "review"))[0]).toBe("Ready for review");
   expect(columnOf(row("waiting", "question"))).toBe("needs_you");
-  for (const told of ["failed", "stopped", "exited"] as const)
+  expect(
+    columnOf(task(1, "a", { status: "waiting", attention: "failed" })),
+  ).toBe("needs_you");
+  for (const told of ["stopped", "exited"] as const)
     expect(columnOf(task(1, "a", { status: "waiting", attention: told }))).toBe(
       "working",
     );
@@ -106,7 +109,7 @@ it("gives every reason its own label and colours, and only Failed a solid one", 
     "Quiet",
     "Failed",
     "Stopped",
-    "Exited",
+    "Worker ended",
     "Ready for review",
     "Waiting for approval",
     "Question",
@@ -125,7 +128,7 @@ it("gives every reason its own label and colours, and only Failed a solid one", 
   ).toBe("Needs you");
 });
 
-it("says Running only while a worker runs, and leaves a failure out of Needs you", () => {
+it("says Running only while a worker runs, and puts a failure in Needs you", () => {
   const run = { active: true, startedAt: 1 };
   expect(cardLabel(task(1, "a", { status: "in_progress", run }))[0]).toBe(
     "Running",
@@ -152,7 +155,7 @@ it("says Running only while a worker runs, and leaves a failure out of Needs you
   ];
   expect(
     titles(projectBoard([board(space("a", "Alpha"), rows)]).needs_you),
-  ).toEqual(["old question"]);
+  ).toEqual(["old question", "new failure"]);
 });
 
 it("puts parts under their task and counts them over all columns", () => {
@@ -212,7 +215,7 @@ it("words the elapsed time and the state of the Coordinator", () => {
   );
 });
 
-it("counts a quiet worker as running and only a question as needing the person", () => {
+it("counts a quiet worker as running and a question or a failure as needing the person", () => {
   const run = { active: true, startedAt: 1 };
   expect(
     countTasks([
@@ -227,7 +230,7 @@ it("counts a quiet worker as running and only a question as needing the person",
         task(4, "d", { status: "in_progress", run, attention: "question" }),
       ]),
     ]),
-  ).toEqual({ running: 3, needsYou: 1 });
+  ).toEqual({ running: 3, needsYou: 2 });
 });
 
 it("says what is covered, without names on a paired device", () => {

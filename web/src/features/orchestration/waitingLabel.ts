@@ -1,9 +1,30 @@
+import type { Attention } from "./board/boardRequests";
 import { DONE_STATES } from "./TaskRowModel";
 import { statusLabel } from "./TaskStatus";
 import type { Run, TaskItem } from "./WorkerPanel";
 
 /** The badge of a result that nobody has checked yet. */
 export const REVIEW = "Ready for review";
+
+/** One name per state in Tasks, on the Board and in the bell (`shown_label` in notices.rs). */
+export const ATTENTION_LABEL: Record<Attention, string> = {
+  approval: "Waiting for approval",
+  question: "Question",
+  stop: "Stop requested",
+  brief: "Waiting for input",
+  asked: "Needs you",
+  review: REVIEW,
+  failed: "Failed",
+  exited: "Worker ended",
+  stopped: "Stopped",
+  quiet: "Quiet",
+};
+
+/** The person has to act: a request, or a failure that waits to be continued. */
+export function needsYou(task: Pick<TaskItem, "status" | "attention">) {
+  if (task.status === "done" || task.status === "canceled") return false;
+  return task.attention === "failed" || task.status === "needs_you";
+}
 
 /** Tyller itself changed the task last, also under its earlier name. */
 export function byHost(task: TaskItem) {
@@ -26,6 +47,8 @@ function goesOn(task: TaskItem) {
 }
 
 export function waitingLabel(task?: TaskItem, run?: Run, result?: string) {
+  if (task?.attention && task.status !== "done" && task.status !== "canceled")
+    return ATTENTION_LABEL[task.attention] ?? ATTENTION_LABEL.asked;
   if (task?.status !== "waiting" || task.reason || task.snoozedUntil) return;
   if (awaitingReview(task)) return REVIEW;
   if (goesOn(task)) return;

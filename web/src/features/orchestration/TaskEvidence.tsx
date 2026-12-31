@@ -1,6 +1,7 @@
 import { cn } from "@/core/utils";
 import { createMemo, Show } from "solid-js";
-import type { TaskItem, TaskSummary } from "./workerSessionModel";
+import type { TaskSummary } from "./taskSummary";
+import type { TaskItem } from "./workerSessionModel";
 
 const POLICY = {
   must_pass: "Tests must pass",

@@ -65,9 +65,17 @@ async function open(initial = row) {
       onOpen={vi.fn()}
     />
   ));
-  fireEvent.click(screen.getByText("Answer"));
+  fireEvent.click(screen.getByText("Review decision"));
   await screen.findByText(fixture.approval.text);
   return update;
+}
+
+/** A choice alone is no answer. */
+function choose(text: string) {
+  fireEvent.click(screen.getByText(text));
+  flush();
+  expect(answers()).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: /^Send answer/ }));
 }
 
 // jsdom dispatches the key events but does not synthesize a native button click.
@@ -88,7 +96,13 @@ it("shows the pending plan and sends its revision exactly once on activation", a
   });
   expect(answers()).toHaveLength(0);
   activate(option, "Enter");
-  option.click();
+  flush();
+  expect(answers()).toHaveLength(0);
+  const reply = screen.getByRole<HTMLButtonElement>("button", {
+    name: /^Send answer/,
+  });
+  activate(reply, "Enter");
+  reply.click();
   flush();
   await screen.findByText(/You · Start with this plan/);
   expect(answers()).toEqual([[{ ...scope, action: fixture.approval }]]);
@@ -132,7 +146,7 @@ it("drops the old option on a question change and leaves identical labels ordina
   fireEvent.click(old);
   expect(answers()).toHaveLength(0);
   expect(screen.queryByText("Plan approval")).toBeNull();
-  fireEvent.click(screen.getByText("Change the plan"));
+  choose("Change the plan");
   flush();
   expect(answers()).toEqual([
     [
@@ -148,7 +162,7 @@ it("never builds an approval from unmarked historical labels", async () => {
   const { question, choices, confirm, revision } = fixture.planQuestion;
   await open({ ...row, question: { question, choices, confirm, revision } });
   expect(screen.queryByText("Plan approval")).toBeNull();
-  fireEvent.click(screen.getByText(fixture.approval.text));
+  choose(fixture.approval.text);
   flush();
   await screen.findByText(/You · Start with this plan/);
   expect(answers()).toEqual([
@@ -166,7 +180,7 @@ it("lets an owner close a manual confirmation without starting a turn", async ()
     },
   });
   send.mockResolvedValue({ kind: "changed" });
-  fireEvent.click(screen.getByText(fixture.approval.text));
+  choose(fixture.approval.text);
   flush();
   await screen.findByText(/You ·/);
   expect(answers()).toEqual([
