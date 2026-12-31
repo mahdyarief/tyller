@@ -49,11 +49,8 @@ export type TaskItemRowProps = {
 };
 
 export function taskNewestRun(task: TaskItem, runs: Run[]): Run | undefined {
-  for (let i = (task.runs ?? []).length - 1; i >= 0; i--) {
-    const run = runs.find((item) => item.runId === task.runs![i]);
-    if (run) return run;
-  }
-  return undefined;
+  const known = task.runs?.map((id) => runs.find((run) => run.runId === id));
+  return known?.filter((run) => !!run).at(-1);
 }
 
 /** A task the person has pasted and nobody has reported on: when the paste
@@ -223,12 +220,12 @@ export function TaskItemRow(props: TaskItemRowProps) {
                 <>
                   {action(
                     "View result",
-                    () => (rowState.showsResult() ? true : undefined),
+                    () => rowState.showsResult() || undefined,
                     rowState.reviewResult,
                   )}
                   {action(
                     "Comment",
-                    () => (rowState.canComment() ? true : undefined),
+                    () => rowState.canComment() || undefined,
                     rowState.comment,
                   )}
                   {action("Open tab", openTabId, session.focus)}
@@ -260,7 +257,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
                   )}
                   {action(
                     rowState.continueLabel,
-                    () => (canContinue() ? true : undefined),
+                    () => canContinue() || undefined,
                     () => props.onContinue?.(rowData()),
                   )}
                   <Show when={rowState.canComment()}>
@@ -286,7 +283,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
                   </Show>
                   {action(
                     "Cancel task",
-                    () => (rowState.canCancel() ? true : undefined),
+                    () => rowState.canCancel() || undefined,
                     () => pickStatus("canceled"),
                   )}
                 </>
@@ -337,7 +334,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             : TONES[rowState.accent() ?? "none"]
         }
         full={props.opened || !!asking() || !!rowState.accent()}
-        live={!!props.review?.note || !!startReason(newest(), task(), newest()?.runId)}
+        live={!!props.review?.note || !!startReason(newest(), task())}
         step={rowState.step()}
       />
       <TurnWait at={task().turnAt} />
@@ -436,8 +433,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           <div class="flex min-w-0 flex-col items-start gap-1">
             <Show
               when={
-                !startReason(run(), task(), run().runId) &&
-                pasteStateLine(run().pasteState)
+                !startReason(run(), task()) && pasteStateLine(run().pasteState)
               }
             >
               {(line) => (

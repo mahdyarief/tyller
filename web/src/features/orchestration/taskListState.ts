@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { createOlderTasks } from "./olderTasks";
 import { continueRow, createMinuteClock, DONE_STATES, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { awaitingReview } from "./waitingLabel";
+import { awaitingReview, byHost } from "./waitingLabel";
 
 export function taskNextAction(
   task: TaskItem,
@@ -11,10 +11,9 @@ export function taskNextAction(
   finished: TaskRowData | undefined,
 ) {
   const status = task.stored ?? task.status;
-  const automatic = task.setBy === "tyller" || task.setBy === "terax";
   const id = task.runs?.at(-1);
   if (status === "done" || status === "canceled")
-    return status === "done" && automatic && id
+    return status === "done" && byHost(task) && id
       ? { text: "Worker reported done" }
       : undefined;
 

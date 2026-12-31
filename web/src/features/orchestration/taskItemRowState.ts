@@ -27,18 +27,19 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const now = createMinuteClock(props);
   const task = () => props.task;
   const title = () => task().title.trim() || `Task ${task().id}`;
-  const attempts = createMemo(() =>
-    taskAttempts(task().runs ?? [], session.runs(), session.catalog()?.finished ?? [], !!props.opened),
-  );
+  const attemptsOf = (expanded: boolean) =>
+    taskAttempts(task().runs ?? [], session.runs(), session.catalog()?.finished ?? [], expanded);
+  const attempts = createMemo(() => attemptsOf(!!props.opened));
   const newest = () => attempts().current?.run;
   const lastFinished = () => {
     const item = attempts().current;
     return item?.kind === "finished" ? item : undefined;
   };
+  const reportText = () => newest()?.report ?? lastFinished()?.report;
   const quiet = () => quietWorker(newest(), task());
   const pill = () => {
     const { status, reason } = task();
-    if (status === "done" || status === "canceled") return;
+    if (closed()) return;
     if (task().snoozedUntil) return "Snoozed";
     if (reason === "approval") return "Waiting for approval";
     if (reason === "brief" && waitingBrief()) return "Waiting for paste";
@@ -56,21 +57,19 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const liveRun = () => taskLiveRun(task(), session.runs());
   const takenOver = () => {
     const run = liveRun();
-    return !!run && run.canStop === false && run.canSend === false;
+    return run?.canStop === false && run.canSend === false;
   };
   const canStopRun = (run: Run | undefined) => !!run && run.canStop !== false;
   const stopRun = () => {
     const run = newest();
-    return run && run.canStop === true ? run : undefined;
+    return run?.canStop ? run : undefined;
   };
-  const active = () => !!liveRun();
   const time = () => {
     const run = newest();
     if (run) {
-      const at = active()
-        ? (run.startedAt ?? run.updatedAt)
-        : (run.updatedAt ?? run.startedAt);
-      return formatTaskTime(at, now(), active());
+      const active = !!liveRun();
+      const { startedAt, updatedAt } = run;
+      return formatTaskTime(active ? (startedAt ?? updatedAt) : (updatedAt ?? startedAt), now(), active);
     }
     const ended = lastFinished();
     if (ended)
@@ -119,8 +118,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (task().status === "needs_you") {
       const reason = task().reason;
       if (reason === "question") {
-        const report = newest()?.report ?? lastFinished()?.report;
-        return `Question: ${report ?? (task().note || "Needs your answer")}`;
+        return `Question: ${reportText() ?? (task().note || "Needs your answer")}`;
       }
       if (reason === "approval") {
         const proposal = proposalForTask();
@@ -139,7 +137,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       }
       if (reason === "brief") {
         const run = newest();
-        if (startReason(run, task(), run?.runId)) return "";
+        if (startReason(run, task())) return "";
         return (
           (run ? pasteStateLine(run.pasteState) : undefined) ??
           (run?.canReport && run.provider
@@ -177,9 +175,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const [writing, setWriting] = createSignal<string>();
   const asking = () => {
     const run = newest();
-    const closed = task().status === "done" || task().status === "canceled";
     const reason = task().reason;
-    return run?.status === "question" && !closed && (!reason || reason === "question")
+    return run?.status === "question" && !closed() && (!reason || reason === "question")
       ? run
       : undefined;
   };
@@ -194,8 +191,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const [notCopied, setNotCopied] = createSignal(false);
   const waitingBrief = () => {
     const run = newest();
-    const { status, reason } = task();
-    return status !== "done" && status !== "canceled" && (!reason || reason === "brief") &&
+    const { reason } = task();
+    return !closed() && (!reason || reason === "brief") &&
       run?.status === "waiting_paste" && !isTypingPaste(run);
   };
   const stopTarget = () => {
@@ -211,14 +208,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (status === current.status) return;
     const run = liveRun();
     if (status === "canceled" && run && !run.free) {
-      if (run.canStop !== false) {
-        setAsk({ kind: "stop", run });
-        return;
-      }
-      if (run.canStop === false && run.canSend === false) {
-        setAsk({ kind: "keep", run });
-        return;
-      }
+      if (canStopRun(run)) setAsk({ kind: "stop", run });
+      else if (run.canSend === false) setAsk({ kind: "keep", run });
       return;
     }
     void session.setTaskStatus(current.id, current.revision, status);
@@ -305,7 +296,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (review?.ask) return {
       label: review.label ?? "Review", name: review.name ?? "Review with Coordinator", busy: review.busy, run: review.ask,
     };
-    if (startReason(run, task(), run?.runId)) return openTab(run?.tabId);
+    if (startReason(run, task())) return openTab(run?.tabId);
     if (run && waitingBrief()) {
       if (!run.brief || run.tabId === undefined) return openTab(run.tabId);
       // An open card has the prompt with its own copy button.
@@ -336,7 +327,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const until = task().snoozedUntil;
     const all = [
       until && `Snoozed until ${new Date(until).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
-      startReason(run, task(), run?.runId),
+      startReason(run, task()),
       failed && note,
       ask && askNote(ask, session.runs().find((item) => item.runId === ask.run), now()),
       held, hand, note, taskEnded(task(), now()), step()?.why, rest,
@@ -370,17 +361,13 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     !!newest()?.canReturn ||
     !!newest()?.canReport ||
     canContinue();
-  const reportText = () => newest()?.report ?? lastFinished()?.report;
   const result = createMemo(() => props.opened &&
     taskResult(attempts(), !!liveRun(), [asking()?.report, waiting(task()) ? task().note : "", ...reasons()]) || undefined);
   const earlier = () => attempts().history.filter((item) => item.id !== result()?.item.id);
   const artifactPath = () => newest()?.artifact ?? lastFinished()?.artifact;
   const showViewResult = () => {
     const run = newest();
-    if (run)
-      return (!liveRun() || !!run.complete) && (!!run.report || !!run.artifact);
-    const ended = lastFinished();
-    return !!ended && (!!ended.report || !!ended.artifact);
+    return (!run || !liveRun() || !!run.complete) && !!(reportText() || artifactPath());
   };
 
   const showsResult = () => !props.opened && showViewResult() && step()?.label !== "View result";
@@ -407,9 +394,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   );
   /** Whether the open card shows more than the closed one: each part that only it has. */
   const hasDetail = createMemo(() => {
-    const { doneMeans, plan, links = [], decision, runs = [], activity = 0 } = task();
+    const { doneMeans, plan, links = [], decision, activity = 0 } = task();
     const run = newest();
-    const { current, history } = taskAttempts(runs, session.runs(), session.catalog()?.finished ?? [], true);
+    const { current, history } = attemptsOf(true);
     return [
       cut(),
       // What the action is for is also in its tooltip and in More.

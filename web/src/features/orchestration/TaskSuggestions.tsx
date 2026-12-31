@@ -2,7 +2,7 @@ import { createMemo } from "solid-js";
 import type { Attention } from "./board/boardRequests";
 import { SuggestionList } from "./SuggestionList";
 import { taskLiveRun, taskNewestRun } from "./TaskItemRow";
-import { currentRunId } from "./TaskRowModel";
+import { taskRunId } from "./TaskRowModel";
 import {
   attentionOf,
   rankSuggestions,
@@ -15,14 +15,10 @@ import { REVIEW, waitingLabel } from "./waitingLabel";
 function evidenceOf(
   session: WorkerSession,
   task: TaskItem,
+  current?: string,
   attention?: Attention,
 ) {
   const mine = (id: string) => task.runs?.includes(id);
-  const current = currentRunId(
-    task.runs,
-    session.runs(),
-    session.catalog()?.finished ?? [],
-  );
   switch (attention) {
     case "question":
       return session
@@ -53,11 +49,7 @@ function evidenceOf(
 function sourceOf(session: WorkerSession, task: TaskItem): SuggestionSource {
   const run = taskNewestRun(task, session.runs());
   const live = taskLiveRun(task, session.runs());
-  const current = currentRunId(
-    task.runs,
-    session.runs(),
-    session.catalog()?.finished ?? [],
-  );
+  const current = taskRunId(task, session);
   const ended = session
     .catalog()
     ?.finished?.find((item) => item.taskId === current);
@@ -71,7 +63,7 @@ function sourceOf(session: WorkerSession, task: TaskItem): SuggestionSource {
     attention,
     // A run in an unknown state may still work.
     active: (!!live && !live.complete) || run?.status === "unknown",
-    evidence: evidenceOf(session, task, attention),
+    evidence: evidenceOf(session, task, current, attention),
   };
 }
 

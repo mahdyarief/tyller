@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 import type { FollowUps } from "./coordinator-chat/FollowUps";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { StatusCount } from "./coordinator-chat/StatusCount";
-import { currentRunId, runTask, taskAttempts } from "./TaskRowModel";
+import { taskAttempts } from "./TaskRowModel";
 import { activeWait, type Checks, pullRows, pullSummary } from "./taskChecks";
 import { reviewNote } from "./taskReviews";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
@@ -47,14 +47,8 @@ function end(task: TaskItem, wake: Wake, check?: ReminderStatus) {
 /** Who had the task last. A missing record never reads as finished. */
 function holder(task: TaskItem, session?: WorkerSession) {
   if (!task.runs?.length) return "No worker.";
-  const id = currentRunId(
-    task.runs,
-    session?.runs?.() ?? [],
-    session?.catalog?.()?.finished ?? [],
-  );
-  const run = session?.runs?.().find((item) => item.runId === id);
-  if (run && !run.complete) return `${runTask(run).tabName || "Its worker"} still has it.`;
   const last = taskAttempts(task.runs, session?.runs?.() ?? [], session?.catalog?.()?.finished ?? [], false).current;
+  if (last?.run && !last.complete) return `${last.tabName || "Its worker"} still has it.`;
   return last ? `Last worker: ${last.tabName || "no name"}, ${last.state}.` : "Last worker unknown.";
 }
 

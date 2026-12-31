@@ -1,7 +1,7 @@
 import { Button } from "@/ui/button";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
-import type { Allowed, FinishedTask, PasteState, Reach, Run, WorkerMessage } from "./WorkerPanel";
+import type { Allowed, FinishedTask, PasteState, Reach, Run, TaskItem, WorkerMessage } from "./WorkerPanel";
 
 export type TaskRowData = {
   kind: "run" | "finished";
@@ -61,9 +61,6 @@ export function finishedTask(task: FinishedTask): TaskRowData {
   };
 }
 
-export const TAKEN_OVER_NOTICE =
-  "This agent was not started by Tyller. If its requests do not arrive, check its terminal.";
-
 export const MISSING_NOTICE =
   "This agent has not connected to Tyller. Answer any question in its terminal, or stop it and start it again here.";
 
@@ -73,10 +70,8 @@ export const TOOLS_NOTICE =
 export function reachNotice(
   reach: Reach | undefined,
   name: string,
-  takenOver = false,
 ): string | undefined {
-  if (reach === "missing")
-    return takenOver ? TAKEN_OVER_NOTICE : MISSING_NOTICE;
+  if (reach === "missing") return MISSING_NOTICE;
   if (reach === "stopped_early")
     return `${name} stopped right after it started. Its terminal shows why; an update may help.`;
   return undefined;
@@ -124,15 +119,15 @@ export function formatTaskTime(
   active: boolean,
 ) {
   if (timestamp === undefined) return "";
-  const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return active ? `${minutes} min` : `${minutes} min ago`;
+  const minutes = Math.floor((now - timestamp) / 60_000);
+  if (minutes < 1) return "just now";
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return active ? `${hours} h` : `${hours} h ago`;
   const days = Math.floor(hours / 24);
   if (!active && days === 1) return "yesterday";
-  return active ? `${days} d` : `${days} d ago`;
+  let text = `${days} d`;
+  if (minutes < 60) text = `${minutes} min`;
+  else if (hours < 24) text = `${hours} h`;
+  return active ? text : `${text} ago`;
 }
 
 function providerNames(providers: string[]) {
@@ -187,8 +182,7 @@ export function isNeverStartedRun(
   entry?: Pick<FinishedTask, "state" | "checkout" | "startedAt" | "endedAt">,
 ): boolean {
   return (
-    !!entry &&
-    entry.state === "failed" &&
+    entry?.state === "failed" &&
     !entry.checkout &&
     entry.startedAt != null &&
     entry.startedAt === entry.endedAt
@@ -204,16 +198,25 @@ export function currentRunId(
   runs: readonly Run[],
   finished: readonly FinishedTask[],
 ): string | undefined {
-  if (!ids?.length) return undefined;
-  const live = new Set(runs.map((run) => run.runId));
-  const phantom = (id: string) =>
-    !live.has(id) &&
-    isNeverStartedRun(finished.find((item) => item.taskId === id));
-  for (let i = ids.length - 1; i >= 0; i--) {
-    if (!phantom(ids[i])) return ids[i];
-  }
-  return ids[ids.length - 1];
+  const started = (id: string) =>
+    runs.some((run) => run.runId === id) ||
+    !isNeverStartedRun(finished.find((item) => item.taskId === id));
+  return ids?.slice().reverse().find(started) ?? ids?.at(-1);
 }
+
+/** The same with the records of the session. */
+export const taskRunId = (
+  task?: Pick<TaskItem, "runs">,
+  session?: {
+    runs?: () => Run[];
+    catalog?: () => { finished?: FinishedTask[] | null } | undefined;
+  },
+) =>
+  currentRunId(
+    task?.runs,
+    session?.runs?.() ?? [],
+    session?.catalog?.()?.finished ?? [],
+  );
 
 /** Only the latest assignment can supply a live result. Older tabs may still
  * report progress, so only settled attempts belong in history. Refused starts
@@ -227,29 +230,21 @@ export function taskAttempts(
   expanded: boolean,
 ) {
   const currentId = currentRunId(ids, runs, finished);
-  const resolve = (id: string, current: boolean): TaskRowData | undefined => {
-    const run = runs.find((item) => item.runId === id);
-    const entry = finished.find((item) => item.taskId === id);
-    const attempt = run && (current || DONE_STATES.has(run.status))
-      ? runTask(run)
-      : entry && finishedTask(entry);
-    return attempt || undefined;
-  };
   let current: TaskRowData | undefined;
   const history: TaskRowData[] = [];
-  for (let i = ids.length - 1; i >= 0; i--) {
-    const id = ids[i];
-    const isCurrent = id === currentId;
-    const attempt = resolve(id, isCurrent);
+  for (const id of ids.slice().reverse()) {
+    const run = runs.find((item) => item.runId === id);
+    const entry = finished.find((item) => item.taskId === id);
+    const attempt = run && (id === currentId || DONE_STATES.has(run.status))
+      ? runTask(run)
+      : entry && finishedTask(entry);
     if (!attempt) continue;
-    if (isCurrent) current = attempt;
+    if (id === currentId) current = attempt;
     else history.push(attempt);
   }
   // A collapsed card shows the current attempt only; with none it keeps the
   // newest available fallback for the “Last available” line.
-  if (!expanded) {
-    return { current, history: current ? [] : history.slice(0, 1) };
-  }
+  if (!expanded) history.length = current ? 0 : Math.min(history.length, 1);
   return { current, history };
 }
 

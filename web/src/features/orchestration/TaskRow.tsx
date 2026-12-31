@@ -74,6 +74,15 @@ export default function TaskRow(props: {
       provider ? agentName(provider) : item().tabName,
     );
   };
+  /** What stands before the report of a run that is over. */
+  const outcome = () => {
+    const { kind, state, stoppedBy } = item();
+    if (state === "failed") return { tone: "text-destructive", text: "Failed." };
+    if (kind !== "finished") return;
+    if (state === "done") return { tone: "text-koma-accent", text: "Done." };
+    if (state === "stopped")
+      return { tone: "text-koma-dim", text: stoppedBy ? "Stopped by the coordinator." : "Stopped." };
+  };
   const typingPaste = () =>
     isTypingPaste({ status: item().state, pasteState: item().pasteState });
   return (
@@ -145,31 +154,15 @@ export default function TaskRow(props: {
           />
         )}
       </Show>
-      <Show when={item().state === "failed"}>
-        <p class="flex min-w-0 flex-wrap items-baseline gap-1">
-          <span class="text-destructive">Failed.</span>
-          <span class="min-w-0 break-words text-koma-dim">
-            {item().report ?? ""}
-          </span>
-        </p>
-      </Show>
-      <Show when={item().kind === "finished" && item().state === "done"}>
-        <p class="flex min-w-0 flex-wrap items-baseline gap-1">
-          <span class="text-koma-accent">Done.</span>
-          <span class="min-w-0 break-words text-koma-dim">
-            {item().report ?? ""}
-          </span>
-        </p>
-      </Show>
-      <Show when={item().kind === "finished" && item().state === "stopped"}>
-        <p class="flex min-w-0 flex-wrap items-baseline gap-1">
-          <span class="text-koma-dim">
-            {item().stoppedBy ? "Stopped by the coordinator." : "Stopped."}
-          </span>
-          <span class="min-w-0 break-words text-koma-dim">
-            {item().report ?? ""}
-          </span>
-        </p>
+      <Show when={outcome()}>
+        {(shown) => (
+          <p class="flex min-w-0 flex-wrap items-baseline gap-1">
+            <span class={shown().tone}>{shown().text}</span>
+            <span class="min-w-0 break-words text-koma-dim">
+              {item().report ?? ""}
+            </span>
+          </p>
+        )}
       </Show>
       <Show
         when={
@@ -366,4 +359,4 @@ export default function TaskRow(props: {
 export type { TaskItemRowProps } from "./TaskItemRow";
 export { TaskItemRow, taskLiveRun, taskNewestRun } from "./TaskItemRow";
 export type { TaskRowData } from "./TaskRowModel";
-export { AllowedNotice, continueRow, createMinuteClock, finishedTask, formatTaskTime, isTypingPaste, MISSING_NOTICE, PASTE_STATE_TEXT, pasteStateLine, reachNotice, runTask, TAKEN_OVER_NOTICE, TOOLS_NOTICE } from "./TaskRowModel";
+export { AllowedNotice, continueRow, createMinuteClock, finishedTask, formatTaskTime, isTypingPaste, MISSING_NOTICE, PASTE_STATE_TEXT, pasteStateLine, reachNotice, runTask, TOOLS_NOTICE } from "./TaskRowModel";

@@ -5,9 +5,13 @@ import type { Run, TaskItem } from "./WorkerPanel";
 /** The badge of a result that nobody has checked yet. */
 export const REVIEW = "Ready for review";
 
+/** Tyller itself changed the task last, also under its earlier name. */
+export function byHost(task: TaskItem) {
+  return task.setBy === "tyller" || task.setBy === "terax";
+}
+
 export function awaitingReview(task: TaskItem) {
-  return (task.setBy === "tyller" || task.setBy === "terax") &&
-    task.note === "Reported, coordinator checks it";
+  return byHost(task) && task.note === "Reported, coordinator checks it";
 }
 
 /** The note of a task. A part is checked by the worker that split it off. */
@@ -30,10 +34,7 @@ export function waitingLabel(task?: TaskItem, run?: Run, result?: string) {
   if (state === "failed") return "Failed";
   if (state === "stopped") return "Stopped";
   if (state === "done" || state === "complete" || run?.complete) return REVIEW;
-  if (task.setBy === "tyller" || task.setBy === "terax") {
-    return "Needs check";
-  }
-  return "Waiting";
+  return byHost(task) ? "Needs check" : "Waiting";
 }
 
 /** The badge of a task whose worker is done. Only its own status makes it Done. */
