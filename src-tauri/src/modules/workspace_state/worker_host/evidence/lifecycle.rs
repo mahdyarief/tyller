@@ -139,7 +139,7 @@ impl Frame {
             .filter(|child| {
                 combined.parts.contains_key(&child.id) || child.parent_task == Some(task.id)
             })
-            .map(|c| (c.id, c.revision, c.status, c.runs.last().cloned()))
+            .map(|c| (c.id, c.revision, c.status, c.current_run().cloned()))
             .collect();
         Some(Self {
             scope: Scope {

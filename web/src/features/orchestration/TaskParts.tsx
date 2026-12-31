@@ -1,6 +1,7 @@
 import { Disclosure } from "@/ui/disclosure";
 import { For, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { currentRunId } from "./TaskRowModel";
 import { StatusIcon, statusLabel } from "./TaskStatus";
 import type { Run, TaskItem, WorkerResult } from "./WorkerPanel";
 
@@ -34,7 +35,12 @@ export function TaskParts(props: {
 }) {
   const parts = () => taskParts(props.session, props.task);
   const worker = (part: TaskItem) => {
-    const run = props.session.runs().find((item) => item.runId === part.runs?.at(-1));
+    const id = currentRunId(
+      part.runs,
+      props.session.runs(),
+      props.session.catalog()?.finished ?? [],
+    );
+    const run = props.session.runs().find((item) => item.runId === id);
     return run && [run.tabName, run.provider && agentName(run.provider)].filter(Boolean).join(" · ");
   };
   return (

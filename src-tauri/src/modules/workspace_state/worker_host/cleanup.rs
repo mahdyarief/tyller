@@ -82,7 +82,7 @@ fn hold(
     if !task.status.is_closed() {
         return Some("The task is still open.");
     }
-    if task.runs.last() != Some(&a.run_id) || host.tasklists.is_blocked(space) {
+    if task.current_run() != Some(&a.run_id) || host.tasklists.is_blocked(space) {
         return Some("The current task run could not be confirmed.");
     }
     if task.runs.iter().any(|id| host.live.contains_key(id)) {

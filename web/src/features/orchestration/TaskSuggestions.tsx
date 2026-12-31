@@ -2,6 +2,7 @@ import { createMemo } from "solid-js";
 import type { Attention } from "./board/boardRequests";
 import { SuggestionList } from "./SuggestionList";
 import { taskLiveRun, taskNewestRun } from "./TaskItemRow";
+import { currentRunId } from "./TaskRowModel";
 import {
   attentionOf,
   rankSuggestions,
@@ -17,6 +18,11 @@ function evidenceOf(
   attention?: Attention,
 ) {
   const mine = (id: string) => task.runs?.includes(id);
+  const current = currentRunId(
+    task.runs,
+    session.runs(),
+    session.catalog()?.finished ?? [],
+  );
   switch (attention) {
     case "question":
       return session
@@ -40,16 +46,21 @@ function evidenceOf(
         .sort()
         .join();
     case "review":
-      return task.runs?.at(-1);
+      return current;
   }
 }
 
 function sourceOf(session: WorkerSession, task: TaskItem): SuggestionSource {
   const run = taskNewestRun(task, session.runs());
   const live = taskLiveRun(task, session.runs());
+  const current = currentRunId(
+    task.runs,
+    session.runs(),
+    session.catalog()?.finished ?? [],
+  );
   const ended = session
     .catalog()
-    ?.finished?.find((item) => item.taskId === task.runs?.at(-1));
+    ?.finished?.find((item) => item.taskId === current);
   const attention = attentionOf(
     task,
     waitingLabel(task, run, ended?.state) === REVIEW,

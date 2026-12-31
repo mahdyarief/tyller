@@ -123,6 +123,28 @@ impl Task {
         last.is_some_and(|e| e.kind == EntryKind::Worker && e.outcome.is_some())
     }
 
+    /// A run that was linked to the task but refused before a tab or process
+    /// existed. `not_started` marks its Worker history entry with the failure.
+    /// Such an id is an attempt, not a worker run.
+    pub fn is_failed_start_run(&self, run: &str) -> bool {
+        self.history.iter().any(|entry| {
+            entry.kind == EntryKind::Worker
+                && entry.run.as_deref() == Some(run)
+                && entry.outcome.is_some()
+        })
+    }
+
+    /// The newest run that really started. A pre-spawn failure never shadows
+    /// the live worker in status, review scope, reports or restart hand-over.
+    /// When every run is such an attempt the newest id still names the failure.
+    pub fn current_run(&self) -> Option<&String> {
+        self.runs
+            .iter()
+            .rev()
+            .find(|run| !self.is_failed_start_run(run.as_str()))
+            .or_else(|| self.runs.last())
+    }
+
     fn push(&mut self, mut entry: Entry) {
         entry.id = self.activity().saturating_add(1);
         self.history.push(entry);

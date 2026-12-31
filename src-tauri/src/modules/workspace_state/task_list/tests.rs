@@ -1690,3 +1690,76 @@ fn an_agent_adds_links_that_stay_bounded_and_move_no_retention() {
         (before.revision, before.updated_at)
     );
 }
+
+#[test]
+fn a_refused_start_tail_does_not_become_the_current_worker_or_block_its_report() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "REST handoff", "", 1).unwrap().id;
+    let real = "run-real".to_owned();
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::Started { run: real.clone() },
+        true,
+        2,
+    )
+    .unwrap();
+    // Automatic replacements are refused while the real worker is busy; the
+    // old build linked each refusal as the newest run.
+    for (at, failed) in [(3u64, "run-fail-1"), (4, "run-fail-2")] {
+        link_failed(
+            &mut list,
+            id,
+            failed,
+            "Another worker of this task is still open and has not reported done.",
+            false,
+            true,
+            at,
+        )
+        .unwrap();
+    }
+    let task = list.task(id).unwrap();
+    assert_eq!(task.runs.last().map(String::as_str), Some("run-fail-2"));
+    assert_eq!(task.current_run().map(String::as_str), Some("run-real"));
+    assert!(task.is_failed_start_run("run-fail-1"));
+    assert!(task.is_failed_start_run("run-fail-2"));
+    assert!(!task.is_failed_start_run("run-real"));
+
+    // The idle real worker speaks up and reports later; the phantom tail must
+    // not gate its progress or its report.
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::Progress { run: real.clone() },
+        true,
+        5,
+    )
+    .unwrap();
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::ReportedDone { run: real.clone() },
+        true,
+        6,
+    )
+    .unwrap();
+    let task = list.task(id).unwrap();
+    assert_eq!(task.reported_run.as_deref(), Some("run-real"));
+    assert!(
+        task.reported(),
+        "reported() follows the real run, not the phantom"
+    );
+    assert_eq!(task.note, REVIEW_NOTE);
+}
+
+#[test]
+fn when_every_run_was_refused_the_newest_id_still_names_the_failure() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "Never starts", "", 1).unwrap().id;
+    for (at, failed) in [(2u64, "fail-1"), (3, "fail-2")] {
+        link_failed(&mut list, id, failed, "CLI unavailable", false, true, at).unwrap();
+    }
+    let task = list.task(id).unwrap();
+    assert_eq!(task.current_run().map(String::as_str), Some("fail-2"));
+    assert!(task.is_failed_start_run("fail-2"));
+}

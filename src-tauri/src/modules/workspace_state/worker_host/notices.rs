@@ -163,7 +163,7 @@ impl Workers {
             notice.note = task.note.clone();
             notice.agent = shown["agent"]["name"].as_str().map(str::to_owned);
             notice.provider = shown["agent"]["provider"].as_str().map(str::to_owned);
-            let run = task.runs.last().and_then(|id| self.live.get(id));
+            let run = task.current_run().and_then(|id| self.live.get(id));
             if let Some(run) = run.filter(|run| {
                 run.space == space
                     && !run.hidden
@@ -306,7 +306,7 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
         next: asked.next,
     });
     let asked = question.map_or(0, |asked| asked.revision);
-    let run = task.runs.last().map_or("", String::as_str);
+    let run = task.current_run().map_or("", String::as_str);
     Some(WorkItem {
         sign: format!("{}:{asked}:{run}", notice.label),
         weak: attention == Some("quiet"),

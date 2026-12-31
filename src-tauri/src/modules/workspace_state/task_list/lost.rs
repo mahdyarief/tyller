@@ -42,7 +42,7 @@ impl Task {
 
     /// The newest worker reported a result, so that is what is left to check.
     pub fn reported(&self) -> bool {
-        self.reported_run.is_some() && self.reported_run.as_ref() == self.runs.last()
+        self.reported_run.is_some() && self.reported_run.as_ref() == self.current_run()
     }
 
     /// Only the host asks this, so the Coordinator may still go on with the task.

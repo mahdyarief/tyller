@@ -48,7 +48,7 @@ pub(in super::super) fn leads(
     let parent = tasks
         .iter()
         .find(|t| t.id == parent && !t.status.is_closed())?;
-    let run = parent.runs.last()?;
+    let run = parent.current_run()?;
     live.get(run).filter(|r| works(r)).map(|_| run.clone())
 }
 
@@ -402,7 +402,7 @@ pub(super) fn rows(
             if t.proposed {
                 row["proposed"] = json!(true);
             }
-            let run = t.runs.last().and_then(|id| live.get(id));
+            let run = t.current_run().and_then(|id| live.get(id));
             row["worker"] = json!(run.map(|r| &r.name));
             row
         })

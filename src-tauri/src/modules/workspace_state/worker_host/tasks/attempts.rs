@@ -27,7 +27,7 @@ pub(in super::super) struct Attempts<'a> {
 
 impl Attempts<'_> {
     fn row(&self, task: &ListTask, redact: &impl Fn(&str) -> String) -> Option<Value> {
-        let id = task.runs.last()?;
+        let id = task.current_run()?;
         let mut row = json!({"runId":id,"state":UNKNOWN,"at":UNKNOWN,"report":UNKNOWN,
             "older":task.runs.len() - 1});
         let past = || self.finished.iter().find(|t| t.task_id == *id);
@@ -92,7 +92,7 @@ impl Attempts<'_> {
     }
 
     fn running(&self, task: &ListTask) -> Option<&Live> {
-        self.seen.get(task.runs.last()?.as_str()).copied()
+        self.seen.get(task.current_run()?.as_str()).copied()
     }
 
     fn next(&self, task: &ListTask) -> Option<&'static str> {
@@ -167,7 +167,7 @@ fn missing(task: &ListTask) -> &'static str {
             "current_part_commits"
         }
         None if task.flow.as_ref().is_some_and(|f| f.awaiting_integration()) => "integration",
-        None if task.reported_run.is_some() && task.reported_run.as_ref() == task.runs.last() => {
+        None if task.reported_run.is_some() && task.reported_run.as_ref() == task.current_run() => {
             "check_against_done_means"
         }
         None => "result",

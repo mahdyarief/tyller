@@ -349,7 +349,8 @@ fn start_run(task: &mut Task, run: &str) -> Vec<String> {
 }
 
 fn is_newest_run(task: &Task, run: &str) -> bool {
-    task.runs.last().is_some_and(|newest| newest == run)
+    task.current_run()
+        .is_some_and(|newest| newest.as_str() == run)
 }
 
 fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {

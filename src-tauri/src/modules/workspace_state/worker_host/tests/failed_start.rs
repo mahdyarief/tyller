@@ -453,3 +453,110 @@ fn a_missing_candidate_returns_the_task_without_a_fake_run_or_an_owner_question(
         assert!(rig.reserve_real(&retry).unwrap()["approvalId"].is_string());
     }
 }
+
+fn busy_worker(rig: &AutoRig, task: u32, id: &str, name: &str) {
+    let mut host = rig.workers.lock().unwrap();
+    let mut worker = live(&rig.space);
+    worker.name = name.into();
+    worker.epoch = rig.epoch;
+    worker.talk.checkout = Some(
+        serde_json::from_value(json!({
+            "root": "/project", "task": task, "path": "/tree",
+            "dirty": false, "state": "bound"
+        }))
+        .unwrap(),
+    );
+    host.live.insert(id.into(), worker);
+}
+
+#[test]
+fn a_busy_worker_refuses_a_replacement_without_a_failed_run_or_a_second_writer() {
+    let rig = rig();
+    let task = create(&rig);
+    busy_worker(&rig, task, "real", "studio-rest");
+    let before = {
+        let host = rig.workers.lock().unwrap();
+        host.tasklists.task(&rig.space, task).unwrap().clone()
+    };
+    let args = json!({"name":"rest-get","provider":"commandcode","brief":"Continue REST","requestId":"switch-1","task":task});
+    let start = admit(&rig, &args);
+    // The worker_still_running guard runs during Approve's placement reserve.
+    let result = run_start(&rig, &start);
+    let AutoResult::Failed(reason) = result else {
+        panic!("expected the busy refusal");
+    };
+    assert!(reason.contains("Wait for its report"), "{reason}");
+    let host = rig.workers.lock().unwrap();
+    let after = host.tasklists.task(&rig.space, task).unwrap();
+    assert_eq!(after.runs, before.runs, "no phantom run is linked");
+    assert_eq!(after.status, before.status);
+    assert_eq!(after.note, before.note);
+    assert_eq!(after.revision, before.revision);
+    assert!(
+        host.tasks.finished(&rig.space).is_empty(),
+        "no failed-start stub is stored"
+    );
+    assert_eq!(
+        host.live.len(),
+        1,
+        "the single real worker is the only writer"
+    );
+}
+
+#[test]
+fn a_failed_start_tail_never_shadows_the_real_worker_in_board_or_review() {
+    let rig = rig();
+    let task = create(&rig);
+    let args = json!({"name":"rest-get","provider":"commandcode","brief":"Continue REST","requestId":"switch-2","task":task});
+    let start = admit(&rig, &args);
+    {
+        let mut host = rig.workers.lock().unwrap();
+        let now = clock();
+        host.tasklists
+            .start_run(&rig.space, Some(task), "real", "Continue REST", false, now)
+            .unwrap();
+        for (i, id) in ["fail-1", "fail-2", "fail-3"].iter().enumerate() {
+            host.tasklists
+                .link_failed(
+                    &rig.space,
+                    task,
+                    id,
+                    (
+                        "Another worker of this task is still open and has not reported done.",
+                        false,
+                    ),
+                    true,
+                    now + i as u64,
+                )
+                .unwrap();
+        }
+    }
+    busy_worker(&rig, task, "real", "studio-rest");
+    let host = rig.workers.lock().unwrap();
+    let listed = host.tasklists.task(&rig.space, task).unwrap();
+    assert_eq!(listed.runs.last().map(String::as_str), Some("fail-3"));
+    assert_eq!(listed.current_run().map(String::as_str), Some("real"));
+    // The automatic check turn binds its review scope to the real run.
+    let open = super::super::next_move::describe(listed, None, None, 1_800_000_000);
+    assert_eq!(open.run.as_deref(), Some("real"));
+    // The board projects the live worker, not the newest failed-start record.
+    let session = desktop_session(&start.caller);
+    let scope = SpaceScope::new(&start.boot_id, &start.space_id, &session).unwrap();
+    let view = HostView {
+        scope: &scope,
+        enabled: true,
+        activation_epoch: start.activation_epoch,
+        permissions: auto_perms(),
+        now_ms: clock(),
+    };
+    let board = host.board(&view, true).unwrap();
+    let row = board["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"].as_u64() == Some(task as u64))
+        .unwrap();
+    assert_ne!(row["attention"].as_str(), Some("failed"));
+    assert_eq!(row["agent"]["name"].as_str(), Some("studio-rest"));
+    assert_eq!(row["run"]["active"].as_bool(), Some(true));
+}

@@ -8,6 +8,7 @@ import { startReason } from "../StartWait";
 import { TaskPhases } from "../TaskFlow";
 import { type Step, TaskLines } from "../TaskLines";
 import { TaskPill, workerLabel } from "../TaskPill";
+import { currentRunId } from "../TaskRowModel";
 import { reviewNote } from "../taskReviews";
 import type {
   FinishedTask,
@@ -81,7 +82,14 @@ export function TaskCard(
     const row = props.row;
     const catalog = props.session?.catalog();
     const task = catalog?.tasks?.find((t) => String(t.id) === row.worker?.task);
-    const id = task?.runs?.at(-1) ?? row.worker?.run;
+    const id =
+      (task &&
+        currentRunId(
+          task.runs,
+          props.session?.runs() ?? [],
+          catalog?.finished ?? [],
+        )) ||
+      row.worker?.run;
     const run = id
       ? props.session?.runs().find((r) => r.runId === id)
       : undefined;
@@ -163,11 +171,11 @@ export function TaskCard(
     return value;
   };
   const reason = () => {
-    const { task, run, attention, status, report } = current();
+    const { task, run, attention, status, report, id } = current();
     if (quiet())
       return `No terminal output for ${duration(run?.quietSince ?? now(), now())}. Check the terminal for a prompt.`;
     if (attention)
-      return ["Needs attention in the terminal.", startReason(run, task)]
+      return ["Needs attention in the terminal.", startReason(run, task, id)]
         .filter(Boolean)
         .join(" ");
     if (props.review && task?.status !== "done" && task?.status !== "canceled")

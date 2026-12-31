@@ -48,7 +48,7 @@ impl Workers {
 /// reported, or what an earlier worker of the task did.
 fn event(task: &task_list::Task, runs: &[tasks::Task], attached: &HashSet<u32>) -> String {
     let find = |id: &String| runs.iter().find(|r| r.task_id == *id);
-    let newest = task.runs.last().and_then(find);
+    let newest = task.current_run().and_then(find);
     let name = newest.map_or("Worker", |r| r.tab_name.as_str());
     let mut text = format!("{name} · exited · {}", task_list::LOST_EVENT);
     if newest.is_some_and(|r| r.pane.is_some_and(|(_, _, pty)| attached.contains(&pty))) {
@@ -88,7 +88,7 @@ fn hand_over(
     let mut inbox = coordinator_bot::events::Inbox::default();
     let mut changed = false;
     for task in list.tasks.iter_mut().filter(|t| t.lost(&[])) {
-        let Some(run) = task.runs.last().cloned() else {
+        let Some(run) = task.current_run().cloned() else {
             continue;
         };
         if !coordinator_bot::delegation::reviews(workspace, key, epoch, &run, task.id) {

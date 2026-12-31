@@ -2,12 +2,12 @@ import { Button } from "@/ui/button";
 import { Show } from "solid-js";
 import type { Run, TaskItem } from "./workerSessionModel";
 
-export function startReason(run?: Run, task?: TaskItem) {
+export function startReason(run?: Run, task?: TaskItem, currentId?: string) {
   if (
     task &&
     (task.status === "done" ||
       task.status === "canceled" ||
-      task.runs?.at(-1) !== run?.runId)
+      (currentId ?? task.runs?.at(-1)) !== run?.runId)
   )
     return;
   if (!run?.canSend || run.byHand || run.status !== "waiting_paste") return;

@@ -439,7 +439,7 @@ impl Workers {
                         !file.is_absolute() || file.starts_with(path)
                     })
             })
-            && task.runs.last() == Some(&a.run_id)
+            && task.current_run() == Some(&a.run_id)
             && self.tasklists.run_task(&a.space_id, &a.run_id) == Some(a.task_id)
             && !task.runs.iter().any(|id| self.live.contains_key(id))
             && !self.live.values().any(|run| run.talk.ran_in(path)))

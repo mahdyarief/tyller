@@ -129,7 +129,7 @@ fn part_moves(live: &HashMap<String, Live>, part: &ListTask) -> bool {
     if part.status.is_closed() {
         return false;
     }
-    let run = part.runs.last().and_then(|id| live.get(id));
+    let run = part.current_run().and_then(|id| live.get(id));
     part.proposed
         || part.pending()
         || run.is_some_and(|r| !r.complete && !r.has_reported() && !r.to_coordinator(true))
@@ -197,7 +197,7 @@ impl Workers {
         for id in ids {
             let space = self.live[&id].space.clone();
             let tasks = self.tasklists.tasks(&space);
-            let own = tasks.iter().find(|t| t.runs.last() == Some(&id));
+            let own = tasks.iter().find(|t| t.current_run() == Some(&id));
             let parts: Vec<&ListTask> = own
                 .filter(|t| !t.status.is_closed() && !t.pending())
                 .into_iter()
@@ -211,7 +211,7 @@ impl Workers {
                 .collect();
             let current = |n: &News| {
                 open.iter().any(|p| {
-                    n.about == p.id.to_string() || p.runs.last().is_some_and(|r| *r == n.about)
+                    n.about == p.id.to_string() || p.current_run().is_some_and(|r| *r == n.about)
                 })
             };
             let Some(run) = self.live.get_mut(&id) else {

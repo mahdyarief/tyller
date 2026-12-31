@@ -129,7 +129,7 @@ pub(crate) fn describe(
         planned: task.status == task_list::Status::Planned,
         outside: task.waits_outside().then_some(task.updated_at / 1000),
         snoozed,
-        run: task.runs.last().cloned(),
+        run: task.current_run().cloned(),
         next,
         report: task.last_report().map(str::to_owned),
         text,
@@ -145,7 +145,7 @@ impl Workers {
         past: &[Task],
         ptys: &PtyState,
     ) -> Option<Worker> {
-        let id = task.runs.last()?;
+        let id = task.current_run()?;
         let Some(run) = self.live.get(id) else {
             let past = past.iter().find(|t| t.task_id == *id);
             // Only the stop itself. What anybody did to the task since is newer.
@@ -195,7 +195,7 @@ impl Workers {
         terminal: Option<&delegation::Coordinator>,
         now: u64,
     ) -> Option<Next> {
-        let run = task.runs.last().and_then(|id| self.live.get(id));
+        let run = task.current_run().and_then(|id| self.live.get(id));
         // The review of its report answers a question for the Coordinator.
         let theirs =
             run.is_some_and(|r| r.to_coordinator(matches!(r.coordinator, Some(Owner::Bot(..)))));

@@ -58,7 +58,7 @@ impl Workers {
     /// the same agent, then of any other.
     fn reusable(&self, at: &Place, mcp: bool, task: &task_list::Task) -> Option<Past> {
         let now = clock();
-        let last = task.runs.last().map(String::as_str);
+        let last = task.current_run().map(String::as_str);
         let own = last.and_then(|run| self.past(run));
         if let Some(past) = own
             .as_ref()

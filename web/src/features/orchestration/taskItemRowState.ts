@@ -139,7 +139,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       }
       if (reason === "brief") {
         const run = newest();
-        if (startReason(run, task())) return "";
+        if (startReason(run, task(), run?.runId)) return "";
         return (
           (run ? pasteStateLine(run.pasteState) : undefined) ??
           (run?.canReport && run.provider
@@ -305,7 +305,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (review?.ask) return {
       label: review.label ?? "Review", name: review.name ?? "Review with Coordinator", busy: review.busy, run: review.ask,
     };
-    if (startReason(run, task())) return openTab(run?.tabId);
+    if (startReason(run, task(), run?.runId)) return openTab(run?.tabId);
     if (run && waitingBrief()) {
       if (!run.brief || run.tabId === undefined) return openTab(run.tabId);
       // An open card has the prompt with its own copy button.
@@ -336,7 +336,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const until = task().snoozedUntil;
     const all = [
       until && `Snoozed until ${new Date(until).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
-      startReason(run, task()),
+      startReason(run, task(), run?.runId),
       failed && note,
       ask && askNote(ask, session.runs().find((item) => item.runId === ask.run), now()),
       held, hand, note, taskEnded(task(), now()), step()?.why, rest,

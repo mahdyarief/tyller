@@ -337,7 +337,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             : TONES[rowState.accent() ?? "none"]
         }
         full={props.opened || !!asking() || !!rowState.accent()}
-        live={!!props.review?.note || !!startReason(newest(), task())}
+        live={!!props.review?.note || !!startReason(newest(), task(), newest()?.runId)}
         step={rowState.step()}
       />
       <TurnWait at={task().turnAt} />
@@ -436,7 +436,8 @@ export function TaskItemRow(props: TaskItemRowProps) {
           <div class="flex min-w-0 flex-col items-start gap-1">
             <Show
               when={
-                !startReason(run(), task()) && pasteStateLine(run().pasteState)
+                !startReason(run(), task(), run().runId) &&
+                pasteStateLine(run().pasteState)
               }
             >
               {(line) => (

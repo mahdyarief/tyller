@@ -148,7 +148,8 @@ impl Task {
 
     /// What its newest worker last reported.
     pub fn last_report(&self) -> Option<&str> {
-        let own = |e: &&Entry| e.kind == EntryKind::Report && e.run.as_ref() == self.runs.last();
+        let current = self.current_run();
+        let own = |e: &&Entry| e.kind == EntryKind::Report && e.run.as_ref() == current;
         let newest = self.history.iter().rev().find(own);
         newest.map(|e| e.text.as_str())
     }

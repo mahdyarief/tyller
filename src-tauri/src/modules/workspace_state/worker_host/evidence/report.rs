@@ -148,7 +148,7 @@ impl Report {
             || run.taken_over
             || lists
                 .task(&meta.id, task)
-                .and_then(|t| t.runs.last())
+                .and_then(|t| t.current_run())
                 .is_none_or(|r| r != id)
         {
             return Err("stale_context".into());

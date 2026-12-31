@@ -181,27 +181,74 @@ export const DONE_STATES = new Set([
   "complete",
 ]);
 
+/** A start refused before a tab or process existed: failed, with no checkout
+ * and no elapsed time. Such a record is an attempt, not a worker run. */
+export function isNeverStartedRun(
+  entry?: Pick<FinishedTask, "state" | "checkout" | "startedAt" | "endedAt">,
+): boolean {
+  return (
+    !!entry &&
+    entry.state === "failed" &&
+    !entry.checkout &&
+    entry.startedAt != null &&
+    entry.startedAt === entry.endedAt
+  );
+}
+
+/** The run that currently represents the task: the newest id that really
+ * started. A pre-spawn failure never shadows the live worker in the badge,
+ * actions or review. When every id is a refused attempt the newest still names
+ * the failure. */
+export function currentRunId(
+  ids: readonly string[] | undefined,
+  runs: readonly Run[],
+  finished: readonly FinishedTask[],
+): string | undefined {
+  if (!ids?.length) return undefined;
+  const live = new Set(runs.map((run) => run.runId));
+  const phantom = (id: string) =>
+    !live.has(id) &&
+    isNeverStartedRun(finished.find((item) => item.taskId === id));
+  for (let i = ids.length - 1; i >= 0; i--) {
+    if (!phantom(ids[i])) return ids[i];
+  }
+  return ids[ids.length - 1];
+}
+
 /** Only the latest assignment can supply a live result. Older tabs may still
- * report progress, so only settled attempts belong in history. */
+ * report progress, so only settled attempts belong in history. Refused starts
+ * stay in history but never become the current attempt. A newest id with no
+ * record leaves `current` empty and the newest available older attempt as the
+ * collapsed `history[0]`, which the card labels “Last available”. */
 export function taskAttempts(
   ids: readonly string[],
   runs: Run[],
   finished: FinishedTask[],
   expanded: boolean,
 ) {
+  const currentId = currentRunId(ids, runs, finished);
+  const resolve = (id: string, current: boolean): TaskRowData | undefined => {
+    const run = runs.find((item) => item.runId === id);
+    const entry = finished.find((item) => item.taskId === id);
+    const attempt = run && (current || DONE_STATES.has(run.status))
+      ? runTask(run)
+      : entry && finishedTask(entry);
+    return attempt || undefined;
+  };
   let current: TaskRowData | undefined;
   const history: TaskRowData[] = [];
   for (let i = ids.length - 1; i >= 0; i--) {
-    const latest = i === ids.length - 1;
-    const run = runs.find((item) => item.runId === ids[i]);
-    const entry = finished.find((item) => item.taskId === ids[i]);
-    const attempt = run && (latest || DONE_STATES.has(run.status))
-      ? runTask(run)
-      : entry && finishedTask(entry);
+    const id = ids[i];
+    const isCurrent = id === currentId;
+    const attempt = resolve(id, isCurrent);
     if (!attempt) continue;
-    if (latest) current = attempt;
+    if (isCurrent) current = attempt;
     else history.push(attempt);
-    if (!expanded) break;
+  }
+  // A collapsed card shows the current attempt only; with none it keeps the
+  // newest available fallback for the “Last available” line.
+  if (!expanded) {
+    return { current, history: current ? [] : history.slice(0, 1) };
   }
   return { current, history };
 }

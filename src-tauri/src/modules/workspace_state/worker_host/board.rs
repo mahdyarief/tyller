@@ -114,7 +114,8 @@ impl Workers {
             fields.map(|row| ["plan", "summary"].map(|key| row.remove(key)));
             let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
             put(row, "branch", branch);
-            let Some(latest) = task.runs.last() else {
+            // A refused replacement start is an attempt, not the current worker.
+            let Some(latest) = task.current_run() else {
                 continue;
             };
             // Like run_task, credit a shared ID to the first task only. Keep
@@ -315,7 +316,7 @@ impl Workers {
     /// What the board says about a task without an open request. Only `asked` is
     /// for the person.
     fn attention(&self, task: &ListTask, space: &str) -> Option<&'static str> {
-        let newest = task.runs.last();
+        let newest = task.current_run();
         let run = newest
             .and_then(|id| self.live.get(id))
             .filter(|run| run.space == space && !run.hidden);

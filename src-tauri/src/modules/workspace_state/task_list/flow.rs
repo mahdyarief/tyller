@@ -389,7 +389,7 @@ pub fn begin(list: &mut TaskList, id: u32, run: &str, worker: &str, phase: Optio
         .task(id)
         .filter(|task| task.by_worker)
         .and_then(|task| list.task(task.parent_task?));
-    let lead = lead.and_then(|task| task.runs.last().cloned());
+    let lead = lead.and_then(|task| task.current_run().cloned());
     let Some(id) = root(&list.tasks, id).map(|root| root.id) else {
         return;
     };

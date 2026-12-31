@@ -4,7 +4,7 @@ import { Popover } from "@/ui/popover";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { agentName } from "../AgentSelect";
 import { ConfirmStop } from "../ConfirmStop";
-import { createMinuteClock, isTypingPaste } from "../TaskRowModel";
+import { createMinuteClock, currentRunId, isTypingPaste } from "../TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "../WorkerPanel";
 import { StatusCount } from "./StatusCount";
 
@@ -28,7 +28,11 @@ function workers(session?: WorkerSession) {
   if (!runs?.length) return [];
   const tasks = new Map<string, TaskItem>();
   for (const task of session?.catalog()?.tasks ?? []) {
-    const id = task.runs?.at(-1);
+    const id = currentRunId(
+      task.runs,
+      session?.runs() ?? [],
+      session?.catalog()?.finished ?? [],
+    );
     if (id && task.id > (tasks.get(id)?.id ?? -1)) tasks.set(id, task);
   }
   return runs.map(run => describe(run, tasks.get(run.runId)))

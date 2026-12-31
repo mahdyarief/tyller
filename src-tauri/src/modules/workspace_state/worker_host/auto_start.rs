@@ -195,11 +195,11 @@ pub(super) fn auto_start_with(
             host.tickets.remove(approval_id);
         }
         if always && !retry {
-            // A tab of this task that still waits for its prompt did not fail.
-            let waits = start
-                .member
-                .task
-                .is_some_and(|task| host.waits_for_paste(&start.space_id, task).is_some());
+            // Paste-wait and a busy-worker refusal record no failed run.
+            let waits = start.member.task.is_some_and(|task| {
+                code == "worker_still_running"
+                    || host.waits_for_paste(&start.space_id, task).is_some()
+            });
             if let (AutoResult::Failed(reason), false) = (&result, waits) {
                 let now = clock();
                 let run_id = run_id.unwrap_or_else(|| start.proposal_id.clone());

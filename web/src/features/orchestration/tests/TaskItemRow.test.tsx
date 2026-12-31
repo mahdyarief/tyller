@@ -2,7 +2,13 @@ import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-lib
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskItemRow } from "../TaskItemRow";
+import {
+  currentRunId,
+  isNeverStartedRun,
+  taskAttempts,
+} from "../TaskRowModel";
 import type {
+  FinishedTask,
   Run,
   TaskItem,
   WorkerResult,
@@ -507,4 +513,96 @@ it("leaves work that a restart stopped with the Coordinator and out of Needs you
   expect(noteOf(reported)).toBe(reported.note);
   expect(noteOf({ ...reported, reportsTo: "lead" })).toBe("Reported, lead checks it");
   expect(noteOf({ ...task, note: "Something else", reportsTo: "lead" })).toBe("Something else");
+});
+
+const liveRun = (runId: string, status = "running"): Run => ({
+  runId,
+  tabName: runId,
+  status,
+  revision: 1,
+  canTakeover: false,
+});
+
+const refusedStart = (taskId: string, extra: Partial<FinishedTask> = {}): FinishedTask => ({
+  taskId,
+  state: "failed",
+  startedAt: 1000,
+  endedAt: 1000,
+  ...extra,
+});
+
+it("currentRunId skips refused starts that follow the real worker", () => {
+  const ids = ["real", "fail"];
+  const runs = [liveRun("real")];
+  const finished = [refusedStart("fail", { provider: "commandcode" })];
+  expect(currentRunId(ids, runs, finished)).toBe("real");
+  // The real worker may already have ended: its genuine finished record wins.
+  const ended = [
+    { taskId: "real", state: "stopped", startedAt: 1, endedAt: 50 },
+    refusedStart("fail"),
+  ];
+  expect(currentRunId(ids, [], ended)).toBe("real");
+});
+
+it("currentRunId keeps a genuine quick failure and falls back when all were refused", () => {
+  const quick = [{ taskId: "f", state: "failed", startedAt: 1, endedAt: 42 }];
+  expect(currentRunId(["f"], [], quick)).toBe("f");
+  const allRefused = [refusedStart("a"), refusedStart("b")];
+  expect(currentRunId(["a", "b"], [], allRefused)).toBe("b");
+  expect(currentRunId(undefined, [], [])).toBeUndefined();
+});
+
+it("isNeverStartedRun requires a failed, checkout-less, zero-duration record", () => {
+  expect(isNeverStartedRun(refusedStart("x"))).toBe(true);
+  expect(isNeverStartedRun({ state: "failed", startedAt: 1, endedAt: 2 })).toBe(false);
+  expect(
+    isNeverStartedRun({
+      state: "failed",
+      checkout: {} as unknown as FinishedTask["checkout"],
+      startedAt: 1,
+      endedAt: 1,
+    }),
+  ).toBe(false);
+  expect(isNeverStartedRun(undefined)).toBe(false);
+});
+
+it("taskAttempts makes the real run current and keeps refused starts in history", () => {
+  const ids = ["real", "fail"];
+  const runs = [liveRun("real")];
+  const finished = [refusedStart("fail")];
+  const collapsed = taskAttempts(ids, runs, finished, false);
+  expect(collapsed.current?.id).toBe("real");
+  expect(collapsed.history).toHaveLength(0);
+  const expanded = taskAttempts(ids, runs, finished, true);
+  expect(expanded.current?.id).toBe("real");
+  expect(expanded.history.map((item) => item.id)).toContain("fail");
+});
+
+it("does not badge a waiting live worker Failed when refused starts are the newest runs", () => {
+  const real: Run = {
+    ...run,
+    runId: "real",
+    tabName: "studio-rest",
+    provider: "codex",
+    status: "running",
+    quietSince: undefined,
+  };
+  const phantom = refusedStart("phantom", {
+    tabName: "rest-check-38",
+    provider: "commandcode",
+  });
+  const view = row(
+    {
+      status: "waiting",
+      setBy: "tyller",
+      note: "Another worker of this task is still open and has not reported done.",
+      runs: ["real", "phantom"],
+    },
+    { runs: [real], finished: [phantom] },
+  );
+  const article = view.getByText("Export").closest("article")!;
+  expect(article.textContent).toContain("studio-rest");
+  expect(article.textContent).not.toContain("rest-check-38");
+  expect(article.textContent).not.toContain("Failed");
+  expect(article.getAttribute("data-accent")).not.toBe("failed");
 });
