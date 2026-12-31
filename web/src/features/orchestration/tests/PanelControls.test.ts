@@ -6,6 +6,7 @@ const read = (rel: string) =>
   readFileSync(new URL(rel, import.meta.url), "utf8");
 
 const css = read("../panel-controls.css");
+const type = read("../card-type.css");
 const app = read("../../../app/App.tsx");
 
 describe("Agents panel controls", () => {
@@ -59,6 +60,24 @@ describe("Agents panel controls", () => {
   it("lets tasks, chat cards, questions and suggestions inherit the shell font", () => {
     expect(css).not.toContain("font-family");
     expect(read("../../../app/styles/mobile.css")).not.toContain("font-family");
+  });
+
+  it("sets card type on a desktop only and leaves font, zoom and Board alone", () => {
+    expect(css).toContain('@import "./card-type.css";');
+    // The phone sizes in mobile.css start right below this width.
+    expect(type.match(/@media[^{]*/g)).toEqual(["@media (width >= 48rem) "]);
+    expect(type).not.toMatch(/font-family|zoom:|!important|board/);
+    const size = (selector: string) => {
+      const rule = type.split("}").find((part) => part.includes(selector));
+      return ["font-size", "font-weight"].map(
+        (name) => rule?.match(new RegExp(`${name}: ([^;]+)`))?.[1],
+      );
+    };
+    expect(size(".owner-question > strong")).toEqual(["13px", "600"]);
+    expect(size("[data-task-title]")).toEqual(["12px", "600"]);
+    expect(size("[data-number], [aria-pressed]")).toEqual(["12px", "400"]);
+    expect(size("[data-task-meta]")).toEqual(["11px", "400"]);
+    expect(size('[data-label="Needs you"]')).toEqual(["11px", "600"]);
   });
 
   it("keeps the chat task card compact on coarse pointers and phones", () => {

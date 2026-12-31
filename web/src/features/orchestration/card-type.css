@@ -1,0 +1,46 @@
+/* Compact type of the task and decision cards on a desktop: question 13px, title
+   and text 12px, metadata 11px. mobile.css sizes the same cards on a phone. */
+@media (width >= 48rem) {
+  .agents-ui :is(.agents-task-card, .owner-question),
+  .agents-ui
+    :is(.agents-task-card, .owner-question)
+    :is(p, dd, [data-task-note], [data-task-result], [data-number], [aria-pressed]) {
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+  }
+
+  .agents-ui .agents-task-card [data-task-title],
+  .agents-ui [data-chat-task-card] > div > strong,
+  .agents-ui .decision-head > :not(.task-pill),
+  .space-work .work-row > strong {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+
+  .agents-ui .owner-question :is(div, fieldset) > strong,
+  .agents-ui .owner-question > strong {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+
+  .agents-ui
+    :is(.agents-task-card, .owner-question)
+    :is(summary, .task-pill, [data-task-meta], [data-task-phases], [data-task-evidence], [data-task-evidence] span, [data-turn-wait], fieldset > span),
+  .space-work .work-row > span,
+  .space-work .work-row > strong > span {
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 16px;
+  }
+
+  .agents-ui .owner-question :is(div > [role="status"], [data-number] .text-xs, [aria-pressed] .text-xs),
+  .agents-ui
+    .task-pill:is([data-label="Needs you"], [data-label="Question"], [data-label="Failed"]) {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+  }
+}

@@ -22,6 +22,15 @@ Use the existing UI face for prose. The app bundles Inter Variable and JetBrains
 | Card body and options | 13–14 px | Regular, comfortable line height |
 | Time, provider and tab labels | About 12 px | Secondary tone, stronger weight on the active tab |
 
+Task and decision cards in Tasks and the Coordinator chat are denser from 768 px wide, set in [card-type.css](web/src/features/orchestration/card-type.css). Phones keep the sizes in [mobile.css](web/src/app/styles/mobile.css).
+
+| Card role on a desktop | Size at 100% zoom | Weight |
+| --- | --- | --- |
+| Question | 13 px | Semibold |
+| Task title | 12 px | Semibold |
+| Description, result and choices | 12 px | Regular |
+| Metadata, status and disclosure labels | 11 px | Regular; semibold for Needs you, Question, Failed, Recommended and questions left |
+
 Start with 4 px between related lines, 8 px between controls or columns and 12–16 px at panel edges. Prefer the local spacing scale. Use `min-w-0` on shrinking grid and flex children. Let text and action rows wrap before reducing type size. Reserve truncation for compact labels with a way to read the complete safe label. Keep questions and choices readable in full.
 
 ## Color and state
