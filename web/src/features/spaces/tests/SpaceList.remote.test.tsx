@@ -343,6 +343,8 @@ const terminal = (id: number, title: string) => ({
   kind: "terminal",
   title,
   cwd: null,
+  activeLeafId: id,
+  tree: { kind: "leaf", id, cwd: null },
 });
 /** Three Spaces, "a" active; answers for "b" and "c" arrive later. */
 async function openList(spaces = [...sample, space("c", "Third")]) {

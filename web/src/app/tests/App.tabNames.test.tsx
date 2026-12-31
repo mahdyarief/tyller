@@ -236,7 +236,7 @@ it("uses the same safe tab IDs in both strips and the sidebar without a folder",
   expect(document.body.innerHTML).not.toContain("node --token hidden");
 });
 
-it("uses the original short card label only in phone layout and keeps the full accessible name", () => {
+it("names clashing cards the same on a phone and on a desktop", () => {
   const [phone, resize] = createSignal(false);
   const tabs = [tab(81, "/home"), tab(82, "/home")];
   const view = render(() => (
@@ -255,7 +255,7 @@ it("uses the original short card label only in phone layout and keeps the full a
   resize(true);
   flush();
   expect(view.getByRole("tab", { name: "home #81" })).toBe(active);
-  expect(active.textContent).toBe("home");
+  expect(active.textContent).toBe("home #81");
   expect(active.title).toBe("home #81");
   expect(view.getByRole("tab", { name: "home #82" }).title).toBe("home #82");
   resize(false);

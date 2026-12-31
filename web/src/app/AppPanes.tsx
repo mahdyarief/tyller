@@ -346,6 +346,31 @@ export function createAppPanes(app: AppAgentActions) {
               ) && "opacity-0",
             ]}
           />
+          {/* First, so that Tab reaches the tabs before the page below them. */}
+          <WorkspaceCards
+            model={cards}
+            active={shownTabId() ?? undefined}
+            drop={cardDrop()}
+            focus={focusTab}
+            split={
+              drawerMode() ? undefined : (id, edge) => void openBeside(id, edge)
+            }
+            join={drawerMode() ? undefined : (id) => void joinWithNeighbour(id)}
+            resize={resizeCards}
+          >
+            {(card) =>
+              tabBar({
+                tabs: () => {
+                  const ids = card().tabs;
+                  return (shownView()?.tabs ?? []).filter((tab) =>
+                    ids.includes(tab.id),
+                  );
+                },
+                active: () => card().activeTabId,
+                compact: drawerMode,
+              })
+            }
+          </WorkspaceCards>
           <For each={panels()} keyed={(tab) => tab.id}>
             {(tab) => (
               <Show
@@ -388,30 +413,6 @@ export function createAppPanes(app: AppAgentActions) {
               </Show>
             )}
           </For>
-          <WorkspaceCards
-            model={cards}
-            active={shownTabId() ?? undefined}
-            drop={cardDrop()}
-            focus={focusTab}
-            split={
-              drawerMode() ? undefined : (id, edge) => void openBeside(id, edge)
-            }
-            join={drawerMode() ? undefined : (id) => void joinWithNeighbour(id)}
-            resize={resizeCards}
-          >
-            {(card) =>
-              tabBar({
-                tabs: () => {
-                  const ids = card().tabs;
-                  return (shownView()?.tabs ?? []).filter((tab) =>
-                    ids.includes(tab.id),
-                  );
-                },
-                active: () => card().activeTabId,
-                compact: drawerMode,
-              })
-            }
-          </WorkspaceCards>
         </div>
         <div ref={setBarSlot} class="contents" />
         <WorkspaceInputBar

@@ -82,6 +82,8 @@ function subtitle(tab: Tab_Serialize) {
 
 export function TabRow(props: {
   tab: Tab_Serialize;
+  /** Its name in the tab bar, also when two tabs have the same title. */
+  name?: string;
   agents?: TabAgents;
   dragging: Source | undefined;
   drop: Target | undefined;
@@ -122,10 +124,10 @@ export function TabRow(props: {
           data-tab-label
           class="w-full truncate text-[11.5px] leading-tight"
         >
-          {tabLabel(props.tab)}
+          {props.name ?? tabLabel(props.tab)}
         </span>
         <Show when={subtitle(props.tab)}>
-          <span class="w-full truncate text-[9.5px] leading-tight text-muted-foreground/55">
+          <span class="w-full truncate text-[9.5px] leading-tight text-muted-foreground">
             {subtitle(props.tab)}
           </span>
         </Show>

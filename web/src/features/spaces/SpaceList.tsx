@@ -1,4 +1,4 @@
-import { workspaceAction } from "@/features/tabs";
+import { cardTabNames, workspaceAction } from "@/features/tabs";
 import Panel from "@/ui/anchored-popover";
 import { Icon } from "@/ui/icon";
 import { InlineRename } from "@/ui/inline-rename";
@@ -190,7 +190,7 @@ export default function SpaceList(props: SpaceListProps) {
                                 </button>
                                 <Show when={space().root}>
                                   <div
-                                    class="truncate text-[10px] text-muted-foreground/70"
+                                    class="truncate text-[10px] text-muted-foreground"
                                     title={space().root ?? undefined}
                                   >
                                     {space().root}
@@ -217,7 +217,7 @@ export default function SpaceList(props: SpaceListProps) {
                           </Show>
                           <Show when={!isEditing()}>
                             <Show when={here() && !transfer(id) && tabs()}>
-                              <span class="shrink-0 px-1 text-[10px] tabular-nums text-muted-foreground/50">
+                              <span class="shrink-0 px-1 text-[10px] tabular-nums text-muted-foreground">
                                 {tabs()?.length}
                               </span>
                             </Show>
@@ -330,6 +330,7 @@ export default function SpaceList(props: SpaceListProps) {
                               {(tab) => (
                                 <TabRow
                                   tab={tab()}
+                                  name={cardTabNames(tabs() ?? []).get(tab().id)}
                                   agents={state.agents}
                                   dragging={dragging()}
                                   drop={drop()}
@@ -353,7 +354,7 @@ export default function SpaceList(props: SpaceListProps) {
                               )}
                             </For>
                             <Show when={!tabs()?.length}>
-                              <span class="px-2 py-1 text-[10.5px] text-muted-foreground/50">
+                              <span class="px-2 py-1 text-[10.5px] text-muted-foreground">
                                 {tabs() || transfer(id) ? status() : "Loading tabs…"}
                               </span>
                             </Show>

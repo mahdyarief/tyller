@@ -104,7 +104,7 @@ export function SshStatusItems() {
           id={trigger.triggerId}
           onKeyDown={trigger.onKeyDown}
           onClick={trigger.toggle}
-          class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground"
+          class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-koma-accent hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground"
         >
           <Show
             when={only()}
