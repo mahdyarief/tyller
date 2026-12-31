@@ -10,20 +10,20 @@
 /* Allow the task's attention and failure utilities to set the leading border. */
 @layer components {
   .task-board [data-board-card] {
-    @apply relative rounded-lg border border-koma-border bg-card px-3 py-2.5 text-card-foreground hover:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring;
+    @apply relative rounded-md border border-koma-border bg-card px-2.5 py-1.5 text-card-foreground hover:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring;
   }
 }
 
 .task-board .board-title {
-  @apply min-w-0 text-[0.9375rem]/5 font-semibold;
+  @apply min-w-0 text-[0.8125rem]/[1.125rem] font-semibold;
 }
 
 .task-board .board-context {
-  @apply text-[0.8125rem]/5 font-normal text-koma-fg;
+  @apply text-xs font-normal text-koma-fg;
 }
 
 .task-board .board-review {
-  @apply justify-self-start rounded-md bg-(--board-decision) px-2.5 py-1.5 font-bold text-koma-bg;
+  @apply justify-self-start rounded-md bg-(--board-decision) px-2 py-1 font-semibold text-koma-bg;
 }
 
 /* Keep scope and actions on the same wrapping rhythm at every width. */
@@ -53,7 +53,7 @@
 
 /* A single track prevents long questions and progress from pushing out the card. */
 .task-board :is([data-board-card], [data-board-open], .board-request, .board-details) {
-  @apply grid min-w-0 grid-cols-1 gap-1.5;
+  @apply grid min-w-0 grid-cols-1 gap-0.5;
 }
 
 .task-board [data-board-open] {
@@ -75,6 +75,8 @@
 }
 
 .task-board [data-slot="toggle-group-item"] {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   height: auto;
   min-height: 44px;
   min-width: 44px;
@@ -160,10 +162,19 @@
   @apply bg-red-700 dark:bg-red-500;
 }
 
-/* Only the single-column Board uses the compact phone card. */
+/* The whole card is interactive, including the padding around its title. */
+.task-board [data-board-card] {
+  min-height: 44px;
+}
+
+/* Match the single-column surface to the phone task list. */
 @media (width < 48rem) {
   .task-board {
     font-family: system-ui, sans-serif;
+  }
+
+  .task-board [data-board-card] {
+    background: var(--background);
   }
 
   /* Touch slots already include the gutter around each icon. */

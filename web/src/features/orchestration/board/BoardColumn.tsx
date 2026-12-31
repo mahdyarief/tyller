@@ -140,7 +140,7 @@ export default function BoardColumn(props: {
             </p>
           }
         >
-          <ul class="grid grid-cols-1 gap-2 p-0.5">
+          <ul class="grid grid-cols-1 gap-1 p-0.5">
             <For each={page()} keyed={(card) => card.key}>
               {(card) => (
                 <Card
