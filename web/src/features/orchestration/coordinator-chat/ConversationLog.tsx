@@ -220,8 +220,8 @@ export function ConversationLog(
             )}
           </Show>
         </div>
+        <latest.Jump />
       </div>
-      <latest.Jump />
     </div>
   );
 }

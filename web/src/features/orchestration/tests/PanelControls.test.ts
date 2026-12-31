@@ -56,6 +56,11 @@ describe("Agents panel controls", () => {
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
+  it("lets tasks, chat cards, questions and suggestions inherit the shell font", () => {
+    expect(css).not.toContain("font-family");
+    expect(read("../../../app/styles/mobile.css")).not.toContain("font-family");
+  });
+
   it("keeps the chat task card compact on coarse pointers and phones", () => {
     const mobile = read("../../../app/styles/mobile.css");
     expect(css).toMatch(/\[class~="flex-col"\]:not\(\[data-chat-task-card\]\)/);

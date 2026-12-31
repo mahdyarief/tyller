@@ -32,7 +32,7 @@ describe("compact phone button faces", () => {
     );
     expect(mobile).toMatch(/\.agents-task-lines > \[data-step\]\s*\{[^}]*min-height: 24px;\s*margin-block: 10px/);
     expect(mobile).toMatch(
-      /\.agents-ui \.chat-history > \[data-slot="button"\][^{]*\{\s*position: absolute;\s*margin: 0/,
+      /\.agents-ui \.chat-history > \[role="log"\] > \[data-slot="button"\][^{]*\{\s*margin: -28px 8px 0 auto/,
     );
     expect(mobile).toMatch(
       /\[data-slot="popover-content"\] \[data-ch\] \[data-slot="button"\]\[aria-label="New chat"\]\s*\{\s*margin-inline: 0/,
@@ -83,13 +83,13 @@ describe("phone composer and jump control", () => {
     expect(switcher).toContain("data-cs");
   });
 
-  it("keeps the jump control 28 px and 8 px under the log with its own target", () => {
+  it("floats the jump control in the log without a slot that moves the layout", () => {
     expect(log).not.toContain("pointer-coarse:size-11");
     expect(log).not.toContain("pointer-coarse:mb-11");
-    expect(log).toMatch(/\.chat-history:has\(> button\)\s*\{\s*@apply mb-9;/);
+    expect(log).not.toMatch(/\.chat-history:has\(/);
     expect(log).toMatch(/\.cvr\[aria-current="true"\]:has\(> span\)::before\s*\{[^}]*mask: url/);
     expect(log).toMatch(
-      /\.chat-history > button\s*\{[^}]*top: calc\(100% \+ 8px\);/,
+      /\.chat-history > \[role="log"\] > button\s*\{\s*@apply sticky bottom-2 z-2 -mt-7 mr-2 ml-auto flex;\s*\}/,
     );
     expect(guide).toContain("28 px across");
     expect(guide).toContain("16 px gaps");

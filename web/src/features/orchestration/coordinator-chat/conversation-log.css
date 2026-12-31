@@ -10,14 +10,15 @@
   overflow-anchor: none;
 }
 
-/* Keep the jump target and its touch area clear of messages and decisions. */
-.chat-history:has(> button) {
+/* A decision or card at the end can scroll clear of the jump control. */
+.chat-history > [role="log"] > div > :last-child:is(.owner-question, :has(.owner-question, .agents-task-card)) {
   @apply mb-9;
 }
 
-.chat-history > button {
-  @apply absolute left-1/2 -translate-x-1/2;
-  top: calc(100% + 8px);
+/* At the right, where lines often end early. It adds no height, scrolls the log
+   under it, and keeps its 44 px target inside. */
+.chat-history > [role="log"] > button {
+  @apply sticky bottom-2 z-2 -mt-7 mr-2 ml-auto flex;
 }
 
 [data-slot="popover-content"][aria-label="Conversations"] {

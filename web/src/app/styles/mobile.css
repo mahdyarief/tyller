@@ -77,11 +77,6 @@
     margin-block: -4px;
   }
 
-  .agents-task-card,
-  .owner-question {
-    font-family: system-ui, sans-serif;
-  }
-
   .agents-task-card [data-task-title] {
     display: block;
   }
@@ -180,10 +175,9 @@
     transform: translate(-50%, -50%);
   }
 
-  /* The absolutely placed jump control keeps its own 28 px slot under the log. */
-  .agents-ui .chat-history > [data-slot="button"]:not([data-number]):not([data-board-open]) {
-    position: absolute;
-    margin: 0;
+  /* The jump control floats in the log, so its margins add no height. */
+  .agents-ui .chat-history > [role="log"] > [data-slot="button"]:not([data-number]):not([data-board-open]) {
+    margin: -28px 8px 0 auto;
   }
 
   .coordinator-frame[data-keyboard] .space-chat {
