@@ -116,6 +116,16 @@ fn is_websocket_upgrade(headers: &hyper::HeaderMap) -> bool {
     has_upgrade && is_ws
 }
 
+/// The preview pane reads this header: an app behind the proxy can answer 403
+/// or 502 on its own account.
+fn no_server(status: StatusCode, message: &str) -> Response<Body> {
+    let mut response = secure(text(status, message));
+    response
+        .headers_mut()
+        .insert("x-tyller-proxy", HeaderValue::from_static("no-server"));
+    response
+}
+
 pub(crate) async fn handle_proxy(deps: &Deps, mut request: Request<ReqBody>) -> Response<Body> {
     let path = request.uri().path().to_string();
     let Some((port, inner_path)) = parse_proxy_path(&path) else {
@@ -132,10 +142,7 @@ pub(crate) async fn handle_proxy(deps: &Deps, mut request: Request<ReqBody>) -> 
     }
     let allowed = deps.ports.as_ref().is_some_and(|p| p.is_allowed(port));
     if !allowed {
-        return secure(text(
-            StatusCode::FORBIDDEN,
-            "Port is not reported by Tyller.",
-        ));
+        return no_server(StatusCode::FORBIDDEN, "Port is not reported by Tyller.");
     }
 
     let path_and_query = match request.uri().query() {
@@ -150,10 +157,10 @@ pub(crate) async fn handle_proxy(deps: &Deps, mut request: Request<ReqBody>) -> 
     let stream = match TcpStream::connect(("127.0.0.1", port)).await {
         Ok(s) => s,
         Err(_) => {
-            return secure(text(
+            return no_server(
                 StatusCode::BAD_GATEWAY,
                 "Could not connect to local server.",
-            ));
+            );
         }
     };
     let (mut sender, conn) = match hyper::client::conn::http1::handshake(TokioIo::new(stream)).await

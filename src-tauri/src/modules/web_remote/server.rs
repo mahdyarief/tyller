@@ -304,7 +304,12 @@ async fn route(deps: &Deps, request: Request<ReqBody>, path: &str) -> Response<B
         // monitor, which every paired device may use.
         return secure(redirect(http_rules::MONITOR_PATH));
     }
-    serve_static(deps, path, request.method() == Method::HEAD)
+    serve_static(
+        deps,
+        request.headers(),
+        path,
+        request.method() == Method::HEAD,
+    )
 }
 
 /// Test observer for legacy window actions. Remote commands must use the

@@ -5582,6 +5582,7 @@ dependencies = [
  "bytes",
  "dirs 7.0.0",
  "dunce",
+ "flate2",
  "fsevent-sys",
  "futures-util",
  "getrandom 0.4.3",

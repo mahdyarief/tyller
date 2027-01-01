@@ -1,5 +1,12 @@
 //! Building a response, and the static files of the web client.
 
+use std::io::Write;
+
+use flate2::write::GzEncoder;
+use flate2::Compression;
+use hyper::header::{CONTENT_ENCODING, VARY};
+use hyper::HeaderMap;
+
 use super::*;
 
 pub(super) fn html_page(status: StatusCode, html: String, head: bool) -> Response<Body> {
@@ -107,20 +114,73 @@ pub(super) async fn read_body(
     Ok(collected.to_bytes().to_vec())
 }
 
-pub(super) fn serve_static(deps: &Deps, path: &str, head: bool) -> Response<Body> {
+pub(super) fn serve_static(
+    deps: &Deps,
+    headers: &HeaderMap,
+    path: &str,
+    head: bool,
+) -> Response<Body> {
     let Some(key) = http_rules::asset_key(path) else {
         return secure(text(StatusCode::NOT_FOUND, "Not found."));
     };
     let Some(bytes) = deps.assets.read(&key) else {
         return secure(text(StatusCode::NOT_FOUND, "Not found."));
     };
-    secure(asset_response(
-        StatusCode::OK,
-        http_rules::content_type(&key),
-        http_rules::cache_control(path),
+    secure(static_response(
+        headers,
+        &key,
+        CacheScope::Anyone,
         bytes,
         head,
     ))
+}
+
+/// Who may keep a copy: `/app/` files are behind the pairing, so no cache that
+/// several people share may hold them.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum CacheScope {
+    Anyone,
+    Device,
+}
+
+/// A file of the build, never user data. Text goes out compressed.
+// shortcut: compressed on each request, about 20 ms for the largest file; a
+// browser keeps hashed files, so keep the result here only if that ever shows.
+pub(crate) fn static_response(
+    request: &HeaderMap,
+    key: &str,
+    scope: CacheScope,
+    bytes: Vec<u8>,
+    head: bool,
+) -> Response<Body> {
+    let content_type = http_rules::content_type(key);
+    let cache = match http_rules::cache_control(&format!("/{key}")) {
+        "no-store" => "no-store",
+        _ if scope == CacheScope::Device && http_rules::is_immutable(&format!("/{key}")) => {
+            "private, max-age=31536000, immutable"
+        }
+        _ if scope == CacheScope::Device => "private, max-age=86400",
+        shared => shared,
+    };
+    let text = http_rules::is_compressible(content_type) && bytes.len() > 1024;
+    let gzip = text && http_rules::accepts_gzip(request);
+    let packed = gzip.then(|| {
+        let mut out = GzEncoder::new(Vec::with_capacity(bytes.len() / 3), Compression::default());
+        out.write_all(&bytes).and_then(|()| out.finish())
+    });
+    let (bytes, gzip) = match packed {
+        Some(Ok(packed)) => (packed, true),
+        _ => (bytes, false),
+    };
+    let mut response = asset_response(StatusCode::OK, content_type, cache, bytes, head);
+    if text {
+        let headers = response.headers_mut();
+        headers.insert(VARY, HeaderValue::from_static("accept-encoding"));
+        if gzip {
+            headers.insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        }
+    }
+    response
 }
 
 pub(crate) fn asset_response(
