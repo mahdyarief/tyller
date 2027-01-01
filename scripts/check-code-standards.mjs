@@ -111,6 +111,22 @@ function folderNameProblem(folder) {
   return KEBAB.test(name) ? null : "kebab-case";
 }
 
+/** Windows and macOS read `./TaskLinks` and `./taskLinks` as one module. */
+function caseCollisions(paths) {
+  const seen = new Map();
+  const errors = [];
+  for (const path of paths) {
+    const module = path.replace(/\.[mc]?[jt]sx?$/, "");
+    const key = module.toLowerCase();
+    const other = seen.get(key);
+    if (!other) seen.set(key, { module, path });
+    else if (other.module !== module) {
+      errors.push(`${path}: differs from ${other.path} only in upper and lower case`);
+    }
+  }
+  return errors;
+}
+
 // Parse JSX so comments, strings and unrelated objects do not count.
 function nativeCalls(path, text) {
   const ts = require("typescript");
@@ -236,7 +252,7 @@ function measure(files) {
 export function checkStandards(files, baseline, ternaries = {}) {
   const { naming, ...metrics } = measure(files);
   metrics.ternaries = ternaries;
-  const errors = [];
+  const errors = caseCollisions(Object.keys(files));
   const notices = [];
   const next = {};
   for (const [key, unit, limit] of [

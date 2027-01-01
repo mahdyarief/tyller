@@ -116,6 +116,20 @@ describe("naming", () => {
     }
   });
 
+  test("names that differ only in case fail", () => {
+    const view = "web/src/features/tabs/TaskLinks.tsx";
+    const check = (other) => checkStandards({ [view]: "", [other]: "" }, empty).errors;
+    const model = "web/src/features/tabs/taskLinks.ts";
+    assert.deepEqual(check(model), [`${model}: differs from ${view} only in upper and lower case`]);
+    for (const other of [
+      "web/src/features/tabs/taskLinkModel.ts",
+      "web/src/features/tabs/taskLinks.test.ts",
+      "web/src/features/tabs/tests/taskLinks.ts",
+    ]) {
+      assert.deepEqual(check(other), [], other);
+    }
+  });
+
   test("a PascalCase .ts file exports what it is named after", () => {
     const path = "web/src/core/GlyphAtlas.ts";
     const named = { [path]: "export class GlyphAtlas {}\n" };
