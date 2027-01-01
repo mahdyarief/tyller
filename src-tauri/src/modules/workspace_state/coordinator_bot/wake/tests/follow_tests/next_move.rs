@@ -288,6 +288,8 @@ fn a_crash_before_launch_keeps_the_obligation_and_starts_one_check() {
     }
 }
 
+// Only Linux has the computer identity that a continued turn needs.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_restart_during_a_check_goes_on_with_the_same_narrow_tools() {
     let mut k = Kit::new(false);

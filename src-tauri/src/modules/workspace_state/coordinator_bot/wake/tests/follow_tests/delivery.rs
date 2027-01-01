@@ -51,6 +51,8 @@ fn the_same_mail_twice_is_one_review() {
     }
 }
 
+// Only Linux has the computer identity that a continued turn needs.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_restart_at_any_point_leaves_one_continuation() {
     for on in [false, true] {

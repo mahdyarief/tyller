@@ -241,7 +241,7 @@ fn a_task_that_cannot_be_saved_is_refused_and_can_be_sent_again() {
     let file = super::super::super::super::task_list::tasklist_path(
         &dir.path().join("workspace.json"),
         "a",
-        "/root",
+        ROOT,
     )
     .unwrap();
     std::fs::create_dir(&file).unwrap();
@@ -259,7 +259,7 @@ fn a_failed_write_is_told_until_it_succeeds() {
     let file = super::super::super::super::task_list::tasklist_path(
         &dir.path().join("workspace.json"),
         "a",
-        "/root",
+        ROOT,
     )
     .unwrap();
     host.tasklists.create("a", "Task", "", 1).unwrap();

@@ -8,10 +8,13 @@ mod cleanup;
 mod live_view;
 mod transfer;
 
+/// An absolute folder on every system.
+const ROOT: &str = if cfg!(windows) { "C:\\root" } else { "/root" };
+
 fn bot(space: &str, activation: u64) -> Owner {
     let key = coordinator_bot::SpaceKey {
         id: space.into(),
-        root: "/root".into(),
+        root: ROOT.into(),
     };
     Owner::Bot(key, activation)
 }
@@ -34,11 +37,11 @@ fn load(host: &mut Workers, dir: &std::path::Path, space: &str) {
     let workspace = dir.join("workspace.json");
     host.tasks.ensure(
         space,
-        super::super::super::team_store::tasks_path(&workspace, space, "/root").unwrap(),
+        super::super::super::team_store::tasks_path(&workspace, space, ROOT).unwrap(),
     );
     host.ensure_tasklist(
         space,
-        super::super::super::task_list::tasklist_path(&workspace, space, "/root").unwrap(),
+        super::super::super::task_list::tasklist_path(&workspace, space, ROOT).unwrap(),
     );
 }
 
@@ -379,7 +382,7 @@ fn model(names: [&str; 2]) -> (Workspace, [String; 2]) {
     let ids = names.map(|name| {
         let command = WorkspaceCommand::CreateSpace {
             name: name.into(),
-            root: Some("/root".into()),
+            root: Some(ROOT.into()),
             env: WorkspaceEnv::default(),
         };
         model.apply(command, 1.).unwrap();
@@ -609,7 +612,7 @@ fn a_failed_page_keeps_its_tasks_in_the_list() {
     let path = super::super::super::task_list::tasklist_path(
         &dir.path().join("workspace.json"),
         "a",
-        "/root",
+        ROOT,
     )
     .unwrap();
     // A file where the folder of the archive belongs.

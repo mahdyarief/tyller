@@ -34,7 +34,8 @@ fn rest(p: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     files
         .filter(|e| e.file_type().unwrap().is_file())
         .map(|e| (e.file_name().into_string().unwrap(), e.path()))
-        .filter(|(name, _)| !name.to_lowercase().starts_with("memory"))
+        // Windows refuses to read the lock of the open journal.
+        .filter(|(name, _)| !name.to_lowercase().starts_with("memory") && name != "writer.lock")
         .map(|(name, path)| (name, std::fs::read(path).unwrap()))
         .collect()
 }
