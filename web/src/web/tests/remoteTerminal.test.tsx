@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render } from "@solidjs/testing-library";
+import { KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -1293,6 +1294,37 @@ describe("RemoteTerminal text selection", () => {
       else expect(actual).toEqual(scenario === "interrupt" ? ["\x03"] : []);
       view.unmount();
     });
+
+  it("sends Kitty repeats and releases once, releases on blur and reports DEC focus", async () => {
+    setup();
+    stubBrowser();
+    const model = modelMock.model;
+    vi.spyOn(model,"kittyKeyboardFlags").mockReturnValue(3);
+    vi.spyOn(model,"modes").mockReturnValue({mouseTracking:false, focusReporting:true} as never);
+    model.encodeKey.mockImplementation(((event:KeyEvent) => {
+      const type = new Map([[KeyAction.PRESS,""],[KeyAction.REPEAT,":2"],[KeyAction.RELEASE,":3"]]);
+      return new TextEncoder().encode("\x1b[97;5"+type.get(event.action)+"u");
+    }) as never);
+    const view = render(() => <RemoteTerminal ptyId={7} app typing focused session="s" documentNonce="d" />);
+    const input = await ready(view);
+    input.blur();
+    apiMock.sendInput.mockClear();
+    input.focus();
+    const fire = (type:string, repeat=false) => input.dispatchEvent(new KeyboardEvent(type,
+      {key:"a",code:"KeyA",ctrlKey:true,bubbles:true,cancelable:true,repeat}));
+    fire("keydown");
+    fire("keydown",true);
+    fire("keyup");
+    fire("keyup");
+    fire("keydown");
+    input.blur();
+    fire("keyup");
+    expect(apiMock.sendInput.mock.calls.map((_,i) => sent(i))).toEqual([
+      "\x1b[I", "\x1b[97;5u", "\x1b[97;5:2u", "\x1b[97;5:3u", "\x1b[97;5u", "\x1b[97;5:3u", "\x1b[O",
+    ]);
+    model.encodeKey.mockImplementation(() => Uint8Array.of(3));
+    view.unmount();
+  });
 
   it("sends the Ctrl+V key when the clipboard has no text", async () => {
     setup();

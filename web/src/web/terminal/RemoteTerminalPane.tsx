@@ -65,6 +65,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
     scroll,
     attachInput,
     handleKeyDown,
+    handleKeyUp,
     handlePaste,
     pasteDevice,
     copyWithFeedback,
@@ -168,6 +169,10 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
               ),
             );
           }}
+          onTouchCancel={() => {
+            refs.swipe = null;
+            refs.pinch = null;
+          }}
           onTouchEnd={(event) => {
             if (event.touches.length < 2) refs.pinch = null;
             if (event.touches.length === 0) refs.swipe = null;
@@ -222,6 +227,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
                 autocorrect="off"
                 spellcheck={false}
                 onKeyDown={handleKeyDown}
+                onKeyUp={handleKeyUp}
                 onPaste={handlePaste}
                 class="absolute inset-0 size-full resize-none bg-transparent p-0 text-transparent caret-transparent outline-none"
               />

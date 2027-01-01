@@ -23,9 +23,10 @@ import {
 } from "@/features/terminal/ghostty/input/terminalWheel";
 import { eventImage } from "@/features/terminal/lib/eventImage";
 import { toast } from "@/ui/toast";
-import { createEffect } from "solid-js";
+import type { KeyEvent } from "@tyller/ghostty-core/protocol";
+import { createEffect, onCleanup } from "solid-js";
 import { sendInput } from "../api";
-import { encodeKeydown, encodePaste } from "./input";
+import { encodeKeydown, encodePaste, encodeRelease } from "./input";
 import {
   applyStickyMods,
   encodeRowKey,
@@ -93,6 +94,70 @@ export function createPaneInput(pane: PaneState) {
   // clipboard holds no text.
   let pasteKey: KeyboardEvent | null = null;
 
+  const pressed = new Map<string, {key: KeyEvent; model: typeof refs.modelRef}>();
+  const physical = (event: KeyboardEvent) => {
+    const model = refs.modelRef;
+    if (!props.typing || !model) return;
+    let key: KeyEvent | undefined;
+    const bytes = encodeKeydown(model, event, mods(), data => { key = data; });
+    if (!bytes) return;
+    event.preventDefault();
+    if (event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey &&
+        event.key.toLowerCase() === "c") queue.cancel();
+    setMods(NO_MODS);
+    refs.softKeyboard?.reset();
+    queue.after(() => {
+      if (model !== refs.modelRef || !deliver(bytes)) return false;
+      if (key && event.code) pressed.set(event.code, {key, model});
+      return true;
+    });
+  };
+  const release = (code: string, event?: KeyboardEvent) => {
+    const down = pressed.get(code);
+    pressed.delete(code);
+    if (!down?.model || down.model !== refs.modelRef || pane.control() === "other") return;
+    const bytes = encodeRelease(down.model, down.key, event);
+    if (bytes?.length) deliver(bytes, true);
+  };
+  const handleKeyUp = (event: KeyboardEvent) => {
+    if (pasteKey?.code === event.code) pasteKey = null;
+    if (pressed.has(event.code)) release(event.code, event);
+    if (queue.pending) queue.after(() => {
+      release(event.code, event);
+      return true;
+    });
+  };
+  let focused = false;
+  const reportFocus = (active: boolean) => {
+    if (active === focused) return;
+    focused = active;
+    if (pane.control() !== "other" && refs.modelRef?.modes().focusReporting)
+      deliver(Uint8Array.of(27, 91, active ? 73 : 79), true);
+  };
+  const blur = () => {
+    pasteKey = null;
+    for (const code of pressed.keys()) release(code);
+    reportFocus(false);
+  };
+  const focus = () => {
+    if (document.activeElement === refs.input) reportFocus(true);
+  };
+  window.addEventListener("blur", blur);
+  window.addEventListener("focus", focus);
+  onCleanup(() => {
+    window.removeEventListener("blur", blur);
+    window.removeEventListener("focus", focus);
+    pressed.clear();
+  });
+  createEffect(() => [props.ptyId, props.typing, props.hidden, props.focused,
+    props.documentNonce, props.session, pane.restarts(), pane.control() === "other"], () => {
+    pressed.clear();
+    pasteKey = null;
+    focused = false;
+    setMods(NO_MODS);
+    refs.softKeyboard?.cancel();
+  });
+
   const handleKeyDown = (event: KeyboardEvent) => {
     pasteKey = null;
     const isMac = isMacPlatform();
@@ -118,13 +183,7 @@ export function createPaneInput(pane: PaneState) {
       if (event.ctrlKey) pasteKey = event;
       return;
     }
-    const model = refs.modelRef;
-    if (!props.typing || !model) return;
-    const bytes = encodeKeydown(model, event, mods());
-    if (!bytes) return;
-    event.preventDefault();
-    setMods(NO_MODS);
-    sendBytes(bytes);
+    physical(event);
   };
 
   const sendKey = (code: RowKeyCode) => {
@@ -140,6 +199,8 @@ export function createPaneInput(pane: PaneState) {
   const isLatched = () => mods().ctrl || mods().alt || mods().shift;
 
   const attachInput = (el: HTMLTextAreaElement) => {
+    el.addEventListener("focus", focus);
+    el.addEventListener("blur", blur);
     const coarse =
       typeof matchMedia === "function" &&
       matchMedia("(pointer: coarse)").matches;
@@ -198,10 +259,9 @@ export function createPaneInput(pane: PaneState) {
         }
         return;
       }
-      const bytes = key && encodeKeydown(model, key);
-      if (!bytes) return;
+      if (!key) return;
       event.preventDefault();
-      sendBytes(bytes);
+      physical(key);
       return;
     }
     event.preventDefault();
@@ -319,6 +379,7 @@ export function createPaneInput(pane: PaneState) {
     scroll,
     attachInput,
     handleKeyDown,
+    handleKeyUp,
     handlePaste,
     pasteDevice,
     copyWithFeedback,
