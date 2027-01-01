@@ -77,6 +77,7 @@ function openStream(
       cursorModel(run.model);
       run.m = await measureTerminalFont(WEB_TERMINAL_FONT);
       if (run.disposed) return;
+      run.model.setPixelSize(run.model.cols * run.m.deviceCellWidth, run.model.rows * run.m.deviceCellHeight);
       refs.fontRef = run.m;
       setMetrics(run.m);
       syncGrid();

@@ -1,3 +1,4 @@
+import { InlineImages } from "./inlineImages";
 import type {
   TyllerGhosttyGpuRenderState,
   TyllerGhosttyLine,
@@ -67,7 +68,7 @@ import {
   detachMemoryViews,
   hintGarbageCollection,
   requiredExports,
-  supportsWasmSimd,
+  fetchModule,
   unrefTimer,
 } from "./wasmModule";
 
@@ -101,24 +102,7 @@ export class TyllerGhostty {
     wasmPath?: string,
     options: TyllerGhosttyLoadOptions = {},
   ): Promise<TyllerGhostty> {
-    const path =
-      wasmPath ?? (supportsWasmSimd()
-        ? new URL("../../adapted/ghostty-vt.wasm", import.meta.url).href
-        : new URL("../../adapted/ghostty-vt-scalar.wasm", import.meta.url).href);
-    const response = await fetch(path);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch adapted Ghostty WASM: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    const fallback = response.clone();
-    let module: WebAssembly.Module;
-    try {
-      module = await WebAssembly.compileStreaming(response);
-    } catch {
-      module = await compileBytes(await fallback.arrayBuffer());
-    }
+    const module = await fetchModule(wasmPath);
     return TyllerGhostty.fromModule(module, options);
   }
 
@@ -311,6 +295,7 @@ export class TyllerGhosttyInstance {
 }
 
 export class TyllerGhosttyTerminal {
+  readonly inlineImages = new InlineImages();
   private readonly cache: RenderViewCache = createRenderViewCache();
   #memoryView: DataView | null = null;
   private readonly handle: number;
@@ -492,6 +477,7 @@ export class TyllerGhosttyTerminal {
       this.exports.restty_render_update(this.handle),
       "update render state",
     );
+    this.inlineImages.update(this.exports, this.handle);
     return this.readRenderState();
   }
 
@@ -507,6 +493,7 @@ export class TyllerGhosttyTerminal {
       this.exports.restty_render_update(this.handle),
       "update GPU render state",
     );
+    this.inlineImages.update(this.exports, this.handle);
     return this.readGpuRenderState();
   }
 
@@ -598,6 +585,7 @@ export class TyllerGhosttyTerminal {
 
   releaseRenderState(): void {
     this.assertLive();
+    this.inlineImages.clear();
     this.exports.restty_render_release(this.handle);
   }
 
@@ -1096,6 +1084,7 @@ export class TyllerGhosttyTerminal {
   /** @internal Drops every reference into the instance without calling WASM. */
   invalidate(): void {
     if (this.disposed) return;
+    this.inlineImages.clear();
     this.disposed = true;
     this.inputPointer = 0;
     this.inputCapacity = 0;

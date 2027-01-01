@@ -44,3 +44,5 @@ export type {
   TyllerGhosttyTerminalOptions,
   TyllerGhosttyTerminalResourceStats,
 } from "./types";
+
+export { NO_IMAGES, readInlineImages, type InlineBitmap, type InlineImage } from "./inlineImages";

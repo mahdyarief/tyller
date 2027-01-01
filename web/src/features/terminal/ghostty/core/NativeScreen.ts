@@ -1,3 +1,4 @@
+import { NO_IMAGES } from "@tyller/ghostty-core/adapted";
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
 import type {
   GhosttyGpuFrame,
@@ -20,6 +21,7 @@ import { nativeGrapheme, nativeSelectionText } from "./nativeText";
 
 /** The viewport as the native terminal last sent it: cells, glyphs, links and their damage. */
 export class NativeScreen {
+  images = NO_IMAGES;
   frame: Pick<
     NativeFrame,
     "rows" | "cols" | "epoch" | "cursor" | "blinkingCells"
@@ -49,6 +51,7 @@ export class NativeScreen {
       !frame.glyphs.length &&
       !frame.links.length &&
       !frame.metadata &&
+      !frame.images &&
       old?.blinkingCells === frame.blinkingCells &&
       cursor.x === prior.x &&
       cursor.y === prior.y &&
@@ -59,6 +62,7 @@ export class NativeScreen {
       !resized
     )
       return false;
+    if (frame.images || frame.full) this.images = frame.images ?? NO_IMAGES;
     if (frame.full) this.damage.markFull();
     if (epochChanged || frame.glyphs[0]?.id === 1) {
       this.glyphs.length = 0;
@@ -141,6 +145,7 @@ export class NativeScreen {
   /** Drops the frame and hands the grid to the next terminal of the same size. */
   reset(): void {
     this.soa = null;
+    this.images = NO_IMAGES;
     this.frame = null;
     if (this.grid !== EMPTY_GRID) {
       if (spareGrids.length === 3) spareGrids.shift();

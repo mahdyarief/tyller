@@ -1,3 +1,4 @@
+import type { InlineImage } from "@tyller/ghostty-core/adapted";
 import type {
   TerminalBackendKind,
   TerminalDamage,
@@ -116,6 +117,7 @@ export type GhosttyGpuFrame = {
 };
 
 export interface GhosttyTerminalModelApi extends TerminalModel {
+  inlineImages?(): readonly InlineImage[];
   isDisposed?(): boolean;
   /**
    * The cell format the model currently produces. Models start as `"soa"`.

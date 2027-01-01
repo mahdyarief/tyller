@@ -227,6 +227,7 @@ export class AdaptedGhosttyTerminalModel
     this.assertLive();
     if (widthPx <= 0 || heightPx <= 0) return;
     this.terminal.setPixelSize(widthPx, heightPx);
+    this.#render.invalidate();
   }
 
   setSearchQuery(query: string): GhosttySearchStatus {

@@ -127,6 +127,10 @@ export class NativeTerminalModel implements GhosttyTerminalModelApi {
     );
   }
 
+  inlineImages() {
+    return this.screen.images;
+  }
+
   consumeDamage(): TerminalDamage {
     this.format = "soa";
     return this.screen.takeDamage(this.rows);
