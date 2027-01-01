@@ -82,7 +82,7 @@ export function ChatSwitcher(props: {
       }
     }
   }
-  const row = "cvr";
+  const row = "cvr menu-row";
   return (
     <Popover
       label="Conversations"

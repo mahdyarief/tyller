@@ -82,8 +82,7 @@ export function PermissionFields(props: {
                 .map((value) => ({ value, label: labels[value] })),
             ]}
             onChange={(v) => props.change({ [key]: v || undefined })}
-            class="w-full max-sm:min-h-11 max-sm:px-1.5 max-sm:text-[11px] pointer-coarse:min-h-11"
-            itemClass="pointer-coarse:min-h-11"
+            class="w-full max-sm:px-1.5 max-sm:text-[11px]"
           />
         </Show>
       </div>

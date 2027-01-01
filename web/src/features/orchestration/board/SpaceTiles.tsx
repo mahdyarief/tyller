@@ -21,7 +21,7 @@ function Tile(props: {
     <Button
       variant="outline"
       aria-pressed={props.pressed ? "true" : "false"}
-      class="board-space"
+      class="board-space menu-row"
       onClick={() => props.onClick()}
     >
       <span class="max-w-full text-xs font-medium text-koma-fg">
@@ -68,7 +68,7 @@ export default function SpaceTiles(props: {
   choose: (spaceId: string) => void;
 }) {
   return (
-    <fieldset aria-label="Spaces" class="grid min-w-0 gap-1.5 p-0.5">
+    <fieldset aria-label="Spaces" class="grid min-w-0 gap-1.5 p-0.5 max-md:gap-0.5 pointer-coarse:gap-0.5">
       <Tile
         name="All Spaces"
         boards={props.boards}

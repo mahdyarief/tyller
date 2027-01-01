@@ -16,7 +16,7 @@ import type { WorkerSession } from "./WorkerPanel";
 
 /** A row that opens something else: quieter than the settings above it. */
 export const QUIET_ROW =
-  "h-auto min-h-7 w-full justify-start gap-3 py-1 font-normal text-koma-fg/80 pointer-coarse:min-h-11";
+  "menu-row h-auto min-h-7 w-full justify-start gap-3 py-1 font-normal text-koma-fg/80";
 
 /** Opens the rules file of the Space, and offers to make it when it is missing. */
 export default function RulesRow(props: {

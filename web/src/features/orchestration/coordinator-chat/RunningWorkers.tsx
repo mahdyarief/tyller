@@ -54,7 +54,7 @@ function WorkerList(props: {
   const now = createMinuteClock();
   onCleanup(() => session.setConfirmStop(undefined));
   return (
-    <fieldset aria-label="Workers" style={{ width: `min(27.5rem, ${props.width}px - 0.5rem)` }} class="min-w-0 pointer-coarse:[&_button:not([data-size=icon])]:min-h-11" onKeyDown={event => {
+    <fieldset aria-label="Workers" style={{ width: `min(27.5rem, ${props.width}px - 0.5rem)` }} class="min-w-0" onKeyDown={event => {
       if (event.key === "Escape") {
         event.preventDefault();
         props.close();
@@ -82,7 +82,7 @@ function WorkerList(props: {
           }
           return (
             <div class="flex flex-wrap items-center gap-1 rounded-md py-1 hover:bg-koma-active pointer-coarse:py-0">
-              <Button data-worker="" aria-label={`${title()} ${detail()}`} variant="ghost" class="min-w-0 flex-1 justify-start gap-3 px-2" onClick={open}>
+              <Button data-worker="" aria-label={`${title()} ${detail()}`} variant="ghost" class="menu-row min-w-0 flex-1 justify-start gap-3 px-2" onClick={open}>
                 <span class="relative shrink-0">
                   <AgentGlyph agent={run().provider ?? ""} size={18} />
                   <span class={`absolute -right-1 -bottom-1 size-2 rounded-full ring-2 ring-popover ${item().needs ? "bg-amber-600 dark:bg-amber-400" : item().waiting ? "bg-koma-dim" : "bg-koma-accent"}`} />
@@ -93,7 +93,7 @@ function WorkerList(props: {
                 </span>
               </Button>
               <Show when={run().canStop}>
-                <Button size="icon" variant="ghost" class="pointer-coarse:hit-slot hover:text-destructive"
+                <Button size="icon" variant="ghost" class="menu-row pointer-coarse:mx-2 hover:text-destructive"
                   aria-label={`Stop ${title()}`} disabled={session.busy()}
                   onClick={() => {
                     const { runId, tabName, provider, revision } = run();
@@ -102,7 +102,7 @@ function WorkerList(props: {
                   <span class="size-2 rounded-[1px] bg-current" />
                 </Button>
                 <Show when={session.confirmStop()?.runId === run().runId}>
-                  <div class="w-full p-2"><ConfirmStop small session={session} target={session.confirmStop()} /></div>
+                  <div class="w-full p-2 pointer-coarse:[&_button]:min-h-11"><ConfirmStop small session={session} target={session.confirmStop()} /></div>
                 </Show>
               </Show>
             </div>

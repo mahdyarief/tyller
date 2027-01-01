@@ -100,7 +100,7 @@ it("chooses local actions with arrows, Enter or Tab and never sends them", async
   expect(submit).toHaveBeenCalledOnce();
 });
 
-it("keeps phone rows touch sized and inserts folder or file without sending", async () => {
+it("keeps phone rows compact and inserts folder or file without sending", async () => {
   const { field, type, key, submit } = mount(true);
   api.fsSearch.mockResolvedValue({
     hits: [
@@ -110,7 +110,7 @@ it("keeps phone rows touch sized and inserts folder or file without sending", as
   });
   type("@");
   const options = await screen.findAllByRole("option");
-  expect(options[0].className).toContain("max-sm:min-h-11");
+  expect(options[0].className).toContain("menu-row");
   fireEvent.click(options[1]);
   flush();
   expect(field.value).toBe("'/work/a file' ");

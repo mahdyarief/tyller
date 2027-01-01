@@ -33,7 +33,7 @@ export function SpaceFilter(props: {
       <Popover.Trigger
         as={Button}
         variant="secondary"
-        class="h-auto max-w-full shrink py-1.5 whitespace-normal max-md:min-h-[44px]"
+        class="board-filter h-auto max-w-full shrink py-1.5 whitespace-normal"
         aria-label={`Filter by Space: ${props.label}`}
       >
         <span class="min-w-0 text-left">{props.label}</span>
@@ -62,7 +62,7 @@ export function SpaceFilter(props: {
 const itemStyle = buttonVariants({
   variant: "ghost",
   class:
-    "h-auto w-full justify-start py-2 whitespace-normal data-highlighted:bg-accent max-md:min-h-[44px]",
+    "h-auto w-full justify-start py-2 whitespace-normal [--hit-height:100%] data-highlighted:bg-accent max-md:min-h-8 max-md:py-1 pointer-coarse:min-h-8 pointer-coarse:py-1",
 });
 
 export function BoardActions(props: {

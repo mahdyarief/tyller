@@ -70,7 +70,7 @@ function DepthMenu(props: {
                   setOpen(false);
                 }}
                 class={[
-                  "flex w-full items-center rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground",
+                  "flex w-full items-center rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground",
                   level === props.maxHeadingLevel ? "font-medium text-foreground" : "text-muted-foreground",
                 ].join(" ")}
               >
@@ -87,7 +87,7 @@ function DepthMenu(props: {
               props.onCollapseAll();
               setOpen(false);
             }}
-            class="w-full rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+            class="w-full rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
           >
             Collapse all
           </button>
@@ -99,7 +99,7 @@ function DepthMenu(props: {
               props.onExpandAll();
               setOpen(false);
             }}
-            class="w-full rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+            class="w-full rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
           >
             Expand all
           </button>
@@ -111,7 +111,7 @@ function DepthMenu(props: {
               props.onHide();
               setOpen(false);
             }}
-            class="w-full rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground"
+            class="w-full rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground"
           >
             Hide outline
           </button>

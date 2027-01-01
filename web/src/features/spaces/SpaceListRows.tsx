@@ -104,7 +104,7 @@ export function TabRow(props: {
       data-drop="tab"
       data-tab-id={props.tab.id}
       class={[
-        "group/tab relative flex select-none items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50 pointer-coarse:min-h-11 pointer-coarse:py-0 pointer-coarse:pr-0",
+        "group/tab relative flex select-none items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50 pointer-coarse:min-h-8 pointer-coarse:py-0 pointer-coarse:pr-0",
         props.dragging?.kind === "tab" &&
           props.dragging.id === props.tab.id &&
           "opacity-50",
@@ -116,7 +116,7 @@ export function TabRow(props: {
       <TabIcon tab={props.tab} agents={props.agents} />
       <button
         type="button"
-        class="-my-1 flex min-h-6 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-md text-left pointer-coarse:my-0 pointer-coarse:min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        class="-my-1 flex min-h-6 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-md text-left pointer-coarse:my-0 pointer-coarse:min-h-8 outline-none focus-visible:ring-2 focus-visible:ring-primary"
         onPointerDown={props.onStart}
         onPointerMove={props.onMove}
         onPointerUp={(event) => props.onEnd(event, props.onJump)}
@@ -141,7 +141,7 @@ export function TabRow(props: {
       <button
         type="button"
         aria-label="Close tab"
-        class="hit-area relative -my-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity pointer-coarse:hit-slot pointer-coarse:opacity-100 hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
+        class="relative -my-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity pointer-coarse:my-0 pointer-coarse:h-8 pointer-coarse:w-11 pointer-coarse:opacity-100 hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
         onClick={props.onClose}
       >
         <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
@@ -192,7 +192,7 @@ export function RowAction(props: RowActionProps) {
   );
 }
 
-/** Touch: one 44 px target per Space, and Delete apart from the rest. */
+/** Touch: one menu per Space, as high as its row, and Delete apart from the rest. */
 export function SpaceMenu(props: {
   name: string;
   actions(): readonly RowActionProps[];
@@ -209,7 +209,7 @@ export function SpaceMenu(props: {
           aria-haspopup="menu"
           aria-expanded={trigger.open() ? "true" : "false"}
           aria-controls={trigger.open() ? trigger.id : undefined}
-          class="grid size-7 shrink-0 pointer-coarse:size-11 place-items-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="grid size-7 shrink-0 pointer-coarse:h-8 pointer-coarse:w-11 place-items-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onClick={trigger.toggle}
           onKeyDown={trigger.onKeyDown}
         >
@@ -219,7 +219,6 @@ export function SpaceMenu(props: {
     >
       {() => (
         <MenuActions
-          itemClass="pointer-coarse:min-h-11"
           actions={() =>
             props
               .actions()

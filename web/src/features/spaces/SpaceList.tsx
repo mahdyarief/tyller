@@ -217,7 +217,7 @@ export default function SpaceList(props: SpaceListProps) {
                             type="button"
                             aria-label={expanded() ? "Collapse" : "Expand"}
                             aria-expanded={expanded() ? "true" : "false"}
-                            class="-mx-1 pointer-coarse:mx-0 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+                            class="-mx-1 pointer-coarse:mx-0 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground pointer-coarse:h-8 pointer-coarse:w-11"
                             onClick={() => props.toggle(id)}
                           >
                             <Icon
@@ -361,7 +361,7 @@ export default function SpaceList(props: SpaceListProps) {
               <button
                 type="button"
                 onClick={createSpace}
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 pointer-coarse:min-h-11 hover:text-foreground"
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 pointer-coarse:min-h-8 hover:text-foreground"
               >
                 <Icon icon={PlusSignIcon} size={14} strokeWidth={1.75} />
                 <span>New space</span>
@@ -369,7 +369,7 @@ export default function SpaceList(props: SpaceListProps) {
               <button
                 type="button"
                 onClick={openFolder}
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 pointer-coarse:min-h-11 hover:text-foreground"
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 pointer-coarse:min-h-8 hover:text-foreground"
               >
                 <Icon icon={FolderAddIcon} size={14} strokeWidth={1.75} />
                 <span>Open folder as space…</span>

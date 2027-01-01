@@ -34,7 +34,7 @@ export default function CompletionList(props: {
             id={`${props.id}-${index()}`}
             role="option"
             aria-selected={index() === props.active ? "true" : "false"}
-            class="flex w-full justify-start text-left min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-koma-active aria-selected:bg-koma-accent/15 max-sm:min-h-11 pointer-coarse:min-h-11"
+            class="menu-row flex w-full justify-start text-left min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-koma-active aria-selected:bg-koma-accent/15"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => props.choose(index())}
           >

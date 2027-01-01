@@ -90,7 +90,7 @@ function action<T>(
   return (
     <Show when={target() !== undefined}>
       <MenuItem
-        class="min-h-7 py-0 text-xs max-sm:min-h-11 pointer-coarse:min-h-11"
+        class="min-h-7 py-0 text-xs"
         onSelect={() => {
           const item = target();
           if (item !== undefined) select(item);

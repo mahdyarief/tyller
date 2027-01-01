@@ -96,9 +96,15 @@
 }
 
 @media (width < 48rem), (pointer: coarse) {
-  .task-board :is([data-slot="button"]:not([data-board-open]), [data-slot="select-trigger"]) {
+  .task-board [data-slot="button"]:not([data-board-open]) {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  /* What opens a list keeps its 28 px face; the margin is part of the target. */
+  .task-board :is([data-slot="select-trigger"], [data-slot="button"].board-filter) {
+    min-height: 28px;
+    margin-block: 8px;
   }
 
   /* An icon shows its 28 px face; the margin and the hit area are the target. */
@@ -139,12 +145,6 @@
 
 .board-space[aria-pressed="true"] {
   @apply border-ring bg-koma-hover;
-}
-
-@media (width < 48rem), (pointer: coarse) {
-  .board-space {
-    min-height: 44px;
-  }
 }
 
 .board-state {

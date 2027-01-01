@@ -135,12 +135,7 @@ describe("standard control size", () => {
     );
     // Send and Stop reply are the main action of the composer.
     const small = large.filter(({ file }) => file !== "Composer.tsx");
-    expect([...new Set(small.map(({ file }) => file))].sort()).toEqual([
-      "SpaceList.tsx",
-      "SpaceListRows.tsx",
-    ]);
-    // They change only their color.
-    for (const { text } of small) expect(text).not.toMatch(/(^|[\s:])bg-/);
+    expect(small).toEqual([]);
   });
 
   it("dismisses with a change of color, without a box", () => {

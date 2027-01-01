@@ -307,10 +307,7 @@ export function ChangedFiles(props: Props) {
             onExit={() => setMenu(undefined)}
           >
             {() => (
-              <MenuActions
-                actions={actions}
-                itemClass="pointer-coarse:min-h-11"
-              />
+              <MenuActions actions={actions} />
             )}
           </MenuPopup>
         </div>

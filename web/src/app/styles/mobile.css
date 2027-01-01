@@ -407,6 +407,21 @@
   left: 2px;
 }
 
+/* A list row made of a Button. It is 32 px for a finger, grows with a long
+   label, touches the next row and keeps its target inside. The selector is as
+   specific as the phone button rule above, and comes after it. */
+@media (width < 48rem), (pointer: coarse) {
+  .menu-row[data-slot="button"]:not([data-number]):not([data-board-open]):not([data-step]) {
+    height: auto;
+    min-height: 2rem;
+    margin-block: 0;
+  }
+
+  .menu-row[data-slot="button"][data-slot]:not([data-number]):not([data-board-open]):not([data-step])::after {
+    height: 100%;
+  }
+}
+
 /* Full-width menu rows own their hit area, just like Settings sections. */
 [data-slot="popover-content"].compact-menu.flex {
   gap: 0;
