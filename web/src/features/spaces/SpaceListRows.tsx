@@ -141,7 +141,7 @@ export function TabRow(props: {
       <button
         type="button"
         aria-label="Close tab"
-        class="-my-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity pointer-coarse:my-0 pointer-coarse:size-11 pointer-coarse:opacity-100 hover:bg-accent hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
+        class="-my-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity pointer-coarse:my-0 pointer-coarse:size-11 pointer-coarse:opacity-100 hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
         onClick={props.onClose}
       >
         <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
