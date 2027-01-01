@@ -179,7 +179,7 @@ export function SearchInline(props: {
         label="Search and tools"
         align="end"
         initialFocus="input"
-        class="w-56 gap-1 p-1"
+        class="w-56 gap-0 p-1 compact-menu"
         trigger={(t) => (
           <Button
             ref={trigger}

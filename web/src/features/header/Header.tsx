@@ -95,7 +95,7 @@ export function Header(props: Props) {
       <Button
         variant="ghost"
         size={close ? "default" : "icon"}
-        class={close ? "max-sm:min-h-11 justify-start" : "header-action"}
+        class={close ? "justify-start" : "header-action"}
         disabled={!run()}
         onClick={() => {
           close?.();

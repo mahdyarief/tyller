@@ -406,3 +406,23 @@
   position: absolute;
   left: 2px;
 }
+
+/* Full-width menu rows own their hit area, just like Settings sections. */
+[data-slot="popover-content"].compact-menu.flex {
+  gap: 0;
+  --menu-row-height: 2rem;
+}
+.compact-menu .app-search :is(input, button) {
+  height: var(--menu-row-height);
+}
+.compact-menu .app-search button {
+  width: var(--menu-row-height);
+}
+[data-slot="popover-content"].compact-menu > button[data-slot="button"][data-size="default"]:not([data-number]) {
+  margin-block: 0;
+  min-height: var(--menu-row-height);
+  height: auto;
+}
+.compact-menu > button[data-slot="button"]::after {
+  display: none;
+}
