@@ -14,7 +14,7 @@ export function StatusCount(props: {
   return (
     <Button size="sm" variant="ghost" aria-label={props.name} aria-haspopup="dialog"
       aria-expanded={props.open ? "true" : "false"} aria-controls={props.open ? props.id : undefined}
-      class={`flex h-3.5 min-w-0 border-0 px-0 text-[11px] font-normal ${props.class ?? "shrink text-koma-dim"}`}
+      class={`flex h-6 -my-1.25 min-w-0 border-0 px-0 text-[11px] font-normal ${props.class ?? "shrink text-koma-dim"}`}
       onClick={props.toggle}>
       <span class="truncate">{props.children}</span>
     </Button>

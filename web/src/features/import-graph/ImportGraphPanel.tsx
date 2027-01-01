@@ -295,7 +295,7 @@ export default function ImportGraphPanel(props: ImportGraphPanelProps) {
                   </h3>
                   <button
                     type="button"
-                    class="text-koma-accent hover:underline"
+                    class="min-h-6 text-koma-accent hover:underline"
                     onClick={() => open(node().rel)}
                   >
                     Open file

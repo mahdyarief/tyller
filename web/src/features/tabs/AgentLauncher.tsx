@@ -411,7 +411,7 @@ export function AgentLauncher(props: {
                     // Keeps the focus in the field: its blur saves for every workspace.
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={keepForWorkspace}
-                    class="underline-offset-2 hover:text-foreground hover:underline"
+                    class="-my-1.5 inline-block py-1.5 underline-offset-2 hover:text-foreground hover:underline"
                   >
                     Set for {workspaceLabel(props.env)} only
                   </button>
@@ -434,7 +434,7 @@ export function AgentLauncher(props: {
       <button
         type="button"
         onClick={() => props.onManageAgents?.()}
-        class="mt-1.5 pointer-coarse:mt-2.5 flex w-full items-center justify-center gap-1 rounded-md py-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+        class="mt-1.5 pointer-coarse:mt-2.5 flex min-h-6 w-full items-center justify-center gap-1 rounded-md text-[10px] text-muted-foreground transition-colors hover:text-foreground"
       >
         <Icon icon={Settings01Icon} size={11} strokeWidth={1.75} />
         Manage agents…

@@ -116,7 +116,7 @@ export function TabRow(props: {
       <TabIcon tab={props.tab} agents={props.agents} />
       <button
         type="button"
-        class="flex min-w-0 flex-1 cursor-pointer flex-col rounded-md text-left pointer-coarse:min-h-11 pointer-coarse:justify-center outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        class="-my-1 flex min-h-6 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-md text-left pointer-coarse:my-0 pointer-coarse:min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-primary"
         onPointerDown={props.onStart}
         onPointerMove={props.onMove}
         onPointerUp={(event) => props.onEnd(event, props.onJump)}

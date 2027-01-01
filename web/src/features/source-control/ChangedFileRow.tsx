@@ -118,14 +118,15 @@ export function ChangedFileRow(props: {
           <span class="truncate text-xs font-medium">{name()}</span>
           <Show when={pathLabel()}>
             {(path) => (
-              <span class="min-w-0 shrink truncate text-[11px] text-muted-foreground">
+              <span class="min-w-0 shrink-[99] truncate text-[11px] text-muted-foreground">
                 {path()}
               </span>
             )}
           </Show>
         </span>
       </button>
-      <div class="flex shrink-0 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+      {/* Hidden, they take no room from the name. */}
+      <div class="flex w-0 shrink-0 items-center opacity-0 group-hover:w-auto group-hover:opacity-100 group-focus-within:w-auto group-focus-within:opacity-100 has-aria-expanded:w-auto pointer-coarse:w-auto pointer-coarse:opacity-100">
         <Button
           type="button"
           size="icon-xs"
