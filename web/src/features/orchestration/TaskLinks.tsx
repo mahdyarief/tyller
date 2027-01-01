@@ -1,6 +1,6 @@
 import { For, Loading, lazy, Show } from "solid-js";
 import { LinkChip } from "./LinkChip";
-import { mainLinks, readLink } from "./taskLinks";
+import { mainLinks, readLink } from "./taskLinkModel";
 
 const LiveLinks = lazy(() => import("./LiveLinks"));
 

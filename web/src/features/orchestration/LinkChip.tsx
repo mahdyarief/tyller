@@ -2,7 +2,7 @@ import { Button } from "@/ui/button";
 import type { JSX } from "@solidjs/web";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createSignal, Show } from "solid-js";
-import type { TaskLink } from "./taskLinks";
+import type { TaskLink } from "./taskLinkModel";
 
 /** A commit or a pull request of a task. It opens on the web. */
 export function LinkChip(props: { link: TaskLink; about?: string; children?: JSX.Element }) {

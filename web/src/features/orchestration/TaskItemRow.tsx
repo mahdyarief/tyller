@@ -23,7 +23,7 @@ import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { StatusText } from "./TaskStatus";
 import { createTaskItemRow } from "./taskItemRowState";
-import { pullLinks } from "./taskLinks";
+import { pullLinks } from "./taskLinkModel";
 import type { TaskReview } from "./taskReviews";
 import { MessageForm } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";

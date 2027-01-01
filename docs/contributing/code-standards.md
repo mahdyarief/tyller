@@ -47,6 +47,8 @@ The same holds for the other two lists: `agent_adapters/workers.rs` says how an 
 | Python | `snake_case` | 10 of 13 |
 | Swift | `PascalCase` (`main.swift` for an entry) | 1 of 2 |
 
+Two files in one folder must not differ only in upper and lower case, also with another extension: Windows and macOS take `TaskLinks.tsx` and `taskLinks.ts` for the same module.
+
 ## The baseline
 
 `scripts/code-standards-baseline.json` records per-file line and token overages (as measured totals), nested ternary counts, direct native call counts, engine names in the shared agent code and naming exceptions. It only shrinks:

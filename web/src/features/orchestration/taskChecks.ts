@@ -7,7 +7,7 @@ import type {
   WakeStatus_Serialize,
 } from "@/core/bindings";
 import { nameOf, stateName } from "@/features/github";
-import { readLink } from "./taskLinks";
+import { readLink } from "./taskLinkModel";
 
 export type { WaitStatus };
 export type Checks = Pick<

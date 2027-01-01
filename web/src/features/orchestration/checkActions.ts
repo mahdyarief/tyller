@@ -14,7 +14,7 @@ import {
   sendCheck,
   type WaitStatus,
 } from "./taskChecks";
-import { readLink } from "./taskLinks";
+import { readLink } from "./taskLinkModel";
 
 export type CheckProps = {
   tasks: readonly CheckTask[];

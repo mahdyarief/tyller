@@ -3,7 +3,7 @@ import { checksName, stateName } from "@/features/github/lib/words";
 import { createPulls } from "@/features/github/pulls";
 import { For, Show } from "solid-js";
 import { LinkChip } from "./LinkChip";
-import { readLink } from "./taskLinks";
+import { readLink } from "./taskLinkModel";
 
 /** Asks GitHub only while it is on screen, and keeps nothing. */
 export default function LiveLinks(props: {

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { TaskLinks } from "../TaskLinks";
-import { readLink } from "../taskLinks";
+import { readLink } from "../taskLinkModel";
 
 const { commands, openUrl } = vi.hoisted(() => ({
   commands: { githubRepository: vi.fn(), githubMine: vi.fn(), githubItem: vi.fn() },

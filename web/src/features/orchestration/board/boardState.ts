@@ -1,5 +1,5 @@
 import { statusLabel } from "../TaskStatus";
-import { attentionOf, rankSuggestions } from "../taskSuggestions";
+import { attentionOf, rankSuggestions } from "../taskSuggestionModel";
 import { ATTENTION_LABEL, countNeeds } from "../waitingLabel";
 import type {
   Attention,
