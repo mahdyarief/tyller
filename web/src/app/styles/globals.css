@@ -3,6 +3,7 @@
 @import "./fonts.css";
 @import "./code-highlight.css";
 @import "./theme.css";
+@import "./hit-area.css";
 @import "../../ui/check.css" layer(components);
 
 @custom-variant data-checked (&:where([data-state="checked"], [data-checked]:not([data-checked="false"])));
@@ -33,27 +34,6 @@
  * handful of repaints per second, which is all a spinner or placeholder pulse
  * needs to read as "working". Spinner: 1 turn = 12 ticks. Pulse: each of the
  * two half-cycles = 4 ticks (4 fps). */
-/* Touch: a control looks the same, its area is at least 44 px. The control
- * needs a position of its own. */
-@utility hit-area {
-  @media (pointer: coarse) {
-    &::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: max(100%, var(--hit-width, 44px));
-      height: max(100%, var(--hit-height, 44px));
-      transform: translate(-50%, -50%);
-    }
-  }
-}
-
-/* Bars whose buttons touch each other: the areas grow up and down only. */
-@utility hit-dense {
-  --hit-width: 100%;
-}
-
 @theme {
   --animate-spin: spin 1s steps(12, end) infinite;
   --animate-pulse: pulse 2s steps(4, end) infinite;

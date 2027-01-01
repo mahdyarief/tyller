@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { buttonVariants } from "@/ui/button";
 import { CommandInput, commandItemClass } from "@/ui/command";
 import { Input } from "@/ui/input";
@@ -7,7 +7,7 @@ import { toggleVariants } from "@/ui/toggle";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 
-const css = readFileSync("web/src/app/styles/globals.css", "utf8");
+const css = readFileSync("web/src/app/styles/hit-area.css", "utf8");
 const words = (value: string) => value.split(/\s+/);
 
 let dispose: (() => void) | undefined;
@@ -111,5 +111,50 @@ describe("standard control size", () => {
     expect(area).toContain("&::after");
     expect(area).toContain("max(100%, var(--hit-width, 44px))");
     expect(area).toContain("max(100%, var(--hit-height, 44px))");
+  });
+
+  it("gives a small icon a 28 px face in a 44 px slot", () => {
+    const slot = css.match(/@utility hit-slot \{[\s\S]*?\n\}/)?.[0] ?? "";
+    for (const line of [
+      "--hit-width: 44px;",
+      "--hit-height: 44px;",
+      "width: 28px;",
+      "height: 28px;",
+      "margin: 8px;",
+    ])
+      expect(slot).toContain(line);
+  });
+
+  it("paints no small icon across its touch target", () => {
+    const large = globSync("web/src/**/*.tsx")
+      .filter((file) => !file.endsWith(".test.tsx"))
+      .flatMap((file) =>
+      (readFileSync(file, "utf8").match(/["`][^"`\n]*["`]/g) ?? [])
+        .filter((text) => /(max-sm|pointer-coarse):size-(9|1\d)\b/.test(text))
+        .map((text) => ({ file: file.replace(/.*[\\/]/, ""), text })),
+    );
+    // Send and Stop reply are the main action of the composer.
+    const small = large.filter(({ file }) => file !== "Composer.tsx");
+    expect([...new Set(small.map(({ file }) => file))].sort()).toEqual([
+      "SpaceList.tsx",
+      "SpaceListRows.tsx",
+    ]);
+    // They change only their color.
+    for (const { text } of small) expect(text).not.toMatch(/(^|[\s:])bg-/);
+  });
+
+  it("dismisses with a change of color, without a box", () => {
+    const classes = buttonVariants({ variant: "plain", size: "icon-sm" });
+    expect(words(classes)).toContain("hover:text-foreground");
+    expect(classes).not.toMatch(/(hover|aria-expanded):bg-/);
+    for (const file of [
+      "header/WorkRow",
+      "header/BellCard",
+      "orchestration/SuggestionList",
+      "orchestration/coordinator-chat/attachments/Photo",
+    ])
+      expect(
+        readFileSync(`web/src/features/${file}.tsx`, "utf8"),
+      ).toMatch(/variant="plain"[\s\S]{0,60}pointer-coarse:hit-slot/);
   });
 });

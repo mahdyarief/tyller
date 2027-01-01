@@ -170,7 +170,7 @@ export function ImageStrip(props: {
                   <Button
                     variant="secondary"
                     size="icon"
-                    class="pointer-coarse:size-11"
+                    class="pointer-coarse:hit-slot"
                     aria-label={`Retry image ${index() + 1}`}
                     disabled={props.disabled}
                     onClick={() => d.resume(item(), props.generation)}
@@ -179,9 +179,9 @@ export function ImageStrip(props: {
                   </Button>
                 </Show>
                 <Button
-                  variant="ghost"
+                  variant="plain"
                   size="icon-xs"
-                  class={`pointer-coarse:size-11 ${item().failed ? "" : "pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-fine:bg-black/75 pointer-fine:text-white pointer-fine:hover:bg-black/90 pointer-fine:hover:text-white"}`}
+                  class={`pointer-coarse:hit-slot ${item().failed ? "" : "pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-fine:bg-black/75 pointer-fine:text-white/80 pointer-fine:hover:text-white"}`}
                   aria-label={`Remove image ${index() + 1}`}
                   disabled={props.disabled}
                   onClick={() => d.remove(item().key)}

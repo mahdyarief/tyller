@@ -301,7 +301,7 @@ export default function WorkspaceAgents(props: {
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          class="hit-dense z-10 text-koma-dim pointer-coarse:w-11"
+                          class="z-10 text-koma-dim pointer-coarse:hit-slot"
                           aria-label={`About the status of ${row().title}`}
                           title={`About the status of ${row().title}`}
                           aria-haspopup="dialog"

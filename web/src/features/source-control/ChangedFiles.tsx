@@ -277,7 +277,7 @@ export function ChangedFiles(props: Props) {
             type="button"
             size="icon-xs"
             variant="ghost"
-            class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
+            class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:hit-slot pointer-coarse:opacity-100"
             aria-label="Discard all unstaged changes"
             title="Discard all unstaged changes"
             disabled={props.busy || props.truncated || !worktreeFiles().length}

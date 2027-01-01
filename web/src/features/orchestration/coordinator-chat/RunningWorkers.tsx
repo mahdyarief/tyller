@@ -54,7 +54,7 @@ function WorkerList(props: {
   const now = createMinuteClock();
   onCleanup(() => session.setConfirmStop(undefined));
   return (
-    <fieldset aria-label="Workers" style={{ width: `min(27.5rem, ${props.width}px - 0.5rem)` }} class="min-w-0 pointer-coarse:[&_button]:min-h-11" onKeyDown={event => {
+    <fieldset aria-label="Workers" style={{ width: `min(27.5rem, ${props.width}px - 0.5rem)` }} class="min-w-0 pointer-coarse:[&_button:not([data-size=icon])]:min-h-11" onKeyDown={event => {
       if (event.key === "Escape") {
         event.preventDefault();
         props.close();
@@ -93,7 +93,7 @@ function WorkerList(props: {
                 </span>
               </Button>
               <Show when={run().canStop}>
-                <Button size="icon" variant="ghost" class="pointer-coarse:size-11 hover:text-destructive"
+                <Button size="icon" variant="ghost" class="pointer-coarse:hit-slot hover:text-destructive"
                   aria-label={`Stop ${title()}`} disabled={session.busy()}
                   onClick={() => {
                     const { runId, tabName, provider, revision } = run();

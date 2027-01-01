@@ -97,6 +97,7 @@ export function SshStatusItems() {
       trigger={(trigger) => (
         <button
           type="button"
+          data-status-icon=""
           title="SSH connections"
           aria-haspopup="menu"
           aria-expanded={trigger.open() ? "true" : "false"}

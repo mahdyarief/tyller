@@ -117,6 +117,9 @@ it("puts every control of a phone behind one Status button", async () => {
   };
   toggle();
   expect(status.getAttribute("aria-controls")).toBe(panel()?.id);
+  // The panel shows the folder, so the bar does not repeat it.
+  expect(status.textContent).toBe("Status");
+  expect(status.getAttribute("aria-label")).toBe("Status: project · Private");
   expect(view.getByRole("button", { name: "Workspace environment" })).toBeDefined();
   expect(await view.findByRole("button", { name: "Host resources" })).toBeDefined();
   // A menu of the panel is outside of it and must not close it.
@@ -132,6 +135,7 @@ it("puts every control of a phone behind one Status button", async () => {
   flush();
   expect(panel()).toBeNull();
   expect(document.activeElement).toBe(status);
+  expect(status.textContent).toBe("project · Private");
   toggle();
   fireEvent.pointerDown(document.body);
   flush();

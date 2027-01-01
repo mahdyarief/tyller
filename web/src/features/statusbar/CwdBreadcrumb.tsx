@@ -72,6 +72,7 @@ export function CwdBreadcrumb(props: {
                 trigger={(trigger) => (
                   <button
                     type="button"
+                    data-status-icon=""
                     title="Show hidden folders"
                     aria-label="Show hidden folders"
                     aria-haspopup="menu"

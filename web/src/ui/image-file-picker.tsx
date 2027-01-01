@@ -14,7 +14,7 @@ export function ImageFilePicker(props: {
       pick={(files) => props.add(files)}
       variant="ghost"
       size="icon"
-      class="max-sm:size-11 pointer-coarse:size-11"
+      class="pointer-coarse:hit-slot"
       data-image-picker=""
       aria-label="Add image"
       title="Add image"

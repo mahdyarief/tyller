@@ -135,7 +135,7 @@ export function ChangedFileRow(props: {
           aria-haspopup="menu"
           aria-expanded={props.openMenuId ? "true" : "false"}
           aria-controls={props.openMenuId}
-          class="pointer-coarse:size-11"
+          class="pointer-coarse:hit-slot"
           onClick={(event) => props.onMenu({ trigger: event.currentTarget })}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {

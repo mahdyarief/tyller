@@ -96,4 +96,26 @@ describe("phone composer and jump control", () => {
     expect(page).toContain('frame.toggleAttribute("data-keyboard", keyboard)');
     expect(page).toContain('frame.removeAttribute("data-keyboard")');
   });
+
+  it("gives the phone status panel 28 px faces with their own 44 px target", () => {
+    const rule = (selector: string) => {
+      const at = mobile.indexOf(`${selector} {`);
+      expect(at).toBeGreaterThan(-1);
+      return mobile.slice(at, mobile.indexOf("}", at));
+    };
+    expect(rule(".phone-status button")).toContain("min-height: 28px;");
+    const target = rule(".phone-status button::after");
+    expect(target).toContain("width: max(100%, 44px);");
+    expect(target).toContain("height: 44px;");
+    expect(rule(".phone-status button[data-status-icon]")).toContain(
+      "margin-inline: 8px;",
+    );
+    // 28 px of face and 16 px of room make a row of targets.
+    expect(read("../../features/statusbar/PhoneStatus.tsx")).toContain(
+      "phone-status absolute inset-x-0 bottom-full flex flex-col gap-4",
+    );
+    expect(read("../../features/statusbar/StatusBar.tsx")).toContain(
+      'props.compact ? "flex-wrap gap-y-4"',
+    );
+  });
 });

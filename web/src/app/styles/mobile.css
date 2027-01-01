@@ -69,6 +69,12 @@
 }
 
 @media (width < 40rem), (pointer: coarse) {
+  /* An icon of the chat header keeps its 28 px face in its 44 px slot. */
+  .chat-header [data-slot="button"][data-size^="icon"] {
+    min-width: 28px;
+    margin-inline: 8px;
+  }
+
   /* The strip clips, so it is as tall as the targets in it. */
   .header-tabs [data-tab-strip="main"] > div {
     height: var(--hit-height);
@@ -329,13 +335,74 @@
   }
 }
 
-/* Every control of the phone status panel is a full touch target. */
-.phone-status > div > :not(div, nav),
+/* The phone status panel: two rows of 28 px faces. The room between the rows
+   belongs to the 44 px targets, so none reaches another. */
+.phone-status > div > :not(div, nav, [role="dialog"]),
 .phone-status button {
-  min-width: 44px;
-  min-height: 44px;
+  position: relative;
+  min-height: 28px;
+  justify-content: center;
 }
 
-.phone-status button {
-  justify-content: center;
+.phone-status > div > :not(div, nav, [role="dialog"]),
+.phone-status button:not([data-status-icon]) {
+  min-width: 44px;
+}
+
+.phone-status button[data-status-icon] {
+  min-width: 28px;
+  margin-inline: 8px;
+}
+
+.phone-status > div > :not(div, nav, [role="dialog"])::after,
+.phone-status button::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* A long folder or branch shrinks before it takes a row of its own. */
+.phone-status nav,
+.phone-status > div > button[aria-label="Git branch"] {
+  flex: 1 1 5rem;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.phone-status button > svg {
+  flex-shrink: 0;
+}
+
+.phone-status nav {
+  flex-basis: 8rem;
+}
+
+/* The path scrolls sideways, so it holds the height of its targets. */
+.phone-status nav > ol {
+  margin-block: -8px;
+  padding-block: 8px;
+}
+
+/* The readings take the rest of their row, on two lines where it is short. */
+.phone-status div:has(> [data-testid="resource-usage"]) {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+}
+
+.phone-status [data-testid="resource-usage"] {
+  width: 100%;
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0 8px;
+  padding-left: 20px;
+  line-height: 14px;
+}
+
+.phone-status [data-testid="resource-usage"] > svg {
+  position: absolute;
+  left: 2px;
 }

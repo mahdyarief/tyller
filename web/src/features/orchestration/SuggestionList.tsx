@@ -92,7 +92,8 @@ export function SuggestionList(props: {
                   <IconButton
                     label={`Dismiss ${label()}`}
                     icon={Cancel01Icon}
-                    class="max-sm:size-11 pointer-coarse:size-11"
+                    variant="plain"
+                    class="pointer-coarse:hit-slot"
                     onClick={() => remove(item())}
                   />
                 </li>

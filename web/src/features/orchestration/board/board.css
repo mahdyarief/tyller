@@ -101,6 +101,15 @@
     min-height: 44px;
   }
 
+  /* An icon shows its 28 px face; the margin and the hit area are the target. */
+  .task-board [data-slot="button"][data-size^="icon"]:not([data-board-open]) {
+    min-width: 28px;
+    width: 28px;
+    min-height: 28px;
+    height: 28px;
+    margin: 8px;
+  }
+
   .task-board [aria-label="Suggestions"] {
     margin-top: 0.75rem;
   }

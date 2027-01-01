@@ -51,7 +51,7 @@ export function PhoneStatus(props: {
       ref={root}
       class="relative z-30 shrink-0 bg-koma-panel text-[11px] text-koma-dim"
       style={{
-        height: "max(2.75rem, calc(1.75rem + env(safe-area-inset-bottom)))",
+        height: "max(2.25rem, calc(1.75rem + env(safe-area-inset-bottom)))",
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || !open()) return;
@@ -70,7 +70,8 @@ export function PhoneStatus(props: {
         style={{ "padding-bottom": "env(safe-area-inset-bottom)" }}
         onClick={() => setOpen((shown) => !shown)}
       >
-        <span class="min-w-0 truncate">{text()}</span>
+        {/* Open, the panel above already says where you are. */}
+        <span class="min-w-0 truncate">{open() ? "Status" : text()}</span>
         <Icon
           icon={ArrowUp01Icon}
           size={12}
@@ -82,7 +83,7 @@ export function PhoneStatus(props: {
           id={id}
           role="group"
           aria-label="Status"
-          class="phone-status absolute inset-x-0 bottom-full flex flex-col gap-1 border-y border-koma-border bg-koma-panel px-2 py-1"
+          class="phone-status absolute inset-x-0 bottom-full flex flex-col gap-4 border-y border-koma-border bg-koma-panel p-2"
           onClick={(event) => {
             if (
               event.target instanceof window.Element &&

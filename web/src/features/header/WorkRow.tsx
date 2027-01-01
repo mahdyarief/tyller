@@ -8,6 +8,7 @@ import { relativeNotificationTime } from "@/features/agents/lib/notify";
 import { questionRevision, workNotices } from "@/features/agents/workNotices";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
@@ -95,11 +96,11 @@ export function WorkRow(props: {
             </span>
           </span>
         </button>
-        <button
-          type="button"
-          class="flex size-7 shrink-0 items-center justify-center rounded-md pointer-coarse:size-11 text-muted-foreground hover:bg-popover hover:text-foreground disabled:opacity-50"
-          aria-label="Dismiss notification"
-          title="Dismiss notification"
+        <IconButton
+          label="Dismiss notification"
+          icon={Cancel01Icon}
+          variant="plain"
+          class="pointer-coarse:hit-slot"
           disabled={props.pending}
           onClick={() => {
             const notice = row();
@@ -130,9 +131,7 @@ export function WorkRow(props: {
               },
             });
           }}
-        >
-          <Icon icon={Cancel01Icon} size={14} />
-        </button>
+        />
       </div>
       {/* On its own line, so the title says which decision it is. */}
       <Show when={inline()}>

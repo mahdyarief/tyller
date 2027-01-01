@@ -58,7 +58,7 @@ export function StatusBar(props: {
 }) {
   const controls = () => (
     <>
-      <div class={`flex min-w-0 flex-1 items-center gap-2 ${props.compact ? "flex-wrap" : "overflow-hidden"}`}>
+      <div class={`flex min-w-0 flex-1 items-center gap-2 ${props.compact ? "flex-wrap gap-y-4" : "overflow-hidden"}`}>
         <Show when={IS_WINDOWS && props.onWorkspaceChange}>
           {(onSelect) => (
             <WorkspaceEnvSelector
@@ -109,7 +109,7 @@ export function StatusBar(props: {
           </Loading>
         </Show>
       </div>
-      <div class={`flex shrink-0 items-center gap-1.5 ${props.compact ? "flex-wrap" : ""}`}>
+      <div class={`flex shrink-0 items-center gap-1.5 ${props.compact ? "flex-wrap gap-y-4" : ""}`}>
         {/* The switcher goes first and never yields space to the others. */}
         {props.remoteAccess}
         <Show when={props.showResources ?? true}>
@@ -137,7 +137,7 @@ export function StatusBar(props: {
       }
     >
       {/* The same height while it loads, so the terminal is not sized twice. */}
-      <Loading fallback={<footer class="h-11 shrink-0 bg-koma-panel" />}>
+      <Loading fallback={<footer class="h-9 shrink-0 bg-koma-panel" />}>
         <PhoneStatus
           folder={props.cwd}
           summary={props.scmSummary}
