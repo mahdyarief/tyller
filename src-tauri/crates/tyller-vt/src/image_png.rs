@@ -69,10 +69,10 @@ fn rgba(input: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     }
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
     for pixel in data.chunks_exact(output.color_type.samples()) {
-        pixels.extend_from_slice(&match pixel {
-            &[g] => [g, g, g, 255],
-            &[g, a] => [g, g, g, a],
-            &[r, g, b] => [r, g, b, 255],
+        pixels.extend_from_slice(&match *pixel {
+            [g] => [g, g, g, 255],
+            [g, a] => [g, g, g, a],
+            [r, g, b] => [r, g, b, 255],
             _ => return None,
         });
     }

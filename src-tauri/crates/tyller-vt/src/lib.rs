@@ -1,7 +1,7 @@
 mod controls;
 mod effects;
-mod image_png;
 pub mod frame;
+mod image_png;
 pub mod render;
 mod replay;
 mod shell_markers;
