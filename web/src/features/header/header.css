@@ -112,6 +112,28 @@
     height: 44px;
   }
 }
+/* Touch: every icon keeps its 28 px face in a 44 px column of its own. */
+@media (pointer: coarse) {
+  .workspace-header {
+    --hit-width: 44px;
+    --hit-height: 44px;
+    /* The divider is part of the height. */
+    height: 45px;
+    gap: 0;
+    padding-left: 0;
+  }
+  .header-start {
+    gap: 0;
+  }
+  .workspace-header > [data-slot="button"],
+  .header-start > [data-slot="button"],
+  .search-slot {
+    margin-inline: 8px;
+  }
+  .header-tabs [data-tab-strip="main"] > div {
+    height: 44px;
+  }
+}
 @media (width < 356px) {
   .workspace-header {
     overflow-x: auto;

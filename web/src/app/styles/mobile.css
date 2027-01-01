@@ -42,7 +42,7 @@
   }
 }
 
-@media (width < 40rem) {
+@media (width < 40rem), (pointer: coarse) {
   .header-tabs button {
     position: relative;
   }

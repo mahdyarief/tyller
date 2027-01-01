@@ -131,7 +131,7 @@ export function TabBar(props: TabBarProps) {
       // A double-click on the row of a card maximizes the card, not the window.
       data-tauri-drag-region={props.groups ? "" : undefined}
       class={[
-        "min-w-0 shrink scroll-pe-8 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] pointer-coarse:scroll-pe-10 [&::-webkit-scrollbar]:hidden",
+        "min-w-0 shrink scroll-pe-8 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] pointer-coarse:scroll-pe-12 [&::-webkit-scrollbar]:hidden",
         // On a phone the strip can be narrower than one name: see the tabs.
         // Preserve the Space switcher when Coordinator is visible.
         !!props.groups && "max-md:@container max-md:min-w-16 max-md:flex-1",
@@ -197,7 +197,7 @@ export function TabBar(props: TabBarProps) {
                     class={[
                       "group relative z-[1] flex h-7 shrink-0 items-center rounded-none text-xs transition-colors",
                       // Leave room for +.
-                      !!main() && "max-md:max-w-[calc(100cqw-40px)]",
+                      !!main() && "max-md:max-w-[calc(100cqw-40px)] max-md:pointer-coarse:max-w-[calc(100cqw-48px)]",
                       active()
                         ? "text-koma-fg"
                         : "text-koma-dim hover:bg-koma-hover hover:text-koma-fg",
@@ -228,7 +228,7 @@ export function TabBar(props: TabBarProps) {
                                   : undefined
                               }
                               data-tab-language={tab().id}
-                              class="ms-2 flex shrink-0 items-center rounded-md hover:bg-koma-hover"
+                              class="ms-1 flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-koma-hover"
                               onClick={(event) => {
                                 openEditorLanguages(event.currentTarget, () =>
                                   editorLanguages(tab()),
@@ -330,7 +330,7 @@ export function TabBar(props: TabBarProps) {
                                 : canClose(tab())
                                   ? "max-w-80 ps-2 pe-1"
                                   : "max-w-80 px-2",
-                              !main() && tab().kind === "editor" && "ps-1.5",
+                              !main() && tab().kind === "editor" && "ps-0.5",
                             ]}
                           >
                             <Show
@@ -366,7 +366,9 @@ export function TabBar(props: TabBarProps) {
                               aria-label="Close tab"
                               title="Close tab"
                               class={[
-                                "mr-1 rounded-md p-0.5 opacity-0 transition-opacity hover:bg-koma-hover hover:opacity-100 group-hover:opacity-60 group-focus-within:opacity-60 pointer-coarse:p-1.5 pointer-coarse:opacity-60",
+                                "mr-0.5 flex size-6 items-center justify-center rounded-md opacity-0 transition-opacity hover:bg-koma-hover hover:opacity-100 group-hover:opacity-60 group-focus-within:opacity-60 pointer-coarse:mr-0 pointer-coarse:size-11 pointer-coarse:opacity-60",
+                                // A finger scrolling the strip must not close another tab.
+                                !active() && "pointer-coarse:hidden",
                                 // The name needs the room; its sub tab below has the same button.
                                 !!main() && "max-md:hidden",
                               ]}
@@ -421,7 +423,7 @@ export function TabBar(props: TabBarProps) {
               props.spaceId === null || (!!props.groups && !props.onNewGroup)
             }
             class={[
-              "flex size-6 shrink-0 items-center justify-center rounded-md text-koma-dim transition-colors hover:bg-koma-hover hover:text-koma-fg pointer-coarse:w-9",
+              "flex size-6 shrink-0 items-center justify-center rounded-md text-koma-dim transition-colors hover:bg-koma-hover hover:text-koma-fg pointer-coarse:w-11",
               !!props.groups && "bg-koma-hover",
             ]}
             aria-expanded={

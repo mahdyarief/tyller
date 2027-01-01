@@ -217,7 +217,7 @@ export default function SpaceList(props: SpaceListProps) {
                             type="button"
                             aria-label={expanded() ? "Collapse" : "Expand"}
                             aria-expanded={expanded() ? "true" : "false"}
-                            class="flex size-4 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+                            class="-mx-1 pointer-coarse:mx-0 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground pointer-coarse:size-11"
                             onClick={() => props.toggle(id)}
                           >
                             <Icon

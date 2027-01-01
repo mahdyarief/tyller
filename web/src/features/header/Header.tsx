@@ -7,6 +7,7 @@ import type {
 } from "@/core/commands";
 import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
 import type { SearchTarget } from "@/core/searchTarget";
+import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { NotificationBell } from "@/features/header/NotificationBell";
 import { SearchInline } from "@/features/header/SearchInline";
 import { Button } from "@/ui/button";
@@ -49,7 +50,9 @@ export function Header(props: Props) {
   const [width, setWidth] = createSignal(Infinity);
   const compact = () => width() < COMPACT_WIDTH;
   // Keep the direct tools while Spaces and a compact main tab fit.
-  const groupTools = () => width() < 348;
+  // On touch each tool takes 44 px, so the room runs out sooner.
+  const coarse = useCoarsePointer();
+  const groupTools = () => width() < (coarse() ? 480 : 348);
   let root!: HTMLDivElement;
 
   onSettled(() => {
