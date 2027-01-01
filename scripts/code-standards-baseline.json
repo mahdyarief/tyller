@@ -1,12 +1,12 @@
 {
   "size": {
     "packages/ghostty-core/adapted/wasm/src/tyller.zig": 3080,
-    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 1414,
+    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 1406,
     "packages/ghostty-core/lib/ghostty.ts": 962
   },
   "tokens": {
     "packages/ghostty-core/adapted/wasm/src/tyller.zig": 28378,
-    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 10835,
+    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 10749,
     "packages/ghostty-core/lib/ghostty.ts": 7759,
     "scripts/app-lab/app_report_metrics.py": 5036,
     "scripts/app-lab/tasks-flow.mjs": 5063,

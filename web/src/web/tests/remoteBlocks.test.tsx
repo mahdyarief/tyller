@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { createTerminalActivity } from "@/features/terminal/remote";
 import {
   disposeGhosttyBlocks,
   ghosttyBlocks,
 } from "@/features/terminal/ghostty/blockSessionRegistry";
+import { createTerminalActivity } from "@/features/terminal/remote";
 import { ghosttyWasmPath } from "@/features/terminal/tests/ghosttyWasmPath";
 import { toast } from "@/ui/toast";
 import { render } from "@solidjs/testing-library";

@@ -63,8 +63,7 @@ import {
   type MemoryHolder,
   RECLAIM_DELAY_MS,
   compileBytes,
-  createImports,
-  defaultInstantiate,
+  instantiateCore,
   detachMemoryViews,
   hintGarbageCollection,
   requiredExports,
@@ -138,15 +137,7 @@ export class TyllerGhostty {
    * drop the memory; terminals created on it share that memory.
    */
   instantiate(): TyllerGhosttyInstance {
-    const holder: MemoryHolder = { current: null };
-    const instantiate = this.options.instantiate ?? defaultInstantiate;
-    const raw = instantiate(this.module, createImports(holder, this.options));
-    const exports = raw.exports as TyllerGhosttyWasmExports;
-    if (!(exports.memory instanceof WebAssembly.Memory)) {
-      throw new Error("Adapted Ghostty WASM does not export its memory");
-    }
-    holder.current = exports.memory;
-    holder.allocate = exports.restty_alloc;
+    const { holder, exports } = instantiateCore(this.module, this.options);
     const instance = new TyllerGhosttyInstance(this, exports, holder);
     this.live.add(instance);
     this.created += 1;

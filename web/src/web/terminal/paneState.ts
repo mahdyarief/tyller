@@ -1,4 +1,3 @@
-import type { TerminalActivityState } from "@/features/terminal/remote";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
@@ -9,6 +8,7 @@ import type {
 } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { WheelAccumulator } from "@/features/terminal/ghostty/input/terminalWheel";
 import type { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
+import type { TerminalActivityState } from "@/features/terminal/remote";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { sendResize } from "../api";
 import { createSlow } from "./Connecting";

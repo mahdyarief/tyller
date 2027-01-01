@@ -2,16 +2,16 @@ import type { Settings_Serialize, WorkspaceEnv } from "@/core/commands";
 import type { RemoteContext } from "@/core/remoteWorkspace";
 import type { PaneCapabilities } from "@/features/panes";
 import {
+  EndedTerminal,
+  type WorkerEnd,
+} from "@/features/terminal/EndedTerminal";
+import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
+import {
   createTerminalActivity,
   createTerminalVisualSettings,
   TerminalAccessibleOutput,
   TerminalActivity,
 } from "@/features/terminal/remote";
-import {
-  EndedTerminal,
-  type WorkerEnd,
-} from "@/features/terminal/EndedTerminal";
-import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { RemoteTab } from "@/web/tabs";
 import {
   createEffect,

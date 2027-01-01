@@ -1,5 +1,5 @@
 import { imageDecoder } from "./imageDecoder";
-import type { TyllerGhosttyLoadOptions } from "./types";
+import type { TyllerGhosttyLoadOptions, TyllerGhosttyWasmExports } from "./types";
 import { textDecoder, validateRange } from "./wasmDecoders";
 
 export const ADAPTED_GHOSTTY_COMMIT =
@@ -194,7 +194,20 @@ export function detachMemoryViews(memory: WebAssembly.Memory): void {
   }
 }
 
-export function createImports(
+export function instantiateCore(module: WebAssembly.Module, options: TyllerGhosttyLoadOptions) {
+    const holder: MemoryHolder = { current: null };
+    const instantiate = options.instantiate ?? defaultInstantiate;
+    const raw = instantiate(module, createImports(holder, options));
+    const exports = raw.exports as TyllerGhosttyWasmExports;
+    if (!(exports.memory instanceof WebAssembly.Memory)) {
+      throw new Error("Adapted Ghostty WASM does not export its memory");
+    }
+    holder.current = exports.memory;
+    holder.allocate = exports.restty_alloc;
+    return { holder, exports };
+}
+
+function createImports(
   holder: MemoryHolder,
   options: TyllerGhosttyLoadOptions,
 ): WebAssembly.Imports {
