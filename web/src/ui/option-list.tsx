@@ -88,7 +88,7 @@ export function OptionList(props: {
       </div>
       <Button
         type="button"
-        class="justify-self-start max-sm:min-h-11 pointer-coarse:min-h-11"
+        class="justify-self-end max-sm:min-h-11 pointer-coarse:min-h-11"
         aria-label={props.question && `Send answer to ${props.question}`}
         disabled={props.disabled || picked() === undefined}
         onClick={() => {

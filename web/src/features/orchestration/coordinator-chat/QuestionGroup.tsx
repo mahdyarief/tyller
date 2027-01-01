@@ -195,7 +195,7 @@ function Row(props: GroupProps & { row: QuestionRow }) {
         </Show>
         <Button
           type="button"
-          class="justify-self-start max-sm:min-h-11 pointer-coarse:min-h-11"
+          class="justify-self-end max-sm:min-h-11 pointer-coarse:min-h-11"
           disabled={state.disabled() || !state.ready()}
           aria-label={`Send answer to ${row.question}`}
           onClick={() => void state.send()}
