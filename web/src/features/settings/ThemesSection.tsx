@@ -259,6 +259,8 @@ export function ThemesSection() {
                       }}
                       onKeyDown={(event) => {
                         if (event.key !== "Escape") return;
+                        // The first Escape ends the preview, the next closes Settings.
+                        if (pointer() || focus()) event.preventDefault();
                         setPointer(undefined);
                         setFocus(undefined);
                         preview();

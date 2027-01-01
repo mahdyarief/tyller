@@ -1,6 +1,6 @@
 import { IS_WINDOWS } from "@/core/platform";
 import { displayAgent } from "@/features/agents/lib/format";
-import { accent, fileName } from "@/features/source-control/ChangedFiles";
+import { accent, fileName } from "@/features/source-control/ChangedFileRow";
 import { Button } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
 import { AlertDialog } from "@/ui/dialog";

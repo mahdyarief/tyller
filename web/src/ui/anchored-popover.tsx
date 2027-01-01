@@ -1,4 +1,5 @@
 import { cn } from "@/core/utils";
+import { inMenuLayer } from "@/ui/menu-scope";
 import { floatingSurface, Placement } from "@/ui/popover-styles";
 import { Content, Portal, Root } from "@kobalte/core/popover";
 import { type Element, onSettled, untrack } from "solid-js";
@@ -64,6 +65,7 @@ export default function AnchoredPopover(props: {
               )}
               onInteractOutside={(event) => {
                 if (
+                  inMenuLayer(event) ||
                   props.anchor.contains(
                     event.detail.originalEvent.target as Node,
                   )

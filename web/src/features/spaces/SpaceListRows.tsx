@@ -7,7 +7,13 @@ import type {
 import { useTopic } from "@/core/state";
 import { type TabAgents, TabIcon, tabLabel } from "@/features/tabs";
 import { Icon } from "@/ui/icon";
-import { Cancel01Icon, type Delete02Icon } from "@hugeicons/core-free-icons";
+import { MenuActions } from "@/ui/menu-items";
+import { DropdownMenu } from "@/ui/menu-popup";
+import {
+  Cancel01Icon,
+  type Delete02Icon,
+  MoreHorizontalIcon,
+} from "@hugeicons/core-free-icons";
 import type { JSX } from "@solidjs/web";
 import { Show, untrack } from "solid-js";
 import type { Source, Target } from "./spaceListState";
@@ -98,7 +104,7 @@ export function TabRow(props: {
       data-drop="tab"
       data-tab-id={props.tab.id}
       class={[
-        "group/tab relative flex select-none items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50",
+        "group/tab relative flex select-none items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50 pointer-coarse:min-h-11 pointer-coarse:py-0 pointer-coarse:pr-0",
         props.dragging?.kind === "tab" &&
           props.dragging.id === props.tab.id &&
           "opacity-50",
@@ -110,7 +116,7 @@ export function TabRow(props: {
       <TabIcon tab={props.tab} agents={props.agents} />
       <button
         type="button"
-        class="flex min-w-0 flex-1 cursor-pointer flex-col rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        class="flex min-w-0 flex-1 cursor-pointer flex-col rounded-md text-left pointer-coarse:min-h-11 pointer-coarse:justify-center outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         onPointerDown={props.onStart}
         onPointerMove={props.onMove}
         onPointerUp={(event) => props.onEnd(event, props.onJump)}
@@ -135,7 +141,7 @@ export function TabRow(props: {
       <button
         type="button"
         aria-label="Close tab"
-        class="flex size-4 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
+        class="-my-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity pointer-coarse:my-0 pointer-coarse:size-11 pointer-coarse:opacity-100 hover:bg-accent hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
         onClick={props.onClose}
       >
         <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
@@ -158,22 +164,24 @@ export function DropLine(props: { edge: TabEdge }) {
   );
 }
 
-export function RowAction(props: {
+export type RowActionProps = {
   icon: typeof Delete02Icon;
   label: string;
   destructive?: boolean;
   disabled?: boolean;
-  onClick(): void;
-}) {
+  select(): void;
+};
+
+export function RowAction(props: RowActionProps) {
   return (
     <button
       type="button"
       aria-label={props.label}
       title={props.label}
       disabled={props.disabled}
-      onClick={props.onClick}
+      onClick={() => props.select()}
       class={[
-        "flex size-5 items-center justify-center rounded-md text-muted-foreground/70 transition-colors disabled:pointer-events-none disabled:opacity-50",
+        "flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors disabled:pointer-events-none disabled:opacity-50",
         props.destructive
           ? "hover:bg-destructive/10 hover:text-destructive"
           : "hover:bg-accent hover:text-foreground",
@@ -181,5 +189,48 @@ export function RowAction(props: {
     >
       <Icon icon={props.icon} size={13} strokeWidth={1.75} />
     </button>
+  );
+}
+
+/** Touch: one 44 px target per Space, and Delete apart from the rest. */
+export function SpaceMenu(props: {
+  name: string;
+  actions(): readonly RowActionProps[];
+}) {
+  return (
+    <DropdownMenu
+      label={`Actions for ${props.name}`}
+      align="end"
+      trigger={(trigger) => (
+        <button
+          type="button"
+          id={trigger.triggerId}
+          aria-label={`Actions for ${props.name}`}
+          aria-haspopup="menu"
+          aria-expanded={trigger.open() ? "true" : "false"}
+          aria-controls={trigger.open() ? trigger.id : undefined}
+          class="grid size-7 shrink-0 pointer-coarse:size-11 place-items-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          onClick={trigger.toggle}
+          onKeyDown={trigger.onKeyDown}
+        >
+          <Icon icon={MoreHorizontalIcon} size={16} strokeWidth={1.75} />
+        </button>
+      )}
+    >
+      {() => (
+        <MenuActions
+          itemClass="pointer-coarse:min-h-11"
+          actions={() =>
+            props
+              .actions()
+              .flatMap((action) =>
+                action.destructive
+                  ? [{ label: "Remove", kind: "separator" as const }, action]
+                  : [action],
+              )
+          }
+        />
+      )}
+    </DropdownMenu>
   );
 }

@@ -17,11 +17,6 @@ const EXCEPTIONS: [file: string, classes: string, reason: string][] = [
   ["features/sidebar/SidebarRail.tsx", "h-10 shrink-0", "sidebar rail"],
   ["features/sidebar/SidebarRail.tsx", "size-10 shrink-0", "sidebar rail"],
   [
-    "features/source-control/ChangedFiles.tsx",
-    "h-[30px]",
-    "list row that holds buttons",
-  ],
-  [
     "features/header/BellCard.tsx",
     "gap-2.5 rounded-md px-2 py-2",
     "list row with two lines",

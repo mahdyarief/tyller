@@ -2,6 +2,7 @@ import { cn } from "@/core/utils";
 import { buttonVariants } from "@/ui/button";
 import type { DialogProps } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
+import { inMenuLayer } from "@/ui/menu-scope";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import { Content as AlertContent } from "@kobalte/core/alert-dialog";
 import {
@@ -27,6 +28,33 @@ function matchingClone(
   if (!parent) return;
   const index = Array.prototype.indexOf.call(parent.children, source);
   return matchingClone(parent, content, clone)?.children[index];
+}
+
+const FOCUSABLE =
+  "a[href], button, input, select, textarea, summary, [tabindex]";
+
+/** Kobalte also counts disabled and hidden controls as the last stop, so Tab could leave. */
+function keepTabInside(event: KeyboardEvent, content: HTMLElement) {
+  if (
+    event.key !== "Tab" ||
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey
+  )
+    return;
+  const stops = [...content.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled, [inert] *") &&
+      (element.checkVisibility?.({ visibilityProperty: true }) ?? true),
+  );
+  const { activeElement } = content.ownerDocument;
+  const edge = event.shiftKey ? stops[0] : stops.at(-1);
+  if (!edge || (activeElement !== edge && activeElement !== content)) return;
+  if (activeElement === content && !event.shiftKey) return;
+  event.preventDefault();
+  (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 }
 
 function playExit(
@@ -123,6 +151,9 @@ export function DialogSurface(
           ref={(element) => {
             content = element;
             content.addEventListener("scroll", rememberScroll, true);
+            content.addEventListener("keydown", (event) =>
+              keepTabInside(event, element),
+            );
           }}
           data-slot={`${slot}-content`}
           aria-modal="true"
@@ -163,7 +194,7 @@ export function DialogSurface(
             }
           }}
           onInteractOutside={(event) => {
-            if (props.alert) event.preventDefault();
+            if (props.alert || inMenuLayer(event)) event.preventDefault();
           }}
           onEscapeKeyDown={props.onEscapeKeyDown}
           onKeyDown={props.onKeyDown}

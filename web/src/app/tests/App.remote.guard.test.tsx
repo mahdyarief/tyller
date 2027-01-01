@@ -2,7 +2,7 @@
 import { App } from "@/app/App";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
-import { cleanup, render } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadAllowedCommands } from "./remoteAppHarness";
 
@@ -101,6 +101,23 @@ it("remote /app/ opens settings and palette without invoking disallowed commands
   expect(location.hash).toBe("#settings");
   location.hash = "";
   view.getByRole("button", { name: "Command palette" }).click();
+});
+
+it("remote /app/ shows Settings as a dialog that Escape closes", async () => {
+  const view = render(() => <App />);
+  await vi.dynamicImportSettled();
+  const opener = view.getByRole("button", { name: "Settings" });
+  opener.focus();
+  opener.click();
+  const dialog = await screen.findByRole("dialog", { name: "Settings" });
+  const general = await screen.findByRole("tab", { name: "General" });
+  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  fireEvent.keyDown(general, { key: "Escape" });
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+  expect(location.hash).toBe("");
 });
 
 it("keeps the built-in assistant out of the remote workspace", async () => {

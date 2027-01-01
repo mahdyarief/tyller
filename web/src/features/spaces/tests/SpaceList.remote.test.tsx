@@ -569,3 +569,41 @@ it("remote: Open folder as space names it after the folder, with a number for a 
   flush();
   await pick("picked 2");
 });
+
+it("touch: each Space has one menu, with Delete apart from the rest", async () => {
+  publishRemote();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const onClose = vi.fn();
+  const onOpenChange = vi.fn();
+  try {
+    render(() => (
+      <SpaceSwitcher
+        open
+        onOpenChange={onOpenChange}
+        spaces={sample}
+        activeId="a"
+        onClose={onClose}
+        root="/work"
+      />
+    ));
+    flush();
+    const dialog = within(await screen.findByRole("dialog", { name: "Spaces" }));
+    expect(dialog.queryByLabelText("Delete space")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Actions for Second" }));
+    flush();
+    const remove = await screen.findByRole("menuitem", { name: "Delete space" });
+    expect(remove.previousElementSibling?.getAttribute("data-slot")).toBe(
+      "menu-separator",
+    );
+    fireEvent.pointerDown(remove);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(remove);
+    expect(onClose).toHaveBeenCalledWith({ kind: "space", spaceId: "b" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

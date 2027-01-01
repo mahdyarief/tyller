@@ -120,6 +120,7 @@ export function PreviewAddressBar(props: {
           <Input
             ref={input}
             value={draft()}
+            aria-label="Address"
             placeholder="http://localhost:3000"
             spellcheck={false}
             autocomplete="off"

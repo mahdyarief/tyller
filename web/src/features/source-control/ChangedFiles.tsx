@@ -1,11 +1,10 @@
-import type { GitChangedFile_Serialize, WorkspaceEnv } from "@/core/commands";
+import type { WorkspaceEnv } from "@/core/commands";
 import { hostRevealPath, revealLabel } from "@/core/desktopPaths";
 import { IS_WINDOWS } from "@/core/platform";
 import { writeClipboardText } from "@/core/textClipboard";
-import { ScmTooltip } from "@/features/source-control/ScmTooltip";
+import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
-import { FileIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/icon";
 import { type MenuAction, MenuActions } from "@/ui/menu-items";
 import { type MenuAnchor, MenuPopup } from "@/ui/menu-popup";
@@ -13,15 +12,18 @@ import {
   VirtualList,
   type VirtualListHandle,
 } from "@/ui/virtual-list/virtual-list";
-import {
-  MoreHorizontalIcon,
-  RemoveSquareIcon,
-} from "@hugeicons/core-free-icons";
+import { RemoveSquareIcon } from "@hugeicons/core-free-icons";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId } from "solid-js";
+import {
+  type ChangedFile,
+  ChangedFileRow,
+  hasWorktreeChanges,
+  stageState,
+  TOUCH_CHECK,
+} from "./ChangedFileRow";
 import type { HunkTarget } from "./HunkDialog";
 
-type ChangedFile = GitChangedFile_Serialize;
 type Props = {
   repoRoot: string;
   workspace: WorkspaceEnv | null;
@@ -38,37 +40,10 @@ type Props = {
   onError(error: unknown): void;
 };
 
-export const accent: Record<string, string> = {
-  A: "bg-emerald-500/85",
-  "?": "bg-emerald-500/85",
-  M: "bg-amber-500/85",
-  D: "bg-rose-500/85",
-  R: "bg-sky-500/85",
-  U: "bg-rose-500/85",
-};
-
-export function fileName(path: string, windows: boolean) {
-  return (
-    path
-      .split(windows ? /[\\/]/ : "/")
-      .filter(Boolean)
-      .at(-1) ?? path
-  );
-}
-
-function stageState(file: ChangedFile) {
-  return file.staged && (file.unstaged || file.untracked)
-    ? "indeterminate"
-    : file.staged;
-}
-
-function hasWorktreeChanges(file: ChangedFile) {
-  return file.unstaged || file.untracked;
-}
-
 type FileMenu = { path: string; anchor: MenuAnchor };
 
 export function ChangedFiles(props: Props) {
+  const coarse = useCoarsePointer();
   const [focused, setFocused] = createSignal<string>();
   const [menu, setMenu] = createSignal<FileMenu>();
   const [menuOpen, setMenuOpen] = createSignal(false);
@@ -217,7 +192,7 @@ export function ChangedFiles(props: Props) {
       }}
       items={props.files}
       getKey={(file) => file.path}
-      rowHeight={30}
+      rowHeight={coarse() ? 44 : 30}
       onKeyDown={(event) => {
         if (event.target !== view || !props.files.length) return;
         const meta = event.metaKey || event.ctrlKey;
@@ -291,8 +266,8 @@ export function ChangedFiles(props: Props) {
         }
       }}
       before={
-        <div class="group hit-dense [--hit-height:100%] flex h-7 items-center gap-2 px-1">
-          <span class="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/85">
+        <div class="group hit-dense [--hit-height:100%] flex h-7 items-center gap-2 px-1 pointer-coarse:h-11">
+          <span class="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Changes
           </span>
           <span class="inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-border/60 px-1 text-[9.5px] font-semibold tabular-nums text-muted-foreground">
@@ -302,7 +277,7 @@ export function ChangedFiles(props: Props) {
             type="button"
             size="icon-xs"
             variant="ghost"
-            class="size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
             aria-label="Discard all unstaged changes"
             title="Discard all unstaged changes"
             disabled={props.busy || props.truncated || !worktreeFiles().length}
@@ -318,7 +293,7 @@ export function ChangedFiles(props: Props) {
             <Checkbox
               id={stageAllId}
               aria-label="Stage all changes"
-              class="size-3.5"
+              class={`size-3.5 ${TOUCH_CHECK}`}
               checked={stageAllState()}
               disabled={props.busy || props.truncated}
               onCheckedChange={toggleAll}
@@ -331,13 +306,18 @@ export function ChangedFiles(props: Props) {
             onClose={() => setMenuOpen(false)}
             onExit={() => setMenu(undefined)}
           >
-            {() => <MenuActions actions={actions} />}
+            {() => (
+              <MenuActions
+                actions={actions}
+                itemClass="pointer-coarse:min-h-11"
+              />
+            )}
           </MenuPopup>
         </div>
       }
     >
       {(file) => (
-        <FileRow
+        <ChangedFileRow
           id={rowId(file.path)}
           file={file}
           openMenuId={dropdownPath() === file.path ? menuId : undefined}
@@ -345,6 +325,7 @@ export function ChangedFiles(props: Props) {
           focused={focused() === file.path}
           selected={props.selected === file.path}
           busy={props.busy}
+          coarse={coarse()}
           onOpen={() => activate(file)}
           onStage={() => toggleFile(file)}
           onDiscard={() => props.onDiscard([file])}
@@ -352,144 +333,5 @@ export function ChangedFiles(props: Props) {
         />
       )}
     </VirtualList>
-  );
-}
-
-function FileRow(props: {
-  id: string;
-  file: ChangedFile;
-  openMenuId?: string;
-  windows: boolean;
-  focused: boolean;
-  selected: boolean;
-  busy: boolean;
-  onOpen(): void;
-  onStage(): void;
-  onDiscard(): void;
-  onMenu(anchor: MenuAnchor): void;
-}) {
-  const file = () => props.file;
-  const name = () => fileName(file().path, props.windows);
-  const pathLabel = () =>
-    file().originalPath
-      ? `${file().originalPath} → ${file().path}`
-      : file().path.slice(0, -(name().length + 1));
-  const code = () =>
-    file().untracked
-      ? "?"
-      : hasWorktreeChanges(file())
-        ? file().worktreeStatus
-        : file().indexStatus;
-  const state = () =>
-    file().untracked
-      ? "Untracked"
-      : stageState(file()) === "indeterminate"
-        ? "Partially staged"
-        : file().staged
-          ? "Staged"
-          : "Unstaged";
-
-  return (
-    // biome-ignore lint/a11y/useFocusableInteractive: The listbox manages virtual row focus with aria-activedescendant.
-    <div
-      id={props.id}
-      role="option"
-      tabindex={-1}
-      aria-selected={props.selected ? "true" : "false"}
-      title={`${file().path} — ${state()}, ${file().statusLabel}`}
-      class={[
-        "group hit-dense [--hit-height:100%] relative flex h-[30px] items-center gap-1 rounded-md px-2 hover:bg-accent/30",
-        (props.focused || props.selected) && "bg-accent/60",
-      ]}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        const bounds = event.currentTarget.getBoundingClientRect();
-        const usePointer = event.clientX !== 0 || event.clientY !== 0;
-        props.onMenu({
-          trigger: event.currentTarget,
-          x: usePointer ? event.clientX : bounds.left,
-          y: usePointer ? event.clientY : bounds.bottom,
-        });
-      }}
-    >
-      <span
-        aria-hidden="true"
-        class={[
-          "pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full opacity-60 group-hover:opacity-100",
-          accent[code()] ?? "bg-muted-foreground/40",
-        ]}
-      />
-      <button
-        type="button"
-        aria-label={`Open diff for ${file().path}`}
-        onClick={props.onOpen}
-        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-      >
-        <FileIcon name={name()} class="size-4 shrink-0" />
-        <span class="flex min-w-0 items-baseline gap-1.5">
-          <span class="truncate text-xs font-medium">{name()}</span>
-          <Show when={pathLabel()}>
-            {(path) => (
-              <span class="min-w-0 shrink truncate text-[10.5px] text-muted-foreground/75">
-                {path()}
-              </span>
-            )}
-          </Show>
-        </span>
-      </button>
-      <div class="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={`Actions for ${file().path}`}
-          aria-haspopup="menu"
-          aria-expanded={props.openMenuId ? "true" : "false"}
-          aria-controls={props.openMenuId}
-          class="size-5"
-          onClick={(event) => props.onMenu({ trigger: event.currentTarget })}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              props.onMenu({
-                trigger: event.currentTarget,
-                initialFocus: "first",
-              });
-              return;
-            }
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            event.preventDefault();
-            props.onMenu({
-              trigger: event.currentTarget,
-              initialFocus: event.key === "ArrowUp" ? "last" : "first",
-            });
-          }}
-        >
-          <Icon icon={MoreHorizontalIcon} size={12} />
-        </Button>
-        <Show when={hasWorktreeChanges(file())}>
-          <ScmTooltip
-            label={`Discard ${file().path}`}
-            side="top"
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            class="size-5"
-            aria-label={`Discard ${file().path}`}
-            disabled={props.busy}
-            onClick={props.onDiscard}
-          >
-            <Icon icon={RemoveSquareIcon} size={11} />
-          </ScmTooltip>
-        </Show>
-      </div>
-      <Checkbox
-        checked={stageState(file())}
-        class="size-3.5"
-        aria-label={`${stageState(file()) === true ? "Unstage" : "Stage"} ${file().path}`}
-        disabled={props.busy}
-        onCheckedChange={props.onStage}
-      />
-    </div>
   );
 }

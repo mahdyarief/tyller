@@ -1,3 +1,4 @@
+import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { cardTabNames, workspaceAction } from "@/features/tabs";
 import Panel from "@/ui/anchored-popover";
 import { Icon } from "@/ui/icon";
@@ -24,13 +25,15 @@ import {
 import {
   isHomeWindow,
 } from "./lib/windows";
-import { ConnectedSpace, DropLine, RowAction, SpaceAvatar, TabRow } from "./SpaceListRows";
+import { ConnectedSpace, DropLine, RowAction, type RowActionProps, SpaceAvatar, SpaceMenu, TabRow } from "./SpaceListRows";
 import type { SpaceListProps } from "./spaceListState";
 import { createSpaceList, draggingLabel, edgeFor } from "./spaceListState";
 
 export default function SpaceList(props: SpaceListProps) {
   const spaceState: ReturnType<typeof createSpaceList> = createSpaceList(props);
   const { close, state, search, setSearch, visibleSpaces, windowLabel, dragging, editing, drop, start, move, setDragging, setDrop, setOverlay, setActive, setEditing, changeFolder, remote, jumpTo, createSpace, openFolder, overlay } = spaceState;
+
+  const coarse = useCoarsePointer();
 
   function requestMove(id: string) {
     props.askMove(id);
@@ -126,6 +129,67 @@ export default function SpaceList(props: SpaceListProps) {
                   drop()?.kind === "into" && drop()?.id === id;
                 const highlight = () =>
                   dragging()?.kind === "space" && dragging()?.id === id;
+                const actions = (): RowActionProps[] => [
+                  {
+                    icon: PencilEdit02Icon,
+                    label: "Rename space",
+                    select: () => setEditing(id),
+                  },
+                  {
+                    icon: Folder01Icon,
+                    label: space().root
+                      ? "Change workspace folder"
+                      : "Set workspace folder",
+                    select: () => changeFolder(id),
+                  },
+                  ...(!remote && windowLabel() === "main" && !host().startsWith("remote-")
+                    ? [{
+                        icon: ArrowUpRight02Icon,
+                        label: host() === windowLabel() ? "Open in new window" : "Focus window",
+                        disabled: Boolean(transfer(id)),
+                        select: () =>
+                          host() === windowLabel() ? requestMove(id) : void openSpaceInWindow({
+                            space: space(),
+                            spaces: state.spaces,
+                            windowLabel: windowLabel(),
+                          }),
+                      }]
+                    : []),
+                  ...(host() !== windowLabel() && isHomeWindow(windowLabel())
+                    ? [{
+                        icon: ArrowLeft02Icon,
+                        label: "Move this Space to this window",
+                        disabled: Boolean(transfer(id)),
+                        select: () => requestMove(id),
+                      }]
+                    : []),
+                  {
+                    icon: PlusSignIcon,
+                    label: "New tab",
+                    select: () =>
+                      !here()
+                        ? setActive(id)
+                        : void workspaceAction({
+                            kind: "openTab",
+                            spaceId: id,
+                            activate: false,
+                            tab: {
+                              kind: "terminal",
+                              cwd: space().root,
+                              blocks: false,
+                              private: false,
+                            },
+                          }),
+                  },
+                  ...(isHomeWindow(windowLabel()) && state.spaces.length > 1
+                    ? [{
+                        icon: Delete02Icon,
+                        label: "Delete space",
+                        destructive: true,
+                        select: () => state.onClose({ kind: "space", spaceId: id }),
+                      }]
+                    : []),
+                ];
                 return (
                   <ConnectedSpace
                     id={id}
@@ -141,7 +205,7 @@ export default function SpaceList(props: SpaceListProps) {
                           data-drop="space"
                           data-space-id={id}
                           class={[
-                            "group relative flex select-none items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors",
+                            "group relative flex select-none items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors pointer-coarse:px-0 pointer-coarse:py-0",
                             moveTarget()
                               ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
                               : isActive()
@@ -153,7 +217,7 @@ export default function SpaceList(props: SpaceListProps) {
                             type="button"
                             aria-label={expanded() ? "Collapse" : "Expand"}
                             aria-expanded={expanded() ? "true" : "false"}
-                            class="flex size-4 shrink-0 items-center justify-center rounded-md text-muted-foreground/60 hover:text-foreground"
+                            class="flex size-4 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground pointer-coarse:size-11"
                             onClick={() => props.toggle(id)}
                           >
                             <Icon
@@ -232,92 +296,18 @@ export default function SpaceList(props: SpaceListProps) {
                                   : "Returning…"}
                               </span>
                             </Show>
-                            <div class="flex shrink-0 items-center gap-0.5">
-                              <RowAction
-                                icon={PencilEdit02Icon}
-                                label="Rename space"
-                                onClick={() => setEditing(id)}
-                              />
-                              <RowAction
-                                icon={Folder01Icon}
-                                label={
-                                  space().root
-                                    ? "Change workspace folder"
-                                    : "Set workspace folder"
-                                }
-                                onClick={() => changeFolder(id)}
-                              />
-                              <Show when={!remote && windowLabel() === "main" && !host().startsWith("remote-")}>
-                                <RowAction
-                                  icon={ArrowUpRight02Icon}
-                                  label={
-                                    (space().view ?? "main") === windowLabel()
-                                      ? "Open in new window"
-                                      : "Focus window"
-                                  }
-                                  disabled={Boolean(transfer(id))}
-                                  onClick={() =>
-                                    host() === windowLabel() ? requestMove(id) : void openSpaceInWindow({
-                                      space: space(),
-                                      spaces: state.spaces,
-                                      windowLabel: windowLabel(),
-                                    })
-                                  }
-                                />
-                              </Show>
-                              <Show
-                                when={
-                                  (space().view ?? "main") !== windowLabel() &&
-                                  isHomeWindow(windowLabel())
-                                }
-                              >
-                                <RowAction
-                                  icon={ArrowLeft02Icon}
-                                  label="Move this Space to this window"
-                                  disabled={Boolean(transfer(id))}
-                                  onClick={() =>
-                                    requestMove(id)
-                                  }
-                                />
-                              </Show>
-                              <RowAction
-                                icon={PlusSignIcon}
-                                label="New tab"
-                                onClick={() =>
-                                  !here()
-                                    ? setActive(id)
-                                    : void workspaceAction({
-                                        kind: "openTab",
-                                        spaceId: id,
-                                        activate: false,
-                                        tab: {
-                                          kind: "terminal",
-                                          cwd: space().root,
-                                          blocks: false,
-                                          private: false,
-                                        },
-                                      })
-                                }
-                              />
-                              <Show
-                                when={
-                                  isHomeWindow(windowLabel()) &&
-                                  state.spaces.length > 1
-                                }
-                              >
-                                <RowAction
-                                  icon={Delete02Icon}
-                                  label="Delete space"
-                                  destructive
-                                  onClick={() =>
-                                    state.onClose({
-                                      kind: "space",
-                                      spaceId: id,
-                                    })
-                                  }
-                                />
-                              </Show>
-                            </div>
+                            <Show
+                              when={coarse()}
+                              fallback={
+                                <div class="flex shrink-0 items-center gap-0.5">
+                                  <For each={actions()} keyed={(action) => action.label}>
+                                    {(action) => <RowAction {...action()} />}
+                                  </For>
+                                </div>
+                              }
+                            >
+                              <SpaceMenu name={space().name} actions={actions} />
+                            </Show>
                           </Show>
                         </div>
                         <Show when={expanded()}>
@@ -372,7 +362,7 @@ export default function SpaceList(props: SpaceListProps) {
               <button
                 type="button"
                 onClick={createSpace}
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 pointer-coarse:min-h-11 hover:text-foreground"
               >
                 <Icon icon={PlusSignIcon} size={14} strokeWidth={1.75} />
                 <span>New space</span>
@@ -380,7 +370,7 @@ export default function SpaceList(props: SpaceListProps) {
               <button
                 type="button"
                 onClick={openFolder}
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 pointer-coarse:min-h-11 hover:text-foreground"
               >
                 <Icon icon={FolderAddIcon} size={14} strokeWidth={1.75} />
                 <span>Open folder as space…</span>

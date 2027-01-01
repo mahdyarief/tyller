@@ -12,3 +12,10 @@ export const MenuScope = createContext<{
   submenu: () => Submenu | undefined;
   openSubmenu: (submenu: Submenu, focus: boolean) => void;
 }>();
+
+/** A menu is drawn beside the dialog or popover that opened it, and belongs to it. */
+export const inMenuLayer = (event: {
+  detail: { originalEvent: Event };
+}) =>
+  event.detail.originalEvent.target instanceof globalThis.Element &&
+  !!event.detail.originalEvent.target.closest("[data-kb-top-layer]");

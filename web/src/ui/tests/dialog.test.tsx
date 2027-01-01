@@ -302,3 +302,25 @@ it("tears down a dialog immediately when reduced motion is enabled", async () =>
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps Tab inside when the last control is disabled", async () => {
+  const view = render(() => (
+    <>
+      <button type="button">Behind</button>
+      <TyllerDialog title="Edges" showCloseButton={false} onDismiss={() => {}}>
+        <button type="button">First</button>
+        <button type="button">Last</button>
+        <button type="button" disabled>
+          Off
+        </button>
+      </TyllerDialog>
+    </>
+  ));
+  const first = await screen.findByRole("button", { name: "First" });
+  const last = screen.getByRole("button", { name: "Last" });
+  last.focus();
+  expect(fireEvent.keyDown(last, { key: "Tab" })).toBe(false);
+  expect(document.activeElement).toBe(first);
+  expect(fireEvent.keyDown(first, { key: "Tab", shiftKey: true })).toBe(false);
+  view.unmount();
+});
