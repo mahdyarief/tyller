@@ -15,7 +15,7 @@ import {
   untrack,
 } from "solid-js";
 import { SuggestionList } from "../SuggestionList";
-import type { Suggestion } from "../taskSuggestions";
+import type { Suggestion } from "../taskSuggestionModel";
 import AddTask from "./AddTask";
 import BoardColumn from "./BoardColumn";
 import BoardHeader from "./BoardHeader";

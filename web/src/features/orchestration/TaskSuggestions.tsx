@@ -7,7 +7,7 @@ import {
   attentionOf,
   rankSuggestions,
   type SuggestionSource,
-} from "./taskSuggestions";
+} from "./taskSuggestionModel";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
 import { REVIEW, waitingLabel } from "./waitingLabel";
 

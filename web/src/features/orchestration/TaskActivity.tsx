@@ -23,7 +23,7 @@ import { TaskEvidenceMessage } from "./coordinator-chat/TaskEvidenceMessage";
 import { LinkChip } from "./LinkChip";
 import { formatTaskTime } from "./TaskRowModel";
 import { statusLabel } from "./TaskStatus";
-import { readLink } from "./taskLinks";
+import { readLink } from "./taskLinkModel";
 import type { WorkerSession } from "./WorkerPanel";
 import type { TaskItem } from "./workerSessionModel";
 

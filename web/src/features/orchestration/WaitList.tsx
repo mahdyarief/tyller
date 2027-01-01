@@ -5,7 +5,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { CheckActions } from "./checkActions";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { type CheckTask, openTask, type WaitStatus } from "./taskChecks";
-import { readLink } from "./taskLinks";
+import { readLink } from "./taskLinkModel";
 
 const outcomes: Record<WaitStatus["state"], string> = {
   waiting: "Waiting",

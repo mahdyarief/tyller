@@ -8,7 +8,7 @@ import {
   pickSuggestions,
   type rankSuggestions,
   type Suggestion,
-} from "./taskSuggestions";
+} from "./taskSuggestionModel";
 
 /** The best few of the ranked tasks. Without any it takes no space. */
 export function SuggestionList(props: {

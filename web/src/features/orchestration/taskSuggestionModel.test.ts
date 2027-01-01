@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Attention } from "./board/boardRequests";
-import { pickSuggestions, rankSuggestions, type SuggestionSource } from "./taskSuggestions";
+import { pickSuggestions, rankSuggestions, type SuggestionSource } from "./taskSuggestionModel";
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;

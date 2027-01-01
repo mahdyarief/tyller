@@ -12,7 +12,7 @@ import { copyBrief, taskLiveRun } from "./TaskItemRow";
 import type { Step } from "./TaskLines";
 import type { TaskRowData } from "./TaskRowModel";
 import { conversationLabel, createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
-import { mainLinks, pullLinks } from "./taskLinks";
+import { mainLinks, pullLinks } from "./taskLinkModel";
 import { taskNextAction } from "./taskListState";
 import { taskEnded, taskResult } from "./taskOutcome";
 import { askNote } from "./taskReviews";
