@@ -316,7 +316,7 @@ pub fn diff_content(
             let old = original_rel.as_deref().unwrap_or(&rel_path);
             (format!("HEAD:{old}"), Source::Object(index))
         } else {
-            (index, Source::Disk(worktree_path))
+            (index, Source::Disk(rel_path.clone()))
         };
         image_sides(&repo_root, &rel_path, Source::Object(before), after)?
     } else {

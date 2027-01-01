@@ -1,8 +1,5 @@
 //! The old and the new picture of a changed image file, for the diff views.
 
-use std::io::Read;
-use std::path::PathBuf;
-
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 
@@ -10,6 +7,8 @@ use super::errors::{GitError, Result};
 use super::process::run_git_capped;
 use super::types::{DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES};
 use super::utils::ResolvedGitDirectory;
+use crate::modules::workspace::backend_for;
+use tyller_workspace_core::workspace::{EntryKind, ReadRequest};
 
 /// A side is missing where the file was added or deleted.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, specta::Type)]
@@ -24,8 +23,8 @@ pub struct ImageSides {
 pub enum Source {
     /// `<object>:<path>`, as `git show` takes it.
     Object(String),
-    /// A file of the working tree, already confined to the repository.
-    Disk(PathBuf),
+    /// The name of a working tree file, already confined to the repository.
+    Disk(String),
 }
 
 /// SVG is text and has a text diff.
@@ -90,17 +89,20 @@ fn bytes(repo: &ResolvedGitDirectory, source: Source) -> Result<Option<Vec<u8>>>
             Ok(found.then_some(output.stdout))
         }
         Source::Disk(path) => {
-            match std::fs::symlink_metadata(&path) {
-                Ok(meta) if meta.is_file() => {}
+            let files = backend_for(&repo.workspace);
+            let path = format!("{}/{path}", repo.git_path);
+            match files.symlink_metadata(&path) {
+                Ok(meta) if meta.kind == EntryKind::File => {}
                 Ok(_) => return Ok(None),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
                 Err(e) => return Err(e.into()),
             }
-            let mut found = Vec::new();
-            std::fs::File::open(&path)?
-                .take(MAX_FILE_BYTES + 1)
-                .read_to_end(&mut found)?;
-            Ok(Some(found))
+            // The backend reads one byte more than the limit.
+            let request = ReadRequest {
+                offset: 0,
+                limit: MAX_FILE_BYTES,
+            };
+            Ok(Some(files.read(&path, request)?.bytes))
         }
     }
 }
