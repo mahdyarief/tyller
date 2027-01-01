@@ -1,5 +1,5 @@
 import type { PaneCapabilities } from "@/features/panes";
-import { GhosttySearchController } from "@/features/terminal";
+import { GhosttySearchController } from "@/features/terminal/remote";
 import type { PaneState } from "./paneState";
 
 export function createOutput(

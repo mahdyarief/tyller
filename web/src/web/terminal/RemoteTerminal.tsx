@@ -6,7 +6,7 @@ import {
   createTerminalVisualSettings,
   TerminalAccessibleOutput,
   TerminalActivity,
-} from "@/features/terminal";
+} from "@/features/terminal/remote";
 import {
   EndedTerminal,
   type WorkerEnd,

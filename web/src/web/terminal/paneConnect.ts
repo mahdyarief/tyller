@@ -2,7 +2,7 @@ import { KittyClipboard } from "@/core/oscClipboard";
 import { isPrimaryModifierPressed } from "@/core/platform";
 import { subscribeRemoteContext } from "@/core/remoteWorkspace";
 import { remoteViewers } from "@/core/terminalControl";
-import { GhosttySemanticEventRouter } from "@/features/terminal";
+import { GhosttySemanticEventRouter } from "@/features/terminal/remote";
 import { deferTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";

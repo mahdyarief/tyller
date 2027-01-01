@@ -1,4 +1,4 @@
-import { createTerminalActivity } from "@/features/terminal";
+import { createTerminalActivity } from "@/features/terminal/remote";
 import { createRoot, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { RemoteActivity } from "../terminal/remoteActivity";

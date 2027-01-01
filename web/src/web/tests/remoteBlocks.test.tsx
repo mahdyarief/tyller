@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { createTerminalActivity } from "@/features/terminal";
+import { createTerminalActivity } from "@/features/terminal/remote";
 import {
   disposeGhosttyBlocks,
   ghosttyBlocks,

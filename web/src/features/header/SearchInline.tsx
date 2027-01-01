@@ -135,13 +135,13 @@ export function SearchInline(props: {
         ]}
       >
         <IconButton
-          class="size-11"
+          class="pointer-coarse:hit-slot"
           label="Previous match"
           icon={ArrowUp01Icon}
           onClick={() => props.target?.findPrevious?.(query())}
         />
         <IconButton
-          class="size-11"
+          class="pointer-coarse:hit-slot"
           label="Next match"
           icon={ArrowDown01Icon}
           onClick={() => props.target?.findNext?.(query())}

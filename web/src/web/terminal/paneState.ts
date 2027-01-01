@@ -1,4 +1,4 @@
-import type { TerminalActivityState } from "@/features/terminal";
+import type { TerminalActivityState } from "@/features/terminal/remote";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";

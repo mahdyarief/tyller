@@ -1,4 +1,4 @@
-import type { TerminalActivityState } from "@/features/terminal";
+import type { TerminalActivityState } from "@/features/terminal/remote";
 
 const ESC = 27;
 const BEL = 7;
