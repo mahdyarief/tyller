@@ -478,7 +478,7 @@ fn a_busy_worker_refuses_a_replacement_without_a_failed_run_or_a_second_writer()
         let host = rig.workers.lock().unwrap();
         host.tasklists.task(&rig.space, task).unwrap().clone()
     };
-    let args = json!({"name":"rest-get","provider":"commandcode","brief":"Continue REST","requestId":"switch-1","task":task});
+    let args = json!({"name":"rest-get","provider":"codex","brief":"Continue REST","requestId":"switch-1","task":task});
     let start = admit(&rig, &args);
     // The worker_still_running guard runs during Approve's placement reserve.
     let result = run_start(&rig, &start);
@@ -507,7 +507,7 @@ fn a_busy_worker_refuses_a_replacement_without_a_failed_run_or_a_second_writer()
 fn a_failed_start_tail_never_shadows_the_real_worker_in_board_or_review() {
     let rig = rig();
     let task = create(&rig);
-    let args = json!({"name":"rest-get","provider":"commandcode","brief":"Continue REST","requestId":"switch-2","task":task});
+    let args = json!({"name":"rest-get","provider":"codex","brief":"Continue REST","requestId":"switch-2","task":task});
     let start = admit(&rig, &args);
     {
         let mut host = rig.workers.lock().unwrap();
