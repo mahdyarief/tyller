@@ -33,6 +33,11 @@ fn paste_submit_and_reports_use_live_modes() {
         encode(mouse(), &mut terminal).unwrap(),
         b"\x1b[<80;3;2M\x1b[<80;3;2M"
     );
+    terminal.write(b"\x1b[?1006l\x1b[?1016h");
+    assert_eq!(
+        encode(mouse(), &mut terminal).unwrap(),
+        b"\x1b[<80;3;2M\x1b[<80;3;2M"
+    );
     terminal.write(b"\x1b[?1002l");
     assert!(encode(mouse(), &mut terminal).unwrap().is_empty());
 }

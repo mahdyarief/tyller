@@ -18,7 +18,7 @@ function mouseEvent(
   }) as MouseEvent;
 }
 
-function harness(tracking = 1002) {
+function harness(tracking = 1002, encoding = 1006) {
   const target = new FakeElement();
   const send = vi.fn<(report: Uint8Array) => void>();
   const mouse = new TerminalMouse({
@@ -33,7 +33,7 @@ function harness(tracking = 1002) {
         focusReporting: false,
         synchronizedOutput: false,
       }),
-      mode: (mode) => mode === 1006 || mode === tracking,
+      mode: (mode) => mode === encoding || mode === tracking,
     },
     cellSize: () => ({ width: 10, height: 20 }),
     send,
@@ -47,6 +47,15 @@ function harness(tracking = 1002) {
 }
 
 describe("TerminalMouse press ownership", () => {
+  it("tracks sub-cell motion and clamps DEC 1016 pixels", () => {
+    const h = harness(1002, 1016);
+    h.target.dispatchEvent(mouseEvent("mousedown"));
+    h.target.dispatchEvent(mouseEvent("mousemove", {buttons:1, clientX:16}));
+    h.target.dispatchEvent(mouseEvent("mouseup", {clientX: 900, clientY: -4}));
+    expect(h.reports()).toEqual(["\x1b[<0;16;26M", "\x1b[<32;17;26M", "\x1b[<0;800;1m"]);
+    h.mouse.dispose();
+  });
+
   it("reports an outside release once and stops dragging", () => {
     const h = harness();
     h.target.dispatchEvent(mouseEvent("mousedown"));

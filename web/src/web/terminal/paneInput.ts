@@ -9,6 +9,7 @@ import {
 import {
   type MousePoint,
   tapReports,
+  TerminalMouse,
   wheelReports,
 } from "@/features/terminal/ghostty/input/TerminalMouse";
 import {
@@ -134,7 +135,16 @@ export function createPaneInput(pane: PaneState) {
     if (pane.control() !== "other" && refs.modelRef?.modes().focusReporting)
       deliver(Uint8Array.of(27, 91, active ? 73 : 79), true);
   };
+  let mouse: TerminalMouse | undefined;
+  let pointer: number | undefined;
+  const resetMouse = () => {
+    mouse?.dispose();
+    mouse = undefined;
+    pointer = undefined;
+  };
   const blur = () => {
+    mouse?.releaseButtons();
+    resetMouse();
     pasteKey = null;
     for (const code of pressed.keys()) release(code);
     reportFocus(false);
@@ -145,12 +155,14 @@ export function createPaneInput(pane: PaneState) {
   window.addEventListener("blur", blur);
   window.addEventListener("focus", focus);
   onCleanup(() => {
+    resetMouse();
     window.removeEventListener("blur", blur);
     window.removeEventListener("focus", focus);
     pressed.clear();
   });
   createEffect(() => [props.ptyId, props.typing, props.hidden, props.focused,
     props.documentNonce, props.session, pane.restarts(), pane.control() === "other"], () => {
+    resetMouse();
     pressed.clear();
     pasteKey = null;
     focused = false;
@@ -199,6 +211,46 @@ export function createPaneInput(pane: PaneState) {
   const isLatched = () => mods().ctrl || mods().alt || mods().shift;
 
   const attachInput = (el: HTMLTextAreaElement) => {
+    const tracked = (event: PointerEvent) => {
+      const model = refs.modelRef;
+      if (event.pointerType === "touch" || event.shiftKey || event.metaKey || event.ctrlKey ||
+          !props.typing || refs.hidden || pane.control() === "other" || !model?.modes().mouseTracking)
+        return;
+      if (!model.mode(1002) && !model.mode(1003) && !model.mode(1000) && !model.mode(9)) return;
+      mouse ??= new TerminalMouse({
+        pointerTarget: el, model, cellSize,
+        send: bytes => {
+          if (model === refs.modelRef && pane.control() !== "other") sendBytes(bytes, true);
+        },
+      }, true);
+      return mouse;
+    };
+    el.addEventListener("pointerdown", event => {
+      const handler = tracked(event);
+      if (!handler || event.button > 2) return;
+      event.stopImmediatePropagation();
+      el.focus({preventScroll:true});
+      pointer = event.pointerId;
+      el.setPointerCapture?.(pointer);
+      handler.button(event, false);
+    }, true);
+    el.addEventListener("pointermove", event => {
+      if (event.pointerId !== pointer && event.buttons) return;
+      if (!pointer && !refs.modelRef?.mode(1003)) return;
+      tracked(event)?.move(event);
+    }, true);
+    el.addEventListener("pointerup", event => {
+      if (pointer !== event.pointerId) return;
+      pointer = undefined;
+      mouse?.button(event, true);
+    }, true);
+    const cancelDrag = (event: PointerEvent) => {
+      if (pointer !== event.pointerId) return;
+      mouse?.releaseButtons();
+      resetMouse();
+    };
+    el.addEventListener("pointercancel", cancelDrag);
+    el.addEventListener("lostpointercapture", cancelDrag);
     el.addEventListener("focus", focus);
     el.addEventListener("blur", blur);
     const coarse =

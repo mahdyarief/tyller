@@ -1500,6 +1500,24 @@ describe("RemoteTerminal text selection", () => {
     touchEvent(el, "touchend", []);
   };
 
+  it("routes a tracked drag to the program and preserves Shift selection", async () => {
+    setup();
+    program([1002, 1016]);
+    const view = render(() => <RemoteTerminal ptyId={7} app typing focused session="s" documentNonce="d" />);
+    const input = await ready(view);
+    drag(input,[16,8],[18,9]);
+    expect(apiMock.sendInput.mock.calls.map((_,i) => sent(i))).toEqual([
+      "\x1b[<0;17;9M", "\x1b[<32;19;10M", "\x1b[<0;19;10m",
+    ]);
+    expect(modelMock.tracked()).toBeNull();
+    pointerOn(input,"pointerdown",{clientX:16,clientY:8,shiftKey:true});
+    pointerOn(input,"pointermove",{clientX:48,clientY:8,shiftKey:true});
+    pointerOn(input,"pointerup",{clientX:48,clientY:8,shiftKey:true});
+    expect(apiMock.sendInput).toHaveBeenCalledTimes(3);
+    await vi.waitFor(() => expect(modelMock.tracked()).not.toBeNull());
+    view.unmount();
+  });
+
   it.each([9, 1000, 1002, 1003])(
     "reports one touch tap in DEC mode %i",
     async (mode) => {
