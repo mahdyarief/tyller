@@ -202,8 +202,15 @@ fn clean_png(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn save_for(workspace: &WorkspaceEnv, png: &[u8]) -> Result<String, String> {
-    static SAVES: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = SAVES.lock().map_err(|_| "Image storage unavailable.")?;
+    // WSL and local shells share the same directory. A remote metadata
+    // scan must never hold the lock for that directory.
+    static LOCAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static SSH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let saves = match workspace {
+        WorkspaceEnv::Ssh { .. } => &SSH,
+        _ => &LOCAL,
+    };
+    let _guard = saves.lock().map_err(|_| "Image storage unavailable.")?;
     let now = now_ms();
     match workspace {
         WorkspaceEnv::Ssh { host } => {
