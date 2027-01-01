@@ -1856,3 +1856,15 @@ fn plain_http_on_every_interface_needs_the_second_opt_in() {
         tauri::async_runtime::block_on(bind(RemoteBind::All, 0, false, Vec::new(), false));
     assert!(runtime.is_err());
 }
+
+#[test]
+fn a_page_in_place_of_a_missing_file_is_not_that_file() {
+    let page = b"<!DOCTYPE html><html>";
+    assert!(is_fallback_page("assets/main-old.js", page));
+    assert!(!is_fallback_page("index.html", page));
+    assert!(!is_fallback_page(
+        "assets/main-new.js",
+        b"export const a = 1;"
+    ));
+    assert!(!is_fallback_page("assets/empty.js", b""));
+}
