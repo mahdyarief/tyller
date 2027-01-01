@@ -72,6 +72,28 @@ impl Terminal {
         };
         terminal.set_scrollback_limits(8 * 1024 * 1024, scrollback_lines)?;
         terminal.install_effects()?;
+        // libghostty defaults to direct transport. Keep file, temporary file
+        // and shared memory disabled, including on alternate screens.
+        unsafe {
+            for option in [
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_FILE,
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM,
+            ] {
+                terminal.set(option, ptr::from_ref(&false).cast())?;
+            }
+            terminal.set(
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE,
+                ptr::null(),
+            )?;
+            terminal.set(
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
+                ptr::from_ref(&(2u64 * 1024 * 1024)).cast(),
+            )?;
+            terminal.set(
+                sys::GHOSTTY_TERMINAL_OPT_APC_MAX_BYTES_KITTY,
+                ptr::from_ref(&8192usize).cast(),
+            )?;
+        }
         let unfinished = replay::CONTINUATION_BYTES;
         unsafe {
             terminal.set(

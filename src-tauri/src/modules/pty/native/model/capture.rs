@@ -57,6 +57,7 @@ impl NativeModel {
                 .as_ref()
                 .is_none_or(|(_, previous)| *previous != metadata);
         let render_changed = frame.full_damage
+            || !frame.images.is_empty()
             || !frame.damaged_rows.is_empty()
             || frame.glyph_start != frame.glyphs.len()
             || frame.links_reset

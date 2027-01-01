@@ -1,4 +1,5 @@
 mod cells;
+mod images;
 mod rows;
 
 use std::collections::HashMap;
@@ -73,6 +74,7 @@ fn out<T>(value: &mut T) -> *mut c_void {
 }
 
 struct NativeRender {
+    images: GhosttyRenderStateImageIterator,
     state: GhosttyRenderState,
     row: GhosttyRenderStateRowIterator,
     cells: GhosttyRenderStateRowCells,
@@ -81,6 +83,7 @@ struct NativeRender {
 impl NativeRender {
     fn new() -> Result<Self, RenderError> {
         let mut render = Self {
+            images: null_mut(),
             state: null_mut(),
             row: null_mut(),
             cells: null_mut(),
@@ -88,6 +91,10 @@ impl NativeRender {
         // The default allocator and each output pointer are valid for the call.
         unsafe {
             check(ghostty_render_state_new(null(), &mut render.state))?;
+            check(ghostty_render_state_image_iterator_new(
+                null(),
+                &mut render.images,
+            ))?;
             check(ghostty_render_state_row_iterator_new(
                 null(),
                 &mut render.row,
@@ -105,6 +112,7 @@ impl Drop for NativeRender {
     fn drop(&mut self) {
         // Each non-null handle was allocated by its corresponding constructor.
         unsafe {
+            ghostty_render_state_image_iterator_free(self.images);
             if !self.cells.is_null() {
                 ghostty_render_state_row_cells_free(self.cells);
             }
@@ -175,6 +183,7 @@ impl GlyphTable {
 }
 
 pub struct RenderBridge {
+    images: images::Images,
     native: NativeRender,
     cell_layout: &'static CellLayout,
     terminal_identity: Option<u64>,
@@ -199,6 +208,7 @@ impl RenderBridge {
     /// Create a bridge for a single terminal. Its successive captures form one delta stream.
     pub fn new() -> Result<Self, RenderError> {
         Ok(Self {
+            images: images::Images::default(),
             native: NativeRender::new()?,
             cell_layout: CellLayout::linked()?,
             terminal_identity: None,
@@ -229,6 +239,9 @@ impl RenderBridge {
         }
         match self.update(terminal.raw()) {
             Ok((cursor, glyph_start, link_start, links_reset, full_damage)) => Ok(RenderFrame {
+                images: self
+                    .images
+                    .capture(&mut self.native, terminal.raw(), full_damage)?,
                 rows: self.rows,
                 cols: self.cols,
                 epoch: self.epoch,

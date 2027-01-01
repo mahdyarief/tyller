@@ -1,3 +1,4 @@
+mod graphics;
 use std::{
     env,
     ffi::OsStr,
@@ -17,6 +18,7 @@ const VERSION: &str = "1.1.0";
 const ZIG_VERSION: &str = "0.17.1";
 
 fn main() {
+    println!("cargo:rerun-if-changed=graphics.rs");
     for name in [
         "TYLLER_VT_TOOLS",
         "TYLLER_VT_ARCHIVE_DIR",
@@ -62,7 +64,7 @@ fn main() {
     // and the Rust target. Local builds use Cargo's own output directory.
     let archive_dir = env_path("TYLLER_VT_ARCHIVE_DIR")
         .map(|dir| path::absolute(dir).expect("resolve native VT archive cache"))
-        .map(|dir| dir.join(format!("libghostty-vt-{VERSION}")))
+        .map(|dir| dir.join(format!("libghostty-vt-{VERSION}-graphics1")))
         .map(|dir| dir.join(env::var("TARGET").unwrap()));
     if let Some(dir) = &archive_dir {
         let archive = dir.join(archive_name);
@@ -144,7 +146,9 @@ fn main() {
         .arg(system)
         .arg("--prefix")
         .arg(&prefix);
-    build.current_dir(&source);
+    let staged = out.join("vt-source");
+    graphics::stage(&source, &staged);
+    build.current_dir(staged);
     if os == "windows" {
         // The standalone translator uses Zig's native Windows SDK discovery.
         // Give the C compiler the SDK selected by the MSVC developer shell.

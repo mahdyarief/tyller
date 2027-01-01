@@ -6,6 +6,7 @@ use crate::render::{Cursor, Glyph, RowMetadata};
 /// in-process; only their deltas are written by the encoder.
 #[non_exhaustive]
 pub struct RenderFrame<'a> {
+    pub images: Vec<u8>,
     pub rows: u16,
     pub cols: u16,
     pub epoch: u32,
@@ -59,6 +60,9 @@ impl RenderFrame<'_> {
     pub fn encode(&self, dst: &mut Vec<u8>) -> Result<(), FrameSizeError> {
         let cols = usize::from(self.cols);
         let mut size = 42u64;
+        if !self.images.is_empty() {
+            size += 4 + self.images.len() as u64;
+        }
         for glyph in &self.glyphs[self.glyph_start..] {
             size += 12 + 4 * glyph.codepoints.len() as u64;
         }
@@ -88,7 +92,9 @@ impl RenderFrame<'_> {
         dst.push(version);
         put_u16(
             dst,
-            u16::from(self.full_damage) | (u16::from(self.links_reset) << 1),
+            u16::from(self.full_damage)
+                | (u16::from(self.links_reset) << 1)
+                | (u16::from(!self.images.is_empty()) << 2),
         );
         put_u16(dst, self.cols);
         put_u16(dst, self.rows);
@@ -149,6 +155,10 @@ impl RenderFrame<'_> {
                 put_u16(dst, first);
                 put_u16(dst, end);
             }
+        }
+        if !self.images.is_empty() {
+            put_u32(dst, self.images.len() as u32);
+            dst.extend_from_slice(&self.images);
         }
         debug_assert_eq!(dst.len(), capacity);
         Ok(())
