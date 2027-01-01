@@ -10,11 +10,13 @@ import type { TerminalSelectionController } from "@/features/terminal/ghostty/se
 import type { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import type { RemoteTerminalFeed } from "./feed";
 import { fallbackTheme } from "./model";
+import type { RemoteOutput } from "./output";
 import type { PaneState } from "./paneState";
 import { rememberScroll } from "./scrollMemory";
 
 /** What the parts of one stream share and write to. */
 interface StreamRun {
+  output?: RemoteOutput;
   snapshotFeed: RemoteTerminalFeed | undefined;
   // A snapshot of the present stream is not on the canvas yet.
   undrawn: boolean;
@@ -155,6 +157,11 @@ export function createStream(
     run.unsubscribeContext?.();
     run.unsubscribeContext = null;
     cancelReconnect();
+    if (run.output) {
+      props.onOutput?.(null);
+      run.output.search.dispose();
+      run.output = undefined;
+    }
     refs.modelRef = null;
     run.source?.close();
     run.source = null;

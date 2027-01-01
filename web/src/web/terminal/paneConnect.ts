@@ -16,6 +16,7 @@ import {
   loadGhosttyCore,
   WEB_TERMINAL_FONT,
 } from "./model";
+import { createOutput } from "./output";
 import { createPaint, type PanePaint } from "./panePaint";
 import type { PaneState } from "./paneState";
 import { createStream, type PaneStream } from "./paneStream";
@@ -86,6 +87,10 @@ function openStream(
       const initial = profile();
       if (!initial) return;
       refs.modelRef = run.model;
+      if (props.app && props.onOutput) {
+        run.output = createOutput(run.model, activate, schedule);
+        props.onOutput(run.output);
+      }
       run.selectionController = new TerminalSelectionController({
         model: run.model,
         target: refs.input ?? hostEl,

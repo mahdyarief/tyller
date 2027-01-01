@@ -29,6 +29,7 @@ export function createPaint(stream: PaneStream) {
     refs.cellWidth = run.model.cols ? size.width / run.model.cols : 0;
     refs.cellHeight = run.model.rows ? size.height / run.model.rows : 0;
   };
+  let maskRevision = 0;
   const paint = () => {
     run.frame = 0;
     if (!run.renderer || !run.model || run.disposed) return;
@@ -39,15 +40,20 @@ export function createPaint(stream: PaneStream) {
     if (run.model.deferPresentation()) return;
     syncGrid();
     run.selectionController?.reconcile();
+    run.output?.search.refreshOverlay();
     run.renderer.resize(run.model.cols, run.model.rows);
+    const damage = run.model.consumeDamage();
+    const revision = run.output?.search.maskRevision ?? 0;
+    const changed = revision !== maskRevision;
+    maskRevision = revision;
     run.renderer.render({
       model: run.model,
-      damage: run.model.consumeDamage(),
+      damage: changed ? { kind: "full" } : damage,
       // Before the first snapshot this only warms the renderer up.
       cursorVisible: run.snapshotFeed !== undefined,
       textBlinkVisible: true,
       selection: run.selectionController?.normalizedBounds() ?? null,
-      searchMatchAt: () => 0,
+      searchMatchAt: (row, column) => run.output?.search.matchAt(row, column) ?? 0,
     });
     if (run.undrawn) {
       run.undrawn = false;
@@ -65,10 +71,17 @@ export function createPaint(stream: PaneStream) {
     setHasSelection(run.selectionController?.value != null);
     if (refs.viewport && refs.cellWidth) {
       const scale = fitScale();
+      if (changed && run.output?.search.snapshot().query) {
+        const match = run.model.searchViewportMatches().find((span) => span.selected);
+        if (match) {
+          refs.viewport.scrollLeft = Math.max(0, match.startColumn * refs.cellWidth * scale - refs.viewport.clientWidth / 2);
+          refs.viewport.scrollTop = Math.max(0, match.row * refs.cellHeight * scale - refs.viewport.clientHeight / 2);
+        }
+      }
       const target = followCursorScrollLeft(
         cursorSpan(run.model, refs.cellWidth, scale),
         refs.viewport,
-        refs.following,
+        refs.following && !run.output?.search.snapshot().query,
       );
       if (target !== null) refs.viewport.scrollLeft = target;
     }

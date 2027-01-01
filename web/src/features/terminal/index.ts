@@ -1,3 +1,5 @@
+export { GhosttySearchController } from "./ghostty/search/GhosttySearchController";
+export { default as TerminalAccessibleOutput } from "./TerminalAccessibleOutput";
 export type { createTerminalFeature } from "./TerminalFeature";
 export { terminalDiagnosticsEnabled } from "./terminalDiagnosticsEnabled";
 

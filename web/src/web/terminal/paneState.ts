@@ -10,6 +10,7 @@ import { sendResize } from "../api";
 import { createSlow } from "./Connecting";
 import type { RemoteTerminalFeed } from "./feed";
 import { NO_MODS, type StickyMods } from "./namedKey";
+import type { RemoteOutput } from "./output";
 import { setRemotePtyFocus, setRemotePtyModel } from "./remoteFileDrop";
 import type { SoftKeyboard } from "./softKeyboard";
 import {
@@ -27,6 +28,7 @@ const FIT_MS = 400;
 type Status = "loading" | "live" | "reconnecting" | "closed" | "error";
 
 export type RemoteTerminalProps = {
+  onOutput?: (output: RemoteOutput | null) => void;
   ptyId: number;
   leafId?: number;
   blocks?: boolean;

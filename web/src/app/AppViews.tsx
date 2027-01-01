@@ -99,8 +99,9 @@ export function createAppViews(app: AppFiles) {
     );
     return other < 0 ? undefined : other + 2;
   };
-  const RemoteTerminalSurface = (pane: PaneContentData<"terminal">) => (
+  const RemoteTerminalSurface: NonNullable<PaneContentRegistry["terminal"]> = (pane) => (
     <RemoteTerminalView
+      registerCapabilities={pane.registerCapabilities}
       tabId={pane.tab.id}
       leafId={pane.leaf.id}
       focused={pane.focused && pane.tab.id === active()?.id}

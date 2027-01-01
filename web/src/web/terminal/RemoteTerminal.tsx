@@ -1,5 +1,7 @@
 import type { WorkspaceEnv } from "@/core/commands";
 import type { RemoteContext } from "@/core/remoteWorkspace";
+import type { PaneCapabilities } from "@/features/panes";
+import { TerminalAccessibleOutput } from "@/features/terminal";
 import {
   EndedTerminal,
   type WorkerEnd,
@@ -11,6 +13,7 @@ import {
   createMemo,
   createSignal,
   Loading,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -24,6 +27,7 @@ import {
   showPane,
   type WarmPane,
 } from "./hiddenPanes";
+import type { RemoteOutput } from "./output";
 import { RemoteTerminal } from "./RemoteTerminalPane";
 import { registerRemotePty } from "./remoteFileDrop";
 
@@ -40,6 +44,7 @@ type ScopedTabs = ReturnType<RemoteTabsApi["createTabsSnapshot"]>;
  * input/resize follow the grant matrix.
  */
 export function RemoteTerminalView(props: {
+  registerCapabilities?: (value: PaneCapabilities["terminal"]) => () => void;
   tabId: number;
   leafId: number;
   visible: boolean;
@@ -68,6 +73,12 @@ export function RemoteTerminalView(props: {
   /** Where the shown Space's files are; without it links are not opened. */
   env?: () => WorkspaceEnv | undefined;
 }) {
+  const [output, setOutput] = createSignal<RemoteOutput | null>(null);
+  const current = () => props.focused && props.visible ? output() : null;
+  onSettled(() => props.registerCapabilities?.({
+    get search() { return current()?.target; },
+    focus: () => current()?.target.focus(),
+  }));
   // The PTY this pane last showed; it stays open while the pane is hidden.
   const [kept, setKept] = createSignal<number | null>(null);
   const ptyOf = (tab: RemoteTab | undefined) =>
@@ -261,10 +272,21 @@ export function RemoteTerminalView(props: {
         <Show when={ptyId()} keyed>
           {(id) => (
             <div class="flex h-full min-h-0 flex-col">
-              <div class="min-h-0 flex-1">
+              <div class="relative min-h-0 flex-1">
+                <Show when={current()} keyed>
+                  {(view) => (
+                    <TerminalAccessibleOutput
+                      model={view.model}
+                      visible
+                      focused
+                      onExit={view.target.focus}
+                    />
+                  )}
+                </Show>
                 <Loading>
                   <RemoteTerminal
                     ptyId={id}
+                    onOutput={setOutput}
                     leafId={props.leafId}
                     allowInput={props.allowInput}
                     focused={props.focused}
