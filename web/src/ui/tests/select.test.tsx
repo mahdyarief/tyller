@@ -178,3 +178,30 @@ it.each([
   await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(change).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["left", { left: 28, right: 349 }, "325px"],
+  ["right", { left: 264, right: 349 }, "325px"],
+])("keeps the list of a %s trigger inside its popover", async (_, box, room) => {
+  const rect = (left: number, right: number) =>
+    ({ left, right, top: 0, bottom: 28, width: right - left, height: 28 }) as DOMRect;
+  render(() => (
+    <div data-slot="popover-content">
+      <Select
+        label="Task"
+        value="a"
+        options={[{ value: "a", label: "A long task ".repeat(20) }]}
+        onChange={() => {}}
+      />
+    </div>
+  ));
+  const trigger = screen.getByRole("button", { name: /Task/ });
+  trigger.getBoundingClientRect = () => rect(box.left, box.right);
+  const panel = trigger.closest<HTMLElement>('[data-slot="popover-content"]');
+  if (panel) panel.getBoundingClientRect = () => rect(16, 361);
+  fireEvent.click(trigger);
+  const list = (await screen.findByRole("listbox")).parentElement;
+  expect(list?.style.getPropertyValue("--select-room")).toBe(room);
+  // The page width bounds the list even before the first measurement.
+  expect(list?.className).toContain("min(var(--select-room),100vw-1rem,");
+});

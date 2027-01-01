@@ -32,7 +32,10 @@ export function WaitList(props: { actions: CheckActions }) {
   return (
     <>
       <Show when={a.active().length}>
-        <section aria-label="Active waits" class="flex flex-col gap-2">
+        <section
+          aria-label="Active waits"
+          class="flex flex-col gap-2 border-t border-koma-border pt-3"
+        >
           <h3 class="font-semibold">Active waits</h3>
           <For each={a.active()} keyed={(w) => w.request}>
             {(w) => (
@@ -50,7 +53,7 @@ export function WaitList(props: { actions: CheckActions }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    class="pointer-coarse:h-11"
+                    class="pointer-coarse:my-2"
                     aria-label={`Cancel wait for ${subject(w())} due ${reminderTime(w().due)}`}
                     disabled={a.cancelling(w())}
                     onClick={() => a.cancel(w())}
@@ -65,6 +68,7 @@ export function WaitList(props: { actions: CheckActions }) {
       </Show>
       <Show when={a.finished().length}>
         <Disclosure
+          class="border-t border-koma-border pt-3"
           summary={`Recent results (${a.finished().length})`}
           summaryClass="font-medium pointer-coarse:min-h-11"
         >
@@ -116,14 +120,14 @@ export function WaitSetup(props: {
     props.tasks.find((t) => t.id === selected() && openTask(t));
   return (
     <Show when={options().length}>
-      <div class="flex flex-wrap items-center gap-2">
-        <span>Deadline in</span>
+      <div class="flex items-center justify-between gap-2 border-t border-koma-border pt-3">
+        <span class="font-semibold">Deadline in</span>
         <Select
           label="Deadline in"
           options={durations}
           value={a.delay()}
           onChange={a.setDelay}
-          class="pointer-coarse:h-11"
+          class="pointer-coarse:my-2"
         />
       </div>
       <Show when={a.mayWait()}>
@@ -132,7 +136,7 @@ export function WaitSetup(props: {
           <p class="text-koma-dim">
             Report the next change or the deadline, whichever comes first.
           </p>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-col items-end gap-2 pointer-coarse:gap-0 sm:flex-row sm:items-center sm:pointer-coarse:gap-2">
             <Select
               label="Task to watch"
               options={
@@ -145,14 +149,14 @@ export function WaitSetup(props: {
               }
               value={task()?.id ?? 0}
               onChange={choose}
-              class="min-w-0 max-w-full grow basis-40 pointer-coarse:h-11"
+              class="w-full min-w-0 shrink pointer-coarse:my-2"
             />
             <Show when={task()}>
               {(current) => (
                 <Button
                   variant="outline"
                   size="sm"
-                  class="pointer-coarse:h-11"
+                  class="pointer-coarse:my-2"
                   disabled={a.changing(current()) || a.scheduled(current())}
                   onClick={() => a.scheduleChange(task)}
                 >

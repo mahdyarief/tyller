@@ -54,7 +54,7 @@ function Pull(props: { row: PullRow; actions: CheckActions; canAct: boolean }) {
             <Button
               size="sm"
               variant="outline"
-              class="pointer-coarse:h-11"
+              class="pointer-coarse:my-2"
               aria-label={`Refresh pull request #${r().number}`}
               disabled={a.reading(r())}
               onClick={() => a.read(r())}
@@ -65,7 +65,7 @@ function Pull(props: { row: PullRow; actions: CheckActions; canAct: boolean }) {
               <Button
                 size="sm"
                 variant="outline"
-                class="pointer-coarse:h-11"
+                class="pointer-coarse:my-2"
                 disabled={a.changing(task(), r()) || watching()}
                 aria-label={`Check pull request #${r().number} once ${time()} for task #${task().id}`}
                 onClick={() => a.schedule(task(), r())}
@@ -78,7 +78,7 @@ function Pull(props: { row: PullRow; actions: CheckActions; canAct: boolean }) {
             <Button
               size="sm"
               variant="ghost"
-              class="pointer-coarse:h-11"
+              class="pointer-coarse:my-2"
               disabled={a.reminding(task()) || a.reminded(task().id)}
               aria-label={`Remind me of pull request #${r().number} ${time()} for task #${task().id}`}
               onClick={() => a.remind(r())}
@@ -161,13 +161,11 @@ function ChecksPanel(props: CheckProps) {
                   {label()} · {props.space || "This Space"}
                 </h2>
                 <p>{repo() ?? "Repository unverified"}</p>
-                <p class="text-koma-dim">
+                <p class="tabular-nums text-koma-dim">
                   {props.wake?.canReadPull && props.canAct
                     ? "Local PR reads available"
                     : "Local PR reads unavailable"}{" "}
-                  · No GitHub events
-                </p>
-                <p class="text-koma-dim">
+                  · No GitHub events ·{" "}
                   {latest()
                     ? `Last successful read ${reminderTime(latest())}`
                     : "No successful read yet"}
@@ -194,7 +192,7 @@ function ChecksPanel(props: CheckProps) {
                 <Show
                   when={a.mayWait() || a.active().length || a.finished().length}
                 >
-                  <p>
+                  <p class="text-koma-dim">
                     Runs on this host. Results go to the task and this Space’s
                     Coordinator chat.
                   </p>
@@ -213,7 +211,7 @@ function ChecksPanel(props: CheckProps) {
             </Show>
             <Show when={count()}>
               <section
-                class="flex flex-col gap-1"
+                class="flex flex-col gap-1 border-t border-koma-border pt-3"
                 aria-label="Linked pull requests"
               >
                 <h3 class="font-semibold">{pulls()}</h3>
