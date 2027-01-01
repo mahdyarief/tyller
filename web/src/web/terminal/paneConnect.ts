@@ -246,6 +246,10 @@ function openStream(
           if (status === "other") remoteViewers.add(ptyId);
           else remoteViewers.delete(ptyId);
           stream.setControl(status);
+          if (status === "mine")
+            queueMicrotask(() => {
+              if (!run.disposed) tellColors();
+            });
         });
         events.addEventListener("meta", (event) => {
           if (run.disposed) return;

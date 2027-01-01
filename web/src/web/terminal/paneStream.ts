@@ -120,7 +120,13 @@ export function createStream(
   // Programs that ask for the terminal's colours must hear the ones drawn
   // here; the host's own window can have another theme.
   const tellColors = () => {
-    if (!props.app) return;
+    if (
+      !props.app ||
+      props.canResize === false ||
+      refs.hidden ||
+      pane.control() === "other"
+    )
+      return;
     const { foreground, background, cursor, palette } = run.theme;
     void commands
       .ptySetColors(ptyId, {

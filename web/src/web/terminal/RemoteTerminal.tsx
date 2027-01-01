@@ -148,6 +148,10 @@ export function RemoteTerminalView(props: {
         ),
     );
   };
+  const agentActive = () => {
+    const agent = liveTab()?.agent;
+    return !!agent && (agent.pane === undefined || agent.pane === props.leafId);
+  };
   const [exited, setExited] = createSignal<number | null>(null);
   const over = () =>
     gone(liveTab()) || (ptyId() !== null && exited() === ptyId());
@@ -303,7 +307,7 @@ export function RemoteTerminalView(props: {
                     ptyId={id}
                     onOutput={setOutput}
                     activity={activity}
-                    agentActive={!!liveTab()?.agent}
+                    agentActive={agentActive()}
                     leafId={props.leafId}
                     allowInput={props.allowInput}
                     focused={props.focused}

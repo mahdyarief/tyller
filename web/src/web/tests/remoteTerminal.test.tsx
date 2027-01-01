@@ -296,6 +296,16 @@ describe("RemoteTerminal stream lifecycle", () => {
     app.unmount();
   });
 
+  it("keeps the page palette local on a read-only app grant", async () => {
+    stubDom();
+    setColors.mockClear();
+    const view = render(() => <RemoteTerminal ptyId={9} app canResize={false} />);
+    await vi.waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    FakeEventSource.instances[0]!.emit("open");
+    expect(setColors).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it("cancels pending resize when a tab disappears before the debounce", async () => {
     stubDom();
     apiMock.sendResize.mockClear();
