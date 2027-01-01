@@ -4,7 +4,7 @@
  */
 
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
-import { CellFlags } from "@tyller/ghostty-core/protocol";
+import { CellFlags, NO_IMAGES } from "@tyller/ghostty-core/protocol";
 import type { TerminalCellReader } from "../core/packedCells";
 import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 import { isNonGraphicsSymbol } from "../gpu/GlyphPlacement";
@@ -17,6 +17,7 @@ import {
   selectionBoundsContain,
   type TerminalSelectionBounds,
 } from "../selection/TerminalSelectionController";
+import { paintImages } from "./canvasImages";
 
 export const GLYPH_FLOATS = 15;
 export const GLYPH_POSITION_OFFSET = 13;
@@ -78,7 +79,10 @@ export function cellIsBlank(cells: TerminalCellReader, index: number): boolean {
   );
 }
 
-export function cellIsSymbol(cells: TerminalCellReader, index: number): boolean {
+export function cellIsSymbol(
+  cells: TerminalCellReader,
+  index: number,
+): boolean {
   return (
     cells.graphemeLength(index) === 0 &&
     (cells.flags(index) & CellFlags.INVISIBLE) === 0 &&
@@ -200,6 +204,7 @@ export function paintCanvasFrame(
   } = metrics;
   const cells = model.renderCells();
   const origin = model.viewportOriginLine();
+  const images = model.inlineImages?.() ?? NO_IMAGES;
   ctx.font = `${font.weight} ${font.size * scale}px ${font.family}`;
   for (let row = 0; row < model.rows; row++) {
     for (let col = 0; col < model.cols; col++) {
@@ -223,6 +228,16 @@ export function paintCanvasFrame(
         ctx.fillStyle = match === 2 ? "#ff990099" : "#ffdd0066";
         ctx.fillRect(col * w, row * h, span * w, h);
       }
+    }
+  }
+  paintImages(ctx, images, w, h, false);
+  for (let row = 0; row < model.rows; row++) {
+    for (let col = 0; col < model.cols; col++) {
+      const i = row * model.cols + col;
+      const span = cells.width(i);
+      if (!span) continue;
+      const flags = cells.flags(i);
+      const inverse = flags & CellFlags.INVERSE;
       const cp = cells.codepoint(i);
       if (!cp || cp === 32 || flags & CellFlags.INVISIBLE) continue;
       const fg = inverse ? cells.background(i) : cells.foreground(i);
@@ -233,6 +248,7 @@ export function paintCanvasFrame(
       ctx.fillText(text, col * w, row * h + deviceBaseline, span * w);
     }
   }
+  paintImages(ctx, images, w, h, true);
   const cursor = model.cursor();
   if (
     frame.cursorVisible &&

@@ -1,7 +1,7 @@
-import { SurfaceBlink } from "@/features/terminal/remote";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { NO_TEXT_CONTRAST } from "@/features/terminal/ghostty/gpu/textContrast";
 import type { WebGlRendererProfile } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
+import { SurfaceBlink } from "@/features/terminal/remote";
 import type { PaneStream } from "./paneStream";
 import { cursorSpan, followCursorScrollLeft, gridCssSize } from "./view";
 

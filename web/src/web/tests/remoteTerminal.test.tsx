@@ -18,6 +18,7 @@ const modelMock = vi.hoisted(() => {
     viewportOriginLine: () => 0,
     readTextRange: () => "synthetic output",
     clearSearch: vi.fn(),
+    setPixelSize: vi.fn(),
     cols: 80,
     rows: 24,
     deferPresentation: vi.fn(() => true),
@@ -51,6 +52,7 @@ const modelMock = vi.hoisted(() => {
   const reset = () => {
     tracked = null;
     mouseTracking = false;
+    model.setPixelSize.mockClear();
     model.dispose.mockClear();
     model.dispose.mockImplementation(() => {
       tracked = null;
@@ -291,6 +293,7 @@ describe("RemoteTerminal stream lifecycle", () => {
     monitor.unmount();
     const app = render(() => <RemoteTerminal ptyId={9} app />);
     await vi.waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    expect(modelMock.model.setPixelSize).toHaveBeenCalledWith(640, 384);
     FakeEventSource.instances[1]!.emit("open");
     expect(setColors).toHaveBeenCalledExactlyOnceWith(
       9,

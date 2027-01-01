@@ -54,6 +54,13 @@ export function drawWebGlFrame(
 
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const grid = {
+    cellWidth: profile.metrics.deviceCellWidth,
+    cellHeight: profile.metrics.deviceCellHeight,
+    viewport: { x: 0, y: 0, width: cells.gridWidth, height: cells.gridHeight },
+    shiftY: 0,
+  };
+  resources.images.draw(grid, false);
   gl.useProgram(resources.glyphProgram.value);
   gl.bindVertexArray(resources.glyphVao);
   gl.uniformMatrix4fv(
@@ -112,6 +119,7 @@ export function drawWebGlFrame(
     0,
     glyphInstances,
   );
+  resources.images.draw(grid, true);
 }
 
 function drawRectangles(

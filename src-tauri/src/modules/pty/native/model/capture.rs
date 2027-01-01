@@ -57,6 +57,7 @@ impl NativeModel {
                 .as_ref()
                 .is_none_or(|(_, previous)| *previous != metadata);
         let render_changed = frame.full_damage
+            || !frame.images.is_empty()
             || !frame.damaged_rows.is_empty()
             || frame.glyph_start != frame.glyphs.len()
             || frame.links_reset
@@ -69,6 +70,7 @@ impl NativeModel {
         if render_changed || metadata_changed {
             bytes = output.take_native_buffer(&ticket);
             frame.encode(&mut bytes).map_err(error)?;
+            let end_of_frame = bytes.len();
             if metadata_changed {
                 let length_offset = bytes.len();
                 bytes.extend_from_slice(&[0; 4]);
@@ -82,6 +84,14 @@ impl NativeModel {
                     .map_err(|_| "Native terminal frame exceeds the wire limit")?;
                 bytes[length_offset..length_offset + 4]
                     .copy_from_slice(&metadata_len.to_le_bytes());
+            }
+            if bytes.len() > MAX_FRAME && frame.images.len() > 4 {
+                // Keep rows and metadata even if the optional bitmaps do not
+                // fit. Replace the entire section with a zero placement count.
+                let start = end_of_frame - frame.images.len() - 4;
+                bytes[start..start + 4].copy_from_slice(&4u32.to_le_bytes());
+                bytes[start + 4..start + 8].fill(0);
+                bytes.drain(start + 8..end_of_frame);
             }
             if bytes.len() > MAX_FRAME {
                 return Err("Native terminal frame exceeds the wire limit".into());

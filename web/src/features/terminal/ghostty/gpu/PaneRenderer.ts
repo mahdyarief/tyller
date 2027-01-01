@@ -1,4 +1,5 @@
 import { smoothHooks } from "@/core/smoothHooks";
+import { NO_IMAGES } from "@tyller/ghostty-core/protocol";
 import type {
   GhosttyGpuFrame,
   GhosttyTerminalModelApi,
@@ -20,6 +21,7 @@ import {
 } from "./terminalGeometry";
 import { devicePixelScale, metricsForScale } from "./terminalVisuals";
 import { currentTextContrast } from "./textContrast";
+import { WebGpuImages } from "./WebGpuImages";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type {
   WebGpuRuntimeSurface,
@@ -32,6 +34,7 @@ import type { WebGpuTerminalSurfaceOptions } from "./webGpuSurfaceDom";
 export class PaneRenderer {
   frameCount = 0;
   runtimeGeneration = 0;
+  private readonly images = new WebGpuImages();
   private readonly gpu: SurfaceGpuResources;
   private contrast = currentTextContrast();
   private forcePresent = true;
@@ -95,6 +98,7 @@ export class PaneRenderer {
   }
 
   release(): void {
+    this.images.release();
     this.gpu.release();
     this.hasFrame = false;
     this.lastScreenState = null;
@@ -132,8 +136,11 @@ export class PaneRenderer {
     pass.setBindGroup(0, bindGroup);
     pass.setPipeline(resources.backgroundPipeline);
     pass.draw(3);
+    if (this.images.draw(pass, resources.device, this.lastScreenState, false))
+      pass.setBindGroup(0, bindGroup);
     pass.setPipeline(resources.glyphPipeline);
     pass.draw(6, this.drawCells);
+    this.images.draw(pass, resources.device, this.lastScreenState, true);
   }
 
   /** Uploads the model's next frame; true when the pane's pixels differ from the last one. */
@@ -183,7 +190,12 @@ export class PaneRenderer {
     );
     const bindingsChanged = gpu.updateBindGroup(resources);
 
+    const imagesChanged = this.images.update(
+      model.inlineImages?.() ?? NO_IMAGES,
+      resources,
+    );
     const redraw =
+      imagesChanged ||
       frame.damage.kind !== "none" ||
       cellsUploaded ||
       glyphsChanged ||

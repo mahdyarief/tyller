@@ -8,6 +8,10 @@ import type {
   TerminalBufferSelection,
 } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { GhosttyTerminalEvent } from "@tyller/ghostty-core/protocol";
+import {
+  type InlineImage,
+  readInlineImages,
+} from "@tyller/ghostty-core/protocol";
 
 const HEADER_BYTES = 42;
 export const ROW_SPACE_BOUNDS = 1 << 3;
@@ -37,6 +41,7 @@ export type NativeFrameMetadata = {
 };
 
 export type NativeFrame = {
+  images?: readonly InlineImage[];
   cols: number;
   rows: number;
   epoch: number;
@@ -244,6 +249,14 @@ export function decodeNativeFrame(bytes: Uint8Array): NativeFrame {
         throw new Error("Invalid native terminal space bounds");
     }
   }
+  let images: readonly InlineImage[] | undefined;
+  if (flags & 4) {
+    const size = u32();
+    const start = skip(size);
+    images = readInlineImages(
+      new DataView(bytes.buffer, bytes.byteOffset + start, size),
+    );
+  }
   let metadata: NativeFrameMetadata | null = null;
   if (at < bytes.length) {
     const length = u32();
@@ -256,6 +269,7 @@ export function decodeNativeFrame(bytes: Uint8Array): NativeFrame {
     rows,
     epoch,
     full,
+    images,
     linksReset: (flags & 2) !== 0,
     cursor: {
       x,

@@ -6,10 +6,10 @@ export const ADAPTED_GHOSTTY_COMMIT =
 export const ADAPTED_RESTTY_COMMIT =
   "7700b14a7643ba9240818209ef1e0aa90d83ad77";
 export const ADAPTED_GHOSTTY_WASM_SHA256 =
-  "97c8f427e5b63e5ba1b4980e124a488be9ee29ccf8ccf2ca1475369ac317698a";
+  "6fdeb9d1e6440db66dea06a87a6573ce822af2e11112827a9cbd7b83e3e93472";
 
 export const ADAPTED_GHOSTTY_SCALAR_WASM_SHA256 =
-  "2baedf2001145f4fd952a21702a42cf8b364247d8bce0ff34c3b2af9b03d01cc";
+  "2de8fa1510eba2cfc497ecb1cecdfb9d245375b3bf07d0678f172951277f3f51";
 
 let wasmSimdAvailable: boolean | undefined;
 
@@ -30,6 +30,10 @@ export const RECLAIM_DELAY_MS = 250;
 
 export const requiredExports = [
   "memory",
+  "restty_kitty_placement_count",
+  "restty_kitty_revision",
+  "restty_kitty_placements_ptr",
+  "restty_kitty_placement_stride",
   "restty_create_with_limits",
   "restty_destroy",
   "restty_set_scrollback_limits",
@@ -205,4 +209,23 @@ export function createImports(
       },
     },
   };
+}
+
+export async function fetchModule(wasmPath?: string): Promise<WebAssembly.Module> {
+  const path =
+    wasmPath ?? (supportsWasmSimd()
+      ? new URL("../../adapted/ghostty-vt.wasm", import.meta.url).href
+      : new URL("../../adapted/ghostty-vt-scalar.wasm", import.meta.url).href);
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch adapted Ghostty WASM: ${response.status} ${response.statusText}`,
+    );
+  }
+  const fallback = response.clone();
+  try {
+    return await WebAssembly.compileStreaming(response);
+  } catch {
+    return compileBytes(await fallback.arrayBuffer());
+  }
 }

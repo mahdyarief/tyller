@@ -277,8 +277,6 @@ const max_retained_output_bytes: usize = 16 * 1024;
 const max_key_output_bytes: usize = 256;
 const max_event_payload_bytes: usize = 256 * 1024;
 const max_event_buffer_bytes: usize = max_event_payload_bytes + 64 * 1024;
-const max_apc_debug_bytes: usize = 16 * 1024;
-const max_apc_error_logs: u8 = 24;
 const max_retained_grapheme_codepoints: usize = 64 * 1024;
 const max_retained_link_bytes: usize = 64 * 1024;
 const max_retained_link_count: usize = 4 * 1024;
@@ -320,9 +318,6 @@ const StreamHandler = struct {
     semantic_markers: *SemanticMarkers,
     apc: ghostty.apc.Handler = .{},
     dcs: ghostty.dcs.Handler = .{},
-    apc_debug: std.ArrayListUnmanaged(u8) = .empty,
-    apc_debug_truncated: bool = false,
-    apc_error_logs_remaining: u8 = max_apc_error_logs,
 
     pub fn init(
         alloc: Allocator,
@@ -332,6 +327,8 @@ const StreamHandler = struct {
         dropped_events: *u32,
         semantic_markers: *SemanticMarkers,
     ) StreamHandler {
+        var apc: ghostty.apc.Handler = .{};
+        apc.max_bytes.put(.kitty, 8192);
         return .{
             .alloc = alloc,
             .term = term,
@@ -340,11 +337,8 @@ const StreamHandler = struct {
             .events = events,
             .dropped_events = dropped_events,
             .semantic_markers = semantic_markers,
-            .apc = .{},
+            .apc = apc,
             .dcs = .{},
-            .apc_debug = .empty,
-            .apc_debug_truncated = false,
-            .apc_error_logs_remaining = max_apc_error_logs,
         };
     }
 
@@ -352,7 +346,6 @@ const StreamHandler = struct {
         self.readonly.deinit();
         self.apc.deinit();
         self.dcs.deinit();
-        self.apc_debug.deinit(self.alloc);
     }
 
     fn dcsHook(self: *StreamHandler, dcs: ghostty.DCS) !void {
@@ -387,184 +380,6 @@ const StreamHandler = struct {
                 try self.appendOutput(try request.encode(self.term, &response));
             },
             .tmux => {},
-        }
-    }
-
-    fn apcDebugReset(self: *StreamHandler) void {
-        self.apc_debug.clearRetainingCapacity();
-        self.apc_debug_truncated = false;
-    }
-
-    fn apcDebugCapture(self: *StreamHandler, byte: u8) void {
-        if (self.apc_debug_truncated) return;
-        if (self.apc_debug.items.len >= max_apc_debug_bytes) {
-            self.apc_debug_truncated = true;
-            return;
-        }
-        self.apc_debug.append(self.alloc, byte) catch {
-            self.apc_debug_truncated = true;
-        };
-    }
-
-    fn isBase64Byte(byte: u8) bool {
-        return (byte >= 'A' and byte <= 'Z') or
-            (byte >= 'a' and byte <= 'z') or
-            (byte >= '0' and byte <= '9') or
-            byte == '+' or
-            byte == '/' or
-            byte == '=';
-    }
-
-    fn logApcFailure(self: *StreamHandler) void {
-        if (self.apc_error_logs_remaining == 0) return;
-        const raw = self.apc_debug.items;
-        if (raw.len == 0) return;
-
-        // Only inspect Kitty APC packets.
-        if (raw[0] != 'G') return;
-
-        self.apc_error_logs_remaining -|= 1;
-
-        const kitty = raw[1..];
-        const sep_opt = std.mem.indexOfScalar(u8, kitty, ';');
-        if (sep_opt == null) {
-            const preview_len = @min(kitty.len, 64);
-            log.warn(
-                "kitty APC parse failed before payload control={s} bytes={d} truncated={} preview_hex={x}",
-                .{
-                    kitty[0..preview_len],
-                    kitty.len,
-                    self.apc_debug_truncated,
-                    kitty[0..preview_len],
-                },
-            );
-            return;
-        }
-
-        const sep = sep_opt.?;
-        const control = kitty[0..sep];
-        const payload = kitty[sep + 1 ..];
-
-        var invalid_idx: ?usize = null;
-        var invalid_byte: u8 = 0;
-        for (payload, 0..) |byte, idx| {
-            if (!isBase64Byte(byte)) {
-                invalid_idx = idx;
-                invalid_byte = byte;
-                break;
-            }
-        }
-
-        if (invalid_idx) |idx| {
-            const win_start = idx -| 12;
-            const win_end = @min(payload.len, idx + 13);
-            log.warn(
-                "kitty APC invalid payload byte control={s} payload_len={d} invalid=0x{x:0>2} at={d} around_hex={x} truncated={}",
-                .{
-                    control,
-                    payload.len,
-                    invalid_byte,
-                    idx,
-                    payload[win_start..win_end],
-                    self.apc_debug_truncated,
-                },
-            );
-            return;
-        }
-
-        const preview_len = @min(payload.len, 64);
-        log.warn(
-            "kitty APC parse failed control={s} payload_len={d} payload_mod4={d} truncated={} payload_preview_hex={x}",
-            .{
-                control,
-                payload.len,
-                payload.len % 4,
-                self.apc_debug_truncated,
-                payload[0..preview_len],
-            },
-        );
-    }
-
-    fn logKittyResponseError(
-        self: *StreamHandler,
-        cmd: *const ghostty.kitty.graphics.Command,
-        resp: ghostty.kitty.graphics.Response,
-    ) void {
-        const action: []const u8 = switch (cmd.control) {
-            .query => "q",
-            .transmit => "t",
-            .transmit_and_display => "T",
-            .display => "p",
-            .delete => "d",
-            .transmit_animation_frame => "f",
-            .control_animation => "a",
-            .compose_animation => "c",
-        };
-
-        log.warn(
-            "kitty graphics command failed action={s} quiet={} resp={s} resp_i={d} resp_I={d} resp_p={d} data_len={d}",
-            .{
-                action,
-                cmd.quiet,
-                resp.message,
-                resp.id,
-                resp.image_number,
-                resp.placement_id,
-                cmd.data.len,
-            },
-        );
-
-        if (cmd.transmission()) |t| {
-            log.warn(
-                "kitty tx fields i={d} I={d} p={d} format={} medium={} s={d} v={d} S={d} O={d} m={} compression={}",
-                .{
-                    t.image_id,
-                    t.image_number,
-                    t.placement_id,
-                    t.format,
-                    t.medium,
-                    t.width,
-                    t.height,
-                    t.size,
-                    t.offset,
-                    t.more_chunks,
-                    t.compression,
-                },
-            );
-        }
-
-        if (cmd.display()) |d| {
-            log.warn(
-                "kitty display fields i={d} I={d} p={d} x={d} y={d} w={d} h={d} X={d} Y={d} c={d} r={d} C={} U={} z={d}",
-                .{
-                    d.image_id,
-                    d.image_number,
-                    d.placement_id,
-                    d.x,
-                    d.y,
-                    d.width,
-                    d.height,
-                    d.x_offset,
-                    d.y_offset,
-                    d.columns,
-                    d.rows,
-                    d.cursor_movement,
-                    d.virtual_placement,
-                    d.z,
-                },
-            );
-        }
-
-        if (self.apc_debug.items.len > 0) {
-            const preview_len = @min(self.apc_debug.items.len, 96);
-            log.warn(
-                "kitty APC preview_hex={x} bytes={d} truncated={}",
-                .{
-                    self.apc_debug.items[0..preview_len],
-                    self.apc_debug.items.len,
-                    self.apc_debug_truncated,
-                },
-            );
         }
     }
 
@@ -812,30 +627,22 @@ const StreamHandler = struct {
         try self.appendOutput(resp);
     }
 
-    fn apcEnd(self: *StreamHandler) !void {
-        var cmd = self.apc.end() orelse {
-            self.logApcFailure();
-            self.apcDebugReset();
-            return;
-        };
-        defer self.apcDebugReset();
+    fn apcEnd(self: *StreamHandler, terminated: bool) !void {
+        var cmd = self.apc.end() orelse return;
         defer cmd.deinit(self.alloc);
 
-        if (comptime !kitty_graphics_enabled) return;
+        if (!terminated) return;
 
         switch (cmd) {
             .kitty => |*kitty_cmd| {
-                if (self.term.kittyGraphics(self.alloc, kitty_cmd)) |resp| {
-                    if (!resp.ok()) {
-                        self.logKittyResponseError(kitty_cmd, resp);
-                    }
+                if (self.term.kittyGraphics(ghostty.TinyIo.init.io(), self.alloc, kitty_cmd)) |resp| {
                     var buf: [1024]u8 = undefined;
                     var writer: std.Io.Writer = .fixed(&buf);
                     try resp.encode(&writer);
                     try self.appendOutput(writer.buffered());
                 }
             },
-            .glyph => {},
+            .glyph, .unknown => {},
         }
     }
 
@@ -946,13 +753,12 @@ const StreamHandler = struct {
             },
             .apc_start => {
                 self.apc.start();
-                self.apcDebugReset();
             },
             .apc_put => {
-                self.apcDebugCapture(value);
                 self.apc.feed(self.alloc, value);
             },
-            .apc_end => try self.apcEnd(),
+            .apc_put_slice => self.apc.feedSlice(self.alloc, value.bytes),
+            .apc_end => try self.apcEnd(value.terminated),
             else => self.readonly.vt(action, value),
         }
     }
@@ -1630,163 +1436,41 @@ fn kittyFormatToAbi(format: anytype) u8 {
     };
 }
 
-fn appendKittyPlacement(
-    h: *Restty,
-    image: ghostty.kitty.graphics.Image,
-    placement_id: u32,
-    placement_external: u8,
-    x: i32,
-    y: i32,
-    z: i32,
-    width: u32,
-    height: u32,
-    cell_offset_x: u32,
-    cell_offset_y: u32,
-    source_x: u32,
-    source_y: u32,
-    source_width: u32,
-    source_height: u32,
-) !void {
-    const data_ptr: u32 = if (image.data.len == 0) 0 else @intCast(@intFromPtr(image.data.ptr));
-    const data_len: u32 = @intCast(image.data.len);
-
-    try h.kitty_placements.append(h.alloc, .{
-        .image_id = image.id,
-        .image_format = kittyFormatToAbi(image.format),
-        .image_width = image.width,
-        .image_height = image.height,
-        .image_data_ptr = data_ptr,
-        .image_data_len = data_len,
-        .x = x,
-        .y = y,
-        .z = z,
-        .width = width,
-        .height = height,
-        .cell_offset_x = cell_offset_x,
-        .cell_offset_y = cell_offset_y,
-        .source_x = source_x,
-        .source_y = source_y,
-        .source_width = source_width,
-        .source_height = source_height,
-        .placement_id = placement_id,
-        .placement_external = placement_external,
-    });
-}
-
 fn collectKittyPlacements(h: *Restty) !void {
     h.kitty_placements.clearRetainingCapacity();
-    if (comptime !kitty_graphics_enabled) return;
-
     const storage = &h.term.screens.active.kitty_images;
-    if (!storage.enabled()) return;
-
-    const pages = &h.term.screens.active.pages;
-    const top = pages.getTopLeft(.viewport);
-    const bot = pages.getBottomRight(.viewport) orelse return;
-    const top_screen = pages.pointFromPin(.screen, top) orelse return;
-    const bot_screen = pages.pointFromPin(.screen, bot) orelse return;
-    const top_y: u32 = top_screen.screen.y;
-    const bot_y: u32 = bot_screen.screen.y;
-
-    var it = storage.placements.iterator();
-    while (it.next()) |entry| {
-        const p = entry.value_ptr;
-        switch (p.location) {
-            .pin => {},
-            .virtual => continue,
-        }
-
-        const image = storage.imageById(entry.key_ptr.image_id) orelse continue;
-        const rect = p.rect(image, &h.term) orelse continue;
-        const img_top = pages.pointFromPin(.screen, rect.top_left) orelse continue;
-        const img_bot = pages.pointFromPin(.screen, rect.bottom_right) orelse continue;
-        const img_top_y: u32 = img_top.screen.y;
-        const img_bot_y: u32 = img_bot.screen.y;
-        if (img_top_y > bot_y or img_bot_y < top_y) continue;
-
-        const dest_size = p.pixelSize(image, &h.term);
-        if (dest_size.width == 0 or dest_size.height == 0) continue;
-
-        const source_x: u32 = @min(image.width, p.source_x);
-        const source_y: u32 = @min(image.height, p.source_y);
-        const source_width: u32 = if (p.source_width > 0)
-            @min(image.width - source_x, p.source_width)
-        else
-            image.width;
-        const source_height: u32 = if (p.source_height > 0)
-            @min(image.height - source_y, p.source_height)
-        else
-            image.height;
-        if (source_width == 0 or source_height == 0) continue;
-
-        const y_pos: i32 = @as(i32, @intCast(img_top_y)) - @as(i32, @intCast(top_y));
-        try appendKittyPlacement(
-            h,
-            image,
-            entry.key_ptr.placement_id.id,
-            @intFromBool(entry.key_ptr.placement_id.tag == .external),
-            @intCast(rect.top_left.x),
-            y_pos,
-            p.z,
-            dest_size.width,
-            dest_size.height,
-            p.x_offset,
-            p.y_offset,
-            source_x,
-            source_y,
-            source_width,
-            source_height,
-        );
+    var it = h.render_state.imagePlacementIterator();
+    while (it.next()) |p| {
+        if (h.kitty_placements.items.len >= 256) break;
+        const image = storage.imageById(p.image_id) orelse continue;
+        const data = image.data.bytes() orelse continue;
+        try h.kitty_placements.append(h.alloc, .{
+            .image_id = image.id,
+            .image_format = kittyFormatToAbi(image.format),
+            .image_width = image.width,
+            .image_height = image.height,
+            .image_data_ptr = @intFromPtr(data.ptr),
+            .image_data_len = @intCast(data.len),
+            .x = p.x,
+            .y = p.y,
+            .z = p.z,
+            .width = p.width,
+            .height = p.height,
+            .cell_offset_x = p.offset_x,
+            .cell_offset_y = p.offset_y,
+            .source_x = p.source_x,
+            .source_y = p.source_y,
+            .source_width = p.source_width,
+            .source_height = p.source_height,
+            .placement_id = p.protocol.kitty.placement_id,
+            .placement_external = @intFromBool(p.protocol.kitty.placement_id != 0),
+        });
     }
+}
 
-    const cell_width: u32 = if (h.term.cols > 0) @max(1, h.term.width_px / h.term.cols) else 0;
-    const cell_height: u32 = if (h.term.rows > 0) @max(1, h.term.height_px / h.term.rows) else 0;
-    if (cell_width == 0 or cell_height == 0) return;
-
-    var v_it = ghostty.kitty.graphics.unicode.placementIterator(top, bot);
-    while (v_it.next()) |virtual_p| {
-        const image = storage.imageById(virtual_p.image_id) orelse continue;
-        const rp = virtual_p.renderPlacement(storage, &image, cell_width, cell_height) catch continue;
-        if (rp.dest_width == 0 or rp.dest_height == 0) continue;
-        const viewport = pages.pointFromPin(.viewport, rp.top_left) orelse continue;
-
-        try appendKittyPlacement(
-            h,
-            image,
-            virtual_p.placement_id,
-            if (virtual_p.placement_id == 0) 0 else 1,
-            @intCast(rp.top_left.x),
-            @intCast(viewport.viewport.y),
-            -1,
-            rp.dest_width,
-            rp.dest_height,
-            rp.offset_x,
-            rp.offset_y,
-            rp.source_x,
-            rp.source_y,
-            rp.source_width,
-            rp.source_height,
-        );
-    }
-
-    std.mem.sortUnstable(
-        KittyPlacementAbi,
-        h.kitty_placements.items,
-        {},
-        struct {
-            fn lessThan(ctx: void, lhs: KittyPlacementAbi, rhs: KittyPlacementAbi) bool {
-                _ = ctx;
-                if (lhs.z != rhs.z) return lhs.z < rhs.z;
-                if (lhs.image_id != rhs.image_id) return lhs.image_id < rhs.image_id;
-                if (lhs.placement_external != rhs.placement_external) {
-                    return lhs.placement_external < rhs.placement_external;
-                }
-                if (lhs.placement_id != rhs.placement_id) return lhs.placement_id < rhs.placement_id;
-                if (lhs.y != rhs.y) return lhs.y < rhs.y;
-                return lhs.x < rhs.x;
-            }
-        }.lessThan,
-    );
+pub export fn restty_kitty_revision(handle: ?*Restty) u32 {
+    const h = handle orelse return 0;
+    return @truncate(h.render_state.imagePlacementsGeneration());
 }
 
 pub export fn restty_create(cols: u16, rows: u16, max_scrollback: u32) ?*Restty {
@@ -1822,6 +1506,8 @@ fn createWithLimits(
         .max_scrollback_bytes = max_scrollback_bytes,
         .max_scrollback_lines = max_scrollback_lines,
         .colors = colors,
+        .kitty_image_storage_limit = 2 * 1024 * 1024,
+        .kitty_image_loading_limits = .direct,
     }) catch return null;
     term.width_px = cols;
     term.height_px = rows;
@@ -2333,10 +2019,14 @@ pub export fn restty_reset_palette(handle: ?*Restty) u32 {
 pub export fn restty_resize(handle: ?*Restty, cols: u16, rows: u16) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (cols == 0 or rows == 0) return @intFromEnum(ErrorCode.invalid_arg);
+    const cell_width = @max(1, h.term.width_px / h.term.cols);
+    const cell_height = @max(1, h.term.height_px / h.term.rows);
     h.term.resize(h.alloc, .{
         .cols = cols,
         .rows = rows,
     }) catch return @intFromEnum(ErrorCode.internal);
+    h.term.width_px = cell_width *| cols;
+    h.term.height_px = cell_height *| rows;
     clearSelectionText(h);
     reconcileSelectionAfterMutation(h.term.screens.active);
     ensureScrollingRegion(h);
@@ -2379,6 +2069,8 @@ pub export fn restty_scrollback_page_bytes(handle: ?*Restty) u32 {
 pub export fn restty_set_pixel_size(handle: ?*Restty, width_px: u32, height_px: u32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (width_px == 0 or height_px == 0) return @intFromEnum(ErrorCode.invalid_arg);
+    if (h.term.width_px == width_px and h.term.height_px == height_px) return 0;
+    h.term.screens.active.kitty_images.markDirty();
     h.term.width_px = width_px;
     h.term.height_px = height_px;
     return @intFromEnum(ErrorCode.ok);
@@ -2810,7 +2502,6 @@ fn releaseLineScratch(h: *Restty) void {
 
 pub export fn restty_render_update(handle: ?*Restty) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
-    collectKittyPlacements(h) catch return @intFromEnum(ErrorCode.out_of_memory);
     if (h.render_update_count >= render_state_reset_interval) {
         h.render_state.deinit(h.alloc);
         h.render_state = .empty;
@@ -2819,6 +2510,7 @@ pub export fn restty_render_update(handle: ?*Restty) u32 {
         h.render_reset_count +%= 1;
     }
     h.render_state.update(h.alloc, &h.term) catch return @intFromEnum(ErrorCode.internal);
+    collectKittyPlacements(h) catch return @intFromEnum(ErrorCode.out_of_memory);
     h.render_update_count += 1;
 
     const gpu = h.render_format == .gpu;

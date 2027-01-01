@@ -696,3 +696,49 @@ describe("native terminal model", () => {
     expect(applied.mock.calls[0][0].glyphs[0].text).toBe("B");
   });
 });
+
+it("keeps native image pixels across fragmented deltas and clears an image-only update", () => {
+  const model = new NativeTerminalModel(
+    { backend: "ghostty-webgl", cols: 1, rows: 1 },
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
+  );
+  const receiver = new NativeFrameReceiver((frame) => model.apply(frame));
+  function packet(add: boolean) {
+    const cells = wireFrame(0, add, "A");
+    const base = add ? cells : cells.slice(0, 42);
+    const bytes = new Uint8Array(base.length + 4 + (add ? 84 : 4));
+    bytes.set(base);
+    bytes[8] |= 4;
+    const view = new DataView(bytes.buffer);
+    if (!add) view.setUint16(36, 0, true);
+    view.setUint32(0, bytes.length, true);
+    view.setUint32(base.length, add ? 84 : 4, true);
+    if (add) {
+      const words = [
+        1, 7, 4, 1, 1, 80, 4, 0, -1, -2, 8, 16, 0, 0, 0, 0, 1, 1, 3, 1,
+      ];
+      for (const [i, word] of words.entries())
+        view.setUint32(base.length + 4 + i * 4, word, true);
+      bytes.set([12, 34, 56, 128], bytes.length - 4);
+    }
+    return bytes;
+  }
+  try {
+    const bytes = packet(true);
+    receiver.receive(bytes.subarray(0, 85));
+    expect(model.inlineImages()).toHaveLength(0);
+    receiver.receive(bytes.subarray(85));
+    bytes.fill(0);
+    receiver.receive(wireFrame(0, false, "A"));
+    const [p] = model.inlineImages();
+    expect(p).toMatchObject({ id: 7, row: -1, z: -2, placement: 3 });
+    expect([...p.bitmap.rgba]).toEqual([12, 34, 56, 128]);
+    receiver.receive(packet(false));
+    expect(model.inlineImages()).toHaveLength(0);
+  } finally {
+    model.dispose();
+  }
+});

@@ -2,13 +2,13 @@ import { KittyClipboard } from "@/core/oscClipboard";
 import { isPrimaryModifierPressed } from "@/core/platform";
 import { subscribeRemoteContext } from "@/core/remoteWorkspace";
 import { remoteViewers } from "@/core/terminalControl";
-import { GhosttySemanticEventRouter } from "@/features/terminal/remote";
 import { deferTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { measureTerminalFont } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
 import { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
+import { GhosttySemanticEventRouter } from "@/features/terminal/remote";
 import { documentQuery, sendResize } from "../api";
 import { clipboardOffer } from "./clipboardOffer";
 import { RemoteTerminalFeed } from "./feed";
@@ -129,6 +129,10 @@ function openStream(
       const initialFont = props.font ?? WEB_TERMINAL_FONT;
       run.m = await measureTerminalFont(initialFont);
       if (run.disposed) return;
+      run.model.setPixelSize(
+        run.model.cols * run.m.deviceCellWidth,
+        run.model.rows * run.m.deviceCellHeight,
+      );
       refs.fontRef = run.m;
       setMetrics(run.m);
       syncGrid();
@@ -142,6 +146,10 @@ function openStream(
           .then((metrics) => {
             if (run.disposed || request !== fontRequest) return;
             run.m = refs.fontRef = metrics;
+            run.model?.setPixelSize(
+              run.model.cols * metrics.deviceCellWidth,
+              run.model.rows * metrics.deviceCellHeight,
+            );
             setMetrics(metrics);
             syncGrid();
             if (controller)

@@ -3,6 +3,7 @@
  * Copyright (c) 2018 The xterm.js authors. MIT licensed.
  */
 
+import type { WebGlImages } from "./WebGlImages";
 import { GLYPH_FLOATS, RECTANGLE_FLOATS } from "./webGlRendererModel";
 
 export const PROJECTION_MATRIX = new Float32Array([
@@ -28,6 +29,7 @@ type GlyphProgram = Program & {
 };
 
 export type RendererResources = {
+  readonly images: WebGlImages;
   readonly colorProgram: Program;
   readonly glyphProgram: GlyphProgram;
   readonly backgroundVao: WebGLVertexArrayObject;
