@@ -64,7 +64,7 @@ it("labels a restarted reply and uses only the known continuation", () => {
 it("shows details to the read-only viewer in /app on tap", async () => {
   const previous = window.location.href;
   window.history.replaceState({}, "", "/app");
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   request.mockResolvedValue(reply({ readOnly: true, page: { records, nextBefore: null } }));
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
   fireEvent.click(await screen.findByLabelText(/998,211 total tokens/));

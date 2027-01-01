@@ -171,7 +171,8 @@ export function OnThisPage(props: {
               type="button"
               onClick={() => props.onHide?.()}
               title="Hide outline"
-              class="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              aria-label="Hide outline"
+              class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             >
               <Icon icon={Cancel01Icon} size={11} strokeWidth={2.5} />
             </button>
@@ -211,8 +212,10 @@ export function OnThisPage(props: {
                     <button
                       type="button"
                       tabindex={-1}
+                      aria-label={`${row.isCollapsed ? "Expand" : "Collapse"} ${row.heading.text}`}
+                      aria-expanded={row.isCollapsed ? "false" : "true"}
                       onClick={() => toggleCollapsed(row.key)}
-                      class="me-1 flex w-4 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                      class="flex size-6 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                     >
                       <Icon
                         icon={ArrowDown01Icon}
@@ -222,7 +225,7 @@ export function OnThisPage(props: {
                       />
                     </button>
                   ) : (
-                    <span class="me-1 w-4 shrink-0" aria-hidden="true" />
+                    <span class="w-6 shrink-0" aria-hidden="true" />
                   )}
                   <button
                     type="button"

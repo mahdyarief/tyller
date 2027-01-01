@@ -336,7 +336,7 @@ export function ResourceUsageView(props: {
         aria-label="Host resources"
         aria-expanded={props.open ? "true" : "false"}
         aria-haspopup="dialog"
-        class="flex shrink-0 cursor-default items-center gap-2 rounded-md tabular-nums text-muted-foreground"
+        class="flex h-6 shrink-0 cursor-default items-center gap-2 rounded-md tabular-nums text-muted-foreground"
         onMouseEnter={() => {
           cancelClose();
           if (!coarse()) setOpen(true);

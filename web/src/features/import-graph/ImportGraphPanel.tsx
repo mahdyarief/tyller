@@ -187,11 +187,11 @@ export default function ImportGraphPanel(props: ImportGraphPanelProps) {
       class="flex h-full flex-col text-xs text-koma-fg"
     >
       <div class="flex h-9 shrink-0 items-center gap-1 border-b border-koma-border px-2">
-        <h2 class="mr-auto">Import graph</h2>
+        <span class="mr-auto" />
         <button
           type="button"
           title="Export Mermaid without overwriting"
-          class="rounded-md px-2 py-0.5 hover:bg-koma-hover disabled:opacity-50"
+          class="h-6 rounded-md px-2 hover:bg-koma-hover disabled:opacity-50"
           disabled={!graph() || !props.root || exporting()}
           onClick={() => void exportMmd()}
         >

@@ -2,7 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreDependencies": [
     "@tauri-apps/plugin-window-state",
-    "@fontsource-variable/inter",
     "@fontsource/jetbrains-mono",
     "@smoke-driver"
   ],

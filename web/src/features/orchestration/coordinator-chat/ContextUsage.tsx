@@ -86,7 +86,7 @@ function ContextCard(props: { value: ContextWindow; lastKnown?: boolean }) {
     return percent > 0 && percent < 0.1 ? "<0.1%" : `${+percent.toFixed(1)}%`;
   };
   return (
-    <div class="font-[family-name:'Inter_Variable',sans-serif] max-h-[70dvh] overflow-y-auto p-3 text-xs leading-5 tabular-nums">
+    <div class="max-h-[70dvh] overflow-y-auto p-3 text-xs leading-5 tabular-nums">
       <div class="flex justify-between font-medium">
         <span>Context{props.lastKnown && " · Last known"}</span><span>{ratio(props.value)}</span>
       </div>

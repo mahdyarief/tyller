@@ -156,7 +156,7 @@ static AGENTS: &[Agent] = &[
     },
     Agent {
         provider: "agy",
-        name: "agy",
+        name: "Antigravity",
         auth: None,
         read: |deps, now| (quota::fetch_agy(deps, now), None),
         login_stamp: |_| None,

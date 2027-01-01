@@ -78,6 +78,8 @@ export function SidebarRail(props: {
             aria-label={view.label}
             aria-pressed={view.id === props.view ? "true" : "false"}
             title={view.label}
+            // Above, it would cover the icon before this one.
+            data-title-side={props.vertical ? "right" : undefined}
             aria-description={
               badge(view.id) ? String(badge(view.id)) : undefined
             }
@@ -119,6 +121,7 @@ export function SidebarRail(props: {
       <button
         type="button"
         title="Customize sidebar"
+        data-title-side={props.vertical ? "right" : undefined}
         aria-label="Customize sidebar"
         class="grid size-10 shrink-0 place-items-center self-center text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
         onClick={() => edit(true)}

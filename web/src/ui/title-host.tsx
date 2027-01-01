@@ -37,7 +37,7 @@ function popup(anchor: HTMLElement, text: string) {
       <Root
         anchorRef={() => anchor}
         contentRef={() => content}
-        placement="top"
+        placement={anchor.dataset.titleSide === "right" ? "right" : "top"}
         gutter={7}
         fitViewport
         overflowPadding={8}
@@ -151,7 +151,8 @@ export function installTitleHost(first?: Event, keyboard = true) {
   function enter(event: Event) {
     if (event.type === "pointerover") {
       const pointer = event as PointerEvent;
-      if (pointer.pointerType === "touch" || pointer.buttons) {
+      // A phone also sends a mouse event for the finger once the page moves.
+      if (pointer.pointerType === "touch" || pointer.buttons || !movesFocus("")) {
         keyboard = false;
         return dismiss();
       }

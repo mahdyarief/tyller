@@ -1,3 +1,4 @@
+import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { cn } from "@/core/utils";
 import { Placement } from "@/ui/popover-styles";
 import { TooltipText, tooltipSurface } from "@/ui/tooltip-surface";
@@ -13,9 +14,12 @@ export function Tooltip(props: {
   class?: string;
   children: (trigger: typeof Trigger) => Element;
 }) {
+  const coarse = useCoarsePointer();
   return (
     <Root
       open={props.open}
+      // A finger has nothing to hover with; a label that a tap opens stays.
+      disabled={props.open === undefined && coarse()}
       onOpenChange={props.onOpenChange}
       placement={props.side ?? "top"}
       openDelay={props.delay ?? 0}

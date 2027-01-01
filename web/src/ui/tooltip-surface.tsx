@@ -5,7 +5,7 @@ import { createMemo, For, Show } from "solid-js";
 
 export const tooltipSurface = cn(
   floatingSurface,
-  "pointer-events-none z-[10000] w-max max-w-[min(320px,100vw-16px)] max-h-(--kb-popper-content-available-height) overflow-hidden px-2.5 py-1.5 font-[family-name:'Inter_Variable',sans-serif] text-[11.5px] leading-4 font-normal whitespace-pre-wrap wrap-anywhere select-none motion-reduce:animate-none",
+  "pointer-events-none z-[10000] w-max max-w-[min(320px,100vw-16px)] max-h-(--kb-popper-content-available-height) overflow-hidden px-2.5 py-1.5 text-[11.5px] leading-4 font-normal whitespace-pre-wrap wrap-anywhere select-none motion-reduce:animate-none",
 );
 
 const shortcut =

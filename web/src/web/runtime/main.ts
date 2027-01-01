@@ -71,6 +71,7 @@ function showNotice(text: string, action: string, onAction?: () => void): void {
   if (typeof document === "undefined" || !document.body) return;
   setReconnectModal(false);
   if (document.getElementById(NOTICE_ID)) return;
+  const covers = !!document.getElementById("boot-loading");
   const overlay = document.createElement("div");
   overlay.id = NOTICE_ID;
   Object.assign(overlay.style, {
@@ -81,13 +82,14 @@ function showNotice(text: string, action: string, onAction?: () => void): void {
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: "12px",
+    gap: "16px",
+    padding: "16px",
     // Over the loading screen it covers the logo, which would shine through.
-    background: document.getElementById("boot-loading")
-      ? "#111"
+    background: covers
+      ? "var(--background, #111)"
       : "rgba(0, 0, 0, 0.75)",
-    color: "#fff",
-    fontFamily: "system-ui, sans-serif",
+    color: covers ? "var(--foreground, #fff)" : "#fff",
+    fontFamily: "'JetBrains Mono', ui-monospace, monospace",
     fontSize: "14px",
   });
   const message = document.createElement("p");
@@ -97,11 +99,13 @@ function showNotice(text: string, action: string, onAction?: () => void): void {
   button.type = "button";
   button.textContent = action;
   Object.assign(button.style, {
-    padding: "6px 14px",
-    borderRadius: "6px",
+    minHeight: "44px",
+    padding: "0 20px",
+    borderRadius: "8px",
     border: "0",
-    background: "#fff",
-    color: "#111",
+    background: "var(--primary, #fff)",
+    color: "var(--primary-foreground, #111)",
+    font: "inherit",
     fontWeight: "600",
     cursor: "pointer",
   });

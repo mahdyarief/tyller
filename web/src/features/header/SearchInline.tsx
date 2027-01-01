@@ -1,4 +1,5 @@
 import type { SearchTarget } from "@/core/searchTarget";
+import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
@@ -28,6 +29,8 @@ export function SearchInline(props: {
     const base = props.target?.kind === "git-history" ? "Git search" : "Search";
     return props.shortcut ? `${base} (${props.shortcut})` : base;
   };
+  // No keyboard to press the shortcut on, and no room for it.
+  const coarse = useCoarsePointer();
   let input: HTMLInputElement | undefined;
   let trigger: HTMLButtonElement | undefined;
   const focus = () => {
@@ -73,7 +76,7 @@ export function SearchInline(props: {
           });
         }}
         value={query()}
-        placeholder={label()}
+        placeholder={coarse() ? "Search" : label()}
         aria-label={label()}
         class="bg-muted/80 pr-7 pl-7 placeholder:text-muted-foreground focus-visible:ring-0"
         onInput={(event) => {

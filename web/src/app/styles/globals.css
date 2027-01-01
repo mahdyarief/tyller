@@ -470,6 +470,11 @@ html[data-window-inactive] *::after {
   .tyller-attention-pulse {
     animation: none;
   }
+  /* Menus, popovers, cards: a state variant of animate-in outranks the
+     motion-reduce utility, so this covers them all. */
+  :is([class*="animate-in"], [class*="animate-out"]) {
+    animation: none !important;
+  }
 }
 
 /* Touch: the 44 px areas of 28 px neighbours need this much room. */
