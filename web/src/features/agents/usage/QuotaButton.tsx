@@ -1,21 +1,27 @@
-import { AgentGlyph } from "@/features/tabs/TabPresentation";
+import { AgentGlyph } from "@/features/tabs";
 import { createMemo, For, Show } from "solid-js";
 import {
   formatDateTime,
   formatPercent,
+  formatWindow,
   providerName,
   type UsageSnapshot,
+  usedTone,
 } from "./usageDisplay";
 import type { UsageSource } from "./usageSource";
 
 type Clients = UsageSnapshot["clients"];
 
 export function quotaEntries(clients: Clients, now: number, stale: boolean) {
-  return ["agy", "claude", "codex"].flatMap((provider) => {
-    const client = clients.find((c) => c.provider === provider);
-    if (!client?.installed || client.auth.toLowerCase() === "notauthenticated")
-      return [];
-    const quota = client.quotas
+  const byName = [...clients].sort((a, b) => a.provider.localeCompare(b.provider));
+  return byName.flatMap((client) => {
+    const { provider } = client;
+    if (!client.installed) return [];
+    // Once another account is chosen, that is the one that matters next.
+    const account = client.accounts?.find((a) => a.selected);
+    if (!account && client.auth.toLowerCase() === "notauthenticated") return [];
+    const reading = account ?? client;
+    const quota = reading.quotas
       .filter(
         (q) =>
           Number.isFinite(q.usedPercent) &&
@@ -24,16 +30,10 @@ export function quotaEntries(clients: Clients, now: number, stale: boolean) {
       .sort((a, b) => b.usedPercent - a.usedPercent)[0];
     if (!quota) return [];
     const used = Math.max(0, Math.min(100, quota.usedPercent));
-    const old = stale || !!client.quotaNote;
+    const old = stale || !!reading.quotaNote;
     const model =
       provider === "claude" && quota.label === "Fable" ? "Fable" : "";
-    const minutes = quota.windowMinutes;
-    const duration =
-      minutes % 1440 === 0
-        ? `${minutes / 1440}-day`
-        : minutes % 60 === 0
-          ? `${minutes / 60}-hour`
-          : `${minutes}-minute`;
+    const duration = formatWindow(quota.windowMinutes);
     const reset =
       quota.resetsAt && quota.resetsAt <= 8_640_000_000_000_000
         ? `resets ${formatDateTime(quota.resetsAt)}`
@@ -45,7 +45,8 @@ export function quotaEntries(clients: Clients, now: number, stale: boolean) {
     ]
       .filter(Boolean)
       .join(" ");
-    const title = `${providerName(provider)}, ${window}, ${formatPercent(used)}% used, ${reset}${old ? ", old reading" : ""}`;
+    const name = [providerName(provider, clients), account?.label].filter(Boolean).join(" ");
+    const title = `${name}, ${window}, ${formatPercent(used)}% used, ${reset}${old ? ", old reading" : ""}`;
     return [{ provider, model, used, old, title, percent: quota.usedPercent }];
   });
 }
@@ -66,32 +67,24 @@ export function QuotaButton(props: {
   return (
     <button
       type="button"
+      data-leaves-status=""
       aria-expanded={props.expanded ? "true" : "false"}
       aria-label={label()}
       title={label()}
       onClick={props.toggle}
-      class="inline-flex h-5 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-koma-border bg-koma-bg px-1.5 text-[11px] tabular-nums text-koma-fg hover:bg-koma-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent"
+      class="usage-colors inline-flex h-6 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-koma-border bg-koma-bg px-1.5 text-[11px] tabular-nums text-koma-fg hover:bg-koma-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent"
     >
       <Show when={entries().length} fallback="Usage">
         <span class="hidden text-koma-dim lg:inline">Used</span>
         <For each={entries()}>
           {(entry) => (
             <span
-              class={`${entry === highest() ? "inline-flex" : "hidden md:inline-flex"} items-center gap-1`}
+              class={`${entry === highest() ? "inline-flex" : "inline-flex max-md:hidden"} items-center gap-1`}
             >
-              <AgentGlyph
-                agent={
-                  entry.provider === "agy" ? "antigravity" : entry.provider
-                }
-                size={13}
-              />
+              <AgentGlyph agent={entry.provider} size={13} />
               <span
                 class={
-                  entry.used >= 90
-                    ? "font-semibold text-destructive"
-                    : entry.used >= 80
-                      ? "font-medium text-amber-600 dark:text-amber-400"
-                      : "text-koma-dim"
+                  usedTone(entry.used) || "text-koma-dim"
                 }
               >
                 {formatPercent(entry.used)}%

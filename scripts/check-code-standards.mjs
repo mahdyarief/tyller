@@ -157,6 +157,49 @@ function nestedTernaries() {
   return counts;
 }
 
+const MODULES = "src-tauri/src/modules/";
+const BOT = `${MODULES}workspace_state/coordinator_bot/`;
+const WORKERS = `${MODULES}agent_adapters/workers.rs`;
+const USAGE = `${MODULES}agent_usage/`;
+// The shared Coordinator flow, the start of a worker and the Usage panel. The
+// registries and an engine's own files may name it. The rest asks its entry.
+const SHARED_FLOW = new RegExp(
+  `^(${BOT}|${USAGE}|${MODULES}agent_adapters/|${MODULES}workspace_state/(worker_host/|worker_tabs\\.rs))`,
+);
+
+/** Names come from the registries, so a new engine is covered without an edit here. */
+function brandPattern(files) {
+  const all = (path, pattern) => [...(files[path] ?? "").matchAll(pattern)];
+  const engines = all(`${BOT}registry/mod.rs`, /pub const (\w+): Self = Self::new\("(\w+)"\)/g);
+  const ids = new Set([
+    ...engines.map(([, , id]) => id),
+    ...all(WORKERS, /^ {8}(?:id|program): "([\w-]+)"/gm).map(([, id]) => id),
+    ...all(`${USAGE}agents.rs`, /^ {8}provider: "([\w-]+)"/gm).map(([, id]) => id),
+  ]);
+  if (!ids.size) return null;
+  const names = engines.map(([, name]) => `\\bChatEngine::${name}\\b`);
+  return new RegExp([...names, `(["'])(?:${[...ids].join("|")})\\1`].join("|"), "g");
+}
+
+function measureBrands(files) {
+  const pattern = brandPattern(files);
+  // The last three below BOT hold only tests.
+  const own = new RegExp(
+    `^(${BOT}(registry/|codex|claude/|acp/(?!mod|selection|activity|client|effort)|` +
+      "launch/sandbox|launch/extra/provider|launch/live|launch/fallback|runner/integration)|" +
+      `${WORKERS}|${USAGE}(agents[./]|quota/(claude|codex|agy|commandcode)\\.rs))`,
+  );
+  const counts = {};
+  if (!pattern) return counts;
+  for (const [path, text] of Object.entries(files)) {
+    if (!/\.(rs|py)$/.test(path) || !SHARED_FLOW.test(path)) continue;
+    if (own.test(path) || TEST.test(path)) continue;
+    const found = productionSource(path, text).match(pattern);
+    if (found) counts[path] = found.length;
+  }
+  return counts;
+}
+
 function measure(files) {
   const size = {};
   const tokens = {};
@@ -187,7 +230,7 @@ function measure(files) {
     const problem = folderNameProblem(folder);
     if (problem) naming[`${folder}/`] = problem;
   }
-  return { size, tokens, commands, naming };
+  return { size, tokens, commands, naming, brands: measureBrands(files) };
 }
 
 export function checkStandards(files, baseline, ternaries = {}) {
@@ -201,6 +244,7 @@ export function checkStandards(files, baseline, ternaries = {}) {
     ["tokens", "tokens", MAX_TOKENS],
     ["commands", "direct native calls in a view", 0],
     ["ternaries", "nested ternaries", 0],
+    ["brands", "engine names in the shared flow", 0],
   ]) {
     const current = metrics[key];
     const previous = baseline[key] ?? {};

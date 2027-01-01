@@ -26,6 +26,7 @@ pub(super) fn approve_member(
         ..
     } = admission;
     let ApproveStep {
+        candidate,
         request_id,
         approval_id,
         members,
@@ -61,6 +62,7 @@ pub(super) fn approve_member(
     )?;
 
     let scope = ReviewScope {
+        space: &meta.name,
         root,
         session: &session,
         epoch: req.activation_epoch,
@@ -75,13 +77,11 @@ pub(super) fn approve_member(
         coordinator: coordinator.clone(),
     };
     let resumes = host.approval_resumes(approval_id, &place, members);
-    let Review {
-        members: effective,
-        launches,
-        continues,
-        tools: reach_tools,
-        digest,
-    } = review(&scope, &team, &agent_settings(app), members, &resumes)?;
+    let settings = agent_settings(app);
+    let mut reviewed_now = review(&scope, &team, &settings, members, &resumes)?;
+    let effective = reviewed_now.members.clone();
+    let continues = reviewed_now.continues.clone();
+    let digest = reviewed_now.digest.clone();
     let seats = host.seats(&place, members);
     // A tab that a person began to use since the review stays theirs.
     let reviewed = |i: usize| {
@@ -129,29 +129,7 @@ pub(super) fn approve_member(
     let members = &effective;
     let first = i == 0 && claimed.is_none();
     let person_start = auto.is_none();
-    let closed_at_review = host
-        .tickets
-        .get(approval_id)
-        .map(|ticket| ticket.task_closed.clone())
-        .unwrap_or_default();
-    let task_check = (|| -> Result<(), String> {
-        for member in members.iter().skip(i) {
-            host.tasklists.check_start_task(
-                &req.space_id,
-                member.task,
-                person_start,
-                Some(&closed_at_review),
-            )?;
-        }
-        if i == 0 {
-            let new_tasks = members
-                .iter()
-                .filter(|member| member.task.is_none())
-                .count();
-            host.tasklists.check_queue_room(&req.space_id, new_tasks)?;
-        }
-        Ok(())
-    })();
+    let task_check = execute::check_tasks(host, req, approval_id, members, i, person_start);
     if let Err(error) = task_check {
         if first {
             if let Some(t) = host.tickets.get_mut(approval_id) {
@@ -165,6 +143,8 @@ pub(super) fn approve_member(
         .get(approval_id)
         .ok_or_else(|| host.missing_review(approval_id))?;
     ticket.check_review(&key, &digest)?;
+    let current = evidence::Start::read(&host.tasklists, meta, &team, ticket, i, &members[i])?;
+    let candidate = evidence::Start::confirm(current, candidate)?;
     let batch = ticket.batch.clone();
     let registry = app.state::<workspace::WorkspaceRegistry>();
     let placement = ticket.placements.get(i).ok_or("stale_context")?.clone();
@@ -244,29 +224,29 @@ pub(super) fn approve_member(
     }
     *admitted = Some((approval_id.clone(), batch.batch_id.clone()));
     let resume = resumes[i].as_deref();
+    let begun = continuation::Begun::new(&s.path, coordinator.as_ref(), &members[i]);
     let ends = host.ends_live(&members[i], continues[i], seat.as_ref());
     if claimed.is_none() && (continues[i] || ends) {
         let ptys = app.state::<PtyState>();
         let stop = |pty| crate::modules::pty::worker::stop(app, &ptys, pty);
         let (pty, ended) = if continues[i] {
-            host.claim(&view, &place, &members[i], resume, stop)?
+            host.claim(&view, &place, &members[i], resume, stop)
         } else {
             let run = members[i].origin.as_deref().ok_or("stale_context")?;
-            host.vacate(&view, run, stop)?
-        };
+            host.vacate(&view, run, stop)
+        }
+        .inspect_err(|_| begun.undo())?;
         *claimed = Some(Claimed { pty, ended, seat });
         return Ok(response);
     }
-    // A live Freebuff keeps its terminal; the person pastes there.
-    let kept = seat.as_ref().filter(|p| p.freebuff);
     let old = claimed
         .as_ref()
         .map(|c| c.pty)
-        .or(seat.as_ref().filter(|p| !p.freebuff).map(|p| p.pty));
+        .or(seat.as_ref().map(|p| p.pty));
     let mut closed = Vec::new();
     if let Some(old) = old {
         if continues[i] && resume.is_none_or(|id| continuation::open_elsewhere(&s.model, id, old)) {
-            return Err("stale_context".into());
+            return Err(begun.stale());
         }
         // The old pane gives the session up, so its usage moves
         // to the new run and no restart resumes it there.
@@ -293,30 +273,40 @@ pub(super) fn approve_member(
             })
             .map_err(failure)?;
         let task = placement.ensure_task(&mut host.tasklists, &members[i])?;
-        let assignment = placement.reserve(host, &registry, &start.run_id, kept)?;
+        let assignment = placement.reserve(host, &registry, &start.run_id)?;
+        let starting = start_facts::Starting {
+            space: &req.space_id,
+            epoch: req.activation_epoch,
+            task,
+            run: &start.run_id,
+            origin: members[i].origin.as_deref(),
+            checkout: Some(placement.summary("bound")),
+            continues: continues[i],
+        };
+        reviewed_now.complete(i, host.start_facts(starting, &settings, team.sub_levels()));
+        let (launch, brief) = (&reviewed_now.launches[i], &reviewed_now.members[i].brief);
         if !registry.is_authorized(&staged.root)
             || dunce::canonicalize(&staged.root).ok().as_ref() != Some(&staged.root)
         {
             return Err("stale_context".into());
         }
         let started = clock();
-        let spawn = match kept {
-            Some(p) => Ok((p.pty, p.talk.process())),
-            None => crate::modules::pty::worker::spawn_worker(
+        let login = super::super::usage::next_login(&s.path, &members[i].provider, launch);
+        let spawn = login.and_then(|login| {
+            crate::modules::pty::worker::spawn_worker(
                 app,
                 meta.terminal_window(),
                 staged.tab,
                 staged.leaf,
                 &staged.root,
-                &launches[i],
+                launch,
+                login.as_ref(),
                 None,
-            ),
-        };
+            )
+        });
         let rollback = |pty: u32, target: Option<&Target>| {
-            if kept.is_none() {
-                let ptys = app.state::<PtyState>();
-                crate::modules::pty::worker::rollback(&ptys, pty, target);
-            }
+            let ptys = app.state::<PtyState>();
+            crate::modules::pty::worker::rollback(&ptys, pty, target);
         };
         let (spawn, ended) = match spawn {
             Ok((pty, ended)) => (Ok(pty), ended),
@@ -389,18 +379,19 @@ pub(super) fn approve_member(
                 inbox: mailbox::Mailbox::default(),
                 provider: members[i].provider.clone(),
                 model: members[i].model.clone(),
-                title: run_title.clone(),
+                title: run_title,
                 started_at: started,
                 updated_at: started,
                 report: None,
                 report_state: None,
                 artifact: None,
-                paste: (launches[i].manual || kept.is_some()).then(|| members[i].brief.clone()),
+                brief: brief.clone(),
+                paste: launch.manual.then(|| brief.clone()),
                 handed: None,
                 watched: false,
                 output: Default::default(),
                 wait: None,
-                paste_state: (launches[i].auto && kept.is_none()).then_some("typing"),
+                paste_state: launch.auto.then_some("typing"),
                 coordinator: coordinator.clone(),
                 owner_session: session.clone(),
                 role: members[i].role.clone(),
@@ -408,7 +399,7 @@ pub(super) fn approve_member(
                 complete: false,
                 talk: {
                     let mut talk = continuation::Talk::new(placement.path(), ended)
-                        .run_by(&members[i].provider, &launches[i]);
+                        .run_by(&members[i].provider, launch);
                     talk.checkout = Some(placement::Summary {
                         approved_automatically: auto.is_some(),
                         ..placement.summary("bound")
@@ -425,13 +416,12 @@ pub(super) fn approve_member(
                 revision: 1,
                 manual: false,
                 hidden: false,
-                ran: launches[i].ran(&members[i].brief),
+                ran: launch.ran(brief),
                 taken_over: false,
                 epoch: req.activation_epoch,
                 allow_id: auto.and_then(|s| s.allow_id),
-                reach_tools: reach_tools.get(i).copied().unwrap_or(false),
+                reach_tools: reviewed_now.tools.get(i).copied().unwrap_or(false),
                 reach_since: started,
-                seen_freebuff: kept.is_some(),
             },
         );
         if let Err(error) = s.commit_publish(
@@ -447,41 +437,42 @@ pub(super) fn approve_member(
             rollback(pty, Some(&target));
             return Err(error);
         }
-        if let Some(old) = kept {
-            let _ = host
-                .registry
-                .record_exit(&view, &old.run, &old.pty.to_string());
-            host.leave(&old.run, Some("done"));
-            host.tasks.keep_open(staged.leaf);
-        }
         host.tasks.touch(&req.space_id);
-        host.tasklists.start_run(
-            &req.space_id,
-            Some(task),
+        host.tasklists.start_member(
+            (&req.space_id, task),
             &start.run_id,
-            &run_title,
+            &members[i],
+            seat.as_ref().map_or(&member.tab_name, |p| &p.name),
             person_start,
-            clock(),
+            Some(&placement.summary("bound")),
         )?;
-        super::super::coordinator_bot::delegation::approved(
+        if let Some((check, data)) = candidate {
+            check.save(&mut host.tasklists, data);
+        }
+        super::super::coordinator_bot::delegation::approved_request(
             &s.path,
             coordinator.as_ref(),
             task,
             &start.run_id,
             person_start.then_some(caller),
             !person_start && team.approval_mode() == Approval::Always,
+            auto.and_then(|s| {
+                let turn = s.permit.as_ref().map(|permit| permit.request.as_str());
+                turn.or(s.switch.as_deref())
+            }),
         );
+        begun.started(task, &start.run_id);
         service.changed(s);
         host.claimed_started(&req.space_id, coordinator, &requested_members[i]);
         if let Some(t) = host.tickets.get_mut(approval_id) {
             t.commit_member(i + 1 == count);
         }
-        if launches[i].auto && kept.is_none() {
-            typing = Some((start.run_id.clone(), pty, members[i].brief.clone()));
+        if launch.auto {
+            typing = Some((start.run_id.clone(), pty, brief.clone()));
         }
         Ok(())
     })();
-    attempt?;
+    attempt.inspect_err(|_| begun.undo())?;
     if let Some((run_id, pty, text)) = typing {
         if !type_worker_brief(app, &req.space_id, &run_id, pty, text) {
             host.worker_typed(&req.space_id, &run_id, pty, TypeBrief::Stopped);

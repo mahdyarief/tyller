@@ -14,7 +14,7 @@ import { For, Show } from "solid-js";
 import { InlineRename } from "../../ui/inline-rename";
 import { DropIndicator, MainTabIcon } from "./TabBarIcons";
 import type { TabAgents } from "./TabPresentation";
-import { TabIcon } from "./TabPresentation";
+import { TabIcon, tabLabel } from "./TabPresentation";
 import { createTabBarDrag } from "./tabBarDrag";
 import { createTabBarMenus } from "./tabBarMenus";
 import { createTabBarState } from "./tabBarState";
@@ -43,6 +43,7 @@ export type TabBarProps = {
   onFocusTab?: (tabId: number) => void;
   /** For the row of a card: what reaches outside it. */
   cards?: {
+    names?: ReadonlyMap<number, string>;
     many: boolean;
     /** Tabs of the whole Space: the last one stays. */
     total: number;
@@ -61,11 +62,7 @@ export type TabBarProps = {
   };
   onSelectTab?: (tabId: number) => void;
   terminalCwd?: string | null;
-  /**
-   * Installed shells for the Terminal submenu (shell menu, row 73). Items
-   * stay disabled until integration wires `onPickShell` through the
-   * workspace open-tab command, which has no shell field yet.
-   */
+  /** Installed shells for the Terminal submenu. */
   shells?: readonly {
     readonly name: string;
     readonly path: string;
@@ -82,16 +79,57 @@ export type TabBarProps = {
 };
 
 export function TabBar(props: TabBarProps) {
-  const tabState: ReturnType<typeof createTabBarState> = createTabBarState(props, (pointerId) => tabDrag.endDrag(pointerId));
-  const { activate, tabs, setPopup, setMenuOpen, mainOf, setEditing, closeTab, drop, pill, pillReady, activeId, entered, editing, menuTrigger, menuId, labelOf, addLabel, newTabMenuOpen, menuOpen, popup } = tabState;
-  const tabDrag: ReturnType<typeof createTabBarDrag> = createTabBarDrag(props, tabState);
+  const tabState: ReturnType<typeof createTabBarState> = createTabBarState(
+    props,
+    (pointerId) => tabDrag.endDrag(pointerId),
+  );
+  const {
+    activate,
+    tabs,
+    setPopup,
+    setMenuOpen,
+    mainOf,
+    finishEditing,
+    closeTab,
+    drop,
+    pill,
+    pillReady,
+    activeId,
+    entered,
+    editing,
+    menuTrigger,
+    menuId,
+    labelOf,
+    addLabel,
+    newTabMenuOpen,
+    menuOpen,
+    popup,
+  } = tabState;
+  const tabDrag: ReturnType<typeof createTabBarDrag> = createTabBarDrag(
+    props,
+    tabState,
+  );
   const { endDrag, startDrag, move, finishDrag, focusRelative } = tabDrag;
-  const tabMenus: ReturnType<typeof createTabBarMenus> = createTabBarMenus(props, tabState);
-  const { showGap, openEditorLanguages, editorLanguages, canClose, openTabContext, actionsFor, openNewTabMenu } = tabMenus;
+  const tabMenus: ReturnType<typeof createTabBarMenus> = createTabBarMenus(
+    props,
+    tabState,
+  );
+  const {
+    showGap,
+    openEditorLanguages,
+    editorLanguages,
+    canClose,
+    openTabContext,
+    actionsFor,
+    openNewTabMenu,
+  } = tabMenus;
+  // Hover, focus and pill share one shape.
+  const radius = () => (props.groups ? "rounded-md" : "");
 
   return (
     <div
       ref={tabState.scroll}
+      data-tab-strip={props.groups ? "main" : "card"}
       // A double-click on the row of a card maximizes the card, not the window.
       data-tauri-drag-region={props.groups ? "" : undefined}
       class={[
@@ -113,9 +151,7 @@ export function TabBar(props: TabBarProps) {
             data-tab-pill=""
             class={[
               "pointer-events-none absolute left-0 top-1/2 h-7 bg-koma-active",
-              props.groups
-                ? "rounded-md"
-                : "rounded-none border-t-2 border-koma-accent",
+              radius() || "border-t-2 border-koma-accent",
             ]}
             style={
               pill()
@@ -159,8 +195,9 @@ export function TabBar(props: TabBarProps) {
                     data-tab-id={tab().id}
                     data-tab-active={active() ? "true" : undefined}
                     class={[
-                      "group relative z-[1] flex h-7 shrink-0 items-center rounded-none text-xs transition-colors",
-                      // The name ends before the + (40 px), not under it.
+                      "group relative z-[1] flex h-7 shrink-0 items-center text-xs transition-colors",
+                      radius(),
+                      // Leave room for +.
                       !!main() && "max-md:max-w-[calc(100cqw-40px)]",
                       active()
                         ? "text-koma-fg"
@@ -177,6 +214,7 @@ export function TabBar(props: TabBarProps) {
                             <button
                               type="button"
                               aria-label="Editor language"
+                              title="Editor language"
                               aria-haspopup="menu"
                               aria-expanded={
                                 menuTrigger()?.dataset.tabLanguage ===
@@ -191,7 +229,7 @@ export function TabBar(props: TabBarProps) {
                                   : undefined
                               }
                               data-tab-language={tab().id}
-                              class="ms-2 flex shrink-0 items-center rounded-md hover:bg-koma-hover"
+                              class="ms-1 flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-koma-hover"
                               onClick={(event) => {
                                 openEditorLanguages(event.currentTarget, () =>
                                   editorLanguages(tab()),
@@ -217,10 +255,10 @@ export function TabBar(props: TabBarProps) {
                           <button
                             type="button"
                             role="tab"
+                            title={labelOf(tab())}
                             aria-selected={active() ? "true" : "false"}
                             tabindex={
-                              active() ||
-                              (activeId() === null && index() === 0)
+                              active() || (activeId() === null && index() === 0)
                                 ? 0
                                 : -1
                             }
@@ -285,14 +323,16 @@ export function TabBar(props: TabBarProps) {
                               } else focusRelative(event, tab().id);
                             }}
                             class={[
-                              "flex h-full min-w-0 items-center gap-1.5 rounded-none py-1 font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-koma-accent/60",
-                              !!props.groups && "@max-[136px]:max-w-[calc(100cqw-2.5rem)]",
+                              "flex h-full min-w-0 items-center gap-1.5 py-1 font-medium whitespace-nowrap outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-koma-accent",
+                              radius(),
+                              !!props.groups &&
+                                "@max-[136px]:max-w-[calc(100cqw-2.5rem)]",
                               props.compact
                                 ? "max-w-48 px-1.5"
                                 : canClose(tab())
                                   ? "max-w-80 ps-2 pe-1"
                                   : "max-w-80 px-2",
-                              !main() && tab().kind === "editor" && "ps-1.5",
+                              !main() && tab().kind === "editor" && "ps-0.5",
                             ]}
                           >
                             <Show
@@ -310,12 +350,7 @@ export function TabBar(props: TabBarProps) {
                                 />
                               )}
                             </Show>
-                            <span
-                              class={[
-                                "truncate",
-                                preview() && "italic",
-                              ]}
-                            >
+                            <span class={["truncate", preview() && "italic"]}>
                               {labelOf(tab())}
                             </span>
                             <Show when={dirty()}>
@@ -330,9 +365,11 @@ export function TabBar(props: TabBarProps) {
                             <button
                               type="button"
                               tabindex={-1}
+                              data-tab-close=""
                               aria-label="Close tab"
+                              title="Close tab"
                               class={[
-                                "mr-1 rounded-md p-0.5 opacity-0 transition-opacity hover:bg-koma-hover hover:opacity-100 group-hover:opacity-60 group-focus-within:opacity-60 pointer-coarse:p-1.5 pointer-coarse:opacity-60",
+                                "mr-0.5 flex size-6 items-center justify-center opacity-0 transition-opacity group-hover:opacity-60 group-has-focus-visible:opacity-60 hover:opacity-100",
                                 // The name needs the room; its sub tab below has the same button.
                                 !!main() && "max-md:hidden",
                               ]}
@@ -348,10 +385,10 @@ export function TabBar(props: TabBarProps) {
                         </>
                       }
                     >
-                      <div class="flex h-7 items-center gap-1.5 rounded-none bg-koma-active px-2 text-koma-fg">
+                      <div class={["flex h-7 items-center gap-1.5 bg-koma-active px-2 text-koma-fg", radius()]}>
                         <TabIcon tab={tab()} agents={props.agents} />
                         <InlineRename
-                          initial={labelOf(tab())}
+                          initial={tabLabel(tab())}
                           label="Rename tab"
                           class="w-28"
                           onCommit={(title) => {
@@ -360,9 +397,9 @@ export function TabBar(props: TabBarProps) {
                               tabId: tab().id,
                               title,
                             });
-                            setEditing(undefined);
+                            finishEditing();
                           }}
-                          onCancel={() => setEditing(undefined)}
+                          onCancel={finishEditing}
                         />
                       </div>
                     </Show>

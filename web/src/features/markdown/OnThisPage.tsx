@@ -49,7 +49,7 @@ function DepthMenu(props: {
         aria-haspopup="menu"
         aria-expanded={open() ? "true" : "false"}
         title="Outline options"
-        class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70 hover:bg-accent hover:text-accent-foreground"
+        class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground hover:bg-accent hover:text-accent-foreground"
       >
         {formatDepthLabel(props.maxHeadingLevel)}
         <Icon icon={ArrowDown01Icon} size={10} strokeWidth={2.5} />
@@ -70,7 +70,7 @@ function DepthMenu(props: {
                   setOpen(false);
                 }}
                 class={[
-                  "flex w-full items-center rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground",
+                  "flex w-full items-center rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground",
                   level === props.maxHeadingLevel ? "font-medium text-foreground" : "text-muted-foreground",
                 ].join(" ")}
               >
@@ -87,7 +87,7 @@ function DepthMenu(props: {
               props.onCollapseAll();
               setOpen(false);
             }}
-            class="w-full rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+            class="w-full rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
           >
             Collapse all
           </button>
@@ -99,7 +99,7 @@ function DepthMenu(props: {
               props.onExpandAll();
               setOpen(false);
             }}
-            class="w-full rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+            class="w-full rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
           >
             Expand all
           </button>
@@ -111,7 +111,7 @@ function DepthMenu(props: {
               props.onHide();
               setOpen(false);
             }}
-            class="w-full rounded-md px-2 py-1 text-left text-[12px] hover:bg-accent hover:text-accent-foreground"
+            class="w-full rounded-md px-2 py-1 text-left text-[12px] pointer-coarse:min-h-8 hover:bg-accent hover:text-accent-foreground"
           >
             Hide outline
           </button>
@@ -153,7 +153,7 @@ export function OnThisPage(props: {
   return (
     <div class="flex h-full min-h-0 flex-col">
       <div class="flex items-center justify-between gap-1 border-b border-border/60 pb-1.5">
-        <span class="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+        <span class="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
           On this page
         </span>
         <div class="flex items-center gap-0.5">
@@ -171,7 +171,8 @@ export function OnThisPage(props: {
               type="button"
               onClick={() => props.onHide?.()}
               title="Hide outline"
-              class="rounded-md p-0.5 text-muted-foreground/70 hover:bg-accent hover:text-accent-foreground"
+              aria-label="Hide outline"
+              class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             >
               <Icon icon={Cancel01Icon} size={11} strokeWidth={2.5} />
             </button>
@@ -211,8 +212,10 @@ export function OnThisPage(props: {
                     <button
                       type="button"
                       tabindex={-1}
+                      aria-label={`${row.isCollapsed ? "Expand" : "Collapse"} ${row.heading.text}`}
+                      aria-expanded={row.isCollapsed ? "false" : "true"}
                       onClick={() => toggleCollapsed(row.key)}
-                      class="me-1 flex w-4 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 hover:bg-accent hover:text-accent-foreground"
+                      class="flex size-6 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                     >
                       <Icon
                         icon={ArrowDown01Icon}
@@ -222,7 +225,7 @@ export function OnThisPage(props: {
                       />
                     </button>
                   ) : (
-                    <span class="me-1 w-4 shrink-0" aria-hidden="true" />
+                    <span class="w-6 shrink-0" aria-hidden="true" />
                   )}
                   <button
                     type="button"
@@ -242,7 +245,7 @@ export function OnThisPage(props: {
                   >
                     {row.heading.text}
                     {row.isCollapsed && row.hiddenCount > 0 && (
-                      <span class="ms-1 text-[11px] text-muted-foreground/70">+{row.hiddenCount}</span>
+                      <span class="ms-1 text-[11px] text-muted-foreground">+{row.hiddenCount}</span>
                     )}
                   </button>
                 </div>

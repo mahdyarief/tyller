@@ -92,7 +92,7 @@ function TabButton(props: {
               }}
               aria-label={`Close ${props.tab.title}`}
               data-remote-touch-target=""
-              class="rounded-md px-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
+              class="min-h-6 min-w-6 rounded-md px-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
             >
               ×
             </button>
@@ -105,7 +105,7 @@ function TabButton(props: {
               onClick={() => { props.onClose?.(); setConfirming(false); }}
               aria-label={`Close ${props.tab.title}`}
               data-remote-touch-target=""
-              class="rounded-md px-1.5 font-medium text-destructive hover:bg-background"
+              class="min-h-6 min-w-6 rounded-md px-1.5 font-medium text-destructive hover:bg-background"
             >
               Close
             </button>
@@ -113,7 +113,7 @@ function TabButton(props: {
               type="button"
               onClick={() => setConfirming(false)}
               data-remote-touch-target=""
-              class="rounded-md px-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
+              class="min-h-6 min-w-6 rounded-md px-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
             >
               Cancel
             </button>
@@ -180,7 +180,7 @@ export function TabList(props: {
                     type="button"
                     onClick={() => props.onNew?.(group)}
                     aria-label={`New terminal in ${group.label}`}
-                    class="rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    class="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     +
                   </button>

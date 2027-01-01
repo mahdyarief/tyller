@@ -9,8 +9,8 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 mod agents;
 use crate::next;
-use tools::{annotations, description, offered, schema};
-use tyller_control_protocol::bot::{DIRECT, HISTORY, MEMORY, MINDMAP};
+use tools::{annotations, callable, description, offered, schema};
+use tyller_control_protocol::bot::{self as private, DIRECT, GUIDE, HISTORY, MEMORY, MINDMAP};
 use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
 use tyller_sdk::{Client, Error};
 
@@ -247,7 +247,7 @@ fn request<B: Backend>(
             let mut tools: Vec<Value> = OPS
                 .iter()
                 .chain([&MINDMAP])
-                .chain(B::BOT.then_some(&HISTORY))
+                .chain(tools::PRIVATE_TOOLS.iter().filter(|_| B::BOT))
                 .chain(DIRECT)
                 .chain(MEMORY)
                 .filter(|op| offered(&ops, op))
@@ -311,7 +311,7 @@ fn tools_call<B: Backend>(
     if name == "agent_wait" {
         return agent_wait_call(server, args, id);
     }
-    let private = B::BOT && matches!(name, "ask_owner" | HISTORY);
+    let private = B::BOT && (name == "ask_owner" || tools::PRIVATE_TOOLS.contains(&name));
     let direct = name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name);
     if !OPS.contains(&name) && !AGENT_OPS.contains(&name) && !private && !direct {
         return Err((-32602, format!("unsupported: {name}")));
@@ -320,12 +320,12 @@ fn tools_call<B: Backend>(
         .backend
         .operations()
         .map_err(|error| (-32603, format!("{}: {}", error.code, error.message)))?;
-    if !ops.iter().any(|available| available.as_str() == name) {
+    if !callable(&ops, name, B::BOT) {
         return Err((-32602, format!("unsupported: {name}")));
     }
-    let mut args = if B::BOT && matches!(name, "task_create" | "task_update" | "ask_owner") {
-        tyller_control_protocol::bot::validate_task(name, args).map_err(|error| (-32602, error))?
-    } else if direct || (B::BOT && name == HISTORY) {
+    let mut args = if B::BOT && private::CHECKED.contains(&name) {
+        private::validate_task(name, args).map_err(|error| (-32602, error))?
+    } else if direct || (B::BOT && matches!(name, HISTORY | GUIDE)) {
         args
     } else {
         validate(name, args).map_err(|error| (-32602, error))?
@@ -347,12 +347,16 @@ fn tools_call<B: Backend>(
             args["path"] = json!(text);
         }
     }
-    Ok(Some(match server.backend.call(name, args) {
+    let mut answer = server.backend.call(name, args);
+    if name == "task_list" && matches!(&answer, Err(e) if e.code == crate::wait::TOO_LARGE) {
+        answer = server.backend.call(name, json!({ "after": 0 })); // nextAfter leads on
+    }
+    Ok(Some(match answer {
         Ok(mut result) => {
             if !B::BOT {
                 let next = next::after_call(name, &result, || {
                     let mut tasks = offered(&ops, "task_list");
-                    crate::wait_state(&mut tasks, |op| server.backend.call(op, json!({}))).ok()
+                    crate::wait_state(&mut tasks, |op, args| server.backend.call(op, args)).ok()
                 });
                 next::add(next::Way::Tools, &mut result, next);
             }
@@ -391,7 +395,7 @@ fn agent_wait_call<B: Backend>(
     } = server;
     let outcome = crate::wait_loop(
         &params,
-        || crate::wait_state(&mut tasks_offered, |op| backend.call(op, json!({}))),
+        || crate::wait_state(&mut tasks_offered, |op, args| backend.call(op, args)),
         |millis| {
             let stop = wait_for(incoming, deferred, millis, id);
             if stop == Some(crate::WaitStop::Closed) {

@@ -1,9 +1,10 @@
 import { createEffect, untrack } from "solid-js";
+import { showQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import type { createTaskListState } from "./taskListState";
 import { GROUPS } from "./taskListState";
 
 export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListState>) {
-  const { setOrder, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened } = taskState;
+  const { setOrder, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened, hasOlder, loadOlder, loadingOlder, olderError } = taskState;
 
   function setOrderKeepingPlace(next: string[]) {
     const active = document.activeElement;
@@ -53,7 +54,7 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
   function mergeOrder(fresh: string[], ids: Set<number>) {
     const current = untrack(order).filter(key =>
       key.startsWith("t:") ? ids.has(Number(key.slice(2))) :
-      key !== "m:planned" || fresh.includes(key),
+      !key.startsWith("m:") || fresh.includes(key),
     );
     const headers = [...GROUPS, "closed"].map(group => `h:${group}`);
     let start = 0;
@@ -95,6 +96,21 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
     },
   );
 
+  // The wanted task can be an old one that the list no longer holds.
+  createEffect(
+    () => {
+      const wanted = session.props.openRun;
+      return (
+        !!wanted && "taskId" in wanted && wanted.key === session.props.key &&
+        hasOlder() && !loadingOlder() && !olderError() &&
+        !liveTasks().some((item) => item.id === wanted.taskId)
+      );
+    },
+    (missing) => {
+      if (missing) void loadOlder();
+    },
+  );
+
   let openedFor: object | undefined;
   createEffect(
     () => {
@@ -112,11 +128,12 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
       if (status === "done" || status === "canceled") setClosedOpen(true);
       if (status === "planned") taskState.setPlannedLimit(liveTasks().length);
       setOpened((previous) => new Set(previous).add(id));
-      setTimeout(() =>
-        taskState.listRef
-          ?.querySelector(`[data-task-id="${id}"]`)
-          ?.scrollIntoView?.({ block: "nearest" }),
-      );
+      const asks = waiting(found.task);
+      setTimeout(() => {
+        const row = taskState.listRef?.querySelector(`[data-task-id="${id}"]`);
+        row?.scrollIntoView?.({ block: asks ? "start" : "nearest" });
+        if (asks) showQuestion(row?.querySelector<HTMLElement>("[data-owner-question]"));
+      });
     },
   );
 }

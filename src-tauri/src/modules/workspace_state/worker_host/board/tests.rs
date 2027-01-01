@@ -1,14 +1,20 @@
 use super::super::super::task_list::{Change, WorkerView, MAX_OPEN};
 use super::super::tests::{host_view, live};
 use super::*;
+use crate::modules::agent_usage::profiles::Profile;
 use crate::modules::web_remote::devices::{Grant, OrchestrationGrant};
 
+mod cleanup;
 mod live_view;
+mod transfer;
+
+/// An absolute folder on every system.
+const ROOT: &str = if cfg!(windows) { "C:\\root" } else { "/root" };
 
 fn bot(space: &str, activation: u64) -> Owner {
     let key = coordinator_bot::SpaceKey {
         id: space.into(),
-        root: "/root".into(),
+        root: ROOT.into(),
     };
     Owner::Bot(key, activation)
 }
@@ -31,11 +37,11 @@ fn load(host: &mut Workers, dir: &std::path::Path, space: &str) {
     let workspace = dir.join("workspace.json");
     host.tasks.ensure(
         space,
-        super::super::super::team_store::tasks_path(&workspace, space, "/root").unwrap(),
+        super::super::super::team_store::tasks_path(&workspace, space, ROOT).unwrap(),
     );
     host.ensure_tasklist(
         space,
-        super::super::super::task_list::tasklist_path(&workspace, space, "/root").unwrap(),
+        super::super::super::task_list::tasklist_path(&workspace, space, ROOT).unwrap(),
     );
 }
 
@@ -105,19 +111,18 @@ fn the_board_gives_all_six_statuses_and_who_needs_the_person() {
         [
             ("planned", None),
             ("in_progress", None),
-            ("waiting", Some("waiting")),
+            ("waiting", None),
             ("needs_you", Some("asked")),
             ("done", None),
             ("canceled", None),
         ]
     );
     // The rows are those of the Tasks page.
-    let mut rows = reply["tasks"].clone();
-    for row in rows.as_array_mut().unwrap() {
+    let rows = &reply["tasks"];
+    for row in rows.as_array().unwrap() {
         assert!(row.get("agent").is_none(), "no run, no agent");
-        row.as_object_mut().unwrap().remove("attention");
     }
-    assert_eq!(rows, host.snapshot(&host_view(&scope))["tasks"]);
+    assert_eq!(*rows, host.snapshot(&host_view(&scope))["tasks"]);
 }
 
 #[test]
@@ -187,8 +192,47 @@ fn a_row_names_the_agent_of_its_latest_run() {
     host.tasks
         .finish("a", tasks::Task::finished("new", &run, "done", 5));
     assert_eq!(agent(&host), known);
-    host.tasks.clear("a");
+    host.tasks.forget("a");
     assert_eq!(agent(&host), None);
+}
+
+#[test]
+fn the_account_of_a_run_is_named_and_kept_with_its_history() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    host.tasklists
+        .start_run("a", Some(1), "run", "Task", false, 2)
+        .unwrap();
+    let mut run = live("a");
+    run.name = "worker-1".into();
+    run.talk.run_with(Profile {
+        reference: "ref-work".into(),
+        provider: "test-agent".into(),
+        label: "Work".into(),
+    });
+    host.live.insert("run".into(), run);
+    let label = |host: &Workers| {
+        let reply = host.board(&host_view(&scope), true).unwrap();
+        row(&reply, 1)["agent"]["account"].clone()
+    };
+    assert_eq!(label(&host), "Work");
+    let snapshot = host.snapshot(&host_view(&scope));
+    assert_eq!(snapshot["runs"][0]["account"], "Work");
+    assert!(!snapshot.to_string().contains("ref-work"));
+    // The usage of its log goes to this account, and it cannot be forgotten.
+    assert_eq!(host.run_account("run").as_deref(), Some("ref-work"));
+    let user = ("a".to_owned(), "worker-1".to_owned());
+    assert_eq!(host.account_users("ref-work"), [user]);
+    assert!(host.account_users("ref-home").is_empty());
+
+    // The process ended while its tab is still there: nothing uses it now.
+    host.live.get_mut("run").unwrap().talk.end();
+    assert!(host.account_users("ref-work").is_empty());
+    let run = host.live.remove("run").unwrap();
+    host.tasks
+        .finish("a", tasks::Task::finished("run", &run, "done", 5));
+    assert_eq!(label(&host), "Work");
 }
 
 #[test]
@@ -338,7 +382,7 @@ fn model(names: [&str; 2]) -> (Workspace, [String; 2]) {
     let ids = names.map(|name| {
         let command = WorkspaceCommand::CreateSpace {
             name: name.into(),
-            root: Some("/root".into()),
+            root: Some(ROOT.into()),
             env: WorkspaceEnv::default(),
         };
         model.apply(command, 1.).unwrap();
@@ -461,4 +505,174 @@ fn a_device_sees_only_granted_spaces_and_none_after_a_revocation() {
     for scope in [&writer, &revoked] {
         assert!(browser_rights(&devices, scope, &meta(&granted)).is_err());
     }
+}
+
+#[test]
+fn concurrent_adds_fill_the_last_place_once() {
+    let (mut host, _dir) = two_spaces();
+    let (ours, other) = (scope("a"), scope("b"));
+    for i in 1..MAX_OPEN {
+        host.add_task(&host_view(&ours), &format!("r{i}"), "Task", "")
+            .unwrap();
+    }
+    let host = Mutex::new(host);
+    let add = |scope: &SpaceScope, i: usize| {
+        let mut host = host.lock().unwrap();
+        host.add_task(&host_view(scope), &format!("x{i}"), "Task", "")
+    };
+    let results: Vec<_> = std::thread::scope(|threads| {
+        let (add, ours) = (&add, &ours);
+        let all: Vec<_> = (0..8)
+            .map(|i| threads.spawn(move || add(ours, i)))
+            .collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+    let refused: Vec<_> = results.into_iter().filter_map(Result::err).collect();
+    assert_eq!(refused, vec!["queue_full"; 7]);
+    assert_eq!(host.lock().unwrap().tasklists.open_count("a"), MAX_OPEN);
+    assert!(add(&other, 0).is_ok(), "another Space has its own places");
+}
+
+/// The person closes it, as an agent may not change this many in a minute.
+fn finish(host: &mut Workers, id: u32) {
+    let revision = host.tasklists.task("a", id).unwrap().revision;
+    let change = Change {
+        status: Some(Status::Done),
+        ..Default::default()
+    };
+    host.tasklists
+        .update_person("a", id, revision, change, 9)
+        .unwrap();
+}
+
+/// `count` closed tasks in Space `a`, written like the app does it.
+fn closed(host: Workers, count: u32) -> Mutex<Workers> {
+    let host = Mutex::new(host);
+    for i in 1..=count {
+        let mut held = host.lock().unwrap();
+        held.tasklists.create("a", &format!("T{i}"), "", 1).unwrap();
+        finish(&mut held, i);
+    }
+    tasks::flush_tasks(&host);
+    host
+}
+
+#[test]
+fn older_closed_tasks_are_read_reopened_and_removed() {
+    let (host, dir) = two_spaces();
+    let host = closed(host, 55);
+    let scope = scope("a");
+    let view = host_view(&scope);
+    let mut held = host.lock().unwrap();
+    let board = held.board(&view, true).unwrap();
+    assert_eq!(board["tasks"].as_array().unwrap().len(), 50);
+    assert_eq!(board["closedMore"], true);
+    let older = held.closed_tasks(&view, None).unwrap();
+    let rows = older["closed"].as_array().unwrap();
+    let ids: Vec<_> = rows.iter().map(|row| row["id"].as_u64().unwrap()).collect();
+    assert_eq!(ids, [5, 4, 3, 2, 1]);
+    assert!(older.get("closedNext").is_none());
+
+    // The file and the archive answer the same after a restart.
+    let mut fresh = Workers::default();
+    load(&mut fresh, dir.path(), "a");
+    let fresh = Mutex::new(fresh);
+    fresh
+        .lock()
+        .unwrap()
+        .tasklists
+        .create("a", "More", "", 2)
+        .unwrap();
+    tasks::flush_tasks(&fresh);
+    let fresh = fresh.into_inner().unwrap();
+    assert_eq!(fresh.closed_tasks(&view, None).unwrap(), older);
+
+    let (id, revision) = (2, rows[3]["revision"].as_u64().unwrap());
+    held.set_task_status(&view, id, revision, Status::Planned, false, 9, |_| Ok(()))
+        .unwrap();
+    assert_eq!(held.tasklists.task("a", id).unwrap().title, "T2");
+    let left = held.closed_tasks(&view, None).unwrap();
+    assert_eq!(left["closed"].as_array().unwrap().len(), 4);
+
+    let preview = held.preview_cleanup(&view, 0).unwrap();
+    assert_eq!(preview["count"], 54);
+    let (until, digest) = (preview["until"].as_u64().unwrap(), &preview["digest"]);
+    held.apply_cleanup(&view, until, digest.as_str().unwrap())
+        .unwrap();
+    assert_eq!(held.closed_tasks(&view, None).unwrap()["closed"], json!([]));
+    let board = held.board(&view, true).unwrap();
+    assert_eq!(board["closedMore"], false);
+    assert_eq!(board["tasks"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_failed_page_keeps_its_tasks_in_the_list() {
+    let (host, dir) = two_spaces();
+    let path = super::super::super::task_list::tasklist_path(
+        &dir.path().join("workspace.json"),
+        "a",
+        ROOT,
+    )
+    .unwrap();
+    // A file where the folder of the archive belongs.
+    let blocked = path.with_extension("closed");
+    std::fs::write(&blocked, b"").unwrap();
+    let host = closed(host, 55);
+    assert_eq!(host.lock().unwrap().tasklists.tasks("a").len(), 55);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["tasks"].as_array().unwrap().len(), 55);
+    std::fs::remove_file(&blocked).unwrap();
+    host.lock()
+        .unwrap()
+        .tasklists
+        .create("a", "More", "", 2)
+        .unwrap();
+    tasks::flush_tasks(&host);
+    assert_eq!(host.lock().unwrap().tasklists.tasks("a").len(), 51);
+}
+
+#[test]
+fn a_live_run_keeps_its_closed_task_in_the_list() {
+    let (mut host, _dir) = two_spaces();
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    host.tasklists
+        .start_run("a", Some(1), "run", "Task", false, 1)
+        .unwrap();
+    set(&mut host, 1, Status::Done, "");
+    host.live.insert("run".into(), live("a"));
+    let host = Mutex::new(host);
+    for i in 2..=60 {
+        let mut held = host.lock().unwrap();
+        held.tasklists.create("a", "Task", "", 1).unwrap();
+        finish(&mut held, i);
+    }
+    tasks::flush_tasks(&host);
+    let host = host.into_inner().unwrap();
+    assert_eq!(host.tasklists.run_task("a", "run"), Some(1));
+    assert_eq!(host.tasklists.tasks("a").len(), 50);
+}
+
+#[test]
+fn a_long_list_is_refused_whole_and_read_in_pages() {
+    use tasks::page;
+    let note = "\"".repeat(240);
+    let rows: Vec<Value> = (1..=210)
+        .rev()
+        .map(|id| json!({"id": id, "note": note}))
+        .collect();
+    let list = json!({ "tasks": rows });
+    let refused = page(list.clone(), &json!({})).unwrap_err();
+    assert!(refused.starts_with("list_too_large:"), "{refused}");
+    let (mut seen, mut after) = (Vec::new(), json!(0));
+    while !after.is_null() {
+        let mut answer = page(list.clone(), &json!({ "after": after })).unwrap();
+        assert!(answer.to_string().len() < tyller_control_protocol::MAX_MESSAGE_BYTES - 4096);
+        let rows = answer["tasks"].as_array().unwrap();
+        seen.extend(rows.iter().map(|row| row["id"].as_u64().unwrap()));
+        after = answer["nextAfter"].take();
+    }
+    assert_eq!(seen, (1..=210).collect::<Vec<_>>());
+    let short = json!({ "tasks": [{"id": 1}] });
+    assert_eq!(page(short.clone(), &Value::Null).unwrap(), short);
 }

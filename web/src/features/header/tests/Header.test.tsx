@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Header } from "@/features/header/Header";
 import {
   cleanup,
@@ -73,11 +74,13 @@ it("dispatches toolbar actions and manages compact search focus and navigation",
 
   expect(view.getByText("Tabs")).toBeDefined();
   observerCallback?.(
-    [{ contentRect: { width: 600 } } as ResizeObserverEntry],
+    [{ contentRect: { width: 352 } } as ResizeObserverEntry],
     new Observer(vi.fn()),
   );
   flush();
   expect(view.getByText("Compact tabs")).toBeDefined();
+  expect(view.getByRole("button", { name: "Command palette" })).toBeDefined();
+  expect(view.getByRole("button", { name: "Settings" })).toBeDefined();
   expect(view.queryByRole("textbox")).toBeNull();
 
   view.getByRole("button", { name: "Search" }).click();
@@ -204,8 +207,10 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
       }}
     />
   ));
-  expect(view.getByText("9+")).toBeDefined();
   const bell = view.getByRole("button", { name: "Agent notifications" });
+  // Results get a dot; only what needs the person has a number.
+  expect(bell.title).toBe("Agent notifications · 11 finished");
+  expect(bell.querySelector("span")?.textContent).toBe("");
   bell.click();
   flush();
   expect(native.agentAcknowledge).toHaveBeenCalledWith({
@@ -220,7 +225,7 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
   expect(screen.getByRole("button", { name: /Claude Code finished/ })).toBe(
     row,
   );
-  screen.getByRole("button", { name: "Clear" }).click();
+  screen.getByRole("button", { name: "Clear history" }).click();
   expect(native.agentAcknowledge).toHaveBeenCalledWith({
     kind: "clear-history",
   });
@@ -229,4 +234,107 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
   expect(onActivate).toHaveBeenCalledWith(2, 3);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(bell);
+});
+
+it.each([320, 340])(
+  "keeps tools and keyboard search reachable at %i px",
+  async (width) => {
+    const settings = vi.fn();
+    const palette = vi.fn();
+    let search: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private notify: ResizeObserverCallback;
+        constructor(notify: ResizeObserverCallback) {
+          this.notify = notify;
+        }
+        observe(el: Element) {
+          if (el.hasAttribute("data-tauri-drag-region"))
+            this.notify(
+              [{ contentRect: { width } } as ResizeObserverEntry],
+              this,
+            );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    render(() => (
+      <Header
+        onToggleSidebar={vi.fn()}
+        onActivateAgent={vi.fn()}
+        onOpenSettings={settings}
+        onOpenCommandPalette={palette}
+        registerSearchFocus={(fn) => {
+          search = fn;
+        }}
+        renderTabs={() => <span>Main tabs</span>}
+        agentsButton={() => width === 320 && <span>Coordinator</span>}
+      />
+    ));
+    const button = (name: string) => screen.getByRole("button", { name });
+    const tools = await screen.findByRole("button", {
+      name: "Search and tools",
+    });
+    expect(button("Toggle sidebar")).toBeDefined();
+    expect(button("Agent notifications")).toBeDefined();
+    expect(!!screen.queryByText("Coordinator")).toBe(width === 320);
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(tools.getAttribute("aria-expanded")).toBe("false");
+    search?.();
+    const field = await screen.findByRole("textbox", { name: "Search" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(tools.getAttribute("aria-expanded")).toBe("true");
+    expect(tools.getAttribute("aria-controls")).toBe(
+      screen.getByRole("dialog").id,
+    );
+    fireEvent.input(field, { target: { value: "hello" } });
+    flush();
+    button("Clear search").click();
+    flush();
+    expect((field as HTMLInputElement).value).toBe("");
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(tools));
+    tools.click();
+    (await screen.findByRole("button", { name: "Settings" })).click();
+    flush();
+    expect(settings).toHaveBeenCalledOnce();
+    expect(palette).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    tools.click();
+    (await screen.findByRole("button", { name: "Command palette" })).click();
+    flush();
+    expect(palette).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+it("reserves a title and a separate new-tab button inside the phone bar", () => {
+  const headerCss = readFileSync(
+    `${import.meta.dirname}/../header.css`,
+    "utf8",
+  );
+  const paneCss = readFileSync(
+    `${import.meta.dirname}/../../panes/panes.css`,
+    "utf8",
+  );
+  const phone = headerCss.split("@media (width < 40rem)")[1];
+  expect(phone).toContain("height: 44px");
+  expect(phone).toContain("min-width: 112px");
+  // One density for mouse and touch: only zen changes the 29 px row.
+  expect(paneCss.match(/--card-bar: [^;]+/g)).toEqual([
+    "--card-bar: 29px",
+    "--card-bar: 0px",
+  ]);
+  expect(paneCss).toContain("--hit-height: calc(var(--card-bar) - 1px)");
+  expect(headerCss).not.toContain("pointer: coarse");
+  expect(paneCss).toMatch(
+    /\[data-cards="phone"\] \[data-tab-strip="card"\]\s*\{\s*scroll-padding-inline-end: 42px/,
+  );
+  expect(paneCss).toMatch(
+    /\[data-cards="phone"\] \[data-tab-id\]\.tyller-tab-in\s*\{\s*animation: none/,
+  );
+  expect(paneCss).not.toContain("font-weight: 700");
+  expect(paneCss).not.toMatch(/\[data-tab-pill\][^{]*\{[^}]*height: 44px/);
 });

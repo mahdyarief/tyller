@@ -21,6 +21,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { ImageDiff } from "./ImageDiff";
 import { MergeEditor } from "./MergeEditor";
 
 type GitTab = Extract<Tab, { kind: "git-diff" | "git-commit-file" }>;
@@ -33,6 +34,7 @@ type State =
 const LARGE_FILE_THRESHOLD = 256 * 1024;
 
 function fallbackLabel(diff: GitDiffContentResult): string | undefined {
+  if (diff.images) return "Image";
   if (diff.isBinary) return "Binary / patch fallback";
   if (
     diff.truncated ||
@@ -156,7 +158,7 @@ export function GitDiffPane(props: {
 
   return (
     <div class="flex h-full min-h-0 flex-col bg-background">
-      <div class="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-3">
+      <div class="@container flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-3">
         <div class="flex min-w-0 items-center gap-2">
           <Badge variant="outline" class="text-[10px] uppercase tracking-wide">
             {props.tab.kind === "git-diff"
@@ -178,12 +180,14 @@ export function GitDiffPane(props: {
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-3 text-[10.5px] tabular-nums text-muted-foreground">
-          <span class="max-w-80 truncate font-mono">{props.tab.repoRoot}</span>
-          <Show when={fallback()}>
-            <span class="text-emerald-600 dark:text-emerald-400">
+          <span class="max-w-80 truncate font-mono @max-[40rem]:hidden">
+            {props.tab.repoRoot}
+          </span>
+          <Show when={fallback() && !result()?.images}>
+            <span class="text-emerald-700 dark:text-emerald-400">
               +{stats().added}
             </span>
-            <span class="text-rose-600 dark:text-rose-400">
+            <span class="text-rose-700 dark:text-rose-400">
               −{stats().removed}
             </span>
           </Show>
@@ -219,10 +223,19 @@ export function GitDiffPane(props: {
                 when={!fallback()}
                 fallback={
                   <ScrollArea class="h-full">
-                    <pre class="min-h-full whitespace-pre-wrap wrap-break-word p-4 font-mono text-[12px] leading-relaxed text-muted-foreground">
-                      {loaded().fallbackPatch ||
-                        "Diff preview is not available for this file."}
-                    </pre>
+                    <Show
+                      when={loaded().images}
+                      fallback={
+                        <pre class="min-h-full whitespace-pre-wrap wrap-break-word p-4 font-mono text-[12px] leading-relaxed text-muted-foreground">
+                          {loaded().fallbackPatch ||
+                            "Diff preview is not available for this file."}
+                        </pre>
+                      }
+                    >
+                      {(images) => (
+                        <ImageDiff images={images()} path={props.tab.path} />
+                      )}
+                    </Show>
                   </ScrollArea>
                 }
               >

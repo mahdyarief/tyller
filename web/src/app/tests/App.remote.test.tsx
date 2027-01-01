@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { App } from "@/app/App";
+import { commands } from "@/core/commands";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createSignal, flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...(await original<typeof import("@tauri-apps/api/core")>()),
@@ -38,6 +40,9 @@ vi.mock("@/app/windowLifecycle", () => ({
 const openExplorer = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 vi.mock("@/core/commands", () => ({
   commands: {
+    agentFocus: vi.fn(async () => null),
+    hostSetEnabled: vi.fn(async () => null),
+    settingsUpdate: vi.fn(async () => 1),
     openSettingsWindow: vi.fn(async () => null),
     controlFrontendReady: vi.fn(async () => {}),
     workspaceCommand: vi.fn(async () => null),
@@ -109,6 +114,56 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
+
+it.each([
+  ["/app/", 1.25, 1.35],
+  ["/app/", 1.3, 1.4],
+  ["desktop", 1.3, 1.4],
+] as const)(
+  "%s applies UI zoom %s from settings on change and remount",
+  async (page, zoomLevel, next) => {
+    if (page === "desktop") setRemoteContext(null);
+    vi.stubGlobal("__TYLLER_REMOTE__", page === "/app/");
+    const [level, publish] = createSignal<{ zoomLevel: number }>();
+    const settings = {
+      get value() {
+        return { lspActivation: {}, ...level() };
+      },
+    };
+    vi.mocked(useTopic).mockImplementation((name) =>
+      name === "settings" ? settings : {},
+    );
+    const zoom = () =>
+      document.documentElement.style.getPropertyValue("--app-zoom");
+    const view = render(() => <App />);
+    await vi.dynamicImportSettled();
+    expect(zoom()).toBe("1");
+    expect(view.container.querySelectorAll(".zoom-content")).toHaveLength(1);
+    publish({ zoomLevel });
+    flush();
+    expect.soft(zoom()).toBe(String(zoomLevel));
+    view.unmount();
+    expect(zoom()).toBe("");
+
+    render(() => <App />);
+    await vi.dynamicImportSettled();
+    expect.soft(zoom()).toBe(String(zoomLevel));
+    expect(commands.settingsUpdate).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    expect
+      .soft(commands.settingsUpdate)
+      .toHaveBeenCalledExactlyOnceWith({ zoomLevel: next }, null);
+    expect.soft(zoom()).toBe(String(zoomLevel));
+    fireEvent.keyDown(window, { key: "0", ctrlKey: true });
+    expect(commands.settingsUpdate).toHaveBeenLastCalledWith(
+      { zoomLevel: 1 },
+      null,
+    );
+    publish({ zoomLevel: 1 });
+    flush();
+    expect(zoom()).toBe("1");
+  },
+);
 
 it("remote /app/ opens palette and settings and shows the default sidebar views", async () => {
   const view = render(() => <App />);
@@ -263,3 +318,36 @@ function flushSidebar(view: ReturnType<typeof render>) {
   const panel = view.container.querySelector(".tyller-panel-in");
   expect(panel).toBeTruthy();
 }
+
+it.each([
+  ["phone", true],
+  ["desktop", false],
+])("toggles the sidebar with the same header button on a %s", async (_, phone) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: phone && query.includes("max-width"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  // The desktop sidebar collapses by its measured size.
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+  width.mockReturnValue(1000);
+  onTestFinished(() => width.mockRestore());
+  localStorage.clear();
+  const view = render(() => <App />);
+  const button = await view.findByRole("button", { name: "Toggle sidebar" });
+  const shown = () =>
+    phone
+      ? view.queryByRole("dialog", { name: "Sidebar" }) !== null
+      : view.container.querySelector("[inert]") === null;
+  await Promise.resolve();
+  const first = shown();
+  expect(first).toBe(!phone);
+  for (const open of [!first, first, !first]) {
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(shown()).toBe(open));
+    await vi.waitFor(() =>
+      expect(button.getAttribute("aria-expanded")).toBe(String(open)),
+    );
+  }
+});

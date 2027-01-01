@@ -1,6 +1,7 @@
 import { errorMessage } from "@/core/errorMessage";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import {
+  type AccountChange,
   type Action,
   FOLLOW_MS,
   isDenied,
@@ -35,6 +36,7 @@ function merged(old: UsageSnapshot | undefined, next: UsageSnapshot) {
 export type UsageRequest = (
   spaceId: string,
   action: Action,
+  change?: AccountChange,
 ) => Promise<UsageSnapshot>;
 
 export function createUsageSource(
@@ -52,6 +54,7 @@ export function createUsageSource(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let reading = false;
   let readDue = false;
+  let refused = false;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let due = 0;
 
@@ -59,7 +62,10 @@ export function createUsageSource(
     clearTimeout(timer);
     if (!space() || !pageVisible() || reading || denied() || !current) return;
     const pending = current.clients.some(
-      (c) => c.quotaPending || c.inventoryPending,
+      (c) =>
+        c.quotaPending ||
+        c.inventoryPending ||
+        c.accounts?.some((account) => account.quotaPending),
     );
     if (!pending && !(panelOpen() && current.enabled)) return;
     timer = setTimeout(
@@ -68,7 +74,7 @@ export function createUsageSource(
     );
   }
 
-  async function load(action: Action, quiet = false) {
+  async function load(action: Action, quiet = false, change?: AccountChange) {
     const id = space();
     if (!id || !pageVisible()) return;
     if (reading && quiet) {
@@ -87,7 +93,7 @@ export function createUsageSource(
     reading = true;
     if (!quiet) setBusy(action);
     try {
-      const response = await request(id, action);
+      const response = await (change ? request(id, action, change) : request(id, action));
       if (turn !== generation) return;
       const old = snapshot();
       const next = { ...response };
@@ -97,12 +103,15 @@ export function createUsageSource(
         next.clients = response.clients.map((client) => {
           if (
             /notauthenticated/i.test(client.auth) ||
-            /not signed in|login has expired/i.test(client.quotaNote ?? "")
+            client.accountState === "signedOut" ||
+            /not signed in/i.test(client.quotaNote ?? "")
           ) {
             return { ...client, quotas: [] };
           } else if (
             client.installed &&
             client.quotaNote &&
+            // What this page still has is of the login before.
+            client.defaultLogin !== "unchecked" &&
             !client.quotas.length
           ) {
             const previous = old?.clients.find(
@@ -116,10 +125,17 @@ export function createUsageSource(
       result = merged(old, next);
       setSnapshot(result);
       setDenied(false);
-      setError("");
+      // A quiet poll must not take away why an account change was refused.
+      if (!quiet) refused = false;
+      if (!refused) setError("");
+      return result;
     } catch (caught) {
       if (turn !== generation) return;
-      if (
+      // Refused, or not possible: what the panel shows is still true.
+      if (action === "account") {
+        refused = true;
+        setError(errorMessage(caught));
+      } else if (
         isDenied(caught) ||
         /not granted|wrong workspace|unknown workspace/i.test(
           errorMessage(caught),
@@ -166,7 +182,7 @@ export function createUsageSource(
     ([clients, time]) => {
       let reset = Infinity;
       for (const client of clients ?? []) {
-        for (const q of client.quotas) {
+        for (const q of [client, ...(client.accounts ?? [])].flatMap((c) => c.quotas)) {
           if (q.resetsAt && q.resetsAt > time)
             reset = Math.min(reset, q.resetsAt);
         }

@@ -304,6 +304,10 @@ export type TyllerGhosttyWasmExports = WebAssembly.Exports & {
     ansi: number,
   ) => number;
   readonly restty_mode_bits: (handle: number) => number;
+  readonly restty_kitty_placement_count: (handle: number) => number;
+  readonly restty_kitty_revision: (handle: number) => number;
+  readonly restty_kitty_placements_ptr: (handle: number) => number;
+  readonly restty_kitty_placement_stride: () => number;
   readonly restty_kitty_keyboard_flags: (handle: number) => number;
   readonly restty_set_cursor_options: (
     handle: number,

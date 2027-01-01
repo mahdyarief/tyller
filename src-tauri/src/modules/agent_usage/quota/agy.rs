@@ -1,3 +1,4 @@
+use super::super::agents::{AGY_FOLDER, AGY_LOGIN_IN_FOLDER};
 use super::super::inventory;
 use super::*;
 
@@ -40,13 +41,16 @@ fn agy_env(deps: &Deps) -> Vec<(&str, &str)> {
         ("AGY_CLI_DISABLE_AUTO_UPDATE", "true"),
         ("NO_UPDATE_NOTIFIER", "1"),
     ];
+    if deps.folder.is_some() {
+        env.push(AGY_LOGIN_IN_FOLDER);
+    }
     for (key, value) in &deps.proxy_env {
         env.push((key.as_str(), value.as_str()));
     }
     env
 }
 
-pub(super) fn fetch_agy(deps: &Deps, now: u64) -> Stored {
+pub(in crate::modules::agent_usage) fn fetch_agy(deps: &Deps, now: u64) -> Stored {
     let dirs = deps.dirs();
     let Some(path) = inventory::find_tool("agy", &dirs, deps.home.as_deref()) else {
         return failure(AGY_FAILED, now);
@@ -78,15 +82,33 @@ pub(super) fn fetch_agy(deps: &Deps, now: u64) -> Stored {
         return failure(AGY_UPDATE, now);
     };
     let env = agy_env(deps);
+    let folder = deps.folder.as_deref().map(Path::to_str);
+    let folder = match folder {
+        Some(None) => return failure(AGY_FAILED, now),
+        Some(Some(folder)) => Some(format!("{AGY_FOLDER}={folder}")),
+        None => None,
+    };
+    let args: Vec<&str> = folder
+        .as_deref()
+        .into_iter()
+        .chain(args.iter().copied())
+        .collect();
     // No shutdown hook is available to this module when Tyller exits; agy keeps
     // the same outer limit as before (killed with its group at this deadline).
-    let (_, stdout, _) =
-        match inventory::run_command(&path, &dirs, args, deps.agy_timeout, MAX_AGY_OUTPUT, &env) {
+    let (_, stdout, stderr) =
+        match inventory::run_command(&path, &dirs, &args, deps.agy_timeout, MAX_AGY_OUTPUT, &env) {
             Ok(result) => result,
             Err(inventory::RunError::Spawn) => return failure(AGY_CANNOT_START, now),
             Err(inventory::RunError::Timeout) => return failure(AGY_TIMEOUT_NOTE, now),
         };
     let Some(windows) = parse_agy_stdout(&stdout, now) else {
+        // Its own words; they are not shown.
+        if [&stdout, &stderr]
+            .iter()
+            .any(|text| text.contains("Please sign in"))
+        {
+            return failure(AGY_SIGNED_OUT, now);
+        }
         return failure(AGY_FAILED, now);
     };
     if windows.is_empty() {
@@ -132,7 +154,7 @@ fn agy_known_label(id: &str, name: &str) -> Option<&'static str> {
         .map(|(_, label)| *label)
 }
 
-pub(super) fn is_direction_char(ch: char) -> bool {
+pub(in crate::modules::agent_usage) fn is_direction_char(ch: char) -> bool {
     matches!(
         ch as u32,
         0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069

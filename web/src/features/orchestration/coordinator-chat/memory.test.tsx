@@ -63,6 +63,9 @@ it("reads on demand, cancels a line deletion and saves with the document revisio
   await screen.findByText("Hello");
   expect(request).toHaveBeenCalledTimes(1);
   await menu();
+  await click("What Forget changes");
+  expect(screen.getByText(/Reworded facts/)).toBeTruthy();
+  expect(screen.getByText(/skips notes once/)).toBeTruthy();
   await click("Edit");
   expect(request).toHaveBeenLastCalledWith({
     spaceId: "a",
@@ -193,6 +196,30 @@ it("shows the first receipt, opens memory and undoes only the latest update", as
   expect(screen.queryByText("Undo")).toBeNull();
   await click("Open Memory");
   await screen.findByText("Edit");
+});
+
+it("shows what a daily tidy took away and keeps its undo after later changes", async () => {
+  const tidied = {
+    ...memoryUpdateFixture,
+    seq: 1,
+    turn: null,
+    item: { ...memoryUpdateFixture.item, first: false, change: "tidied" as const, undo: "tidy-1", fact: "“Totals as CSV” (replaced later)" },
+  };
+  const later = { ...memoryUpdateFixture, seq: 2, turn: null, item: { ...memoryUpdateFixture.item, first: false, undo: "" } };
+  request.mockImplementation(async ({ action }: ChatRequest) =>
+    action.kind === "snapshot"
+      ? reply({ page: { records: [tidied, later], nextBefore: null } })
+      : memoryFixture,
+  );
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
+  await screen.findByText("Memory tidied: “Totals as CSV” (replaced later)");
+  await click("Undo");
+  await screen.findByText("Memory update undone.");
+  expect(request).toHaveBeenCalledWith({
+    spaceId: "a",
+    activationEpoch: 4,
+    action: { kind: "memoryUndo", generation: 2, undo: "tidy-1" },
+  });
 });
 
 it("reads a new topic before saving it and previews the draft without live links", async () => {

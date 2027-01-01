@@ -1,3 +1,4 @@
+import { movesFocus } from "@/core/useNarrowViewport";
 import { Toaster } from "@/ui/sonner";
 import { onCleanup } from "solid-js";
 
@@ -7,7 +8,8 @@ export default function WindowOverlays() {
   let disposeHints: (() => void) | undefined;
   let pending: Event | undefined;
   let loading = false;
-  let keyboard = true;
+  // On touch, a page or panel that takes the focus itself shows no hint.
+  let keyboard = movesFocus("");
 
   async function loadHints(event: Event) {
     if (event.type === "focusin" && !keyboard) return;
@@ -28,7 +30,7 @@ export default function WindowOverlays() {
   }
 
   function cancel(event: Event) {
-    keyboard = event.type === "keydown";
+    keyboard = event instanceof KeyboardEvent && movesFocus(event.key);
     pending = undefined;
   }
   for (const type of ["pointerover", "focusin"])

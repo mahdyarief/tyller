@@ -131,8 +131,19 @@ impl Assets for BundledAssets {
         self.0
             .asset_resolver()
             .get(key.to_string())
-            .map(|asset| asset.bytes.clone())
+            .filter(|asset| !is_fallback_page(key, &asset.bytes))
+            .map(|asset| asset.bytes)
     }
+}
+
+/// Tauri answers a file it does not have with a page. Kept under the name of a
+/// script, that page would break the app until the browser drops its copy.
+fn is_fallback_page(key: &str, bytes: &[u8]) -> bool {
+    const PAGE: &[u8] = b"<!doctype html";
+    !key.ends_with(".html")
+        && bytes
+            .get(..PAGE.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(PAGE))
 }
 
 /// What one request needs. Everything is a plain handle so the response path
@@ -304,7 +315,12 @@ async fn route(deps: &Deps, request: Request<ReqBody>, path: &str) -> Response<B
         // monitor, which every paired device may use.
         return secure(redirect(http_rules::MONITOR_PATH));
     }
-    serve_static(deps, path, request.method() == Method::HEAD)
+    serve_static(
+        deps,
+        request.headers(),
+        path,
+        request.method() == Method::HEAD,
+    )
 }
 
 /// Test observer for legacy window actions. Remote commands must use the
@@ -356,6 +372,7 @@ async fn post(deps: &Deps, request: Request<ReqBody>, path: &str) -> Response<Bo
         "/api/app/session" => super::app::invoke::handle_session(deps, request).await,
         "/api/app/invoke" => super::app::invoke::handle_invoke(deps, request).await,
         _ => match pty_route(path) {
+            Some((id, "image")) => pty_image(deps, request, id).await,
             Some((id, "input")) => pty_input(deps, request, id).await,
             Some((id, "resize")) => pty_resize(deps, request, id).await,
             _ => secure(text(StatusCode::NOT_FOUND, "Not found.")),

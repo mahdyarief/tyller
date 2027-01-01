@@ -49,8 +49,10 @@ impl Workers {
                 continue;
             }
             let target = state.pane_target(run.pane, Some(run.pty));
-            run.seen_freebuff |= target.as_ref().is_some_and(|t| t.link.is_freebuff());
             if run.talk.ended() || target.is_none() {
+                if let Some(session) = state.session_handle(run.pty) {
+                    run.hands.typed_at = session.typed_at();
+                }
                 let _ = self.registry.record_exit(view, id, &run.pty.to_string());
                 gone.push(id.clone());
             } else if let Some(target) = target {
@@ -90,7 +92,8 @@ impl Workers {
             .iter()
             .filter(|task| !task.status.is_closed())
         {
-            let needs = task.status == task_list::Status::NeedsYou && may_assign
+            let asks = task.status == task_list::Status::NeedsYou && task.snoozed(now).is_none();
+            let needs = asks && may_assign
                 || tasks::reasons(task, space, &self.live, session, c, None, now)
                     .iter()
                     .any(|reason| match reason {
@@ -168,28 +171,41 @@ impl Workers {
 
     /// One row per task, in the order of the list.
     pub(super) fn task_rows(&self, view: &HostView, now: u64) -> Vec<Value> {
+        let tasks = self.tasklists.tasks(&view.scope.space_id).iter();
+        tasks.map(|task| self.task_row(view, task, now)).collect()
+    }
+
+    pub(super) fn task_row(&self, view: &HostView, task: &task_list::Task, now: u64) -> Value {
         let space = view.scope.space_id.as_str();
-        let finished = self.tasks.finished(space);
-        self.tasklists
-            .tasks(space)
-            .iter()
-            .map(|task| {
-                let reason = tasks::reasons(
-                    task,
-                    space,
-                    &self.live,
-                    Some(&view.scope.session_id),
-                    self.coordinators.get(space),
-                    self.chat_board(space, view.activation_epoch),
-                    now,
-                )
-                .into_iter()
-                .next();
-                let mut row = tasks::task_json(task, reason, false);
-                placement::task(&mut row, &task.runs, &self.live, finished);
-                row
-            })
-            .collect()
+        let reason = tasks::reasons(
+            task,
+            space,
+            &self.live,
+            Some(&view.scope.session_id),
+            self.coordinators.get(space),
+            self.chat_board(space, view.activation_epoch),
+            now,
+        )
+        .into_iter()
+        .next();
+        let attention = reason
+            .as_ref()
+            .map(|reason| reason.as_str())
+            .or_else(|| self.attention(task, space));
+        let mut row = tasks::task_json(task, reason, false);
+        if let Some(attention) = attention {
+            row["attention"] = json!(attention);
+        }
+        let list = self.tasklists.tasks(space);
+        let leader = delegation::parts::leads(&self.live, list, task);
+        if let Some(leader) = leader.and_then(|id| self.live.get(&id)) {
+            row["reportsTo"] = json!(leader.name);
+        }
+        if let Some(at) = self.tasklists.turn_at(space, task.id) {
+            row["turnAt"] = json!(at);
+        }
+        placement::task(&mut row, &task.runs, &self.live, self.tasks.finished(space));
+        row
     }
 
     pub(super) fn snapshot(&self, view: &HostView) -> Value {
@@ -228,18 +244,23 @@ impl Workers {
             if self.retry_task(view, id, run).is_some() {
                 row["canRetry"] = json!(true);
             }
+            if run.has_reported() {
+                row["settled"] = json!(true);
+            }
             if run.is_free() {
                 row["free"] = json!(true);
             }
-            // Only a person writes to Freebuff, in its own tab.
-            if run.is_freebuff() {
-                row["byHand"] = json!(true);
+            if run.can_mark_reported() && view.permissions.allows(Permission::Assign) {
+                row["canReport"] = json!(true);
             }
             if let Some(reach) = run.reach(&self.contacts, now) {
                 row["reach"] = json!(reach);
             }
             if let Some(model) = &run.model {
                 row["model"] = json!(model);
+            }
+            if let Some(account) = run.talk.account() {
+                row["account"] = json!(account.label);
             }
             if let Some(result) = &run.artifact {
                 row["artifact"] = json!(result.path);
@@ -324,7 +345,7 @@ impl RunWait {
 
 impl Live {
     pub(super) fn add_wait(&self, row: &mut Value) {
-        if self.manual || self.hidden || self.complete || self.is_freebuff() {
+        if self.manual || self.hidden || self.complete {
             return;
         }
         if self.report_state.as_deref() == Some("question") {

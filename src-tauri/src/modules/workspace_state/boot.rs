@@ -252,8 +252,12 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
     // before a pane mounts.
     let attached = crate::modules::pty::adopt_saved(app, saved);
     worker_host::recover_terminals(app, &attached);
-    coordinator_bot::lifecycle::recover(app);
+    coordinator_bot::remember(app);
+    coordinator_bot::lifecycle::recover(app, None);
+    #[cfg(unix)]
+    worker_host::resume_switches(app);
     worker_host::cleanup::start(app);
+    worker_host::retention::start(app);
     Ok(())
 }
 

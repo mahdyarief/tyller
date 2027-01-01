@@ -1,4 +1,5 @@
 import { ensureMonoFontsLoaded } from "@/core/fonts";
+import { KittyClipboard } from "@/core/oscClipboard";
 import type { TerminalCoreKind } from "@/features/terminal/backend/selection";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { loadSessionRenderer } from "@/features/terminal/ghostty/loadSessionRenderer";
@@ -34,9 +35,12 @@ import {
   toError,
 } from "./ghosttySessionTypes";
 import type { GhosttyTerminalModelOptions } from "./ghosttyTerminalModel";
-import { fontSpecKey, measureTerminalFont, readTerminalGpuTheme, rgbToInt } from "./gpu/terminalVisuals";
-import { getWebGpuTerminalRuntime } from "./gpu/WebGpuTerminalRuntime";
-import { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";
+import {
+  fontSpecKey,
+  measureTerminalFont,
+  readTerminalGpuTheme,
+  rgbToInt,
+} from "./gpu/terminalVisuals";
 import { NativeTerminalInitializationError } from "./initializeTerminalCore";
 import { TextTerminalSurface } from "./TextTerminalSurface";
 import type { TerminalCoreSession } from "./terminalCoreSession";
@@ -88,27 +92,34 @@ export async function initializeSessionGeneration(
     mark("fontsReadyMs");
     return metrics;
   })();
-  let webGpuError: Error | null = null;
   const rendererPromise = (async () => {
     if (session.backend === "ghostty-webgpu") {
       try {
-        await getWebGpuTerminalRuntime();
+        const [runtime, surface] = await Promise.all([
+          import("./gpu/WebGpuTerminalRuntime"),
+          import("./gpu/WebGpuTerminalSurface"),
+        ]);
+        await runtime.getWebGpuTerminalRuntime();
+        mark("gpuReadyMs");
+        return surface.WebGpuTerminalSurface;
       } catch (error) {
-        webGpuError = toError(error);
+        logSurfaceError("ghostty-webgpu", toError(error));
       }
     }
     mark("gpuReadyMs");
   })();
-  const [metrics, createCore, blockModule] = await Promise.all([
-    metricsPromise,
-    coreReady,
-    session.blocksEnabled ? import("./ghosttyBlockSessions") : undefined,
-    rendererPromise,
-  ]);
+  const [metrics, createCore, blockModule, WebGpuTerminalSurface] =
+    await Promise.all([
+      metricsPromise,
+      coreReady,
+      session.blocksEnabled ? import("./ghosttyBlockSessions") : undefined,
+      rendererPromise,
+    ]);
   if (!alive()) return;
   blockModule?.ensureGhosttyBlocks(session.leafId).setVisible(session.visible);
 
   const semanticEvents = new GhosttySemanticEventRouter({
+    onTitle: (title) => session.callbacks.onTitle?.(title),
     onCwd: (cwd) => {
       if (session.lastCwd === cwd) return;
       session.lastCwd = cwd;
@@ -232,11 +243,11 @@ export async function initializeSessionGeneration(
     },
   };
   let surface: GhosttySurface | null = null;
-  if (session.backend === "ghostty-webgpu" && !webGpuError) {
+  if (session.backend === "ghostty-webgpu" && WebGpuTerminalSurface) {
     try {
       surface = await WebGpuTerminalSurface.create(webGpuSurfaceOptions);
     } catch (error) {
-      webGpuError = toError(error);
+      logSurfaceError("ghostty-webgpu", toError(error));
     }
   }
   if (!surface) {
@@ -310,6 +321,7 @@ export async function initializeSessionGeneration(
   }
   session.callbacks.onSearchReady?.(surface.searchController());
 
+  const kitty = core === "native" ? null : new KittyClipboard();
   const startCols = model.cols;
   const startRows = model.rows;
   const pty = await session.services.openPty(
@@ -320,6 +332,9 @@ export async function initializeSessionGeneration(
       onData: (bytes) => {
         if (recordOutput()) {
           model.write(bytes);
+          if (session.focused && session.visible)
+            kitty?.push(bytes, (value) => oscClipboard.enqueue(value));
+          else kitty?.reset();
           ghosttyBlocks(session.leafId)?.changed();
         }
         // Dev-server addresses from live output (row 188). The native

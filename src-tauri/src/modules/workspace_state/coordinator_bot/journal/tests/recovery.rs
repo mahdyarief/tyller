@@ -221,3 +221,20 @@ fn a_silence_stop_continues_itself_and_an_older_stop_still_loads() {
             ChatItem::Turn { reason, .. } if reason.as_deref() == stored));
     }
 }
+
+/// The Coordinator reads the refusal, does what is missing elsewhere and closes again.
+#[test]
+fn a_refused_task_update_may_be_sent_again_unchanged() {
+    let f = Fixture::new();
+    let _j = f.running();
+    let args = serde_json::json!({"task":1,"revision":1,"status":"done"});
+    let send = |answer: Result<serde_json::Value, String>| {
+        receipts::once(&f.workspace, &f.key, "task_update", &args, || answer)
+    };
+    let refused = send(Err("phase_open: Send summary".into()));
+    assert!(refused.unwrap_err().starts_with("phase_open"));
+    let done = serde_json::json!({"task":1,"revision":2,"status":"done"});
+    assert_eq!(send(Ok(done.clone())), Ok(done.clone()));
+    // One that was saved is only read again.
+    assert_eq!(send(Err("applied twice".into())), Ok(done));
+}

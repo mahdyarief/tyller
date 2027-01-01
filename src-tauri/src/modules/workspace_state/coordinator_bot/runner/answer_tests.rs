@@ -8,39 +8,31 @@ fn ask(c: &Context, confirm: bool) -> ChatAction {
     let mut list = task_list::TaskList::new();
     let old = task_list::create(&mut list, "Release", "", 1).unwrap();
     let mut change = Change {
-        status: Some(if confirm {
-            Status::Done
-        } else {
-            Status::NeedsYou
-        }),
         note: Some("Tests passed, phone unchecked".into()),
         ..Default::default()
     };
-    let args = if confirm {
-        serde_json::Value::Null
-    } else {
-        serde_json::json!({"question":"When?"})
-    };
-    change.coordinator(&old, &args).unwrap();
+    change
+        .coordinator(&old, &serde_json::json!({"question":"When?"}))
+        .unwrap();
+    // Older versions asked for acceptance, and such a card can still wait.
+    change.ask.as_mut().unwrap().confirm = confirm;
     task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
     fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
-    ChatAction::AnswerTask {
+    ChatAction::AnswerTask(TaskAnswer {
         task: old.id,
         revision: 2,
         text: "Tomorrow".into(),
         close: false,
-    }
+        ..Default::default()
+    })
 }
 pub(super) fn apply(
     c: &Context,
-    id: u32,
-    revision: u64,
-    text: &str,
-    close: bool,
-    prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
+    prepare: Prepare,
+    change: impl FnOnce(&mut task_list::TaskList) -> Result<ListTask, String>,
 ) -> Result<(), String> {
     let mut list = task_list::load(&path(c)).unwrap();
-    let task = task_list::answer(&mut list, id, revision, text, close, 3)?;
+    let task = change(&mut list)?;
     prepare(&task)?;
     fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
     Ok(())
@@ -72,12 +64,13 @@ fn remote_answer_is_queued_once_and_recovers_under_original_device() {
         .apply(
             &*f,
             f.context(false),
-            ChatAction::AnswerTask {
+            ChatAction::AnswerTask(TaskAnswer {
                 task: 1,
                 revision: 2,
                 text: "Other".into(),
-                close: false
-            }
+                close: false,
+                ..Default::default()
+            })
         )
         .is_err());
     drop(w);
@@ -94,25 +87,142 @@ fn remote_answer_is_queued_once_and_recovers_under_original_device() {
     w.resume_answers(&*f).unwrap();
     assert!(w.queue.is_empty());
 }
+/// A finished audit that offers its next execution step.
+fn offer(c: &Context, text: &str, close: bool) -> ChatAction {
+    let mut list = task_list::TaskList::new();
+    let old = task_list::create(&mut list, "UX audit", "", 1).unwrap();
+    let mut change = Change {
+        status: Some(Status::Done),
+        note: Some("3 P1 found, phone unchecked".into()),
+        ..Default::default()
+    };
+    let args = serde_json::json!({"nextSteps":["Start with the P1 fixes","Test phones"],"why":"Totals differ"});
+    change.coordinator(&old, &args).unwrap();
+    task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
+    fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
+    ChatAction::AnswerTask(TaskAnswer {
+        task: 2,
+        revision: 2,
+        text: text.into(),
+        close,
+        ..Default::default()
+    })
+}
+fn status(c: &Context, id: u32) -> Status {
+    task_list::load(&path(c)).unwrap().task(id).unwrap().status
+}
+
 #[test]
-fn close_never_turns_and_revision_is_owner_text() {
+fn a_picked_next_step_starts_once_on_its_linked_task() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = open(&c);
+    let action = offer(&c, "Start with the P1 fixes", false);
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty(), "silence starts nothing");
+    w.apply(&*f, f.context(false), action).unwrap();
+    assert_eq!(
+        (status(&c, 1), status(&c, 2)),
+        (Status::Done, Status::InProgress)
+    );
+    let again = ChatAction::AnswerTask(TaskAnswer {
+        task: 2,
+        revision: 2,
+        text: "Start with the P1 fixes".into(),
+        close: false,
+        ..Default::default()
+    });
+    assert!(w.apply(&*f, f.context(false), again).is_err());
+    assert_eq!(w.queue.len(), 1);
+    let input = w.queue[0].input.clone();
+    for part in [
+        "My answer: Start with the P1 fixes",
+        "Task #2 (\"Start with the P1 fixes\")",
+        "without asking again",
+        "start nothing else",
+    ] {
+        assert_eq!(input.matches(part).count(), 1, "{part}");
+    }
+    assert!(!w.queue[0].automatic);
+    // The same instructions and one turn after a restart.
+    let turn = w.queue[0].key.turn.clone();
+    drop(w);
+    let mut w = open(&c);
+    w.restore_jobs(&*f).unwrap();
+    w.resume_answers(&*f).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert_eq!((&w.queue[0].input, &w.queue[0].key.turn), (&input, &turn));
+}
+
+#[test]
+fn stopping_starts_no_turn_and_other_text_is_followed() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = open(&c);
+    w.apply(&*f, f.context(false), offer(&c, "", true)).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(status(&c, 2), Status::Done);
+
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = open(&c);
+    let other = offer(&c, "Check the contrast first", false);
+    w.apply(&*f, f.context(false), other).unwrap();
+    assert_eq!(
+        (status(&c, 1), status(&c, 2)),
+        (Status::Done, Status::InProgress)
+    );
+    let input = &w.queue[0].input;
+    assert!(input.contains("My answer: Check the contrast first"));
+    assert!(input.contains("even if it was not one of the choices"));
+}
+
+#[test]
+fn a_saved_confirmation_closes_quietly_and_changes_reach_the_worker() {
     for close in [true, false] {
         let f = Fixture::new();
+        fs::write(f.dir.path().join("mcp"), "").unwrap();
         let c = f.context(false);
         let mut action = ask(&c, true);
-        if let ChatAction::AnswerTask { close: flag, .. } = &mut action {
+        if let ChatAction::AnswerTask(TaskAnswer { close: flag, .. }) = &mut action {
             *flag = close;
         }
         let mut w = open(&c);
-        w.apply(&*f, c, action).unwrap();
+        w.apply(&*f, f.context(false), action).unwrap();
         if close {
             assert!(w.queue.is_empty());
-            assert_eq!(w.change.revision, 0)
+            assert_eq!(status(&c, 1), Status::Done);
         } else {
-            assert!(w.queue[0].input.contains("Needs changes: Tomorrow"));
+            let input = &w.queue[0].input;
+            assert!(input.contains("give them to the worker of this task"));
+            assert!(input.contains("Needs changes: Tomorrow"));
             assert!(!w.queue[0].automatic);
         }
     }
+}
+
+#[test]
+fn closing_works_without_an_agent_and_silence_starts_nothing() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut action = ask(&c, true);
+    let mut w = open(&c);
+    // An open confirmation alone starts no turn.
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty());
+    if let ChatAction::AnswerTask(TaskAnswer { close, .. }) = &mut action {
+        *close = true;
+    }
+    // Another agent waits for its review, so no turn can start.
+    w.selection.pending = Some(ChatChoice {
+        effort: None,
+        agent_id: ChatEngine::Claude,
+        model_id: None,
+    });
+    w.apply(&*f, f.context(false), action).unwrap();
+    assert!(w.queue.is_empty());
+    let list = task_list::load(&path(&c)).unwrap();
+    assert_eq!(list.task(1).unwrap().status, Status::Done);
 }
 
 #[test]
@@ -183,12 +293,13 @@ fn ask_owner_answer_is_not_requeued_by_restore_jobs() {
     w.apply(
         &*f,
         f.context(false),
-        ChatAction::AnswerTask {
+        ChatAction::AnswerTask(TaskAnswer {
             task: task.id,
             revision: task.revision,
             text: "CSV".into(),
             close: false,
-        },
+            ..Default::default()
+        }),
     )
     .unwrap();
     let turn = w.queue[0].key.turn.clone();
@@ -285,12 +396,13 @@ fn questions(
     tasks
 }
 fn reply(task: &ListTask, text: &str) -> ChatAction {
-    ChatAction::AnswerTask {
+    ChatAction::AnswerTask(TaskAnswer {
         task: task.id,
         revision: task.revision,
         text: text.into(),
         close: false,
-    }
+        ..Default::default()
+    })
 }
 fn guides(job: &Job) -> usize {
     job.input
@@ -353,4 +465,188 @@ fn a_replaced_question_refuses_the_old_answer_and_other_tasks_stay_open() {
     assert_eq!(w.queue.len(), 2);
     assert!(w.queue[1].input.contains("Second?") && !w.queue[1].input.contains("First"));
     assert!(w.queue.iter().all(|job| guides(job) == 1));
+}
+#[test]
+fn leaving_an_idle_task_starts_no_turn() {
+    for (text, status, turns) in [
+        ("Keep it for later", Status::Planned, 0),
+        ("Cancel it", Status::Canceled, 0),
+        ("Continue it now", Status::InProgress, 1),
+    ] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let mut list = task_list::TaskList::new();
+        task_list::create(&mut list, "Export", "", 1).unwrap();
+        task_list::ask_idle(&mut list, 1, 1, "How should it go on?", 2).unwrap();
+        fs::write(path(&c), task_list::encode_list(&list).unwrap()).unwrap();
+        let mut w = open(&c);
+        let answer = TaskAnswer {
+            task: 1,
+            revision: 2,
+            text: text.into(),
+            ..Default::default()
+        };
+        w.apply(&*f, f.context(false), ChatAction::AnswerTask(answer))
+            .unwrap();
+        assert_eq!(w.queue.len(), turns, "{text}");
+        assert_eq!(task_list::load(&path(&c)).unwrap().tasks[0].status, status);
+    }
+}
+
+#[test]
+fn grouped_answers_from_two_devices_commit_once_across_restart() {
+    use serde_json::json;
+    let f = Fixture::new();
+    let c = f.context(false);
+    let args = json!({"context":"Export","question":"Settings?","questions":[
+        {"id":"format","question":"Which?","choices":["PDF","CSV"],"multiple":true,"recommended":"PDF"},
+        {"id":"name","question":"File name?","allowText":true}
+    ]});
+    let valid = tyller_control_protocol::bot::validate_task("ask_owner", args).unwrap();
+    let task = questions(&c, &mut task_list::TaskList::new(), &[valid]).remove(0);
+    let action = |part| {
+        let request: ChatRequest = serde_json::from_value(json!({
+            "spaceId":c.space.id,"activationEpoch":c.activation,
+            "action":{"kind":"answerTask","task":task.id,"revision":task.revision,"text":"","close":false,"part":part}
+        })).unwrap();
+        super::super::super::validate(&request).unwrap();
+        request.action
+    };
+    let a = || action(json!({"id":"format","revision":2,"selected":["CSV","PDF"]}));
+    let b = || action(json!({"id":"name","revision":2,"selected":[],"text":"Ledger"}));
+    let mut w = open(&c);
+    f.revoked.store(true, SeqCst);
+    assert!(w.apply(&*f, f.context(true), a()).is_err());
+    f.revoked.store(false, SeqCst);
+    let (reply, started) = w.apply(&*f, f.context(true), a()).unwrap();
+    assert!(matches!(reply, ChatReply::Changed { .. }) && !started);
+    assert!(w.queue.is_empty());
+    assert_eq!(status(&c, task.id), Status::NeedsYou);
+    drop(w);
+    let mut w = open(&c);
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty());
+    assert!(w.apply(&*f, f.context(false), a()).is_err());
+    let (reply, _) = w.apply(&*f, f.context(false), b()).unwrap();
+    assert!(matches!(reply,ChatReply::Accepted{request,..} if request == "answer/1/2"));
+    assert!(w.apply(&*f, f.context(true), b()).is_err());
+    assert_eq!(status(&c, task.id), Status::InProgress);
+    assert_eq!(w.queue.len(), 1);
+    let turn = w.queue[0].key.turn.clone();
+    drop(w);
+    let mut w = open(&c);
+    for _ in 0..2 {
+        w.restore_jobs(&*f).unwrap();
+        w.resume_answers(&*f).unwrap();
+        assert_eq!(w.queue.len(), 1);
+        let job = &w.queue[0];
+        assert_eq!(job.key.turn, turn);
+        let saved = w.journal.read(job.seq).unwrap().unwrap();
+        assert_eq!(saved.request.as_deref(), Some("answer/1/2"));
+        assert_eq!(saved.source, "desktop");
+        assert_eq!(saved.turn.as_ref(), Some(&turn));
+        let ChatItem::User { text, .. } = saved.item else {
+            panic!()
+        };
+        assert_eq!(
+            text,
+            r#"Task #1 ("Export")
+Question: "Settings?"
+My answer: [format] "Which?" ["CSV", "PDF"]
+[name] "File name?" "Ledger""#
+        );
+        assert!(job.input.starts_with(&text));
+        assert_eq!(
+            w.journal
+                .page(None)
+                .unwrap()
+                .records
+                .iter()
+                .filter(|r| matches!(r.item, ChatItem::User { .. }))
+                .count(),
+            1
+        );
+        for word in ["CSV", "PDF", "Ledger"] {
+            assert_eq!(job.input.matches(word).count(), 1);
+        }
+        assert_eq!(guides(job), 1);
+    }
+}
+
+#[test]
+fn grouped_dispatch_serializes_competing_rows_and_duplicate_clicks_in_full_and_limited() {
+    use serde_json::json;
+    use std::sync::Barrier;
+    for full in [false, true] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let args = json!({"context":"Export","question":"Settings?","questions":[
+            {"id":"name","question":"File name?","allowText":true},
+            {"id":"folder","question":"Directory?","allowText":true}
+        ]});
+        questions(&c, &mut task_list::TaskList::new(), &[args]);
+        let mut writer = open(&c);
+        // Hold the queue as if a previous turn were still running. No external engine.
+        writer.scheduled = 1;
+        *f.slot.lock().unwrap() = Some(writer);
+        let send = |remote, id: &str, text: &str| {
+            let action = serde_json::from_value(json!({
+                "kind":"answerTask","task":1,"revision":2,"text":"","close":false,
+                "part":{"id":id,"revision":2,"selected":[],"text":text}
+            }))
+            .unwrap();
+            dispatch_slot(f.slot.clone(), f.clone(), f.context(remote), action)
+        };
+        let before = fs::read(path(&c)).unwrap();
+        if full {
+            fs::write(f.dir.path().join("full"), "").unwrap();
+            assert!(matches!(send(true,"name","Blocked"),Err(e) if e=="terminal_input_required"));
+            fs::write(f.dir.path().join("terminal"), "").unwrap();
+        }
+        assert!(
+            matches!(send(true,"name","Bearer syntheticFixture123"),Err(e) if e=="memory_secret")
+        );
+        assert_eq!(fs::read(path(&c)).unwrap(), before);
+        let gate = Barrier::new(3);
+        let replies = std::thread::scope(|scope| {
+            let mut jobs = Vec::new();
+            for (remote, id, text) in [
+                (true, "name", "First"),
+                (false, "name", "Second"),
+                (true, "folder", "Reports"),
+            ] {
+                let gate = &gate;
+                let send = &send;
+                jobs.push(scope.spawn(move || {
+                    gate.wait();
+                    send(remote, id, text)
+                }));
+            }
+            jobs.into_iter()
+                .map(|j| j.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            replies
+                .iter()
+                .filter(|r| matches!(r, Ok(ChatReply::Changed { .. })))
+                .count(),
+            1
+        );
+        assert_eq!(
+            replies
+                .iter()
+                .filter(|r| matches!(r, Ok(ChatReply::Accepted { .. })))
+                .count(),
+            1
+        );
+        assert_eq!(replies.iter().filter(|r| r.is_err()).count(), 1);
+        let slot = f.slot.lock().unwrap();
+        let w = slot.as_ref().unwrap();
+        assert_eq!(w.queue.len(), 1);
+        let text = &w.queue[0].input;
+        assert_ne!(text.contains("First"), text.contains("Second"));
+        assert!(text.contains("Reports"));
+        assert_eq!(f.starts.load(SeqCst), 0);
+    }
 }

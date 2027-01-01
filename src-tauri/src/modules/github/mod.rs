@@ -2,6 +2,7 @@
 //! token and never talks to GitHub itself. Everything that comes back is
 //! untrusted text, and nothing of a pull request is checked out or run.
 
+pub(crate) mod checks;
 pub mod commands;
 mod diff;
 mod gh;
@@ -22,6 +23,7 @@ pub use types::*;
 
 #[derive(Default)]
 pub struct Github {
+    timeout: Option<std::time::Duration>,
     /// What each folder belongs to, with the remotes it had at that time.
     folders: Mutex<HashMap<PathBuf, (String, Option<GithubRepo>)>>,
     /// Hosts of the person's own folders. `gh` may send its Enterprise token

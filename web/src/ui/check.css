@@ -1,0 +1,65 @@
+/* Static parts of Checkbox, Radio and Switch. Classes from a caller are utilities, so
+   they still win over this layer. */
+[data-slot="checkbox"] {
+  @apply relative flex size-4 shrink-0 items-center justify-center
+    rounded-[5px] border border-transparent bg-input/90
+    transition-shadow outline-none group-has-disabled/field:opacity-50
+    has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3
+    has-[:focus-visible]:ring-ring/30 data-disabled:cursor-not-allowed
+    data-disabled:opacity-50 aria-invalid:border-destructive
+    aria-invalid:ring-3 aria-invalid:ring-destructive/20
+    aria-invalid:data-[state=checked]:border-primary
+    dark:aria-invalid:border-destructive/50
+    dark:aria-invalid:ring-destructive/40
+    data-[state=checked]:border-primary data-[state=checked]:bg-primary
+    data-[state=checked]:text-primary-foreground
+    dark:data-[state=checked]:bg-primary
+    data-[state=indeterminate]:border-primary
+    data-[state=indeterminate]:bg-primary
+    data-[state=indeterminate]:text-primary-foreground
+    dark:data-[state=indeterminate]:bg-primary;
+}
+
+[data-slot="switch"] {
+  @apply relative inline-flex shrink-0 items-center rounded-full border-2
+    transition-all outline-none has-[:focus-visible]:border-ring
+    has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/30
+    aria-invalid:border-destructive aria-invalid:ring-3
+    aria-invalid:ring-destructive/20 data-[size=default]:h-5
+    data-[size=default]:w-11 data-[size=sm]:h-4 data-[size=sm]:w-7
+    dark:aria-invalid:border-destructive/50
+    dark:aria-invalid:ring-destructive/40 data-checked:border-primary
+    data-checked:bg-primary data-unchecked:border-transparent
+    data-unchecked:bg-input/90 data-disabled:cursor-not-allowed
+    data-disabled:opacity-50;
+}
+
+[data-slot="switch-thumb"] {
+  @apply pointer-events-none block rounded-full bg-background shadow-sm
+    ring-0 transition-transform not-dark:bg-clip-padding
+    group-data-[size=default]/switch:h-4
+    group-data-[size=default]/switch:w-6 group-data-[size=sm]/switch:h-3
+    group-data-[size=sm]/switch:w-4
+    data-checked:translate-x-[calc(100%-8px)]
+    dark:data-checked:bg-primary-foreground data-unchecked:translate-x-0
+    dark:data-unchecked:bg-foreground;
+}
+
+[data-slot="checkbox"] > input {
+  @apply absolute -inset-x-3 -inset-y-2 m-0 h-[calc(100%+1rem)]
+    w-[calc(100%+1.5rem)] opacity-0;
+}
+
+[data-slot="switch"] > input {
+  @apply absolute -inset-x-3 -inset-y-2 m-0 h-[calc(100%+1rem)]
+    w-[calc(100%+1.5rem)] opacity-0
+    pointer-coarse:-inset-y-3 pointer-coarse:h-[calc(100%+1.5rem)];
+}
+
+[data-slot="radio"] {
+  @apply size-4 shrink-0 appearance-none rounded-full border border-input
+    bg-input/50 align-middle outline-none checked:border-[5px]
+    checked:border-primary checked:bg-background focus-visible:ring-3
+    focus-visible:ring-ring/30 disabled:cursor-not-allowed
+    disabled:opacity-50 forced-colors:appearance-auto;
+}

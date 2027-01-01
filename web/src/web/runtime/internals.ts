@@ -8,6 +8,7 @@ export interface RemoteGrantState {
 export interface RemoteSessionState {
   id: string;
   label: string;
+  grantEpoch?: string;
   /** This `/app` tab's id, kept across reloads; part of `label`. */
   tab?: string;
   /** The host runs `--remote-serve`: nobody uses its own window. */

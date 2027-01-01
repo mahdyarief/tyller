@@ -159,7 +159,11 @@ export function FileRowHoverCard(props: FileRowHoverCardProps) {
           if (event.pointerType !== "touch") openLater();
         },
         onPointerLeave: cancelOpening,
-        onFocus: openLater,
+        // Only for the keyboard: a tap also focuses the row.
+        onFocus: (event: FocusEvent) => {
+          if ((event.currentTarget as HTMLElement).matches(":focus-visible"))
+            openLater();
+        },
         onBlur: (event: FocusEvent) => {
           cancelOpening();
           // A click on the row moves the focus to the tree; the card stays.
@@ -206,7 +210,7 @@ export function FileRowHoverCard(props: FileRowHoverCardProps) {
                 </span>
               </Show>
               <Show when={props.gitignored}>
-                <span class="text-muted-foreground/70">Ignored</span>
+                <span class="text-muted-foreground">Ignored</span>
               </Show>
               <button
                 type="button"

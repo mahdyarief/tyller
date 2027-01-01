@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const native = vi.hoisted(() => ({
   agentAcknowledge: vi.fn().mockResolvedValue(null),
   agentHooksStatus: vi.fn().mockResolvedValue(false),
+  agentEnableHooks: vi.fn().mockResolvedValue(null),
   agentDecisionRespond: vi.fn(),
 }));
 
@@ -197,6 +198,36 @@ it("uses the Skip token returned for a paired browser and sends it back to Undo"
   });
 });
 
+it("keeps each alert control in its own scrollable touch row", async () => {
+  native.agentHooksStatus.mockResolvedValue(false);
+  await openBell();
+  const alerts = await screen.findByRole("button", { name: /Agent alerts/ });
+  alerts.click();
+  const list = alerts.closest(".overflow-y-auto");
+  const enable = await screen.findAllByRole("button", { name: /^Enable / });
+  expect(enable).toHaveLength(9);
+  for (const button of enable) {
+    expect(list?.contains(button)).toBe(true);
+    expect(button.classList.contains("max-sm:min-h-11")).toBe(true);
+    expect(button.classList.contains("pointer-coarse:min-h-11")).toBe(true);
+  }
+  screen.getByRole("button", { name: "Enable Gemini alerts" }).click();
+  await screen.findByRole("switch", { name: "Gemini alerts" });
+  expect(native.agentEnableHooks).toHaveBeenCalledExactlyOnceWith("gemini");
+  const switches = screen.getAllByRole("switch");
+  expect(switches).toHaveLength(2);
+  for (const input of switches) {
+    const track = input.closest('[data-slot="switch"]');
+    expect(track?.classList.contains("static")).toBe(true);
+    expect(track?.classList.contains("[&>input]:h-full")).toBe(true);
+    expect(track?.classList.contains("[&>input]:w-11")).toBe(true);
+    const row = track?.closest(".relative");
+    expect(row?.classList.contains("max-sm:min-h-11")).toBe(true);
+    expect(row?.classList.contains("pointer-coarse:min-h-11")).toBe(true);
+    expect(row?.querySelectorAll("button, input")).toHaveLength(1);
+  }
+});
+
 it("mutes an agent whose hooks are installed, and turns it on again", async () => {
   native.agentHooksStatus.mockImplementation(
     async (agent) => agent === "codex" || agent === "claude",
@@ -210,11 +241,20 @@ it("mutes an agent whose hooks are installed, and turns it on again", async () =
     />
   ));
   screen.getByRole("button", { name: "Agent notifications" }).click();
-  expect(await screen.findByText("1 on")).toBeDefined();
-  screen.getByRole("button", { name: /Agent alerts/ }).click();
+  const count = await screen.findByText("1 on");
+  const alerts = screen.getByRole("button", { name: /Agent alerts/ });
+  expect(alerts.contains(count)).toBe(true);
+  expect(alerts.classList.contains("text-popover-foreground")).toBe(true);
+  expect(alerts.classList.contains("text-xs")).toBe(true);
+  expect(alerts.classList.contains("h-7")).toBe(true);
+  expect(alerts.classList.contains("max-sm:min-h-11")).toBe(true);
+  expect(alerts.classList.contains("pointer-coarse:min-h-11")).toBe(true);
+  expect(alerts.getAttribute("aria-expanded")).toBe("false");
+  alerts.click();
   const codex = await screen.findByRole<HTMLInputElement>("switch", {
     name: "Codex alerts",
   });
+  expect(alerts.getAttribute("aria-expanded")).toBe("true");
   expect(codex.checked).toBe(true);
   codex.click();
   expect(native.agentAcknowledge).toHaveBeenLastCalledWith({

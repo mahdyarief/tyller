@@ -133,8 +133,7 @@ export function WorkerPermission(props: {
         (asked() && props.latest?.user && !props.latest.images?.length && props.access.rights.delegate)
       }
       fallback={
-        <TaskTracking access={props.access} session={props.session} spaceId={props.spaceId} epoch={props.epoch}
-          latest={props.latest} setup={permitted() ? () => ask(true) : undefined} />
+        <TaskTracking access={props.access} setup={permitted() ? () => ask(true) : undefined} />
       }
     >
       <section

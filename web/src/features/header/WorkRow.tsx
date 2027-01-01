@@ -1,9 +1,14 @@
-import type { AgentAcknowledgement, WorkNotice } from "@/core/commands";
+import type {
+  AgentAcknowledgement,
+  WorkNotice,
+  WorkQuestion,
+} from "@/core/commands";
 import { displayAgent } from "@/features/agents";
 import { relativeNotificationTime } from "@/features/agents/lib/notify";
-import { workNotices } from "@/features/agents/workNotices";
+import { questionRevision, workNotices } from "@/features/agents/workNotices";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
@@ -15,6 +20,16 @@ const OwnerQuestion = lazy(
   { export: "OwnerQuestion" },
 );
 
+function decisionContext(question: WorkQuestion) {
+  const { approval, createdAt, ...decision } = question;
+  return {
+    createdAt: createdAt ?? undefined,
+    decision: { ...decision, planApproval: !!approval },
+    plan: approval ? { ...approval, approved: false } : undefined,
+    doneMeans: approval?.doneMeans ?? undefined,
+  };
+}
+
 /** One task or Coordinator chat: what it is, where, and what it wants. */
 export function WorkRow(props: {
   row: WorkNotice;
@@ -25,6 +40,10 @@ export function WorkRow(props: {
   const [answering, setAnswering] = createSignal(false);
   const row = () => props.row;
   const needs = () => row().group === "needs";
+  const inline = () => {
+    const q = row().question;
+    return q?.remaining ? undefined : q;
+  };
   const tone = () => {
     if (row().kind === "error") return "text-destructive";
     return needs() ? "text-primary" : "text-muted-foreground";
@@ -37,13 +56,14 @@ export function WorkRow(props: {
   };
   return (
     <div data-work={row().id}>
-      <div class="flex items-center rounded-md hover:bg-accent">
+      <div class="flex items-start rounded-md hover:bg-accent">
         <button
           type="button"
           class="flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 text-left"
           onClick={() => {
+            const target = row();
             props.onOpen();
-            workNotices.open?.(row());
+            workNotices.open?.(target);
           }}
         >
           <span
@@ -58,13 +78,15 @@ export function WorkRow(props: {
           </span>
           <span class="min-w-0 flex-1">
             <span class="flex min-w-0 items-baseline gap-2 text-xs text-foreground">
-              <span class="min-w-0 flex-1 truncate">{row().title}</span>
+              <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{row().title}</span>
               <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground">
                 {relativeNotificationTime(row().at)}
               </span>
             </span>
             <span class="flex min-w-0 gap-1 text-[10px] text-muted-foreground">
-              <span class={`shrink-0 ${tone()} ${needs() ? "font-medium" : ""}`}>
+              <span
+                class={`shrink-0 ${tone()} ${needs() ? "font-medium" : ""}`}
+              >
                 {row().label}
               </span>
               <span class="min-w-0 truncate">
@@ -74,28 +96,56 @@ export function WorkRow(props: {
             </span>
           </span>
         </button>
-        <Show when={row().question}>
+        <IconButton
+          label="Dismiss notification"
+          icon={Cancel01Icon}
+          variant="plain"
+          class="pointer-coarse:hit-slot"
+          disabled={props.pending}
+          onClick={() => {
+            const notice = row();
+            const {
+              id,
+              spaceId,
+              activationEpoch,
+              chatId,
+              task,
+              revision,
+              kind,
+              leafId,
+              at,
+            } = notice;
+            props.onAcknowledge({
+              kind: "dismiss-work",
+              id,
+              version: {
+                spaceId,
+                activationEpoch,
+                chatId: chatId ?? null,
+                task,
+                revision,
+                kind,
+                leafId,
+                at,
+                questionRevision: questionRevision(notice) ?? null,
+              },
+            });
+          }}
+        />
+      </div>
+      {/* On its own line, so the title says which decision it is. */}
+      <Show when={inline()}>
+        <div class="pb-2 pl-8.5">
           <Button
             size="sm"
-            variant="outline"
             aria-expanded={answering() ? "true" : "false"}
             onClick={() => setAnswering((open) => !open)}
           >
-            {answering() ? "Close" : "Answer"}
+            {answering() ? "Close" : "Review decision"}
           </Button>
-        </Show>
-        <button
-          type="button"
-          class="flex size-7 shrink-0 items-center justify-center rounded-md pointer-coarse:size-9 text-muted-foreground hover:bg-popover hover:text-foreground disabled:opacity-50"
-          aria-label="Dismiss notification"
-          title="Dismiss notification"
-          disabled={props.pending}
-          onClick={() => props.onAcknowledge({ kind: "dismiss", id: row().id })}
-        >
-          <Icon icon={Cancel01Icon} size={14} />
-        </button>
-      </div>
-      <Show when={answering() && row().question}>
+        </div>
+      </Show>
+      <Show when={answering() && inline()}>
         {(question) => (
           <div class="px-2 pb-2 pl-8.5">
             <Loading>
@@ -108,7 +158,7 @@ export function WorkRow(props: {
                   note: row().note,
                   revision: row().revision,
                   status: "needs_you",
-                  decision: question(),
+                  ...decisionContext(question()),
                 }}
               />
             </Loading>

@@ -13,11 +13,18 @@ pub(in super::super) fn leave_run_bare(
     let Some(run) = live.remove(run_id) else {
         return;
     };
+    let list = tasklists.tasks(&run.space);
+    let leader = delegation::parts::leader(live, list, run_id);
+    let part = tasklists.run_task(&run.space, run_id);
     let now = clock();
     let requested = state;
     let state = state.map(|s| {
         if s == "done" && run.report_state.as_deref() == Some("failed") {
             return "failed";
+        }
+        // A follow-up replaces a worker that stopped without a result.
+        if s == "done" && run.report.is_none() && run.talk.news.passed() {
+            return "ended";
         }
         if s == super::super::tasks::STOPPED_BY_PERSON {
             "stopped"
@@ -38,15 +45,16 @@ pub(in super::super) fn leave_run_bare(
         &run.space,
         super::super::tasks::Task::finished(run_id, &run, state, now),
     );
-    tasks.ended_run(run_id, &run, requested, now);
-    // Only the person can look at what Freebuff left: it has no session a
-    // coordinator could continue or read.
-    let needs_person = requested.is_none() && run.is_freebuff();
+    let of = part.and_then(|id| tasklists.task(&run.space, id));
+    let closed = of.is_some_and(|t| t.status.is_closed());
+    tasks.ended_run(run_id, &run, requested, closed, now);
+    // Nobody else can paste the prompt that waited there.
+    let needs_person = requested.is_none() && run.to_paste().is_some();
     let early =
         run.report.is_none() && now.saturating_sub(run.started_at) <= super::super::REACH_EARLY_MS;
     let notes = [
         needs_person.then(|| {
-            "Freebuff ended without a report. Check what it changed, or start it again.".to_owned()
+            "Its terminal closed before the prompt was pasted. Start it again.".to_owned()
         }),
         early.then(|| format!("Ended right after its start. It ran: {}", run.ran)),
     ];
@@ -63,22 +71,48 @@ pub(in super::super) fn leave_run_bare(
         requested,
         ended,
         needs_person,
-        coordinator_live,
+        coordinator_live || leader.is_some(),
         now,
     );
+    // Another run goes on, or the leader has its report already.
+    if let Some(leader) = leader.filter(|_| requested != Some("done") && !run.has_reported()) {
+        let how = match requested {
+            Some(super::super::tasks::STOPPED_BY_PERSON) => "was stopped by the owner",
+            Some("stopped") => "was stopped",
+            _ => "ended",
+        };
+        let number = part.map_or(String::new(), |n| format!("#{n} "));
+        let text = format!(
+            "The worker {} of part {number}{how} without a result. Look at what is there, then \
+             start a worker for this part again or do it yourself.",
+            run.name
+        );
+        let request = format!("left/{run_id}");
+        delegation::parts::tell(live, &leader, (run_id, &request), &text);
+    }
     let Some(past) = Past::of(run_id, &run).filter(|p| p.coordinator.is_some()) else {
         return;
     };
-    exited.retain(|p| p.space != past.space || p.name != past.name);
+    remember(
+        exited,
+        Past {
+            busy: false,
+            settled: true,
+            in_use: false,
+            ..past
+        },
+    );
+}
+
+pub(super) fn remember(exited: &mut Vec<Past>, past: Past) {
+    exited.retain(|p| {
+        p.run != past.run
+            && (p.recalled || past.recalled || p.space != past.space || p.name != past.name)
+    });
     if exited.len() >= MAX_EXITED {
         exited.remove(0);
     }
-    exited.push(Past {
-        busy: false,
-        settled: true,
-        in_use: false,
-        ..past
-    });
+    exited.push(past);
 }
 
 /// Every way a run leaves the live list: exit, stop, a follow-up that

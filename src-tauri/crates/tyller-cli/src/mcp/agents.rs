@@ -25,7 +25,7 @@ fn model() -> Value {
         "minLength": 1,
         "maxLength": 64,
         "pattern": r"^[A-Za-z0-9._:/\[\]][A-Za-z0-9._:/\[\]-]*$",
-        "description": "Model for the worker CLI. Omit for the CLI default.",
+        "description": "Omit it unless the person asked for a model: the agent then uses its own default. Else an exact name from the supplied list or from a refusal, never one from memory.",
     })
 }
 
@@ -57,6 +57,15 @@ fn task_number() -> Value {
     })
 }
 
+fn after() -> Value {
+    json!({
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4294967295u32,
+        "description": "nextAfter of the answer before. Omit for the first one.",
+    })
+}
+
 fn task_status() -> Value {
     json!({
         "type": "string",
@@ -70,6 +79,16 @@ fn note() -> Value {
         "type": "string",
         "maxLength": 240,
         "description": "One line of text, up to 240 characters, without control or direction characters.",
+    })
+}
+
+fn links() -> Value {
+    json!({
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": text(300),
+        "description": "Commits and pull requests of this task, added to those it has: a commit hash, #12, or the https address when it is in another repository. Save links before Done. Every PR in the Space repository must be verified merged at completion.",
     })
 }
 
@@ -186,19 +205,20 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["requestId"]),
         ),
         "task_update" => (
-            "Update one task by number at its current revision with at least one of status, note, doneMeans or title. Use empty doneMeans to clear the criteria. Use status to say where the work is and when it needs the person. A stale revision answers stale_context with the current task as {task, revision, status}.",
+            "Update one task by number at its current revision with at least one of status, note, doneMeans, title or links. Use empty doneMeans to clear the criteria. Use status to say where the work is and when it needs the person. A stale revision answers stale_context with the current task as {task, revision, status}.",
             json!({
                 "task": task_number(),
                 "revision": revision(),
                 "status": task_status(),
                 "doneMeans": note(), "note": note(),
                 "title": title(),
+                "links": links(),
             }),
             json!(["task", "revision"]),
         ),
         "task_list" => (
-            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision.",
-            json!({}),
+            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision. A long list comes in pages: while an answer has nextAfter, call again with it as after. A worker gets only its own task, with its whole brief, and the parts it started.",
+            json!({ "after": after() }),
             json!([]),
         ),
         "task_inbox" => (
@@ -217,8 +237,8 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["id", "requestId", "message", "artifact"]),
         ),
         "task_report" => (
-            "Report progress, a question, done when you finished, or failed when you cannot go on, optionally with a result file, which must be in the workspace folder. Use done when the work is complete; the coordinator checks it. For questions use recipient coordinator (falls back to person), or person for human decisions. Optional choices up to 80 bytes each and zero-based suggestedIndex never grant permissions.",
-            json!({ "message": text(2048), "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} }),
+            "Report progress, a question, done when you finished, or failed when you cannot go on, optionally with a result file, which must be in the workspace folder. Use done when the work is complete, with verified (how you checked each part of what done means) and files (the files you changed, or none), and unchecked for what you did not check; the coordinator checks it. For combined work report reviewResult for a review or passed and total for tests, including failures. For questions use recipient coordinator (falls back to person), or person for human decisions. Optional choices up to 80 bytes each and zero-based suggestedIndex never grant permissions.",
+            json!({ "message": text(2048), "artifact": text(1024), "reviewResult":{"type":"string","enum":["passed","failed","unchecked"]},"passed":{"type":"integer","minimum":0,"maximum":4294967295u64},"total":{"type":"integer","minimum":0,"maximum":4294967295u64},"verified": text(1024), "unchecked": text(1024), "files": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} }),
             json!(["message"]),
         ),
         "task_complete" => (

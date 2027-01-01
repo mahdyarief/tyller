@@ -53,7 +53,7 @@ impl Writer {
             space: c.space.clone(),
             activation: c.activation,
             generation,
-            turn: format!("{:032x}", u128::from_be_bytes(bytes)),
+            turn: self.turn_id(&request, u128::from_be_bytes(bytes))?,
         };
         let source = if request.starts_with("wake/") {
             "automatic"
@@ -90,6 +90,7 @@ impl Writer {
                 effort: self.selection.next_effort.clone(),
                 choice_revision: self.selection.revision,
                 review: None,
+                about: tracking::about(&request, &text),
                 include_memory: true,
                 automatic: source == "automatic",
                 engine,

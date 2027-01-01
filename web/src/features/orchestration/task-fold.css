@@ -1,0 +1,34 @@
+/* Done means and events of an open task, where a label row is 44px high in
+   panel-controls.css. The text starts 6px under the label, below the row's edge. */
+@media (pointer: coarse), (width < 40rem) {
+  /* A button that comes first needs the room for its own target. */
+  .agents-ui .task-fold:not(:has([aria-label="Activity"] > button:first-child, [role="alert"])) > :not(summary) {
+    margin-top: -8px;
+    padding-top: 0;
+  }
+
+  /* The whole row takes the tap, also above the first line. */
+  .agents-ui .task-fold {
+    isolation: isolate;
+  }
+
+  .agents-ui .task-fold > summary {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* The focus line stays off the text. */
+  .agents-ui .task-fold > summary:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .agents-ui .task-fold > summary:focus-visible::before {
+    content: "";
+    position: absolute;
+    inset: 8px 0;
+    border-radius: inherit;
+    outline: 2px solid var(--status-focus);
+    outline-offset: -2px;
+  }
+}

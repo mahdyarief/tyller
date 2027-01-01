@@ -3,6 +3,8 @@ import { agentSettings } from "./agentStore";
 const LABELS: Record<string, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  // Its command, which the host also uses as the provider.
+  agy: "Antigravity",
   gemini: "Gemini",
   pi: "Pi",
   opencode: "OpenCode",

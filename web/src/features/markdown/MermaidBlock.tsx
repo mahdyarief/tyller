@@ -1,7 +1,10 @@
-import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/icon";
-import { ArrowExpandDiagonal01Icon } from "@hugeicons/core-free-icons";
+import { IconButton } from "@/ui/icon-button";
+import {
+  ArrowExpandDiagonal01Icon,
+  Cancel01Icon,
+  Download01Icon,
+} from "@hugeicons/core-free-icons";
 import { render } from "@solidjs/web";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { createMermaidCopy, MermaidCopyButtons } from "./lib/MermaidCopyButtons";
@@ -71,16 +74,7 @@ export function MermaidBlock(props: { code: string }) {
         <>
           <div>
             <div class="mb-2 flex items-center justify-end gap-1">
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                title="Expand"
-                aria-label="Expand diagram"
-                class="flex items-center gap-1 rounded-md border border-border bg-popover/95 px-1.5 py-1 text-[11px] shadow-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
-              >
-                <Icon icon={ArrowExpandDiagonal01Icon} size={12} />
-                Expand
-              </button>
+              <IconButton label="Expand diagram" icon={ArrowExpandDiagonal01Icon} variant="outline" onClick={() => setOpen(true)} />
               <MermaidCopyButtons copy={copy} />
             </div>
             {/* biome-ignore lint/a11y/useSemanticElements: the diagram is block content, which a button cannot hold. */}
@@ -117,26 +111,8 @@ export function MermaidBlock(props: { code: string }) {
                 </span>
                 <div class="flex items-center gap-1">
                   <MermaidCopyButtons copy={copy} />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => copy.downloadPng()}
-                    disabled={copy.busy()}
-                    title="Download PNG"
-                    aria-label="Download diagram as PNG"
-                  >
-                    Download PNG
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setOpen(false)}
-                    aria-label="Close diagram view"
-                  >
-                    Close
-                  </Button>
+                  <IconButton label="Download diagram as PNG" icon={Download01Icon} disabled={copy.busy()} onClick={() => copy.downloadPng()} />
+                  <IconButton label="Close diagram view" icon={Cancel01Icon} onClick={() => setOpen(false)} />
                 </div>
               </div>
               <div class="min-h-0 flex-1">

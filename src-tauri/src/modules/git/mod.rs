@@ -12,12 +12,15 @@ mod feedback_tests;
 mod followup_tests;
 #[cfg(test)]
 mod hardening_tests;
+pub mod images;
 pub mod operations;
 pub mod parser;
 pub mod patch;
 mod plumbing;
 pub(super) use plumbing::remote_config;
-pub(super) use plumbing::{head_commit_opt, lock_for_repo, open_worktree};
+pub(super) use plumbing::{
+    head_commit_opt, lock_for_repo, open_worktree, os_args, resolve_commit_opt, run_ok, stdout_text,
+};
 mod process;
 pub(super) use process::inherited_git_env_to_strip;
 pub mod refs;

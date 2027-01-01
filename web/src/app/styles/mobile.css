@@ -1,0 +1,443 @@
+/* Keep the shared button face inside a dedicated touch slot. The horizontal
+   margin on icons is part of the slot, never borrowed from the next action. */
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  :is([aria-label="Suggestions"], .task-board .board-actions, .task-board .board-scope, .chat-header, .context-review,
+      .agent-choice, .composer-actions, .owner-question, .agents-task-head)
+    [data-slot="button"]:not([data-number]),
+  .usage-colors [role="group"][aria-label="Date range"] > button {
+    position: relative;
+    min-height: 28px;
+    height: auto;
+    margin-block: 8px;
+  }
+
+  :is([aria-label="Suggestions"], .task-board .board-actions, .chat-header, .composer-actions, .owner-question, .agents-task-head)
+    [data-slot="button"][data-size^="icon"] {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    margin-inline: 8px;
+  }
+
+  :is([aria-label="Suggestions"], .task-board .board-actions, .task-board .board-scope, .chat-header, .context-review,
+      .agent-choice, .composer-actions, .owner-question, .agents-task-head)
+    [data-slot="button"]:not([data-number])::after,
+  .usage-colors [role="group"][aria-label="Date range"] > button::after,
+  .agents-task-lines > [data-step]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  /* A native date field cannot grow a pseudo-element outside its own box. */
+  .usage-colors input[type="date"],
+  .owner-question fieldset [data-slot="input"] {
+    border-block: 8px solid transparent;
+    background-clip: padding-box;
+    border-radius: var(--radius-md) / calc(var(--radius-md) + 8px);
+    min-height: 44px;
+  }
+}
+
+/* A tap on the hidden x of a tab only shows it: the browser sets hover right
+   before the click, so the x takes input a moment later. */
+@media (any-pointer: coarse) {
+  [data-tab-close] {
+    visibility: hidden;
+    transition: opacity var(--dur-fast), visibility 0s 100ms;
+  }
+  [data-tab-id]:is(:hover, :has(:focus-visible)) > [data-tab-close] {
+    visibility: visible;
+  }
+}
+/* Touch without a mouse, and every phone: the active tab keeps its x, in a
+   target of its own. The other tabs have none, so a swipe never closes one.
+   Chromium also matches `any-hover: none` with a mouse beside the touch screen. */
+@media not all and (any-hover: hover), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  [data-tab-id] > [data-tab-close] {
+    --hit-room: 12px;
+    margin-inline: 6px;
+    opacity: 0.6;
+    visibility: visible;
+  }
+  [data-tab-id]:not([data-tab-active]) > [data-tab-close] {
+    display: none;
+  }
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  /* An icon of the chat header keeps its 28 px face in its 44 px slot. */
+  .chat-header [data-slot="button"][data-size^="icon"] {
+    min-width: 28px;
+    margin-inline: 8px;
+  }
+
+  /* The strip clips, so it is as tall as the targets in it. */
+  .header-tabs [data-tab-strip="main"] > div {
+    height: var(--hit-height);
+  }
+  :is(.header-tabs, .card-header) button {
+    position: relative;
+  }
+  :is(.header-tabs, .card-header) button::after {
+    content: "";
+    position: absolute;
+    /* A target ends with its bar: a taller one would let the strip scroll up and down. */
+    inset: 50% auto auto 50%;
+    width: calc(100% + var(--hit-room, 0px));
+    height: max(100%, var(--hit-height));
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  .agents-ui .agents-task-list {
+    row-gap: 4px;
+  }
+
+  .agents-ui .agents-task-card[data-task-id] {
+    padding: 4px 10px;
+    row-gap: 2px;
+  }
+
+  .agents-ui .agents-task-card[data-chat-task-card] {
+    row-gap: 2px;
+  }
+
+  .agents-ui .agents-task-card[data-chat-task-card] .agents-task-lines > [data-step] {
+    height: 1.5rem;
+    min-height: 0;
+    margin-block: -4px;
+  }
+
+  .agents-task-card [data-task-title] {
+    display: block;
+  }
+
+  .agents-task-card [data-task-title],
+  .owner-question > strong,
+  .owner-question > div > strong {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .agents-ui .owner-question {
+    margin-block: 0;
+    row-gap: 4px;
+  }
+
+  .agents-ui .agents-task-head {
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    align-items: center;
+  }
+
+  .agents-task-head button {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .agents-ui button.agents-task-title {
+    align-items: center;
+  }
+
+  .agents-ui .agents-task-head > div {
+    column-gap: 4px;
+  }
+
+  .agents-task-lines {
+    row-gap: 2px;
+  }
+
+  .agents-task-lines > [data-step] {
+    height: auto;
+    position: relative;
+    min-height: 24px;
+    margin-block: 10px;
+  }
+
+  .agents-task-card [data-task-note] {
+    line-height: 18px;
+  }
+
+  .agents-ui .coordinator-composer {
+    border-radius: var(--radius-md);
+  }
+}
+
+/* The compact 28 px face with its own 44 px target applies across the
+   Coordinator, Tasks, popovers, dialogs and shared controls. */
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  :is(.agents-ui, [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"])
+    [data-slot="button"]:not([data-number]):not([data-board-open]):not([data-step]) {
+    min-height: 28px;
+    height: auto;
+    margin-block: 8px;
+  }
+
+  :is(.agents-ui, [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"])
+    [data-slot="button"][class*="absolute"]:not([data-number]):not([data-board-open]):not([data-step]) {
+    min-height: 28px;
+    height: auto;
+    margin: 0;
+  }
+
+  :is(.agents-ui, [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"])
+    [data-slot="button"][data-size^="icon"] {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    margin-inline: 8px;
+  }
+
+  [data-slot="popover-content"] [data-ch] [data-slot="button"][aria-label="New chat"] {
+    margin-inline: 0;
+  }
+
+  .chat-actions > [data-slot="button"][data-size^="icon"][aria-label="Chat settings"] {
+    margin-left: auto;
+    margin-right: 0;
+  }
+
+  :is(.agents-ui, [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"])
+    [data-slot="button"]:not([data-number]):not([data-board-open]):not([data-step])::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  /* The jump control floats in the log, so its margins add no height. */
+  .agents-ui .chat-history > [role="log"] > [data-slot="button"]:not([data-number]):not([data-board-open]) {
+    margin: -28px 8px 0 auto;
+  }
+
+  .coordinator-frame[data-keyboard] .space-chat {
+    padding-bottom: 4px;
+  }
+}
+
+/* On a phone the writer takes the full row and the compact picker and
+   actions sit right below it, 4 px under the last text line. */
+@media (width < 40rem) {
+  .workspace-header .agents-button {
+    min-width: 1.75rem;
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  .agents-ui .coordinator-composer {
+    grid-template-columns: max-content minmax(0, 1fr) auto;
+    row-gap: 4px;
+    align-items: center;
+  }
+
+  .agents-ui .coordinator-composer .message-field,
+  .agents-ui .coordinator-composer .message-field[data-footer] {
+    grid-column: 1 / -1;
+    order: -1;
+    margin-block: 0;
+  }
+
+  .agents-ui .coordinator-composer .agent-choice {
+    grid-column: 1;
+    align-self: center;
+    gap: 4px;
+  }
+
+  .agents-ui .coordinator-composer .composer-actions {
+    grid-column: 3;
+    align-self: center;
+  }
+
+  .agents-ui .coordinator-composer .agent-choice [data-slot="button"],
+  .agents-ui .coordinator-composer .composer-actions [data-slot="button"] {
+    margin-block: 0;
+  }
+
+  .agents-ui .coordinator-composer .agent-choice [data-slot="button"] {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+
+  .agents-ui .coordinator-composer .agent-choice [data-slot="button"]::after,
+  .agents-ui .coordinator-composer .composer-actions [data-slot="button"]::after {
+    inset: 0 auto auto 50%;
+    transform: translateX(-50%);
+  }
+}
+
+@media (pointer: coarse) {
+  .agents-ui .coordinator-composer {
+    row-gap: 4px;
+  }
+
+  .agents-ui .coordinator-composer .message-field,
+  .agents-ui .coordinator-composer .message-field[data-footer] {
+    margin-block: 0;
+  }
+}
+
+@container (width < 20rem) {
+  .agents-ui .coordinator-composer {
+    grid-template-columns: minmax(5rem, 1fr) minmax(0, max-content);
+  }
+
+  .agents-ui .coordinator-composer .agent-choice [data-slot="button"] {
+    min-width: 44px;
+  }
+
+  .agents-ui .coordinator-composer .composer-actions {
+    grid-column: -2;
+  }
+
+  .agents-ui .coordinator-composer .message-field > * {
+    min-height: 44px;
+  }
+}
+
+@container (width < 15rem) {
+  .agents-ui .coordinator-composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agents-ui .coordinator-composer .composer-actions {
+    grid-column: auto;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+}
+
+/* A phone groups the Space and its counts above the actions. */
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  .chat-actions {
+    display: contents;
+  }
+
+  @container (width < 30rem) {
+    .chat-title {
+      flex-basis: 100%;
+      gap: 8px;
+    }
+
+    .chat-title > strong {
+      flex: 1 0 min(33%, 8rem);
+      max-width: none;
+    }
+
+    .chat-title > div {
+      justify-content: flex-end;
+    }
+  }
+}
+
+/* The phone status panel: two rows of 28 px faces. The room between the rows
+   belongs to the 44 px targets, so none reaches another. */
+.phone-status > div > :not(div, nav, [role="dialog"]),
+.phone-status button {
+  position: relative;
+  min-height: 28px;
+  justify-content: center;
+}
+
+.phone-status > div > :not(div, nav, [role="dialog"]),
+.phone-status button:not([data-status-icon]) {
+  min-width: 44px;
+}
+
+.phone-status button[data-status-icon] {
+  min-width: 28px;
+  margin-inline: 8px;
+}
+
+.phone-status > div > :not(div, nav, [role="dialog"])::after,
+.phone-status button::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* A long folder or branch shrinks before it takes a row of its own. */
+.phone-status nav,
+.phone-status > div > button[aria-label="Git branch"] {
+  flex: 1 1 5rem;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.phone-status button > svg {
+  flex-shrink: 0;
+}
+
+.phone-status nav {
+  flex-basis: 8rem;
+}
+
+/* The path scrolls sideways, so it holds the height of its targets. */
+.phone-status nav > ol {
+  margin-block: -8px;
+  padding-block: 8px;
+}
+
+/* The readings take the rest of their row, on two lines where it is short. */
+.phone-status div:has(> [data-testid="resource-usage"]) {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+}
+
+.phone-status [data-testid="resource-usage"] {
+  width: 100%;
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0 8px;
+  padding-left: 20px;
+  line-height: 14px;
+}
+
+.phone-status [data-testid="resource-usage"] > svg {
+  position: absolute;
+  left: 2px;
+}
+
+/* A list row made of a Button. It is 32 px for a finger, grows with a long
+   label, touches the next row and keeps its target inside. The selector is as
+   specific as the phone button rule above, and comes after it. */
+@media (width < 48rem), (pointer: coarse) {
+  .menu-row[data-slot="button"]:not([data-number]):not([data-board-open]):not([data-step]) {
+    height: auto;
+    min-height: 2rem;
+    margin-block: 0;
+  }
+
+  .menu-row[data-slot="button"][data-slot]:not([data-number]):not([data-board-open]):not([data-step])::after {
+    height: 100%;
+  }
+}
+
+/* Full-width menu rows own their hit area, just like Settings sections. */
+[data-slot="popover-content"].compact-menu.flex {
+  gap: 0;
+  --menu-row-height: 2rem;
+}
+.compact-menu .app-search :is(input, button) {
+  height: var(--menu-row-height);
+}
+.compact-menu .app-search button {
+  width: var(--menu-row-height);
+}
+[data-slot="popover-content"].compact-menu > button[data-slot="button"][data-size="default"]:not([data-number]) {
+  margin-block: 0;
+  min-height: var(--menu-row-height);
+  height: auto;
+}
+.compact-menu > button[data-slot="button"]::after {
+  display: none;
+}

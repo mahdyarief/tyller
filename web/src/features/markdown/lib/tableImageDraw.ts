@@ -29,8 +29,8 @@ export function tableTheme(): TableTheme {
       dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)",
     ),
     fontFamily:
-      cssVar("--font-sans", "'Inter Variable', sans-serif") ||
-      "'Inter Variable', sans-serif",
+      cssVar("--font-sans", "ui-monospace, monospace") ||
+      "ui-monospace, monospace",
   };
 }
 

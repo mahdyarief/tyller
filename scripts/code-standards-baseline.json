@@ -1,19 +1,18 @@
 {
   "size": {
-    "packages/ghostty-core/adapted/wasm/src/tyller.zig": 3388,
-    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 1425,
+    "packages/ghostty-core/adapted/wasm/src/tyller.zig": 3080,
+    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 1406,
     "packages/ghostty-core/lib/ghostty.ts": 962
   },
   "tokens": {
-    "packages/ghostty-core/adapted/wasm/src/tyller.zig": 30856,
-    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 10916,
+    "packages/ghostty-core/adapted/wasm/src/tyller.zig": 28378,
+    "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 10749,
     "packages/ghostty-core/lib/ghostty.ts": 7759,
     "scripts/app-lab/app_report_metrics.py": 5036,
-    "scripts/app-lab/tasks-flow.mjs": 5082,
-    "src-tauri/src/app_run.rs": 5106,
-    "src-tauri/src/modules/remote_access/workspace_command.rs": 5562,
-    "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5348,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 6253
+    "scripts/app-lab/tasks-flow.mjs": 5063,
+    "src-tauri/src/app_run.rs": 5090,
+    "src-tauri/src/modules/remote_access/workspace_command.rs": 5536,
+    "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5141
   },
   "commands": {
     "web/src/app/App.tsx": 1,
@@ -91,7 +90,6 @@
     "web/src/core/tests/terminalSurfaceTarget.test.ts": 1,
     "web/src/core/tests/workspace.test.tsx": 1,
     "web/src/features/agents/InstallAgent.tsx": 1,
-    "web/src/features/agents/usage/QuotaButton.tsx": 2,
     "web/src/features/bench/eventLog.ts": 2,
     "web/src/features/bench/gpuCounters.ts": 1,
     "web/src/features/control/workspaceTools.ts": 1,
@@ -105,7 +103,6 @@
     "web/src/features/explorer/explorerLifecycle.ts": 1,
     "web/src/features/explorer/explorerMenu.ts": 2,
     "web/src/features/explorer/explorerScope.ts": 1,
-    "web/src/features/git-history/CommitRow.tsx": 1,
     "web/src/features/github/PullSection.tsx": 1,
     "web/src/features/header/BellCard.tsx": 1,
     "web/src/features/import-graph/ImportGraphPanel.tsx": 2,
@@ -118,7 +115,6 @@
     "web/src/features/markdown/renderMarkdown.ts": 4,
     "web/src/features/orchestration/ApprovalBar.tsx": 1,
     "web/src/features/orchestration/ApprovalMode.tsx": 1,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 1,
     "web/src/features/orchestration/SessionsPage.tsx": 1,
     "web/src/features/orchestration/TasksPage.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/AgentPicker.tsx": 6,
@@ -129,16 +125,15 @@
     "web/src/features/orchestration/coordinator-chat/MemoryEditor.tsx": 4,
     "web/src/features/orchestration/coordinator-chat/Policy.tsx": 3,
     "web/src/features/orchestration/coordinator-chat/RunningWorkers.tsx": 4,
-    "web/src/features/orchestration/coordinator-chat/Search.tsx": 2,
+    "web/src/features/orchestration/coordinator-chat/Search.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/Thinking.tsx": 1,
-    "web/src/features/orchestration/coordinator-chat/Wake.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/attachments/transfer.ts": 1,
-    "web/src/features/orchestration/coordinator-chat/draft.ts": 2,
+    "web/src/features/orchestration/coordinator-chat/draft.ts": 1,
     "web/src/features/orchestration/coordinator-chat/history.ts": 2,
     "web/src/features/orchestration/coordinator-chat/installRecovery.ts": 1,
     "web/src/features/orchestration/tests/ApprovalBar.test.tsx": 8,
     "web/src/features/orchestration/tests/CoordinatorPage.test.tsx": 2,
-    "web/src/features/orchestration/tests/TaskPanel.test.tsx": 5,
+    "web/src/features/orchestration/tests/TaskPanel.test.tsx": 4,
     "web/src/features/orchestration/tests/TasksPage.test.tsx": 3,
     "web/src/features/orchestration/tests/WorkerPanel.test.tsx": 2,
     "web/src/features/palette/PaletteRows.tsx": 4,
@@ -153,7 +148,6 @@
     "web/src/features/review/FileDiff.tsx": 2,
     "web/src/features/review/LocalReviewPane.tsx": 1,
     "web/src/features/review/reviewState.ts": 1,
-    "web/src/features/settings/CliAgentDialog.tsx": 1,
     "web/src/features/settings/GeneralSection.tsx": 1,
     "web/src/features/settings/RemoteActivity.tsx": 1,
     "web/src/features/settings/RemoteSection.tsx": 3,
@@ -166,7 +160,6 @@
     "web/src/features/sidebar/WorkspaceAgents.tsx": 1,
     "web/src/features/sidebar/WorkspaceFilePanel.tsx": 2,
     "web/src/features/source-control/BranchPicker.tsx": 1,
-    "web/src/features/source-control/ChangedFiles.tsx": 3,
     "web/src/features/source-control/HunkDialog.tsx": 3,
     "web/src/features/source-control/RepositoryPanel.tsx": 2,
     "web/src/features/source-control/SourceControlPanel.tsx": 1,
@@ -232,6 +225,11 @@
     "web/src/web/tests/typingBarVisibility.test.tsx": 1,
     "web/src/web/transport/fetchEventSource.ts": 2,
     "web/src/web/transport/socketFetch.ts": 1
+  },
+  "brands": {
+    "src-tauri/src/modules/agent_usage/adapters.rs": 2,
+    "src-tauri/src/modules/agent_usage/adapters/discovery.rs": 5,
+    "src-tauri/src/modules/agent_usage/scan.rs": 1
   },
   "naming": []
 }

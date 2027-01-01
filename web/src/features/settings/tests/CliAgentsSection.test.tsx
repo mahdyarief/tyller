@@ -226,15 +226,10 @@ it("previews inherited modes for a new custom agent and warns only on Automatic"
     expect.stringMatching(/^custom-/), "opencode", "", "local", "full", "full",
   );
   expect(briefLabel()).toBe("Automatic: Tyller types it in");
-  const warning =
-    "Do not use this for Freebuff, also not through another command: your account may be blocked.";
-  expect(screen.getByText(warning)).toBeDefined();
   type(dialogField("e.g. Aider"), "Aider");
   type(dialogField("e.g. aider --model sonnet"), "aider");
   await chooseBrief("By hand");
-  expect(screen.queryByText(warning)).toBeNull();
   await chooseBrief("Automatic: Tyller types it in");
-  expect(screen.getByText(warning)).toBeDefined();
   fireEvent.click(
     screen
       .getAllByRole("button", { name: "Add" })
@@ -271,92 +266,17 @@ it("saves After an option from the same field", async () => {
   });
 });
 
-const pasteNote =
-  "You paste the task yourself: Freebuff takes no task from other programs and may block your account.";
-
-it.each([false, true])(
-  "offers no task choice for Freebuff, whatever is stored (/app/: %s)",
-  async (remote) => {
-    bridge.remote = remote;
-    bridge.grant = { input: true, tabs: true, app: true };
-    const builtins = hostBuiltins.map((b) =>
-      b.id === "freebuff" ? { ...b, command: "freebuff-auth run auto" } : b,
-    );
-    const stored = {
-      overrides: { freebuff: { brief: { kind: "argument" } } },
-      custom: [],
-      order: [],
-    };
-    bridge.read = () => ({
-      ...hostDefaults,
-      revision: ++revision,
-      cliAgents: { builtins, stored },
-    });
-    const view = open();
-    const row = view.getByText("Freebuff").closest("li")!;
-    expect(within(row).getByText("freebuff-auth run auto")).toBeDefined();
-    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
-    flush();
-    expect(screen.getAllByText(pasteNote).length).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole("button", { name: /How the task is given/ }),
-    ).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Model option" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => expect(bridge.update).toHaveBeenCalledOnce());
-    expect(bridge.update.mock.calls[0][0].cliAgents.stored.overrides).toEqual(
-      {},
-    );
-  },
-);
-
-it("treats an added agent that starts Freebuff as Freebuff", async () => {
+it("offers Freebuff the same task choices as any agent", async () => {
   const view = open();
-  fireEvent.click(view.getByRole("button", { name: /Add agent/ }));
+  const row = view.getByText("Freebuff").closest("li")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
   flush();
-  type(dialogField("e.g. Aider"), "Mine");
-  await chooseBrief("After an option");
-  type(screen.getByRole("textbox", { name: "Task option" }), "not an option");
-  type(
-    dialogField("e.g. aider --model sonnet"),
-    "env A=1 freebuff-auth run auto",
-  );
-  expect(screen.getAllByText(pasteNote).length).toBeGreaterThan(0);
-  expect(screen.queryByRole("textbox", { name: "Task option" })).toBeNull();
-  fireEvent.click(
-    screen
-      .getAllByRole("button", { name: "Add" })
-      .find((button) => button.getAttribute("type") === "submit")!,
-  );
-  await vi.waitFor(() => expect(bridge.update).toHaveBeenCalledOnce());
-  expect(
-    bridge.update.mock.calls[0][0].cliAgents.stored.custom[0],
-  ).toMatchObject({ brief: { kind: "manual" }, modelFlag: null });
-});
-
-it("keeps Claude's own choices when only a workspace command starts Freebuff", async () => {
-  const workspaceCommands = { "ssh:box": "freebuff" };
-  const stored = {
-    overrides: { claude: { workspaceCommands } },
-    custom: [],
-    order: [],
-  };
-  bridge.read = () => ({
-    ...hostDefaults,
-    revision: ++revision,
-    cliAgents: { builtins: hostBuiltins, stored },
-  });
-  const view = open();
-  fireEvent.click(view.getAllByRole("button", { name: "Edit" })[0]);
-  flush();
-  expect(briefLabel()).toBe("With the start command");
-  expect(
-    screen.getAllByText(/Where a workspace command starts Freebuff/).length,
-  ).toBeGreaterThan(0);
+  expect(briefLabel()).toBe("Automatic: Tyller types it in");
+  await chooseBrief("By hand");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await vi.waitFor(() => expect(bridge.update).toHaveBeenCalledOnce());
   expect(bridge.update.mock.calls[0][0].cliAgents.stored.overrides).toEqual({
-    claude: { workspaceCommands },
+    freebuff: { brief: { kind: "manual" } },
   });
 });
 

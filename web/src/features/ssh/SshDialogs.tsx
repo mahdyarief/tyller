@@ -5,6 +5,7 @@ import { CommandInput, commandHeadingClass, commandItemClass } from "@/ui/comman
 import { CopyButton } from "@/ui/copy-button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import { Input } from "@/ui/input";
 import { LoadingStatus } from "@/ui/loading-status";
 import { toast } from "@/ui/toast";
@@ -12,6 +13,7 @@ import {
   ArrowUp01Icon,
   Clock01Icon,
   Folder01Icon,
+  Refresh01Icon,
   ServerStack03Icon,
 } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
@@ -280,7 +282,7 @@ function FolderPicker(props: { host: string }) {
         if (l.phase === "error")
           return (
             <div class={cn(frame, "flex flex-col items-center justify-center gap-2 p-4 text-center")}>
-              <span class="text-red-600 dark:text-red-400">{l.message}</span>
+              <span class="text-destructive">{l.message}</span>
               <Button size="sm" variant="outline" onClick={() => browse(l.path)}>
                 Try again
               </Button>
@@ -350,9 +352,7 @@ function LogDialog(props: { host: string }) {
           size="default"
           text={error() ?? `SSH log: ${props.host}\n${(lines() ?? []).join("\n")}`}
         />
-        <Button variant="outline" onClick={refresh}>
-          Refresh
-        </Button>
+        <IconButton label="Refresh" icon={Refresh01Icon} onClick={refresh} />
         <Button onClick={() => showSshLog(null)}>Close</Button>
       </div>
     </Dialog>

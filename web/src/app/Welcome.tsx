@@ -41,13 +41,15 @@ export function Welcome(props: { onClose: () => void }) {
       title="Agents on this computer"
       description="Tyller starts these in a terminal tab. Install one now, or later in Settings."
       showCloseButton={false}
+      // The list scrolls, so Done stays in a small first window.
+      class="grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
       onDismiss={props.onClose}
     >
       <ul
         ref={(element) => {
           list = element;
         }}
-        class="divide-y divide-border/60 rounded-lg border border-border/60 bg-card/60"
+        class="min-h-0 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60 bg-card/60"
         data-welcome
       >
         <For each={agents()}>{(agent) => <Row agent={agent} />}</For>

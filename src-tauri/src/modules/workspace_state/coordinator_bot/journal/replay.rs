@@ -1,4 +1,6 @@
+use super::super::events::MISSED;
 use super::*;
+use split::split;
 use std::{
     io::{self, BufRead, BufReader, Read},
     time::{SystemTime, UNIX_EPOCH},
@@ -7,6 +9,9 @@ use TurnState::*;
 
 impl Index {
     pub(super) fn valid(&self, r: &ChatRecord) -> bool {
+        if r.source.starts_with("chat/") {
+            return self.routes.valid_marker(r);
+        }
         if let ChatItem::MemoryUpdated {
             document,
             fact,
@@ -25,15 +30,19 @@ impl Index {
                 && document.len() <= 40
                 && fact.len() <= 512
                 && undo.len() <= 32
-                && r.turn
-                    .as_ref()
-                    .is_none_or(|t| self.active.as_ref() == Some(t));
+                && r.turn.as_ref().is_none_or(|t| self.routes.running(t));
         }
         if matches!(
             r.item,
             ChatItem::Choice { .. } | ChatItem::NewConversation | ChatItem::EngineChanged { .. }
         ) {
             return self.valid_change(r);
+        }
+        if let ChatItem::Closed(closure) = &r.item {
+            return r.turn.is_none()
+                && r.request.is_none()
+                && closure.valid()
+                && (r.seq != 0 || r.source != MISSED || self.missed(closure.task, r.timestamp_ms));
         }
         let Some(t) = r.turn.as_ref() else {
             return matches!(&r.item, ChatItem::Worker {run,task,summary}
@@ -54,7 +63,7 @@ impl Index {
                     && (state.allows(*next)
                         || (r.source == "bot"
                             && self.restart.permits(*state, *next, reason.as_deref(), t)))
-                    && (*next != Running || self.active.as_ref().is_none_or(|a| a == t))
+                    && (*next != Running || self.routes.admits(t))
             }
             ChatItem::EffectEnded { operation, .. } => self
                 .effects
@@ -63,8 +72,8 @@ impl Index {
             ChatItem::MindMap { title, file } => {
                 r.source == "tool"
                     && *state == Running
-                    && self.active.as_ref() == Some(t)
-                    && self.mapped_turn.as_ref() != Some(t)
+                    && self.routes.running(t)
+                    && !self.mapped_turn.contains(t)
                     && !title.is_empty()
                     && title.len() <= 480
                     && file.ends_with(".mm.md")
@@ -73,24 +82,41 @@ impl Index {
                     && !file.starts_with('.')
             }
             ChatItem::Tool { summary, .. } | ChatItem::Worker { summary, .. } => {
-                summary.len() <= TOOL_BYTES && self.active.as_ref() == Some(t)
+                summary.len() <= TOOL_BYTES && self.routes.running(t)
             }
-            ChatItem::Assistant { .. } | ChatItem::EffectStarted { .. } => {
-                self.active.as_ref() == Some(t)
-            }
+            ChatItem::Assistant { .. } | ChatItem::EffectStarted { .. } => self.routes.running(t),
             _ => false,
         }
     }
 
-    fn apply(&mut self, r: &ChatRecord, pos: Position) {
+    fn apply(&mut self, r: &ChatRecord, mut pos: Position) {
         self.revision = r.revision;
+        self.route(r, &mut pos);
         self.index_tool(r);
-        self.restart.track(r, &self.choices);
+        self.index_spent(r);
+        self.restart.track(r, &self.choices, &self.routes);
+        match &r.item {
+            ChatItem::Turn { state: Failed, .. } if r.source.starts_with("handover/") => {
+                self.choices.handover = r.source.strip_prefix("handover/").map(str::to_owned)
+            }
+            ChatItem::EngineChanged { .. } => {
+                self.choices.handover = r.source.strip_prefix("handover/").map(str::to_owned)
+            }
+            ChatItem::NewConversation => self.choices.handover = None,
+            ChatItem::Turn {
+                state: Running | Cancelled,
+                reason: Some(reason),
+                ..
+            } if matches!(reason.as_str(), "handover" | "handover_expired") => {
+                self.choices.handover = None
+            }
+            _ => (),
+        }
         if matches!(r.item, ChatItem::NewConversation) {
             self.choices.conversation.start_at(
                 r.seq,
                 self.choices.floor,
-                self.restart.interrupted.as_ref(),
+                self.restart.interrupted.last(),
             );
             self.choices.floor = r.seq;
         }
@@ -136,6 +162,9 @@ impl Index {
             }
             _ => (),
         }
+        if let ChatItem::Closed(closure) = &r.item {
+            self.closed.insert(closure.task, (r.timestamp_ms, r.seq));
+        }
         self.positions.insert(r.seq, pos);
         let Some(turn) = &r.turn else {
             if let ChatItem::EngineChanged { generation, .. } = r.item {
@@ -144,7 +173,9 @@ impl Index {
             return;
         };
         match &r.item {
-            ChatItem::MindMap { .. } => self.mapped_turn = Some(turn.clone()),
+            ChatItem::MindMap { .. } => {
+                self.mapped_turn.insert(turn.clone());
+            }
             ChatItem::Assistant {
                 batch: Some(batch), ..
             } => {
@@ -174,11 +205,7 @@ impl Index {
                 } else {
                     self.queued.retain(|t| t != turn)
                 }
-                if matches!(state, Running | AwaitingApproval) {
-                    self.active = Some(turn.clone())
-                } else if self.active.as_ref() == Some(turn) {
-                    self.active = None
-                }
+                self.active = self.routes.live.last().map(|(t, _)| t.clone());
             }
             ChatItem::EffectStarted { operation } => self
                 .effects
@@ -259,8 +286,9 @@ impl Writer {
         if self.disk.checkpoint(&self.index).is_err() {
             self.read_only = true;
         }
-        if let Some(t) = self.index.active.clone() {
-            let (source, reason) = if self.index.restart.stopping {
+        let parallel = self.index.routes.live.len() > 1;
+        for (t, _) in self.index.routes.live.clone() {
+            let (source, reason) = if self.index.restart.stopping.contains(&t) || parallel {
                 ("host", "manual")
             } else {
                 ("restart", "interrupted")
@@ -340,6 +368,7 @@ impl Writer {
             }
             seq = r.seq;
             let pos = Position {
+                room: None,
                 segment,
                 offset,
                 len,
@@ -433,6 +462,7 @@ impl Writer {
                 data.clear();
             }
             let pos = Position {
+                room: None,
                 segment: self.disk.segment,
                 offset: self.disk.offset + data.len() as u64,
                 len: line.len(),
@@ -454,45 +484,4 @@ impl Writer {
         }
         Ok(())
     }
-}
-
-fn split(mut r: ChatRecord) -> Result<Vec<ChatRecord>, String> {
-    let text = match &mut r.item {
-        ChatItem::User { text, .. } | ChatItem::Assistant { text, .. } => std::mem::take(text),
-        _ => return Ok(vec![r]),
-    };
-    r.seq = u64::MAX;
-    r.revision = u64::MAX;
-    let overhead = disk::encode(&r).map_err(|_| ERROR)?.len();
-    if overhead + 6 > RECORD_BYTES {
-        return Err("record_too_large".into());
-    }
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let mut used = overhead;
-    for (at, ch) in text.char_indices() {
-        let cost = match ch {
-            '"' | '\\' | '\n' | '\r' | '\t' | '\x08' | '\x0c' => 2,
-            '\0'..='\x1f' => 6,
-            _ => ch.len_utf8(),
-        };
-        if used + cost > RECORD_BYTES {
-            parts.push(chunk(r.clone(), &text[start..at]));
-            if let ChatItem::User { images, .. } = &mut r.item {
-                images.clear();
-            }
-            start = at;
-            used = overhead;
-        }
-        used += cost;
-    }
-    parts.push(chunk(r, &text[start..]));
-    Ok(parts)
-}
-fn chunk(mut r: ChatRecord, s: &str) -> ChatRecord {
-    match &mut r.item {
-        ChatItem::User { text, .. } | ChatItem::Assistant { text, .. } => s.clone_into(text),
-        _ => unreachable!(),
-    }
-    r
 }

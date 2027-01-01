@@ -1,4 +1,5 @@
-import type { TyllerGhosttyLoadOptions } from "./types";
+import { imageDecoder } from "./imageDecoder";
+import type { TyllerGhosttyLoadOptions, TyllerGhosttyWasmExports } from "./types";
 import { textDecoder, validateRange } from "./wasmDecoders";
 
 export const ADAPTED_GHOSTTY_COMMIT =
@@ -6,10 +7,10 @@ export const ADAPTED_GHOSTTY_COMMIT =
 export const ADAPTED_RESTTY_COMMIT =
   "7700b14a7643ba9240818209ef1e0aa90d83ad77";
 export const ADAPTED_GHOSTTY_WASM_SHA256 =
-  "97c8f427e5b63e5ba1b4980e124a488be9ee29ccf8ccf2ca1475369ac317698a";
+  "0838c77e4e1a7a445f06c2c9d659e3128b9adcd4c02bda9a34addae4e1808f64";
 
 export const ADAPTED_GHOSTTY_SCALAR_WASM_SHA256 =
-  "2baedf2001145f4fd952a21702a42cf8b364247d8bce0ff34c3b2af9b03d01cc";
+  "471747b01388ebbe0e3d8e93041930bdb312902f373a065c7f5a13b6946bcd98";
 
 let wasmSimdAvailable: boolean | undefined;
 
@@ -30,6 +31,10 @@ export const RECLAIM_DELAY_MS = 250;
 
 export const requiredExports = [
   "memory",
+  "restty_kitty_placement_count",
+  "restty_kitty_revision",
+  "restty_kitty_placements_ptr",
+  "restty_kitty_placement_stride",
   "restty_create_with_limits",
   "restty_destroy",
   "restty_set_scrollback_limits",
@@ -140,7 +145,7 @@ export const requiredExports = [
   "restty_line_cells_release",
 ] as const;
 
-export type MemoryHolder = { current: WebAssembly.Memory | null };
+export type MemoryHolder = { current: WebAssembly.Memory | null; allocate?: (len: number) => number };
 
 /**
  * A page that drops a large WebAssembly memory may not collect it for a long
@@ -189,12 +194,26 @@ export function detachMemoryViews(memory: WebAssembly.Memory): void {
   }
 }
 
-export function createImports(
+export function instantiateCore(module: WebAssembly.Module, options: TyllerGhosttyLoadOptions) {
+    const holder: MemoryHolder = { current: null };
+    const instantiate = options.instantiate ?? defaultInstantiate;
+    const raw = instantiate(module, createImports(holder, options));
+    const exports = raw.exports as TyllerGhosttyWasmExports;
+    if (!(exports.memory instanceof WebAssembly.Memory)) {
+      throw new Error("Adapted Ghostty WASM does not export its memory");
+    }
+    holder.current = exports.memory;
+    holder.allocate = exports.restty_alloc;
+    return { holder, exports };
+}
+
+function createImports(
   holder: MemoryHolder,
   options: TyllerGhosttyLoadOptions,
 ): WebAssembly.Imports {
   return {
     env: {
+      decode_image: imageDecoder(holder),
       log: (pointer: number, length: number) => {
         const memory = holder.current;
         if (!memory || pointer <= 0 || length <= 0) return;
@@ -205,4 +224,23 @@ export function createImports(
       },
     },
   };
+}
+
+export async function fetchModule(wasmPath?: string): Promise<WebAssembly.Module> {
+  const path =
+    wasmPath ?? (supportsWasmSimd()
+      ? new URL("../../adapted/ghostty-vt.wasm", import.meta.url).href
+      : new URL("../../adapted/ghostty-vt-scalar.wasm", import.meta.url).href);
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch adapted Ghostty WASM: ${response.status} ${response.statusText}`,
+    );
+  }
+  const fallback = response.clone();
+  try {
+    return await WebAssembly.compileStreaming(response);
+  } catch {
+    return compileBytes(await fallback.arrayBuffer());
+  }
 }

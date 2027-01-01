@@ -1,13 +1,15 @@
 //! What the bell tells about a Space: its tasks as the board shows them and the
-//! last turn of its Coordinator. Only reads.
+//! latest result or approval from each conversation. Only reads.
 
 use super::super::coordinator_bot::{
-    self, ChatAction, ChatItem, ChatReply, ChatRequest, ChatSnapshot, TurnState,
+    self, ChatAction, ChatItem, ChatRecord, ChatReply, ChatRequest, TurnState,
 };
 use super::super::task_list::{SetBy, Status, Task as ListTask};
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
-use tyller_state::agents::policy::work::{WorkItem, WorkNotice, WorkPart, WorkQuestion, WorkRead};
+use tyller_state::agents::policy::work::{
+    WorkItem, WorkNotice, WorkPart, WorkPlan, WorkPlanPart, WorkQuestion, WorkRead,
+};
 use tyller_state::agents::policy::{NotificationGroup, NotificationKind as Kind};
 
 const TITLE_CHARS: usize = 80;
@@ -39,7 +41,7 @@ pub(crate) fn spaces(app: &AppHandle) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The tasks of a Space, and with `chat` also the last turn of its Coordinator.
+/// The tasks of a Space, and with `chat` also its Coordinator replies.
 pub(crate) async fn read(app: &AppHandle, space: &str, chat: bool) -> Reads {
     let (reader, id) = (app.clone(), space.to_owned());
     let found = fs::blocking(move || read_tasks(&reader, &id)).await;
@@ -123,6 +125,7 @@ fn read_tasks(app: &AppHandle, id: &str) -> Result<Option<(Place, Option<Tasks>)
 
 fn row(place: &Place, task: Option<u32>, title: String, at: u64) -> WorkNotice {
     WorkNotice {
+        chat_id: None,
         id: WorkNotice::key(&place.id, task),
         space_id: place.id.clone(),
         space_name: place.name.clone(),
@@ -136,6 +139,7 @@ fn row(place: &Place, task: Option<u32>, title: String, at: u64) -> WorkNotice {
         group: NotificationGroup::New,
         agent: None,
         provider: None,
+        restored_question_revision: None,
         question: None,
         leaf_id: None,
         at,
@@ -152,13 +156,14 @@ impl Workers {
         let rows = board["tasks"].as_array().map_or(&[][..], Vec::as_slice);
         let mut read = empty(place, WorkPart::Tasks);
         let mut bot = Vec::new();
+        let told = coordinator_bot::told(space, place.epoch);
         for (shown, task) in rows.iter().zip(self.tasklists.tasks(space)) {
             let mut notice = row(place, Some(task.id), task.title.clone(), task.updated_at);
             notice.revision = task.revision;
             notice.note = task.note.clone();
             notice.agent = shown["agent"]["name"].as_str().map(str::to_owned);
             notice.provider = shown["agent"]["provider"].as_str().map(str::to_owned);
-            let run = task.runs.last().and_then(|id| self.live.get(id));
+            let run = task.current_run().and_then(|id| self.live.get(id));
             if let Some(run) = run.filter(|run| {
                 run.space == space
                     && !run.hidden
@@ -186,6 +191,13 @@ impl Workers {
                 .first()
                 .map(|reason| reason.as_str())
                 .or(shown["attention"].as_str());
+            let told = told
+                .iter()
+                .find(|t| (t.task, t.revision) == (task.id, task.revision));
+            if let Some(told) = told.filter(|_| !task.status.is_closed()) {
+                read.items.push(reminded(task, attention, notice, told));
+                continue;
+            }
             if attention == Some("review") && shown["agent"]["coordinator"] == true {
                 let Some(run) = run else { continue };
                 if !matches!(run.coordinator, Some(Owner::Bot(..))) {
@@ -198,6 +210,41 @@ impl Workers {
             }
         }
         Ok((read, bot))
+    }
+}
+
+/// The time a promise was made for has come. An open question keeps its own words.
+fn reminded(
+    task: &ListTask,
+    attention: Option<&str>,
+    notice: WorkNotice,
+    told: &coordinator_bot::Told,
+) -> WorkItem {
+    let mut item = task_item(task, attention, notice.clone()).unwrap_or(WorkItem {
+        sign: String::new(),
+        weak: false,
+        notice,
+    });
+    if !matches!(attention, Some("approval" | "question" | "stop")) {
+        item.notice.set(Kind::Attention, "Reminder");
+        item.notice.note = told.reason.clone();
+    }
+    item.sign = format!("{}:reminder:{}", item.sign, told.at);
+    item.weak = false;
+    item
+}
+
+/// The name of a state as Board and Tasks show it (`ATTENTION_LABEL` in the web code).
+/// Saved bells compare the older words, so a new name must not repeat an alert.
+fn shown_label<'a>(sign: &'a str, attention: Option<&str>) -> &'a str {
+    match sign {
+        "Needs your approval" => "Waiting for approval",
+        "Needs your answer" if attention == Some("question") => "Question",
+        "Needs your answer" => "Needs you",
+        "Asks to stop a worker" => "Stop requested",
+        "Needs its brief" => "Waiting for input",
+        "Worker is quiet" => "Quiet",
+        sign => sign.strip_suffix(" · Review options").unwrap_or(sign),
     }
 }
 
@@ -219,36 +266,76 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
                 "question" => (Kind::Attention, "Needs your answer"),
                 "stop" => (Kind::Attention, "Asks to stop a worker"),
                 "brief" => (Kind::Attention, "Needs its brief"),
-                "review" => (Kind::Attention, "Needs your check"),
+                "review" => (Kind::Attention, "Ready for review"),
                 "failed" => (Kind::Error, "Failed"),
                 "stopped" => (Kind::Attention, "Stopped"),
-                "waiting" => (Kind::Attention, "Waiting for you"),
+                "exited" => (Kind::Attention, "Worker ended"),
                 "quiet" => (Kind::Attention, "Worker is quiet"),
                 _ if question.is_some() => (Kind::Attention, "Needs your answer"),
                 _ => (Kind::Attention, "Needs you"),
             };
             notice.set(kind, label);
+            // These say what happened. A failure waits for someone to continue it.
+            match reason {
+                "failed" => notice.group = NotificationGroup::Needs,
+                "review" | "stopped" | "exited" | "quiet" => notice.group = NotificationGroup::New,
+                _ => {}
+            }
         }
     }
+    // Keep a single navigation target. Older bell editors can only send whole answers.
+    if let Some(group) = question.filter(|d| !d.questions.is_empty()) {
+        let left = group.remaining();
+        let noun = if left == 1 { "question" } else { "questions" };
+        notice.set(
+            Kind::Attention,
+            &format!("{left} {noun} left · Review options"),
+        );
+    }
     notice.question = question.map(|asked| WorkQuestion {
+        remaining: (!asked.questions.is_empty()).then(|| asked.remaining() as u8),
+        created_at: Some(task.created_at),
+        approval: task
+            .flow
+            .as_ref()
+            .filter(|flow| flow.asks_approval(asked))
+            .and_then(|flow| flow.plan.as_ref())
+            .map(|plan| WorkPlan {
+                goal: plan.goal.clone(),
+                verify: plan.verify.clone(),
+                done_means: task.done_means.clone(),
+                parts: plan
+                    .parts
+                    .iter()
+                    .map(|part| WorkPlanPart {
+                        work: part.work.clone(),
+                        worker: part.worker.clone(),
+                        files: part.files.clone(),
+                    })
+                    .collect(),
+            }),
         revision: asked.revision,
         question: asked.question.clone(),
         choices: asked.choices.clone(),
         recommended: asked.recommended.clone(),
         confirm: asked.confirm,
+        next: asked.next,
     });
     let asked = question.map_or(0, |asked| asked.revision);
-    let run = task.runs.last().map_or("", String::as_str);
+    let run = task.current_run().map_or("", String::as_str);
+    let sign = format!("{}:{asked}:{run}", notice.label);
+    notice.label = shown_label(&notice.label, attention).to_owned();
     Some(WorkItem {
-        sign: format!("{}:{asked}:{run}", notice.label),
+        sign,
         weak: attention == Some("quiet"),
         notice,
     })
 }
 
-/// The last turn, whether the bot leaves reports alone, and the tasks it gave up.
+/// Each chat’s latest result, whether the bot leaves reports alone, and the tasks it gave up.
 async fn read_chat(app: &AppHandle, place: &Place) -> Option<(WorkRead, bool, BTreeSet<u32>)> {
     let request = ChatRequest {
+        chat_id: Some("latest".into()),
         space_id: place.id.clone(),
         activation_epoch: place.epoch,
         action: ChatAction::Snapshot {},
@@ -267,12 +354,13 @@ async fn read_chat(app: &AppHandle, place: &Place) -> Option<(WorkRead, bool, BT
         .map(|review| review.task)
         .collect();
     let mut read = empty(place, WorkPart::Chat);
-    read.items.extend(turn_item(place, &snapshot));
+    for (chat, records) in snapshot.chats?.notices {
+        read.items.extend(chat_item(place, &chat, &records));
+    }
     Some((read, off, paused))
 }
 
-fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
-    let records = &snapshot.page.records;
+fn chat_item(place: &Place, chat: &str, records: &[ChatRecord]) -> Option<WorkItem> {
     let (last, state) = records.iter().rev().find_map(|record| match &record.item {
         ChatItem::Turn { state, .. } => Some((record, *state)),
         _ => None,
@@ -296,12 +384,18 @@ fn turn_item(place: &Place, snapshot: &ChatSnapshot) -> Option<WorkItem> {
                         .any(|own| id.starts_with(own))
                 }) =>
         {
-            first_words(text)
+            first_words(coordinator_bot::own_words(text))
         }
         _ => None,
     });
     let title = asked.unwrap_or_else(|| "Coordinator update".into());
     let mut notice = row(place, None, title, last.timestamp_ms);
+    let origin = coordinator_bot::journal::chats::origin(turn);
+    if origin != coordinator_bot::journal::chats::BASE {
+        notice.id = format!("chat:{}:{origin}", place.id);
+    }
+    notice.chat_id = Some(chat.into());
+    notice.revision = last.seq;
     notice.set(kind, label);
     notice.agent = Some("Coordinator".into());
     notice.provider = Some(last.engine.id().into());

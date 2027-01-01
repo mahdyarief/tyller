@@ -12,7 +12,9 @@ import {
   bindMediaPlayback,
   type MediaPreviewKind,
 } from "@/features/editor/lib/mediaPreview";
+import { PdfFile, showsPdf } from "@/features/editor/PdfFile";
 import { getWindowInactive, subscribeWindowInactive } from "@/features/theme";
+import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import {
   createEffect,
   createMemo,
@@ -125,11 +127,25 @@ export function FileMedia(props: {
           </Match>
           <Match when={props.kind === "pdf"}>
             <div class="flex h-full min-h-0 flex-col items-center justify-center bg-background p-4 overflow-auto">
-              <iframe
-                src={src()}
-                class="w-full h-full border-none"
-                title={name()}
-              />
+              {/* A desktop window always has a viewer. */}
+              <Show
+                when={!isRemoteRuntime() || showsPdf()}
+                fallback={
+                  <PdfFile
+                    src={src()}
+                    path={props.path}
+                    name={name() ?? ""}
+                    size={props.size}
+                    workspace={workspace()}
+                  />
+                }
+              >
+                <iframe
+                  src={src()}
+                  class="w-full h-full border-none"
+                  title={name()}
+                />
+              </Show>
             </div>
           </Match>
           <Match when={props.kind === "video" || props.kind === "audio"}>

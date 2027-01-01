@@ -1,4 +1,5 @@
-import { toast } from "@/ui/toast";
+import { IconButton } from "@/ui/icon-button";
+import { Copy01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, Show } from "solid-js";
 import { encodePaste } from "./input";
 import { NO_MODS } from "./namedKey";
@@ -64,9 +65,12 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
     scroll,
     attachInput,
     handleKeyDown,
+    handleKeyUp,
     handlePaste,
+    pasteDevice,
     copyWithFeedback,
     sendKey,
+    interrupt,
     sendChar,
     sendBytes,
   } = createPaneInput(pane);
@@ -79,6 +83,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
 
   return (
     <div
+      data-terminal-input-area=""
       data-control-pty={props.hidden ? undefined : props.ptyId}
       data-terminal-drop-leaf={props.leafId}
       class="relative flex h-full min-h-0 w-full flex-col"
@@ -165,6 +170,10 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
               ),
             );
           }}
+          onTouchCancel={() => {
+            refs.swipe = null;
+            refs.pinch = null;
+          }}
           onTouchEnd={(event) => {
             if (event.touches.length < 2) refs.pinch = null;
             if (event.touches.length === 0) refs.swipe = null;
@@ -219,6 +228,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
                 autocorrect="off"
                 spellcheck={false}
                 onKeyDown={handleKeyDown}
+                onKeyUp={handleKeyUp}
                 onPaste={handlePaste}
                 class="absolute inset-0 size-full resize-none bg-transparent p-0 text-transparent caret-transparent outline-none"
               />
@@ -227,14 +237,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
         </div>
         {/* Phone touch copy: kept outside the scaled grid, at normal CSS size. */}
         <Show when={hasSelection()}>
-          <button
-            type="button"
-            aria-label="Copy selection"
-            class="hit-area absolute right-2 top-2 z-10 inline-flex h-7 min-w-11 items-center justify-center rounded-md bg-card px-2.5 text-xs text-foreground shadow"
-            onClick={() => void copyWithFeedback()}
-          >
-            Copy
-          </button>
+          <IconButton label="Copy selection" icon={Copy01Icon} class="absolute right-2 top-2 z-10 bg-card text-foreground shadow" onClick={() => void copyWithFeedback()} />
         </Show>
         <Show when={awayFromBottom() || scrolledBack()}>
           <button
@@ -284,28 +287,15 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
             if (model) sendBytes(encodePaste(model, text), true);
           }}
           onInterrupt={() => {
-            sendBytes(Uint8Array.of(3));
+            interrupt();
             setMods(NO_MODS);
           }}
           mods={mods()}
           onMods={setMods}
           keysOnly={props.app}
-          onPaste={async () => {
-            const clipboard = navigator.clipboard as Clipboard | undefined;
-            if (!clipboard?.readText) {
-              toast.info("Use the keyboard or a long press to paste");
-              return;
-            }
-            let text = "";
-            try {
-              text = await clipboard.readText();
-            } catch {
-              toast.info("Use the keyboard or a long press to paste");
-              return;
-            }
-            const model = refs.modelRef;
-            if (!text) toast.info("Nothing to paste");
-            else if (model) sendBytes(encodePaste(model, text), true);
+          onPaste={() => {
+            pasteDevice(undefined, mods().shift);
+            setMods(NO_MODS);
           }}
           onCopy={() => void copyWithFeedback()}
         />

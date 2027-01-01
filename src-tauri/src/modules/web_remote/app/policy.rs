@@ -124,7 +124,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         "sys_resource_usage" | "sys_folder_size" => Some(CommandClass::Read),
         "pty_stream_open" | "pty_set_presentation" | "pty_set_colors" => Some(CommandClass::Write),
         "pty_open" | "pty_write" | "pty_view" | "pty_view_drop" | "pty_resync" | "pty_resize"
-        | "pty_close" | "pty_close_all" | "pty_paste_image" => Some(CommandClass::Control),
+        | "pty_close" | "pty_close_all" => Some(CommandClass::Control),
 
         // Filesystem & search
         "list_subdirs"
@@ -161,7 +161,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         // Desktop export saves (table PNG beside a document). A browser
         // downloads with its own `<a download>` and never needs this.
         "fs_save_export" => Some(CommandClass::Native),
-        "fs_clipboard_paths" => Some(CommandClass::Native),
+        "pty_save_image" | "pty_paste_image" | "fs_clipboard_paths" => Some(CommandClass::Native),
 
         // Live server
         "live_server_list" => Some(CommandClass::Read),

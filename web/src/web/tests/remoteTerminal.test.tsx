@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render } from "@solidjs/testing-library";
+import { KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +15,10 @@ const modelMock = vi.hoisted(() => {
   let mouseTracking = false;
   const model = {
     setColors() {},
+    viewportOriginLine: () => 0,
+    readTextRange: () => "synthetic output",
+    clearSearch: vi.fn(),
+    setPixelSize: vi.fn(),
     cols: 80,
     rows: 24,
     deferPresentation: vi.fn(() => true),
@@ -47,6 +52,7 @@ const modelMock = vi.hoisted(() => {
   const reset = () => {
     tracked = null;
     mouseTracking = false;
+    model.setPixelSize.mockClear();
     model.dispose.mockClear();
     model.dispose.mockImplementation(() => {
       tracked = null;
@@ -167,6 +173,8 @@ vi.mock("@/features/terminal/ghostty/webgl/WebGlCellRenderer", () => ({
 
 vi.mock("@/features/terminal/ghostty/GhosttyBlocks", () => ({
   GhosttyBlocks: class {
+    clear() {}
+    dispose() {}
     handle() {}
   },
 }));
@@ -180,6 +188,7 @@ vi.mock("@/features/terminal/ghostty/gpu/textContrast", () => ({
 }));
 
 const apiMock = vi.hoisted(() => ({
+  uploadTerminalImage: vi.fn(async () => ({path: "/tmp/a b.png", shell:"bash"})),
   sendResize: vi.fn(async () => undefined),
   sendInput: vi.fn(async () => undefined),
   documentQuery: () => "?document=n1",
@@ -284,12 +293,23 @@ describe("RemoteTerminal stream lifecycle", () => {
     monitor.unmount();
     const app = render(() => <RemoteTerminal ptyId={9} app />);
     await vi.waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    expect(modelMock.model.setPixelSize).toHaveBeenCalledWith(640, 384);
     FakeEventSource.instances[1]!.emit("open");
     expect(setColors).toHaveBeenCalledExactlyOnceWith(
       9,
       expect.objectContaining({ background: expect.any(Array) }),
     );
     app.unmount();
+  });
+
+  it("keeps the page palette local on a read-only app grant", async () => {
+    stubDom();
+    setColors.mockClear();
+    const view = render(() => <RemoteTerminal ptyId={9} app canResize={false} />);
+    await vi.waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    FakeEventSource.instances[0]!.emit("open");
+    expect(setColors).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it("cancels pending resize when a tab disappears before the debounce", async () => {
@@ -384,6 +404,17 @@ describe("RemoteTerminal stream lifecycle", () => {
     };
     return { view, terminal, streams, visit, setOpen, show };
   }
+  it("exposes only the focused output when another terminal stays warm", async () => {
+    stubDom();
+    const { view, visit, show } = panes([1, 2]);
+    await vi.waitFor(() => expect(view.getByRole("document").textContent).toBe("synthetic output"));
+    await visit(2);
+    await vi.waitFor(() => expect(view.getAllByRole("document")).toHaveLength(1));
+    show(0);
+    await vi.waitFor(() => expect(view.queryByRole("document")).toBeNull());
+    view.unmount();
+  });
+
   const openStreams = () => FakeEventSource.instances.filter((s) => !s.closed);
 
   it("keeps a hidden terminal and returns to it without a label", async () => {
@@ -1118,7 +1149,7 @@ describe("RemoteTerminal text selection", () => {
       "selected text",
     ));
     setData.mockClear();
-    view.getByTitle("Copy selection").click();
+    view.getByRole("button", { name: "Copy" }).click();
     await vi.waitFor(() => expect(setData).toHaveBeenCalledWith(
       "text/plain",
       "selected text",
@@ -1220,6 +1251,107 @@ describe("RemoteTerminal text selection", () => {
     press(input, "c");
     await vi.waitFor(() => expect(apiMock.sendInput).toHaveBeenCalledTimes(1));
     expect(setData).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it.each(["live", "changed", "invalid"] as const)("routes one device image to its original pane (%s)", async (scenario) => {
+    setup();
+    stubBrowser();
+    const [active, focus] = createSignal(true);
+    const view = render(() => <RemoteTerminal ptyId={7} app typing focused={active()} session="s" documentNonce="d" />);
+    const input = await ready(view);
+    const image = new File(["bytes"], "test", {type: scenario === "invalid" ? "image/svg+xml" : "image/png"});
+    const event = new Event("paste", { bubbles:true, cancelable:true });
+    Object.assign(event, {clipboardData: {getData: () => "", files:[image]}});
+    const upload = apiMock.uploadTerminalImage.mockClear();
+    let finish = () => {};
+    if (scenario !== "invalid") upload.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({path:"/tmp/a b.png", shell:"bash"});
+    }));
+    press(input, "v");
+    input.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    if (scenario !== "invalid") {
+      await vi.waitFor(() => expect(upload).toHaveBeenCalledExactlyOnceWith(7, image, "d", "s"));
+      if (scenario === "changed") focus(false);
+      finish();
+    } else expect(upload).not.toHaveBeenCalled();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    if (scenario === "live") {
+      expect(apiMock.sendInput).toHaveBeenCalledExactlyOnceWith(7, new TextEncoder().encode("'/tmp/a b.png' "), "d", "s");
+    } else expect(apiMock.sendInput).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it.each(["ordered", "interrupt", "search", "failed"])(
+    "orders input from the image gesture through Enter (%s)", async scenario => {
+      setup();
+      stubBrowser();
+      const view = render(() => <RemoteTerminal ptyId={7} app typing focused session="s" documentNonce="d" />);
+      const input = await ready(view);
+      input.focus();
+      let finish = () => {};
+      const upload = apiMock.uploadTerminalImage.mockClear();
+      upload.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finish = () => scenario === "failed" ? reject(Error("upload")) :
+          resolve({path:"/tmp/a b.png", shell:"bash"});
+      }));
+      const paste = (text: string, type = "image/png") => {
+        const file = new File(["bytes"], "test", {type});
+        input.dispatchEvent(Object.assign(new Event("paste", {bubbles:true, cancelable:true}),
+          {clipboardData: {getData: () => text, files:[file]}}));
+      };
+      paste("");
+      await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
+      paste("after-image");
+      paste("mixed-text", "image/svg+xml");
+      modelMock.model.encodeKey.mockReturnValueOnce(Uint8Array.of(13));
+      input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", code:"Enter", bubbles:true}));
+      expect(apiMock.sendInput).not.toHaveBeenCalled();
+      if (scenario === "interrupt") press(input, "c");
+      if (scenario === "search") {
+        const search = document.body.appendChild(document.createElement("input"));
+        search.focus();
+        input.focus();
+        search.remove();
+      }
+      finish();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(upload).toHaveBeenCalledOnce();
+      const actual = apiMock.sendInput.mock.calls.map((_, i) => sent(i));
+      if (scenario === "ordered") expect(actual).toEqual(["'/tmp/a b.png' ", "after-image", "mixed-text", "\r"]);
+      else expect(actual).toEqual(scenario === "interrupt" ? ["\x03"] : []);
+      view.unmount();
+    });
+
+  it("sends Kitty repeats and releases once, releases on blur and reports DEC focus", async () => {
+    setup();
+    stubBrowser();
+    const model = modelMock.model;
+    vi.spyOn(model,"kittyKeyboardFlags").mockReturnValue(3);
+    vi.spyOn(model,"modes").mockReturnValue({mouseTracking:false, focusReporting:true} as never);
+    model.encodeKey.mockImplementation(((event:KeyEvent) => {
+      const type = new Map([[KeyAction.PRESS,""],[KeyAction.REPEAT,":2"],[KeyAction.RELEASE,":3"]]);
+      return new TextEncoder().encode("\x1b[97;5"+type.get(event.action)+"u");
+    }) as never);
+    const view = render(() => <RemoteTerminal ptyId={7} app typing focused session="s" documentNonce="d" />);
+    const input = await ready(view);
+    input.blur();
+    apiMock.sendInput.mockClear();
+    input.focus();
+    const fire = (type:string, repeat=false) => input.dispatchEvent(new KeyboardEvent(type,
+      {key:"a",code:"KeyA",ctrlKey:true,bubbles:true,cancelable:true,repeat}));
+    fire("keydown");
+    fire("keydown",true);
+    fire("keyup");
+    fire("keyup");
+    fire("keydown");
+    input.blur();
+    fire("keyup");
+    expect(apiMock.sendInput.mock.calls.map((_,i) => sent(i))).toEqual([
+      "\x1b[I", "\x1b[97;5u", "\x1b[97;5:2u", "\x1b[97;5:3u", "\x1b[97;5u", "\x1b[97;5:3u", "\x1b[O",
+    ]);
+    model.encodeKey.mockImplementation(() => Uint8Array.of(3));
     view.unmount();
   });
 
@@ -1396,6 +1528,24 @@ describe("RemoteTerminal text selection", () => {
     touchEvent(el, "touchmove", [{ clientX: 20, clientY: to }]);
     touchEvent(el, "touchend", []);
   };
+
+  it("routes a tracked drag to the program and preserves Shift selection", async () => {
+    setup();
+    program([1002, 1016]);
+    const view = render(() => <RemoteTerminal ptyId={7} app typing focused session="s" documentNonce="d" />);
+    const input = await ready(view);
+    drag(input,[16,8],[18,9]);
+    expect(apiMock.sendInput.mock.calls.map((_,i) => sent(i))).toEqual([
+      "\x1b[<0;17;9M", "\x1b[<32;19;10M", "\x1b[<0;19;10m",
+    ]);
+    expect(modelMock.tracked()).toBeNull();
+    pointerOn(input,"pointerdown",{clientX:16,clientY:8,shiftKey:true});
+    pointerOn(input,"pointermove",{clientX:48,clientY:8,shiftKey:true});
+    pointerOn(input,"pointerup",{clientX:48,clientY:8,shiftKey:true});
+    expect(apiMock.sendInput).toHaveBeenCalledTimes(3);
+    await vi.waitFor(() => expect(modelMock.tracked()).not.toBeNull());
+    view.unmount();
+  });
 
   it.each([9, 1000, 1002, 1003])(
     "reports one touch tap in DEC mode %i",

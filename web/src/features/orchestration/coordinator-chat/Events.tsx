@@ -1,15 +1,22 @@
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
+import { MenuActions } from "@/ui/menu-items";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { ClampedText } from "../ClampedText";
+import { MoreMenu } from "../MoreMenu";
 import { startReason } from "../StartWait";
+import { TaskPhases } from "../TaskFlow";
+import { type Step, TaskLines } from "../TaskLines";
 import { TaskPill, workerLabel } from "../TaskPill";
+import { taskRunId } from "../TaskRowModel";
+import { reviewNote } from "../taskReviews";
 import type {
   FinishedTask,
   Run,
   TaskItem,
   WorkerSession,
 } from "../WorkerPanel";
-import { waitingLabel } from "../waitingLabel";
+import { finishedLabel, waitingLabel } from "../waitingLabel";
 import { quietWorker, workerStatus } from "../workerStatus";
 import { ChatMarkdown } from "./ChatMarkdown";
 import type { HistoryEntry } from "./history";
@@ -47,7 +54,6 @@ function taskStatus(
 
 export type ReviewProps = {
   review?: import("@/core/bindings").FollowReview;
-  resume?: (review: import("@/core/bindings").FollowReview) => void;
 };
 const [tick, setTick] = createSignal(Date.now());
 let subscribers = 0;
@@ -76,7 +82,7 @@ export function TaskCard(
     const row = props.row;
     const catalog = props.session?.catalog();
     const task = catalog?.tasks?.find((t) => String(t.id) === row.worker?.task);
-    const id = task?.runs?.at(-1) ?? row.worker?.run;
+    const id = taskRunId(task, props.session) ?? row.worker?.run;
     const run = id
       ? props.session?.runs().find((r) => r.runId === id)
       : undefined;
@@ -101,9 +107,15 @@ export function TaskCard(
       run,
       finished,
       report,
-      live: !waiting && ["running", "starting", "progress"].includes(status ?? ""),
+      result:
+        task?.status === "done"
+          ? task.summary?.done || task.note?.trim()
+          : undefined,
+      live:
+        !waiting && ["running", "starting", "progress"].includes(status ?? ""),
       attention: status === "manual" || status === "waiting_paste",
       retry: status === "failed" || status === "ended",
+      asks: status === "question" || run?.status === "question",
       tab: run?.tabId,
       id,
       title:
@@ -113,13 +125,15 @@ export function TaskCard(
         row.title ||
         "Worker task",
       provider: props.agents?.find((a) => a.id === provider)?.label ?? provider,
-      status: waiting ?? workerLabel(status),
+      status:
+        waiting ??
+        (status === "done" ? finishedLabel(task) : workerLabel(status)),
       closed: !!end || !!finished || (same && row.exited),
     };
   });
   const live = () => props.visible !== false && current().live;
   createEffect(live, watchClock);
-  const now = () => live() ? Math.max(tick(), Date.now()) : Date.now();
+  const now = () => (live() ? Math.max(tick(), Date.now()) : Date.now());
   const quiet = () =>
     current().live && quietWorker(current().run, current().task);
   const elapsed = () => {
@@ -128,151 +142,148 @@ export function TaskCard(
     const end = live ? now() : (finished?.endedAt ?? run?.updatedAt);
     return start != null && end != null ? duration(start, end) : "";
   };
-  const compact = () =>
-    !quiet() &&
-    !current().report &&
-    !props.review &&
-    !current().attention &&
-    !current().retry;
-  const meta = () =>
-    [current().provider, elapsed()].filter(Boolean).join(" · ");
-  const inlineTask = () => compact() && current().status === "Done";
-  const OpenTask = () => (
-    <Show when={props.session?.props.openChatTask && current().task?.id} keyed>
-      {(id) => (
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            if (current().task?.id === id)
-              props.session?.props.openChatTask?.(id);
-          }}
-        >
-          Open task
-        </Button>
-      )}
-    </Show>
-  );
+  const meta = () => {
+    const { provider, closed, tab, task, run, finished } = current();
+    return [
+      run?.tabName ?? finished?.tabName,
+      provider,
+      elapsed(),
+      closed && tab == null && "Terminal closed",
+      task && `Task #${task.id}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  const note = () => {
+    const value = current().task?.note?.trim();
+    if (
+      !current().result ||
+      value === current().result ||
+      value === current().report
+    )
+      return;
+    return value;
+  };
+  const reason = () => {
+    const { task, run, attention, status, report } = current();
+    if (quiet())
+      return `No terminal output for ${duration(run?.quietSince ?? now(), now())}. Check the terminal for a prompt.`;
+    if (attention)
+      return ["Needs attention in the terminal.", startReason(run, task)]
+        .filter(Boolean)
+        .join(" ");
+    if (props.review && task?.status !== "done" && task?.status !== "canceled")
+      return reviewNote(props.review);
+    return status === "Ended" && !report
+      ? "Worker exited without a report."
+      : undefined;
+  };
+  /** The first is the card's one action, the rest are in More. */
+  const steps = createMemo((): Step[] => {
+    const { task, tab, retry } = current();
+    const open = props.session?.props.openChatTask;
+    const openTab = tab != null && {
+      label: "Open tab",
+      run: () => props.session?.focus(tab),
+    };
+    const first = quiet() || current().attention;
+    return [
+      first && openTab,
+      open && task && { label: "Open task", run: () => open(task.id) },
+      retry &&
+        props.compose && { label: "Ask Coordinator again", run: props.compose },
+      !first && openTab,
+    ].filter((step) => !!step);
+  });
   return (
-    <section class="flex min-w-0 flex-col gap-1 rounded-xl border border-koma-border bg-koma-panel px-3.5 py-3 shadow-md">
-      <div class="flex flex-wrap items-center gap-2">
-        <strong class="min-w-0 flex-1 text-[13.5px]">{current().title}</strong>
+    <section
+      data-chat-task-card
+      class="agents-task-card flex min-w-0 flex-col gap-1 rounded-lg border border-koma-border bg-koma-panel px-2.5 py-1.5"
+    >
+      <div class="flex min-w-0 flex-wrap items-start gap-2">
+        <strong class="min-w-0 flex-[1_1_8rem] py-1 text-[13px]/[18px] wrap-anywhere">
+          {current().title}
+        </strong>
         <span role="status" data-task-status={current().task?.status}>
           <TaskPill label={quiet() ? "Needs check" : current().status} />
         </span>
-        <Show when={inlineTask()}>
-          <OpenTask />
+        <Show when={steps().length > 1}>
+          <MoreMenu title={current().title}>
+            {() => (
+              <MenuActions
+                actions={() =>
+                  steps()
+                    .slice(1)
+                    .map(({ label, run }) => ({ label, select: run }))
+                }
+              />
+            )}
+          </MoreMenu>
         </Show>
       </div>
-      <p class="text-koma-dim empty:hidden">
-        {compact() ? "" : meta()}
-        <Show
-          when={
-            current().task?.status === "waiting" && current().status === "Done"
-          }
-        >
-          {" "}
-          · Task awaiting review
-        </Show>
-      </p>
-      <Show
-        when={
-          props.review &&
-          current().task?.status !== "done" &&
-          current().task?.status !== "canceled" &&
-          props.review
-        }
-      >
-        {(r) => (
-          <Show
-            when={r().reviewing}
-            fallback={
-              <>
-                <p>
-                  {r().paused
-                    ? "Automatic reviews paused. Continue?"
-                    : "Report received. Not reviewed yet."}
-                </p>
-                <Show when={props.resume}>
-                  <Button
-                    class="self-start"
-                    size="sm"
-                    onClick={() => props.resume?.(r())}
-                  >
-                    Continue with Coordinator
-                  </Button>
-                </Show>
-              </>
-            }
-          >
-            <p role="status">Coordinator reviewing…</p>
-          </Show>
+      <Show when={current().result}>
+        {(result) => (
+          <div data-task-result="" class="min-w-0 text-[13px]/5 text-koma-fg">
+            <strong class="sr-only">Result</strong>
+            <ClampedText text={result()} />
+            <Show when={note()}>
+              {(more) => (
+                <ClampedText text={more()} class="text-xs text-koma-dim" />
+              )}
+            </Show>
+          </div>
         )}
       </Show>
-      <Show when={current().attention}>
-        <p>
-          Needs attention in the terminal.{" "}
-          {startReason(current().run, current().task)}
-        </p>
+      <Show when={current().task}>
+        {(task) => (
+          <TaskPhases
+            task={task()}
+            compact
+            space={props.session?.scope?.spaceId}
+          />
+        )}
       </Show>
-      <Show when={current().status === "Ended" && !current().report}>
-        <p>Worker exited without a report.</p>
+      <Show when={meta() || reason() || steps().length}>
+        <TaskLines
+          meta={<span class="min-w-0 wrap-anywhere">{meta()}</span>}
+          reason={reason()}
+          full
+          tone={quiet() || current().attention ? "attention" : "plain"}
+          live
+          step={steps()[0]}
+        />
+      </Show>
+      <Show when={props.row.asked}>
+        {(text) => (
+          <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <span class="text-koma-dim">You: </span>
+            {text()}
+          </p>
+        )}
       </Show>
       <Show when={current().report}>
         {(report) => (
-          <>
-            <strong>Worker report</strong>
-            <ChatMarkdown report text={report()} />
-          </>
-        )}
-      </Show>
-      <div
-        class={`flex flex-wrap items-center gap-1 empty:hidden ${quiet() ? "mt-1 rounded-lg bg-amber-500/10 p-2" : "justify-end"}`}
-      >
-        <Show when={compact() && meta()}>
-          <span class="mr-auto text-koma-dim">{meta()}</span>
-        </Show>
-        <Show when={quiet()}>
-          <span class="min-w-0 flex-[1_1_200px] max-sm:basis-full text-amber-900 dark:text-amber-200">
-            No terminal output for{" "}
-            {duration(current().run?.quietSince ?? now(), now())}. Check the
-            terminal for a prompt.
-          </span>
-        </Show>
-        <div class="flex flex-wrap items-center gap-1 empty:hidden">
-          <Show when={current().retry && props.compose}>
-            <Button size="sm" variant="ghost" onClick={() => props.compose?.()}>
-              Ask Coordinator again
-            </Button>
-          </Show>
-          <Show when={!inlineTask()}>
-            <OpenTask />
-          </Show>
           <Show
-            when={current().tab != null && current().id}
-            keyed
+            when={!current().retry && !current().attention && !current().asks}
             fallback={
-              <Show when={current().closed}>
-                <span class="text-koma-dim">Terminal closed</span>
-              </Show>
+              <>
+                <strong>Worker report</strong>
+                <ChatMarkdown text={report()} />
+              </>
             }
           >
-            {(id) => (
-              <Button
-                size="sm"
-                variant={quiet() ? "default" : "ghost"}
-                onClick={() => {
-                  const live = current();
-                  if (live.id === id && live.tab != null)
-                    props.session?.focus(live.tab);
-                }}
-              >
-                Open terminal
-              </Button>
-            )}
+            <Disclosure
+              summary="Worker report"
+              class="text-xs text-koma-dim"
+              summaryClass="w-fit max-md:min-h-11"
+            >
+              <div class="pl-5 text-koma-fg">
+                <ChatMarkdown text={report()} />
+              </div>
+            </Disclosure>
           </Show>
-        </div>
-      </div>
+        )}
+      </Show>
     </section>
   );
 }

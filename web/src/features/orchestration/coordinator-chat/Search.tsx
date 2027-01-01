@@ -1,6 +1,8 @@
 import type { ChatAction, ChatPage_Serialize, ChatReply_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
 import { SearchInput } from "@/ui/search-input";
+import { Search01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 type Results = Extract<ChatReply_Serialize, { kind: "search" }>;
@@ -34,10 +36,7 @@ export function historySearch(
     cancel();
     setQuery("");
     show(false);
-    if (page()) {
-      select(undefined);
-      queueMicrotask(scroll);
-    }
+    select(undefined);
   }
   async function scan(query: string, id: number) {
     let before: number | null = null;
@@ -69,15 +68,17 @@ export function historySearch(
     const id = cancel();
     try {
       const reply = await request({ kind: "page", before: seq + 1 });
-      if (id !== serial) return;
+      if (id !== serial) return false;
       if (reply.kind !== "page" || reply.page.records.at(-1)?.seq !== seq) throw Error();
       select(reply.page);
       setQuery("");
       show(false);
       queueMicrotask(scroll);
+      return true;
     } catch {
       if (id === serial) setMessage("Message unavailable. Search again.");
     }
+    return false;
   }
   function toggle() {
     if (page() || open()) return close();
@@ -87,22 +88,37 @@ export function historySearch(
   }
   const Panel = () => (
     <Show when={open()}>
-      <div class="mx-auto max-h-[38%] w-full max-w-3xl shrink-0 overflow-y-auto">
-        <SearchInput ref={el => { input = el; }} aria-label="Search chat history" placeholder="Search chat history"
-          value={query()} onValue={edit} onKeyDown={e => { if (e.key === "Escape") close(); }} />
-        <For each={results()}>{hit => (
-          <button type="button" class="block w-full border-b border-koma-border px-2 py-1 text-left hover:bg-koma-accent/10"
-            onClick={() => void jump(hit.seq)}>
-            <span class="text-koma-dim">{hit.who} · {new Date(hit.timestampMs).toLocaleString()}</span>
-            <span class="block [overflow-wrap:anywhere]">{hit.snippet}</span>
-          </button>
-        )}</For>
+      <div class="chat-search">
+        <SearchInput
+          ref={(el) => {
+            input = el;
+          }}
+          aria-label="Search chat history"
+          placeholder="Search chat history"
+          value={query()}
+          onValue={edit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") close();
+          }}
+        />
+        <For each={results()}>
+          {(hit) => (
+            <button type="button" onClick={() => void jump(hit.seq)}>
+              <span class="text-koma-dim">
+                {hit.who} · {new Date(hit.timestampMs).toLocaleString()}
+              </span>
+              <span>{hit.snippet}</span>
+            </button>
+          )}
+        </For>
         <p role="status">{message()}</p>
       </div>
     </Show>
   );
-  const Toggle = () => <Button variant="ghost" size="sm" onClick={toggle}>
-    {page() ? "Latest" : open() ? "Close" : "Search"}
-  </Button>;
-  return { page, select, close, Panel, Toggle };
+  const Toggle = () => (
+    <Show when={page()} fallback={<IconButton label="Search" icon={Search01Icon} aria-expanded={open() ? "true" : "false"} onClick={toggle} />}>
+      <Button variant="ghost" size="sm" onClick={toggle}>Latest</Button>
+    </Show>
+  );
+  return { page, select, close, jump, Panel, Toggle };
 }

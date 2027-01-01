@@ -53,9 +53,6 @@ impl Live {
         }
     }
 
-    pub(super) fn is_freebuff(&self) -> bool {
-        self.seen_freebuff || tyller_state::settings::starts_freebuff(&self.provider, &self.ran)
-    }
     /// A report proves the worker has its task, so the paste is over.
     #[cfg(test)]
     pub(super) fn set_report(&mut self, message: &str, artifact: Option<mailbox::ResultRef>) {
@@ -80,6 +77,10 @@ impl Live {
         self.updated_at = clock();
         self.hands.reported_at = self.updated_at;
     }
+    /// Its process waits at the prompt for a new brief.
+    pub(super) fn has_reported(&self) -> bool {
+        matches!(self.report_state.as_deref(), Some("failed" | "done"))
+    }
     /// It has done its task, still runs and waits for the next one. A worker
     /// that failed, asks something or has a person in its terminal is not free.
     pub(in super::super) fn is_free(&self) -> bool {
@@ -93,6 +94,7 @@ impl Live {
     /// A call from the terminal ends the wait for a person's paste. While
     /// Tyller types, its own result decides.
     pub(super) fn called(&mut self) {
+        self.talk.news.works();
         if self.paste.is_some() && self.paste_state != Some("typing") {
             self.hand_over();
         }
@@ -106,7 +108,7 @@ impl Live {
         self.updated_at = clock();
     }
     /// The person pressed Enter after the brief was offered, with enough text
-    /// before it to be the brief: Freebuff's start screen takes an Enter too.
+    /// before it to be the brief: a start screen can take an Enter too.
     /// Text that Tyller pasted itself needs only the Enter.
     pub(super) fn submitted(&mut self, (at, text): (u64, usize)) {
         if self.wait.as_ref().is_some_and(|wait| at > wait.observed_at) {
@@ -186,7 +188,9 @@ impl Live {
     pub(super) fn look(&mut self, state: &PtyState) {
         if let Some(session) = state.session_handle(self.pty) {
             self.hands.typed_at = session.typed_at();
-            self.submitted(*session.submitted().borrow());
+            let sent = *session.submitted().borrow();
+            self.hands.sent_at = sent.0;
+            self.submitted(sent);
         }
     }
     /// Follow the bound tab by id; a rename or move never rebinds the run.

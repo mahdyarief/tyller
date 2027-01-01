@@ -2,19 +2,43 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod archive;
 mod create;
 mod decisions;
+pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
+pub mod flow;
+mod history;
+mod idle;
+mod links;
+mod lost;
+mod parts;
+mod rate;
+mod request;
+mod retention;
+mod snooze;
+mod success;
+pub use snooze::snooze;
 mod store;
 mod text;
 
 pub use events::*;
+pub use history::{comment, comment_ended, message, report, Ended, Entry, EntryKind};
+pub use idle::ask_idle;
+pub use links::*;
+pub use lost::{LOST_EVENT, LOST_NOTE};
+pub use parts::{level, open_parts};
+pub use rate::Rate;
+pub use request::record_request;
+pub use retention::*;
 pub use store::*;
+pub use success::check as check_success;
 pub use text::*;
 
-pub const MAX_OPEN: usize = 60;
+pub const MAX_OPEN: usize = 200;
+/// The newest closed tasks that stay in the list. Older ones go to the archive.
 pub const MAX_CLOSED: usize = 50;
 pub const MAX_TITLE: usize = 80;
 pub const MAX_NOTE: usize = 240;
@@ -23,8 +47,9 @@ pub const MAX_PER_MINUTE: usize = 30;
 pub const RATE_WINDOW_MS: u64 = 60_000;
 const MAX_FORGOTTEN: usize = 100;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[serde(rename = "ListTaskStatus")]
 pub enum Status {
     Planned,
     InProgress,
@@ -63,8 +88,9 @@ impl Status {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[serde(rename = "TaskActor")]
 pub enum SetBy {
     Agent,
     // Task lists saved before the rename.
@@ -109,6 +135,8 @@ pub struct Task {
     pub person_revision: u64,
     pub created_at: u64,
     pub updated_at: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    prior_updates: Vec<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reported_run: Option<String>,
     /// A proposal for this task waits for the person. Kept in the file, as the
@@ -117,10 +145,28 @@ pub struct Task {
     pub proposed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_task: Option<u32>,
+    /// The worker of the parent task split this part off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_worker: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<Decision>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub checked: bool,
+    /// Commits and pull requests, the newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
+    /// Where its newest worker committed, for finding the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The oldest first. A task from before it was kept has only what came since.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<Entry>,
+    /// The owner is not asked about it before this time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed: Option<u64>,
+    /// Its kind, plan and phases. Without it the task is from before they were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<flow::Flow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -130,12 +176,14 @@ pub struct TaskList {
     pub tasks: Vec<Task>,
     #[serde(default)]
     pub forgotten: Vec<String>,
-}
-
-impl Default for TaskList {
-    fn default() -> Self {
-        Self::new()
-    }
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    turns: std::collections::BTreeMap<String, u32>,
+    #[serde(default, skip_serializing_if = "Cleanup::is_default")]
+    pub cleanup: Cleanup,
+    /// Tasks below this number are from before kinds and plans. A file from then
+    /// has none, so loading it sets the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds_from: Option<u32>,
 }
 
 impl TaskList {
@@ -144,6 +192,9 @@ impl TaskList {
             next_id: 1,
             tasks: Vec::new(),
             forgotten: Vec::new(),
+            turns: Default::default(),
+            cleanup: Cleanup::default(),
+            kinds_from: Some(1),
         }
     }
 
@@ -209,12 +260,19 @@ pub struct Update {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Change {
+    pub candidate: Option<super::worker_host::evidence::Verified>,
     pub title: Option<String>,
     pub note: Option<String>,
     pub done_means: Option<String>,
     pub status: Option<Status>,
     pub ask: Option<Decision>,
     pub checked: bool,
+    /// Asked on a linked task in the same write.
+    pub next: Option<NextSteps>,
+    /// Added to those that the task has.
+    pub links: Vec<String>,
+    /// Replaces that of the task.
+    pub flow: Option<flow::Flow>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -239,24 +297,6 @@ pub struct RunRecord {
     pub title: String,
     pub state: String,
     pub at: u64,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Rate {
-    stamps: Vec<u64>,
-}
-
-impl Rate {
-    /// 30 creates and updates a minute per pane. `now` is passed in.
-    pub fn allow(&mut self, now: u64) -> bool {
-        self.stamps
-            .retain(|&t| now.saturating_sub(t) < RATE_WINDOW_MS);
-        if self.stamps.len() >= MAX_PER_MINUTE {
-            return false;
-        }
-        self.stamps.push(now);
-        true
-    }
 }
 
 fn next_id(list: &mut TaskList) -> u32 {
@@ -309,33 +349,8 @@ fn start_run(task: &mut Task, run: &str) -> Vec<String> {
 }
 
 fn is_newest_run(task: &Task, run: &str) -> bool {
-    task.runs.last().is_some_and(|newest| newest == run)
-}
-
-fn trim_closed(list: &mut TaskList) {
-    let mut closed: Vec<(u64, u32)> = list
-        .tasks
-        .iter()
-        .filter(|task| task.status.is_closed())
-        .map(|task| (task.updated_at, task.id))
-        .collect();
-    if closed.len() <= MAX_CLOSED {
-        return;
-    }
-    closed.sort_unstable();
-    let drop_ids: Vec<u32> = closed[..closed.len() - MAX_CLOSED]
-        .iter()
-        .map(|(_, id)| *id)
-        .collect();
-    let mut forgotten = Vec::new();
-    for task in &list.tasks {
-        if task.status.is_closed() && drop_ids.contains(&task.id) {
-            forgotten.extend(task.runs.iter().cloned());
-        }
-    }
-    list.tasks
-        .retain(|task| !task.status.is_closed() || !drop_ids.contains(&task.id));
-    remember_forgotten(list, &forgotten);
+    task.current_run()
+        .is_some_and(|newest| newest.as_str() == run)
 }
 
 fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {
@@ -364,20 +379,28 @@ fn apply_change(
     if status == Status::NeedsYou && note.trim().is_empty() && !person {
         return Err(TaskError::new("note_required", "needs you requires a note"));
     }
-    let same_text = title == old.title && note == old.note && done_means == old.done_means;
+    let mut links = old.links.clone();
+    let linked = add_links(&mut links, &change.links)?;
+    let mut flow = change.flow.clone().or_else(|| old.flow.clone());
+    if let Some(flow) = flow.as_mut().filter(|_| status != Status::Done) {
+        flow.summary = None;
+    }
+    let same_text = !linked
+        && flow == old.flow
+        && title == old.title
+        && note == old.note
+        && done_means == old.done_means;
     if same_text && status == old.status && change.ask.is_none() && !change.checked {
         return Ok(None);
     }
     Ok(Some(Task {
-        decision: change.ask.clone().or_else(|| {
-            old.decision
-                .clone()
-                .filter(|d| d.answer.is_some() || status == Status::NeedsYou)
-        }),
+        decision: Decision::for_change(old, change, status),
         checked: change.checked,
         title,
         note,
         done_means,
+        links,
+        flow,
         status,
         set_by,
         revision: old.revision.saturating_add(1),
@@ -430,6 +453,11 @@ pub fn agent_update(
     if old.revision != revision {
         return Err(TaskError::new("stale_context", "task changed").current(&old));
     }
+    if old.pending_group() && change.ask.is_none() {
+        return Err(
+            TaskError::new("owner_answer_pending", "answer the open questions first").current(&old),
+        );
+    }
     if old.set_by == SetBy::Person && old.status.is_closed() {
         return Err(TaskError::new("task_closed", "task was closed by a person").current(&old));
     }
@@ -445,13 +473,27 @@ pub fn agent_update(
             return Err(TaskError::new("worker_running", "a worker still runs").current(&old));
         }
     }
+    let closed = change.status.unwrap_or(old.status).is_closed();
+    if let Some(flow) = change.flow.as_ref().filter(|_| closed) {
+        flow.check_contract(&old)?;
+    }
+    if change.confirms_done(&old) {
+        success::check(list, &old, &change)?;
+    }
     let Some(task) = apply_change(&old, &change, SetBy::Agent, now, false)? else {
         return Ok(Update {
             task: old,
             changed: false,
         });
     };
-    store::replace(list, index, task)
+    let Some(next) = change.next else {
+        return store::replace(list, index, task);
+    };
+    let mut staged = list.clone();
+    let update = store::replace(&mut staged, index, task)?;
+    offer_next(&mut staged, &update.task, next, now)?;
+    *list = staged;
+    Ok(update)
 }
 
 #[cfg(test)]

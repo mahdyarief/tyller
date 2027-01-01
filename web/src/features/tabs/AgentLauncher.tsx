@@ -55,6 +55,8 @@ export function AgentLauncher(props: {
   cwd?: string | null;
   env?: WorkspaceEnv;
   commands?: AgentLaunchCommands;
+  /** Shown in a popover, which has no title bar of its own. */
+  titled?: boolean;
   onBack(): void;
   onLaunched(tabId: number, request: AgentLaunchRequest, spaceId: string): void;
   /** /app/: the host opens the group and starts the agents itself. */
@@ -231,9 +233,12 @@ export function AgentLauncher(props: {
           <Icon icon={ArrowLeft01Icon} size={14} strokeWidth={1.75} />
         </Button>
         <div class="min-w-0">
-          <div class="text-[13px] font-medium text-foreground">
-            Launch terminal agent
-          </div>
+          {/* A dialog says it in its own title. */}
+          <Show when={props.titled}>
+            <div class="text-[13px] font-medium text-foreground">
+              Launch terminal agent
+            </div>
+          </Show>
           <div class="text-[10px] text-muted-foreground">
             One workspace, up to four panes
           </div>
@@ -357,7 +362,7 @@ export function AgentLauncher(props: {
             !validation().ok
               ? "text-destructive"
               : found() === false
-                ? "text-amber-600 dark:text-amber-400"
+                ? "text-attention"
                 : "text-muted-foreground",
           ]}
         >
@@ -406,7 +411,7 @@ export function AgentLauncher(props: {
                     // Keeps the focus in the field: its blur saves for every workspace.
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={keepForWorkspace}
-                    class="underline-offset-2 hover:text-foreground hover:underline"
+                    class="-my-1.5 inline-block py-1.5 underline-offset-2 hover:text-foreground hover:underline"
                   >
                     Set for {workspaceLabel(props.env)} only
                   </button>
@@ -429,7 +434,7 @@ export function AgentLauncher(props: {
       <button
         type="button"
         onClick={() => props.onManageAgents?.()}
-        class="mt-1.5 pointer-coarse:mt-2.5 flex w-full items-center justify-center gap-1 rounded-md py-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+        class="mt-1.5 pointer-coarse:mt-2.5 flex min-h-6 w-full items-center justify-center gap-1 rounded-md text-[10px] text-muted-foreground transition-colors hover:text-foreground"
       >
         <Icon icon={Settings01Icon} size={11} strokeWidth={1.75} />
         Manage agents…

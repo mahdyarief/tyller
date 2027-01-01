@@ -41,7 +41,7 @@ export function ProblemsPanel(props: { onOpenAt: (path: string, line: number) =>
             <div class="mb-1">
               <div class="flex items-center gap-1.5 rounded px-1 py-0.5 font-medium text-foreground/90">
                 <span class="truncate">{basename(group.path)}</span>
-                <span class="shrink-0 truncate text-[10px] font-normal text-muted-foreground/80">
+                <span class="shrink-0 truncate text-[10px] font-normal text-muted-foreground">
                   {group.path}
                 </span>
               </div>
@@ -50,7 +50,7 @@ export function ProblemsPanel(props: { onOpenAt: (path: string, line: number) =>
                   <button
                     type="button"
                     onClick={() => props.onOpenAt(group.path, item.line)}
-                    class="flex w-full items-start gap-1.5 rounded-md px-2 py-1 text-left text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary/40"
+                    class="flex w-full items-start gap-1.5 rounded-md px-2 py-1 text-left text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary"
                   >
                     <Icon
                       icon={item.severity === "error" ? CancelCircleIcon : Alert02Icon}
@@ -64,7 +64,7 @@ export function ProblemsPanel(props: { onOpenAt: (path: string, line: number) =>
                     />
                     <span class="min-w-0 flex-1">
                       <span class="line-clamp-2 leading-snug">{item.message}</span>
-                      <span class="block text-[10px] tabular-nums text-muted-foreground/70">
+                      <span class="block text-[10px] tabular-nums text-muted-foreground">
                         Line {item.line}:{item.column}
                       </span>
                     </span>

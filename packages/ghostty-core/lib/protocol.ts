@@ -4,3 +4,4 @@ export type {
   GhosttyTerminalEvent,
   KeyEvent,
 } from "./types";
+export { NO_IMAGES, readInlineImages, type InlineBitmap, type InlineImage } from "./inlineImages";

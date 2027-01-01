@@ -40,6 +40,7 @@ function failure(reason: string, partial: boolean) {
   if (partial) records.push(record(2, "A partial answer", true));
   records.push({
     ...record(3, ""),
+    source: reason === "interrupted" ? "restart" : "bot",
     item: { kind: "turn", state: "uncertain", reason },
   });
   return reply({ page: { records, nextBefore: null }, state: "uncertain" });
@@ -222,7 +223,7 @@ it.each([
   request.mockResolvedValue(data);
   render(() => <CoordinatorChat spaceId="recover" activationEpoch={0} />);
   const status = await screen.findByText(/no longer matches the verified build/);
-  expect(status.textContent).toContain(`Restore the verified ${files} on the host, then restart Tyller.`);
+  expect(status.textContent).toContain(`Restore the verified ${files} on the host, then restart Tyller. The CLI may have updated itself. Full access uses the installed version.`);
   expect(screen.queryByText("Check again")).toBeNull();
   expect(screen.queryByText("Check Space settings.")).toBeNull();
 });
@@ -249,7 +250,9 @@ it("attributes the continuation once and hides the button while running", async 
   });
   request.mockResolvedValue(data);
   mount();
-  await screen.findByText(/Continuing. Your message was not sent again./);
+  await screen.findByText("Continuing after Tyller restarted.");
+  expect(screen.getByText(/Your message was not sent again\./)).toBeTruthy();
+  expect(screen.queryByText("Tyller restarted during this reply.")).toBeNull();
   expect(screen.getAllByText("My request")).toHaveLength(1);
   expect(screen.queryByText("Continue")).toBeNull();
 });
@@ -263,8 +266,8 @@ it("replaces an active continuation with a single past-tense notice", async () =
   data.snapshot.state = "completed";
   request.mockResolvedValue(data);
   mount();
-  await screen.findByText("Tyller stopped during this reply and continued it.");
-  expect(screen.queryByText(/Continuing\.|stopped while this reply/)).toBeNull();
+  await screen.findByText("Continued after Tyller restarted.");
+  expect(screen.queryByText(/Continuing|during this reply|not sent again/)).toBeNull();
   expect(screen.queryByText("Continue")).toBeNull();
 });
 
@@ -279,7 +282,7 @@ it("says the agent was silent and still offers Continue", async () => {
   request.mockResolvedValue(failure("engine_silent", true));
   mount();
   await screen.findByText("Codex was silent for 30 minutes, so Tyller stopped this reply.");
-  expect(screen.queryByText(/Tyller stopped while/)).toBeNull();
+  expect(screen.queryByText(/restarted/)).toBeNull();
   expect(screen.getByText("Continue")).toBeTruthy();
 });
 
@@ -292,13 +295,21 @@ it("keeps the silence wording after the reply continued", async () => {
   data.snapshot.state = "completed";
   request.mockResolvedValue(data);
   mount();
-  await screen.findByText("Codex was silent for 30 minutes, so Tyller stopped this reply and continued it.");
+  await screen.findByText("Continued after Codex was silent for 30 minutes.");
   expect(screen.queryByText("Continue")).toBeNull();
 });
 
-it.each([null, "restart", "engine_exit"])("keeps the restart wording for a stored stop with reason %s", async (reason) => {
-  request.mockResolvedValue(failure(reason as string, true));
+it.each([
+  [null, "bot", "This reply stopped before it finished."],
+  ["manual", "host", "This reply stopped before it finished."],
+  ["restart", "bot", "Tyller restarted during this reply."],
+  ["interrupted", "restart", "Tyller restarted during this reply."],
+  ["engine_exit", "bot", "Codex closed during this reply."],
+])("names the stored stop %s from %s", async (reason, source, text) => {
+  const data = failure(reason as string, true);
+  data.snapshot.page.records.at(-1)!.source = source!;
+  request.mockResolvedValue(data);
   mount();
-  await screen.findByText("Tyller stopped while this reply was in progress.");
+  await screen.findByText(text!);
   expect(screen.getByText("Continue")).toBeTruthy();
 });

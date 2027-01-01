@@ -77,10 +77,15 @@ pub(super) fn parse(method: &'static str, args: Vec<OsString>) -> Result<Action,
 
 pub(super) fn run(method: &str, params: Value, as_json: bool) -> Result<(), CliError> {
     let client = Client::connect().map_err(wait_error)?;
-    let mut result = client.call(method, params).map_err(wait_error)?;
+    let mut result = if method == "task_list" && params["after"].is_null() {
+        all_tasks(|args| client.call(method, args))
+    } else {
+        client.call(method, params)
+    }
+    .map_err(wait_error)?;
     let next = next::after_call(method, &result, || {
         let mut tasks_offered = client.operations().iter().any(|op| op == "task_list");
-        wait_state(&mut tasks_offered, |op| client.call(op, json!({}))).ok()
+        wait_state(&mut tasks_offered, |op, args| client.call(op, args)).ok()
     });
     next::add(next::Way::Cli, &mut result, next);
     print_result(method, result, as_json);

@@ -168,7 +168,8 @@ fn encode_with(
                 return Ok(Vec::new());
             }
             let mods = if x10 { 0 } else { modifiers };
-            let report = if mode(1006)? {
+            // The surface hit-tests in pixels for 1016, in cells otherwise.
+            let report = if mode(1016)? || mode(1006)? {
                 format!(
                     "\x1b[<{};{col};{row}{}",
                     button + mods,

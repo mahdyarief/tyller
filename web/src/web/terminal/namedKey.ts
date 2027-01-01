@@ -1,4 +1,4 @@
-import { buildKeyEvent, type KeyboardLike } from "@/features/terminal/ghostty/input/keyRouting";
+import { buildKeyEvent, canonicalKittyPress, type KeyboardLike, KITTY_REPORT_EVENT_TYPES } from "@/features/terminal/ghostty/input/keyRouting";
 import { KEY_MAP } from "@/features/terminal/ghostty/input/keyTable";
 import { KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 
@@ -41,14 +41,12 @@ export function encodeRowKey(
     defaultPrevented: false,
     getModifierState: () => false,
   };
-  return model.encodeKey(
-    buildKeyEvent(
-      event,
-      KEY_MAP[code],
-      KeyAction.PRESS,
-      model.kittyKeyboardFlags?.() ?? 0,
-    ),
-  );
+  const flags = model.kittyKeyboardFlags?.() ?? 0;
+  const data = buildKeyEvent(event, KEY_MAP[code], KeyAction.PRESS, flags);
+  const press = model.encodeKey(data);
+  if (!(flags & KITTY_REPORT_EVENT_TYPES) || press[0] !== 27) return press;
+  const release = model.encodeKey({...data, action: KeyAction.RELEASE});
+  return Uint8Array.of(...canonicalKittyPress(press), ...release);
 }
 
 /** A typed character under latched modifiers. */

@@ -111,3 +111,27 @@ fn a_shell_keeps_its_scrollback_and_cursor() {
     }
     assert_eq!(seen(&back), seen(&stayed));
 }
+
+#[test]
+fn reconnect_reconstructs_visible_kitty_pixels_without_moving_the_cursor() {
+    use crate::RenderBridge;
+    for enter in [b"".as_slice(), b"\x1b[?1049h"] {
+        let mut original = fed(&[]);
+        original.set_pixel_size(320, 128).unwrap();
+        original.write(enter);
+        original
+            .write(b"\x1b[3;7H\x1b_Ga=T,i=4,p=9,f=24,s=2,v=1,c=3,r=2,C=1;/wAAAP8A\x1b\\\x1b[5;3H");
+        let mut restored = fed(&[]);
+        restored.set_pixel_size(320, 128).unwrap();
+        let bytes = original.freeze().unwrap().replay().unwrap();
+        restored.write(&bytes);
+        let mut first = RenderBridge::new().unwrap();
+        let mut next = RenderBridge::new().unwrap();
+        let a = first.capture(&mut original).unwrap();
+        let b = next.capture(&mut restored).unwrap();
+        assert!(!a.images.is_empty());
+        assert_eq!(a.images, b.images);
+        assert_eq!(a.cursor, b.cursor);
+        assert!(restored.take_replies().is_empty());
+    }
+}

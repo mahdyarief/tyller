@@ -1,16 +1,27 @@
+use super::super::super::worker_host::next_move::{self, Open};
 use super::*;
 
 impl Host for AppHandle {
-    fn answer(
-        &self,
-        c: &Context,
-        id: u32,
-        revision: u64,
-        text: &str,
-        close: bool,
-        prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
-    ) -> Result<(), String> {
-        super::super::super::worker_host::answer_task(self, c, id, revision, text, close, prepare)
+    fn answer(&self, c: &Context, ask: &TaskAnswer, prepare: Prepare) -> Result<(), String> {
+        super::super::super::worker_host::answer_task(self, c, ask, prepare)
+    }
+    fn comment(&self, c: &Context, ask: &TaskComment, prepare: Prepare) -> Result<(), String> {
+        super::super::super::worker_host::comment_task(self, c, ask, prepare)
+    }
+    fn comment_ended(&self, c: &Context, end: &Ended) -> Result<(), String> {
+        super::super::super::worker_host::comment_ended(self, c, end)
+    }
+    fn track(&self, c: &Context, request: &str, turn: &str, named: &[u64]) -> Result<u32, String> {
+        super::super::super::worker_host::track_request(self, c, request, turn, named)
+    }
+    fn open_work(&self, c: &Context) -> Result<Vec<Open>, String> {
+        next_move::open_work(self, c)
+    }
+    fn ask_next(&self, c: &Context, task: (u32, u64), question: &str) -> Result<(), String> {
+        next_move::ask_next(self, c, task, question)
+    }
+    fn wait_for_turns(&self, c: &Context, turns: &[(u32, u64)]) {
+        next_move::wait_for_turns(self, c, turns);
     }
     #[cfg(unix)]
     fn bridge_available(&self) -> bool {
@@ -29,11 +40,26 @@ impl Host for AppHandle {
     fn work(&self, c: &Context) -> Result<context::Work, String> {
         context::work(self, c)
     }
+    fn worker_models(&self, c: &Context) -> serde_json::Value {
+        let names = |engine: ChatEngine| {
+            let names = registry::models::worker_names(c, engine.id(), false)?;
+            Some((engine.id().to_owned(), serde_json::json!(names)))
+        };
+        let rows: serde_json::Map<_, _> = self.catalog().into_iter().filter_map(names).collect();
+        rows.into()
+    }
+    fn warm_models(&self, c: &Context) {
+        registry::models::warm(c, &self.catalog());
+    }
     fn notes(&self, c: &Context) -> Result<String, String> {
         context::notes(c)
     }
     fn terminal(&self, c: &Context) -> bool {
         access::terminal(self, c)
+    }
+    // A passive wait does not depend on a model being installed.
+    fn wait_access(&self, c: &Context, _: ChatEngine, action: &ChatAction) -> bool {
+        access::check(self, c, action).is_ok()
     }
     fn installed(&self, c: &Context, engine: ChatEngine) -> bool {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -88,8 +114,7 @@ impl Host for AppHandle {
         }
         let mut input = engine::Prompt::from(job.input.as_str());
         if let Some(value) = &job.effort {
-            // Codex and ACP validate against the live turn handshake.
-            if matches!(job.engine, ChatEngine::Claude | ChatEngine::OpenClaude) {
+            if entry.checks_effort {
                 registry::models::validate_effort(
                     &job.context,
                     job.engine,
@@ -116,7 +141,7 @@ impl Host for AppHandle {
             entry,
             job.policy.mcp,
             job.automatic,
-            job.review.clone(),
+            (job.review.clone(), job.about),
             job.include_memory
                 && self.bridge_available()
                 && self.current(&job.context, &job.memory_permission()),
@@ -144,6 +169,7 @@ impl Host for AppHandle {
         chat_state::follow(self, space);
     }
     fn settled(&self, space: &SpaceKey) {
+        super::super::super::usage::record_chat(self, space);
         chat_state::follow(self, space);
     }
 }

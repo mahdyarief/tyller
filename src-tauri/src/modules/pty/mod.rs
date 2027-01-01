@@ -281,6 +281,14 @@ impl PtyState {
         session.is_some_and(|session| session.has_process())
     }
 
+    /// An agent runs in this pane now, not only a shell.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) fn pane_has_agent(&self, pane_id: u32) -> bool {
+        let session = Self::latest_pane(&self.sessions.read().unwrap(), pane_id, None)
+            .map(|(_, session)| session.clone());
+        session.is_some_and(|session| session.has_agent())
+    }
+
     /// The host already records this pane's folder from its output, so a page
     /// that parses the same output later has nothing to add.
     pub(crate) fn records_cwd(&self, pane_id: u32) -> bool {

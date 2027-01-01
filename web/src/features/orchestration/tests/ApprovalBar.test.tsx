@@ -493,6 +493,17 @@ it("shows one decision at a time: proposals before stops and questions", async (
   expect(question.focus).toHaveBeenCalledWith(5);
 });
 
+it("says in one line why it asks", async () => {
+  const why = "Worker approval is set to Ask first.";
+  const initial: WorkerResult = {
+    runs: [],
+    canManage: true,
+    proposals: proposals(2).map((p) => ({ ...p, why })),
+  };
+  const { view } = await mountBar({ initial });
+  expect(view.getAllByText(why)).toHaveLength(1);
+});
+
 it("shows proposals from an old host without new fields", async () => {
   const initial: WorkerResult = {
     runs: [],

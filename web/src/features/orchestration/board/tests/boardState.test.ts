@@ -39,12 +39,23 @@ it("puts all six statuses in their column with their own label", () => {
   ]);
 });
 
-it("follows the attention of the host for every open status, never for a closed one", () => {
-  const row = (status: "in_progress" | "waiting" | "done", attention: "quiet" | "review") =>
-    task(1, "a", { status, attention });
-  expect(columnOf(row("in_progress", "quiet"))).toBe("needs_you");
+it("asks the person for a decision or a failure and tells the rest beside the task", () => {
+  const row = (
+    status: "in_progress" | "waiting" | "done",
+    attention: "quiet" | "review" | "question",
+  ) => task(1, "a", { status, attention });
+  expect(columnOf(row("in_progress", "quiet"))).toBe("working");
   expect(cardLabel(row("in_progress", "quiet"))[0]).toBe("Quiet");
-  expect(columnOf(row("waiting", "review"))).toBe("needs_you");
+  expect(columnOf(row("waiting", "review"))).toBe("working");
+  expect(cardLabel(row("waiting", "review"))[0]).toBe("Ready for review");
+  expect(columnOf(row("waiting", "question"))).toBe("needs_you");
+  expect(
+    columnOf(task(1, "a", { status: "waiting", attention: "failed" })),
+  ).toBe("needs_you");
+  for (const told of ["stopped", "exited"] as const)
+    expect(columnOf(task(1, "a", { status: "waiting", attention: told }))).toBe(
+      "working",
+    );
   expect(columnOf(row("done", "review"))).toBe("done");
   expect(cardLabel(row("done", "review"))[0]).toBe("Done");
 });
@@ -82,29 +93,69 @@ it("sorts what waits longest first and what closed last first", () => {
 });
 
 it("gives every reason its own label and colours, and only Failed a solid one", () => {
-  const reasons = ["quiet", "failed", "stopped", "exited", "review", "approval", "question"] as const;
+  const reasons = [
+    "quiet",
+    "failed",
+    "stopped",
+    "exited",
+    "review",
+    "approval",
+    "question",
+  ] as const;
   const looks = reasons.map((attention) =>
     cardLabel(task(1, "a", { status: "waiting", attention })),
   );
   expect(looks.map(([label]) => label)).toEqual([
-    "Quiet", "Failed", "Stopped", "Exited", "Ready for review", "Waiting for approval", "Question",
+    "Quiet",
+    "Failed",
+    "Stopped",
+    "Worker ended",
+    "Ready for review",
+    "Waiting for approval",
+    "Question",
   ]);
   expect(new Set(looks.map(([, tone]) => tone)).size).toBe(reasons.length);
-  expect(looks.filter(([, tone]) => tone.includes("text-white")).map(([label]) => label)).toEqual(["Failed"]);
+  expect(
+    looks
+      .filter(([, tone]) => tone.includes("text-white"))
+      .map(([label]) => label),
+  ).toEqual(["Failed"]);
   // A reason this version does not know still asks for the person.
-  expect(cardLabel(task(1, "a", { status: "waiting", attention: "new" as never }))[0]).toBe("Needs you");
+  expect(
+    cardLabel(
+      task(1, "a", { status: "waiting", attention: "new" as never }),
+    )[0],
+  ).toBe("Needs you");
 });
 
-it("says Running only while a worker runs, and puts failures first", () => {
+it("says Running only while a worker runs, and puts a failure in Needs you", () => {
   const run = { active: true, startedAt: 1 };
-  expect(cardLabel(task(1, "a", { status: "in_progress", run }))[0]).toBe("Running");
-  expect(cardLabel(task(1, "a", { status: "in_progress", run: { ...run, active: false } }))[0]).toBe("In progress");
-  expect(cardLabel(task(1, "a", { status: "waiting", run }))[0]).toBe("Waiting");
+  expect(cardLabel(task(1, "a", { status: "in_progress", run }))[0]).toBe(
+    "Running",
+  );
+  expect(
+    cardLabel(
+      task(1, "a", { status: "in_progress", run: { ...run, active: false } }),
+    )[0],
+  ).toBe("In progress");
+  expect(cardLabel(task(1, "a", { status: "waiting", run }))[0]).toBe(
+    "Waiting",
+  );
   const rows = [
-    task(1, "old question", { status: "waiting", attention: "question", updatedAt: 1 }),
-    task(2, "new failure", { status: "waiting", attention: "failed", updatedAt: 9 }),
+    task(1, "old question", {
+      status: "waiting",
+      attention: "question",
+      updatedAt: 1,
+    }),
+    task(2, "new failure", {
+      status: "waiting",
+      attention: "failed",
+      updatedAt: 9,
+    }),
   ];
-  expect(titles(projectBoard([board(space("a", "Alpha"), rows)]).needs_you)).toEqual(["new failure", "old question"]);
+  expect(
+    titles(projectBoard([board(space("a", "Alpha"), rows)]).needs_you),
+  ).toEqual(["old question", "new failure"]);
 });
 
 it("puts parts under their task and counts them over all columns", () => {
@@ -121,7 +172,10 @@ it("puts parts under their task and counts them over all columns", () => {
       task(9, "ring b", { parentTask: 8 }),
     ]),
     // The same number in another Space is another task.
-    board(space("b", "Beta"), [task(1, "beta"), task(2, "beta part", { parentTask: 1 })]),
+    board(space("b", "Beta"), [
+      task(1, "beta"),
+      task(2, "beta part", { parentTask: 1 }),
+    ]),
   ]);
   expect(backlog.map((card) => [card.task.title, card.nested])).toEqual([
     ["whole", false],
@@ -135,7 +189,10 @@ it("puts parts under their task and counts them over all columns", () => {
     ["ring b", true],
   ]);
   expect(backlog[0].parts).toEqual({ done: 1, total: 2 });
-  expect(done.map((card) => [card.parent, card.nested])).toEqual([["whole", false], ["whole", false]]);
+  expect(done.map((card) => [card.parent, card.nested])).toEqual([
+    ["whole", false],
+    ["whole", false],
+  ]);
   expect(backlog.find((card) => card.task.id === 7)?.parent).toBeUndefined();
 });
 
@@ -143,23 +200,37 @@ it("words the elapsed time and the state of the Coordinator", () => {
   expect(formatElapsed(0, 247_900)).toBe("4:07");
   expect(formatElapsed(0, 7_500_000)).toBe("2 h 05 min");
   expect(formatElapsed(10, 0)).toBe("0:00");
-  const text = (value: Parameters<typeof coordinatorText>[0]) => coordinatorText(value, 65_000);
-  expect(text({ state: "working", since: 5000, queued: 2 })).toBe("working 1:00, 2 queued");
+  const text = (value: Parameters<typeof coordinatorText>[0]) =>
+    coordinatorText(value, 65_000);
+  expect(text({ state: "working", since: 5000, queued: 2 })).toBe(
+    "working 1:00, 2 queued",
+  );
   expect(text({ state: "working" })).toBe("working");
   expect(text({ state: "waiting" })).toBe("waiting for you");
   expect(text({ state: "failed" })).toBe("failed");
   expect(text({ state: "queued", queued: 3 })).toBe("3 queued");
   expect(text({ state: "idle" })).toBe("idle");
-  expect(text({ state: "idle", terminal: { name: "lead" } })).toBe("in terminal lead");
+  expect(text({ state: "idle", terminal: { name: "lead" } })).toBe(
+    "in terminal lead",
+  );
 });
 
-it("counts a quiet worker as running and as needing the person", () => {
+it("counts a quiet worker as running, and a question and a failure apart", () => {
   const run = { active: true, startedAt: 1 };
-  expect(countTasks([board(space("a", "Alpha"), [
-    task(1, "a", { status: "in_progress", run }),
-    task(2, "b", { status: "in_progress", run, attention: "quiet" }),
-    task(3, "c", { status: "waiting", run: { ...run, active: false }, attention: "failed" }),
-  ])])).toEqual({ running: 2, needsYou: 2 });
+  expect(
+    countTasks([
+      board(space("a", "Alpha"), [
+        task(1, "a", { status: "in_progress", run }),
+        task(2, "b", { status: "in_progress", run, attention: "quiet" }),
+        task(3, "c", {
+          status: "waiting",
+          run: { ...run, active: false },
+          attention: "failed",
+        }),
+        task(4, "d", { status: "in_progress", run, attention: "question" }),
+      ]),
+    ]),
+  ).toEqual({ running: 3, needsYou: 1, failed: 1 });
 });
 
 it("says what is covered, without names on a paired device", () => {
@@ -171,7 +242,7 @@ it("says what is covered, without names on a paired device", () => {
   ];
   const text = scopeText(boards, ["Docs", "Old"], false);
   expect(text).toBe(
-    `Covers 1 of 4 Spaces · 1 still loading · 1 not read · 1 not visible to this device · Off: Docs, Old · Last refresh ${new Date(1000).toLocaleTimeString()}`,
+    `Covers 1 of 4 Spaces · 1 still loading · 1 not read · 1 not visible to this device · Off: Docs, Old`,
   );
   const paired = scopeText(boards, ["Docs", "Old"], true);
   expect(paired).toContain("2 off");
@@ -181,8 +252,12 @@ it("says what is covered, without names on a paired device", () => {
 
 it("checks a draft as the host does", () => {
   const draft = { spaceId: "a", title: " Fix\tit ", note: "one\n two " };
-  expect(checkDraft(draft)).toEqual({ task: { title: "Fix it", note: "one two" } });
-  expect(checkDraft({ ...draft, note: " " })).toEqual({ task: { title: "Fix it" } });
+  expect(checkDraft(draft)).toEqual({
+    task: { title: "Fix it", note: "one two" },
+  });
+  expect(checkDraft({ ...draft, note: " " })).toEqual({
+    task: { title: "Fix it" },
+  });
   const field = (more: Partial<typeof draft>) => {
     const checked = checkDraft({ ...draft, ...more });
     return "problem" in checked ? checked.problem.field : undefined;
@@ -207,7 +282,10 @@ it("keeps a request id for a retry and takes a new one for other content", () =>
 });
 
 it("words a full Space and tells a refusal from a failure", () => {
-  for (const error of ["queue_full", { code: "forbidden", message: "queue_full" }])
+  for (const error of [
+    "queue_full",
+    { code: "forbidden", message: "queue_full" },
+  ])
     expect(addErrorText(error, "Alpha")).toMatch(/^Alpha is full\./);
   const disk = "Could not save the task. Check the disk and try again.";
   expect(addErrorText(disk, "Alpha")).toBe(disk);
@@ -218,7 +296,10 @@ it("words a full Space and tells a refusal from a failure", () => {
 });
 
 it("reads at most four Spaces at once, also after one fails", async () => {
-  const open: { resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = [];
+  const open: {
+    resolve: (value: unknown) => void;
+    reject: (error: unknown) => void;
+  }[] = [];
   const send = vi.fn(
     () => new Promise((resolve, reject) => open.push({ resolve, reject })),
   );
@@ -232,5 +313,12 @@ it("reads at most four Spaces at once, also after one fails", async () => {
   open[1].resolve("ok");
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(6));
   for (const { resolve } of open) resolve("ok");
-  expect(await Promise.all(reads)).toEqual(["failed", "ok", "ok", "ok", "ok", "ok"]);
+  expect(await Promise.all(reads)).toEqual([
+    "failed",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+  ]);
 });

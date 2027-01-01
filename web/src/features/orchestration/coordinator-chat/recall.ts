@@ -10,30 +10,44 @@ export function recalledDraft(scope: Scope, remote: boolean) {
   const key = JSON.stringify([
     scope.spaceId,
     scope.activationEpoch,
+    scope.chatId ?? "base",
     remote,
     remote ? remoteContextKey() : "",
   ]);
   const [preview, show] = createSignal<string>();
   let index = -1;
+  let submittedVersion = saved.version();
   function reset() {
     index = -1;
     show(undefined);
   }
   return {
     media: saved,
-    submitted: saved.submitted,
+    submitted(message: Parameters<typeof saved.submitted>[0]) {
+      submittedVersion = saved.version();
+      saved.setSending(true);
+      saved.submitted(message);
+    },
+    discard() {
+      reset();
+      saved.accepted();
+      saved.clear();
+    },
     draft: () => preview() ?? saved.draft(),
     edit(text: string) {
       reset();
       saved.edit(text);
     },
     rejected(text: string) {
+      if (saved.version() !== submittedVersion) return;
       reset();
       saved.rejected(text);
     },
     accepted(message: { text: string; images?: string[] }) {
-      reset();
-      saved.accepted();
+      if (saved.accepted(submittedVersion)) {
+        reset();
+        saved.clear();
+      }
       if (
         !message.text.trim() ||
         (message.images?.length && !message.text.includes("[Image #")) ||
@@ -48,7 +62,8 @@ export function recalledDraft(scope: Scope, remote: boolean) {
     recall(direction: "ArrowUp" | "ArrowDown" | "Escape") {
       const history = histories.get(key);
       if (
-        !history?.length || saved.items().length ||
+        !history?.length ||
+        saved.items().length ||
         (index < 0 && (direction !== "ArrowUp" || saved.draft()))
       )
         return false;

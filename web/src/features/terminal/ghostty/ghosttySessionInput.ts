@@ -4,6 +4,7 @@ import { type PasteSnapshot, writeTerminalClipboard } from "../lib/terminalClipb
 import type { GhosttySession, GhosttySurface } from "./ghosttySessionTypes";
 import type { GhosttyTerminalModelApi } from "./ghosttyTerminalModel";
 import { GhosttyInputController } from "./input/GhosttyInputController";
+import { imageReads } from "./input/PasteQueue";
 import { enqueueTerminalInput } from "./input/terminalInputEncoding";
 
 export function createGhosttyInput(
@@ -52,11 +53,9 @@ export function createGhosttyInput(
     nativePaste: () =>
       isRemoteWorkspace() &&
       session.services.getPreferences().terminalPasteWithoutPrompt,
-    // An agent in this terminal reads the clipboard's image itself on
-    // Ctrl+V, so the image path is never pasted behind its back (row 71).
-    agentActive: () =>
-      session.pty ? session.services.isAgentActive(session.pty.id) : false,
-    onPasteImage: () => session.services.pasteImage(),
+    acceptsClipboardImage: () => Boolean(session.services.localClipboard && session.pty &&
+      session.services.acceptsClipboardImage?.(session.pty.id)),
+    onPasteImage: (text, file) => readSessionPaste(session, text, file),
     getSelection: () => surface.getSelection(),
     onCopy: (clear) => {
       const text =
@@ -137,4 +136,26 @@ export function applyBlockInputMode(
   input.setAttribute("data-tyller-block-prompt", String(prompt));
   surface?.setCursorEnabled(!prompt);
   if (session.visible && session.focused) focusSessionSurface(session, surface, isCurrent);
+}
+
+export function readSessionPaste(
+  session: GhosttySession,
+  text: Promise<string | null>,
+  file?: Blob,
+): Promise<string | null> {
+  const { pty, input, model } = session;
+  const current = () =>
+    session.pty === pty &&
+    session.input === input &&
+    session.model === model &&
+    session.focused &&
+    !session.shellExited;
+  const read: Promise<string | null> = text.then(async (value) => {
+    if (value !== "") return value;
+    if (!pty || !current()) return null;
+    imageReads.add(read);
+    const path = await session.services.pasteImage(pty.id, file);
+    return current() ? path : null;
+  });
+  return read;
 }

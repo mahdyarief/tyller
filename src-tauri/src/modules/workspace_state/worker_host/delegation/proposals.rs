@@ -126,6 +126,13 @@ impl Board {
         fingerprint((&request["requestId"], &self.owner, self.epoch))
     }
 
+    /// This request was already proposed, declined or started.
+    pub(super) fn known(&self, request: &Value) -> Result<bool, String> {
+        let id = self.proposal_id(request)?;
+        let open = |p: &Proposal| p.until > clock();
+        Ok(self.declined.contains_key(&id) || self.proposals.get(&id).is_some_and(open))
+    }
+
     /// Starts entries in `declined` are marked with a sequence so the oldest
     /// can be dropped while older code keeps the same map shape.
     fn started_marker(value: &str) -> Option<(u64, &str)> {
@@ -273,6 +280,7 @@ impl Board {
                 .as_u64()
                 .and_then(|id| u32::try_from(id).ok())
                 .filter(|id| *id > 0),
+            phase: flow::phase(request),
             ..Default::default()
         };
         member.title = Some(super::super::super::worker_request::resolve_title(
@@ -339,6 +347,7 @@ impl Board {
                 revision: team.revision,
                 until: now + PROPOSAL_TTL_MS,
                 member: Some(member),
+                why: None,
                 claimed_member: None,
                 preview: Default::default(),
             },
@@ -346,7 +355,7 @@ impl Board {
         Ok(json!({"proposalId":id,"status":"pending_review"}))
     }
 
-    pub(super) fn waiting<'a>(
+    pub(in super::super) fn waiting<'a>(
         &'a self,
         now: u64,
         except: &'a str,
@@ -402,7 +411,7 @@ pub(in super::super) fn resolve_proposal_task(
         closed_by_person(id)?;
         return Ok(Some((id, false)));
     }
-    if op != "agent_spawn" {
+    if op != "agent_spawn" && args["newTask"] != true {
         if let Some(id) = origin_run.and_then(|run| lists.run_task(space, run)) {
             use super::super::super::task_list::Status;
             if lists
@@ -424,6 +433,7 @@ pub(in super::super) fn resolve_proposal_task(
     let brief = args["brief"].as_str().ok_or("invalid_params")?;
     let title = super::super::super::worker_request::resolve_title(args["title"].as_str(), brief)?;
     let task = lists.create_with_criteria(space, &title, "", &done_means(args, brief), now)?;
+    let task = flow::created(lists, space, task, args, &Team::default())?;
     lists.remember_spawn(space, key, task.id);
     Ok(Some((task.id, true)))
 }
@@ -440,6 +450,7 @@ pub(in super::super) fn task_update_error(
                     "task": task.id,
                     "revision": task.revision,
                     "status": task.status.as_str(),
+                    "doneMeans": task.done_means,
                 })
             );
         }

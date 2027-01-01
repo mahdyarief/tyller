@@ -9,7 +9,7 @@ pub(super) fn activity(
 ) -> Result<Option<ChatChanged>, String> {
     with_writer(slot, |w| {
         let now = activity_time();
-        if !due(&w.change, phase, context, now) || !live(w, job, host)? {
+        if !live(w, job, host)? || !due(&w.change, phase, context, now) {
             return Ok(None);
         }
         if w.change.context.as_ref() != context {
@@ -57,12 +57,12 @@ fn due(change: &ChatChanged, phase: Option<&str>, context: Option<&TurnContext>,
 #[test]
 fn only_new_context_or_normal_activity_is_published() {
     let mut change = ChatChanged {
-        context: None,
         activity: Some("working".into()),
         activity_at: Some(100),
         activation_epoch: 1,
         generation: 1,
         revision: 1,
+        ..Default::default()
     };
     let facts = TurnContext {
         window: Some(ContextWindow {

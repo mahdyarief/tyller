@@ -276,7 +276,7 @@ export function LiveMarkdownPreview(props: LiveMarkdownPreviewProps) {
           </Show>
           <div
             ref={body}
-            class="markdown-body select-text"
+            class="markdown-body markdown-file select-text"
           />
         </div>
       </div>

@@ -154,7 +154,7 @@ impl ReviewPlacement {
                     .checkout
                     .as_ref()
                     .is_none_or(|c| c.task == Some(self.task));
-            if (p.freebuff || continues) && !same {
+            if continues && !same {
                 return Err("worker_still_running".into());
             }
             if !p.talk.ended()
@@ -193,35 +193,33 @@ impl ReviewPlacement {
         host: &Workers,
         registry: &WorkspaceRegistry,
         run: &str,
-        kept: Option<&continuation::Past>,
     ) -> Result<Option<String>, String> {
         if !registry.is_authorized(Path::new(&self.root)) {
             return Err("stale_context".into());
         }
-        for (id, live) in &host.live {
-            if live.space != self.space || kept.is_some_and(|p| p.run == *id) || live.talk.ended() {
+        for live in host.live.values() {
+            if live.space != self.space || live.talk.ended() {
                 continue;
             }
             if self.implicit_shared {
                 return Err("shared_required".into());
             }
+            // One that reported only waits at its prompt, so a reviewer may follow it.
             if live
                 .talk
                 .checkout
                 .as_ref()
-                .is_some_and(|c| c.task == Some(self.task))
+                .is_some_and(|c| c.task == Some(self.task) && !live.is_free())
             {
                 return Err("worker_still_running".into());
             }
         }
+        host.tasks.switches.check(&self.space, self.task)?;
         let Some(plan) = &self.plan else {
             return Ok(None);
         };
         if let Some((_, old, stage)) = &plan.previous {
-            if *stage != AssignmentStage::Failed
-                && !kept.is_some_and(|p| p.run == *old && p.freebuff && p.talk.ran_in(self.path()))
-                && !host.past(old).is_some_and(|p| p.talk.ended())
-            {
+            if *stage != AssignmentStage::Failed && !host.made_room(&self.space, old) {
                 return Err("worker_still_running".into());
             }
         }
@@ -437,6 +435,7 @@ mod tests {
             .unwrap();
         let root = repo.space_root();
         let scope = ReviewScope {
+            space: "Shop",
             root: &root,
             session: "owner",
             epoch: 1,

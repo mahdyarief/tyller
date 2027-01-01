@@ -60,6 +60,8 @@ impl RelayHost for MockHost {
 
 #[test]
 fn every_web_command_is_relayed_or_excepted() {
+    assert!(!RELAY_ALLOWLIST.contains(&"pty_paste_image"));
+    assert_eq!(policy::class("pty_paste_image"), Some(CommandClass::Native));
     fn next_invoke(s: &str) -> Option<usize> {
         let a = s.find("invoke");
         let b = s.find("INVOKE");
@@ -179,6 +181,9 @@ fn every_web_command_is_relayed_or_excepted() {
         "remote_relay_push",
         // Binary-only framing decoded into the scoped coordinator_chat action.
         "coordinator_add_image",
+        // Only the desktop reads the host clipboard.
+        "pty_paste_image",
+        "pty_save_image",
         "pty_write",
         "bench_config",
         "bench_exit",
@@ -448,6 +453,7 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
     let session_id = sess["id"].as_str().unwrap().to_string();
     let tab = sess["tab"].as_str().unwrap().to_string();
     assert_eq!(sess["label"], format!("remote-{}-{tab}", info.id), "{sess}");
+    assert_eq!(sess["grantEpoch"], epoch.to_string());
     assert_eq!(sess["headless"], serde_json::json!(false), "{sess}");
     assert!(sess["deviceName"].is_string(), "{sess}");
 

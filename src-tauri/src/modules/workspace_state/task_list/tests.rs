@@ -1,11 +1,13 @@
 use super::*;
 
+mod archive;
+
 fn with_task(list: &mut TaskList, title: &str, at: u64) -> Task {
     create(list, title, "", at).unwrap()
 }
 
 #[test]
-fn create_starts_planned_and_the_61st_open_is_refused() {
+fn create_starts_planned_and_the_201st_open_is_refused() {
     let mut list = TaskList::new();
     for i in 1..=MAX_OPEN {
         let task = create(&mut list, &format!("Task {i}"), "", 100 + i as u64).unwrap();
@@ -13,38 +15,11 @@ fn create_starts_planned_and_the_61st_open_is_refused() {
         assert_eq!(task.status, Status::Planned);
         assert_eq!(task.set_by, SetBy::Agent);
     }
-    assert_eq!(list.open_count(), 60);
-    let err = create(&mut list, "Task 61", "", 200).unwrap_err();
+    assert_eq!(list.open_count(), 200);
+    let err = create(&mut list, "Task 201", "", 200).unwrap_err();
     assert_eq!(err.code, "queue_full");
     assert_eq!(err.message, "close tasks first");
-    assert_eq!(list.tasks.len(), 60);
-}
-
-#[test]
-fn closed_tasks_are_capped_and_ids_are_never_reused() {
-    let mut list = TaskList::new();
-    for i in 0..55u64 {
-        let task = with_task(&mut list, &format!("T{i}"), 1000 + i);
-        person_update(
-            &mut list,
-            task.id,
-            task.revision,
-            Change {
-                status: Some(Status::Done),
-                ..Change::default()
-            },
-            2000 + i,
-        )
-        .unwrap();
-    }
-    assert_eq!(list.closed_count(), MAX_CLOSED);
-    assert_eq!(list.open_count(), 0);
-    assert!(list.task(1).is_none());
-    assert!(list.task(5).is_none());
-    assert!(list.task(6).is_some());
-    assert!(list.task(55).is_some());
-    let next = create(&mut list, "Next", "", 3000).unwrap();
-    assert_eq!(next.id, 56);
+    assert_eq!(list.tasks.len(), 200);
 }
 
 #[test]
@@ -406,10 +381,7 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     )
     .unwrap();
     assert_eq!(update.task.status, Status::Waiting);
-    assert_eq!(
-        update.task.note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(update.task.note, ENDED_REVIEW);
 
     let third = create(&mut list, "Third", "", 50).unwrap();
     worker_event(
@@ -434,7 +406,7 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     )
     .unwrap();
     assert_eq!(update.task.status, Status::NeedsYou);
-    assert_eq!(update.task.note, "Failed");
+    assert_eq!(update.task.note, FAILED);
 
     let fourth = create(&mut list, "Fourth", "", 70).unwrap();
     worker_event(
@@ -585,7 +557,7 @@ fn table_c_coordinator_ended_and_agent_done() {
 }
 
 #[test]
-fn restart_requests_a_terminal_check_and_shown_status_follows_open_needs() {
+fn a_restart_asks_one_question_and_shown_status_follows_open_needs() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Fix CSV import", "", 10).unwrap();
     worker_event(
@@ -601,10 +573,9 @@ fn restart_requests_a_terminal_check_and_shown_status_follows_open_needs() {
     assert_eq!(after_restart(&mut list, &[], false, 30), 1);
     let task = list.task(task.id).cloned().unwrap();
     assert_eq!(task.status, Status::NeedsYou);
-    assert_eq!(
-        task.note,
-        "Worker disconnected. Check the terminal before restarting the task."
-    );
+    let asked = task.decision.as_ref().unwrap();
+    assert!(task.pending() && asked.choices.len() == 3);
+    assert_eq!(asked.recommended.as_ref(), asked.choices.first());
     assert_eq!(after_restart(&mut list, &[], false, 31), 0);
     for (reason, expected) in [
         (Reason::Approval, "approval"),
@@ -689,7 +660,7 @@ fn import_is_repeatable_and_maps_the_old_states() {
         (
             4,
             Status::Canceled,
-            "Check the worker terminal and task history before trying again.",
+            "The worker ended without a result.",
             "r4"
         )
     );
@@ -698,7 +669,7 @@ fn import_is_repeatable_and_maps_the_old_states() {
         (
             5,
             Status::Canceled,
-            "Check the worker terminal and task history before trying again.",
+            "The worker ended without a result.",
             "r5"
         )
     );
@@ -1025,10 +996,7 @@ fn started_makes_a_known_run_the_newest_again() {
     .unwrap();
     assert!(ended.changed);
     assert_eq!(ended.task.status, Status::Waiting);
-    assert_eq!(
-        ended.task.note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(ended.task.note, ENDED_REVIEW);
 }
 
 #[test]
@@ -1255,70 +1223,6 @@ fn forgotten_run_ids_are_kept_and_skipped_on_import() {
 }
 
 #[test]
-fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
-    let mut list = TaskList::new();
-    for i in 0..55u64 {
-        let task = create(&mut list, &format!("T{i}"), "", 100 + i).unwrap();
-        worker_event(
-            &mut list,
-            task.id,
-            WorkerEvent::Started {
-                run: format!("run-{i}"),
-            },
-            true,
-            200 + i,
-        )
-        .unwrap();
-        let revision = list.task(task.id).unwrap().revision;
-        person_update(
-            &mut list,
-            task.id,
-            revision,
-            Change {
-                status: Some(Status::Done),
-                ..Change::default()
-            },
-            300 + i,
-        )
-        .unwrap();
-    }
-    assert_eq!(list.closed_count(), MAX_CLOSED);
-    assert!(list.task(1).is_none());
-    for i in 0..5 {
-        assert!(list.forgotten.contains(&format!("run-{i}")), "run-{i}");
-    }
-    let trimmed: Vec<RunRecord> = (0..5)
-        .map(|i| RunRecord {
-            run_id: format!("run-{i}"),
-            title: "Old".into(),
-            state: "done".into(),
-            at: 1,
-        })
-        .collect();
-    assert_eq!(import_runs(&mut list, &trimmed, 400), 0);
-
-    let open = create(&mut list, "Open", "", 401).unwrap();
-    let next_before = list.next_id;
-    let cleared = clear_closed(&mut list);
-    assert_eq!(cleared, MAX_CLOSED);
-    assert_eq!(list.tasks.len(), 1);
-    assert_eq!(list.tasks[0].id, open.id);
-    assert_eq!(list.next_id, next_before, "ids are not reused");
-    assert_eq!(list.closed_count(), 0);
-    assert!(list.forgotten.contains(&"run-54".to_string()));
-    let all: Vec<RunRecord> = (0..55)
-        .map(|i| RunRecord {
-            run_id: format!("run-{i}"),
-            title: "Old".into(),
-            state: "done".into(),
-            at: 1,
-        })
-        .collect();
-    assert_eq!(import_runs(&mut list, &all, 500), 0);
-    assert_eq!(clear_closed(&mut list), 0);
-}
-
-#[test]
 fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
@@ -1362,10 +1266,7 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     .unwrap();
     assert!(ended.changed);
     assert_eq!(ended.task.status, Status::Waiting);
-    assert_eq!(
-        ended.task.note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(ended.task.note, ENDED_REVIEW);
 
     let moved = create(&mut list, "Moved on", "", 60).unwrap();
     worker_event(
@@ -1600,10 +1501,7 @@ fn after_restart_keeps_only_tasks_with_a_live_run_in_progress() {
     assert_eq!(list.task(live.id).unwrap().status, Status::InProgress);
     let old = list.task(old.id).unwrap();
     assert_eq!(old.status, Status::NeedsYou);
-    assert_eq!(
-        old.note,
-        "Worker disconnected. Check the terminal before restarting the task."
-    );
+    assert!(old.pending());
 }
 
 /// A file from before `proposed`, or a spawn that did not name its task.
@@ -1667,8 +1565,6 @@ fn a_coordinators_needs_you_waits_after_a_restart_and_can_still_be_moved() {
     }
     let closed = person_update(&mut list, agent, task.revision, to(Status::Canceled), 30).unwrap();
     assert_eq!(closed.task.status, Status::Canceled);
-    assert_eq!(clear_closed(&mut list), 1);
-    assert!(list.task(agent).is_none());
 }
 
 #[test]
@@ -1734,9 +1630,9 @@ fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
     assert!(!String::from_utf8(bytes.clone())
         .unwrap()
         .contains("doneMeans"));
-    list.forgotten[0] = "x".repeat(256 * 1024 - bytes.len());
+    list.forgotten[0] = "x".repeat(MAX_BYTES - bytes.len());
     let bytes = serde_json::to_vec(&list).unwrap();
-    assert_eq!(bytes.len(), 256 * 1024);
+    assert_eq!(bytes.len(), MAX_BYTES);
     std::fs::write(&path, bytes).unwrap();
     let mut loaded = load(&path).unwrap();
     assert_eq!(loaded, list);
@@ -1747,4 +1643,169 @@ fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
     assert!(person_update(&mut loaded, 1, 1, edit, 2).is_err());
     assert!(create_with_criteria(&mut loaded, "B", "", "x", 3).is_err());
     assert_eq!(loaded, list);
+}
+
+#[test]
+fn an_agent_adds_links_that_stay_bounded_and_move_no_retention() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "Task", "", 1).unwrap().id;
+    let mut add = |links: &[&str]| {
+        let revision = list.task(id).unwrap().revision;
+        let change = Change {
+            links: links.iter().map(|link| (*link).to_owned()).collect(),
+            ..Change::default()
+        };
+        agent_update(&mut list, id, revision, change, WorkerView::default(), 2)
+            .map(|update| (update.changed, update.task.links))
+    };
+    assert_eq!(
+        add(&["983618b", "#12"]).unwrap(),
+        (true, vec!["983618b".into(), "#12".into()])
+    );
+    // The same commit with its whole address takes the place of the short hash.
+    let whole = "https://github.com/o/r/commit/983618b0c1";
+    assert_eq!(add(&[whole]).unwrap().1, [whole, "#12"]);
+    assert!(!add(&["983618b", "#12"]).unwrap().0);
+    for bad in [
+        "https://example.com",
+        "983618b on main",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(add(&["#13", bad]).unwrap_err().code, "invalid_input");
+    }
+    let many: Vec<String> = (100..109).map(|n| format!("#{n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let links = add(&many).unwrap().1;
+    assert_eq!(
+        (links.len(), links[0].as_str(), links[9].as_str()),
+        (10, "#12", "#108")
+    );
+
+    let before = list.task(id).unwrap().clone();
+    assert!(found_commits(&mut list, id, "work", &["1234567".into()], 9));
+    let after = list.task(id).unwrap();
+    assert_eq!(after.branch.as_deref(), Some("work"));
+    assert_eq!(
+        (after.revision, after.updated_at),
+        (before.revision, before.updated_at)
+    );
+}
+
+#[test]
+fn a_refused_start_tail_does_not_become_the_current_worker_or_block_its_report() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "REST handoff", "", 1).unwrap().id;
+    let real = "run-real".to_owned();
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::Started { run: real.clone() },
+        true,
+        2,
+    )
+    .unwrap();
+    // Automatic replacements are refused while the real worker is busy; the
+    // old build linked each refusal as the newest run.
+    for (at, failed) in [(3u64, "run-fail-1"), (4, "run-fail-2")] {
+        link_failed(
+            &mut list,
+            id,
+            failed,
+            "Another worker of this task is still open and has not reported done.",
+            false,
+            true,
+            at,
+        )
+        .unwrap();
+    }
+    let task = list.task(id).unwrap();
+    assert_eq!(task.runs.last().map(String::as_str), Some("run-fail-2"));
+    assert_eq!(task.current_run().map(String::as_str), Some("run-real"));
+    assert!(task.is_failed_start_run("run-fail-1"));
+    assert!(task.is_failed_start_run("run-fail-2"));
+    assert!(!task.is_failed_start_run("run-real"));
+
+    // The idle real worker speaks up and reports later; the phantom tail must
+    // not gate its progress or its report.
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::Progress { run: real.clone() },
+        true,
+        5,
+    )
+    .unwrap();
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::ReportedDone { run: real.clone() },
+        true,
+        6,
+    )
+    .unwrap();
+    let task = list.task(id).unwrap();
+    assert_eq!(task.reported_run.as_deref(), Some("run-real"));
+    assert!(
+        task.reported(),
+        "reported() follows the real run, not the phantom"
+    );
+    assert_eq!(task.note, REVIEW_NOTE);
+}
+
+#[test]
+fn when_every_run_was_refused_the_newest_id_still_names_the_failure() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "Never starts", "", 1).unwrap().id;
+    for (at, failed) in [(2u64, "fail-1"), (3, "fail-2")] {
+        link_failed(&mut list, id, failed, "CLI unavailable", false, true, at).unwrap();
+    }
+    let task = list.task(id).unwrap();
+    assert_eq!(task.current_run().map(String::as_str), Some("fail-2"));
+    assert!(task.is_failed_start_run("fail-2"));
+}
+
+#[test]
+fn a_real_run_with_a_report_or_outcome_is_never_a_failed_start() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "REST handoff", "", 1).unwrap().id;
+    let real = "run-real".to_owned();
+    worker_event(
+        &mut list,
+        id,
+        WorkerEvent::Started { run: real.clone() },
+        true,
+        2,
+    )
+    .unwrap();
+    report(
+        &mut list,
+        &real,
+        "studio-rest",
+        Some(("done", "REST API configured")),
+        3,
+    );
+    link_failed(
+        &mut list,
+        id,
+        "run-fail",
+        "worker_still_running",
+        false,
+        true,
+        4,
+    )
+    .unwrap();
+    let task = list.task(id).unwrap();
+    assert!(!task.is_failed_start_run("run-real"));
+    assert!(task.is_failed_start_run("run-fail"));
+    assert_eq!(task.current_run().map(String::as_str), Some("run-real"));
+
+    // Even if a later build attached a failed outcome to the real start entry,
+    // its Report entry proves it actually ran, so it stays the current run.
+    let task = list.tasks.iter_mut().find(|t| t.id == id).unwrap();
+    task.history
+        .iter_mut()
+        .filter(|e| e.kind == EntryKind::Worker && e.run.as_deref() == Some("run-real"))
+        .for_each(|e| e.outcome = Some("failed".to_owned()));
+    assert!(!task.is_failed_start_run("run-real"));
+    assert_eq!(task.current_run().map(String::as_str), Some("run-real"));
 }

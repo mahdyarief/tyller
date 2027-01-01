@@ -3,10 +3,11 @@ import {
   type ChatRequest,
   commands,
 } from "@/core/bindings";
+import { imageFrame } from "@/core/imageFrame";
 import { invoke } from "@tauri-apps/api/core";
 import { chatRequest } from "../chatRequest";
 
-export type Scope = Pick<ChatRequest, "spaceId" | "activationEpoch">;
+export type Scope = Pick<ChatRequest, "spaceId" | "activationEpoch" | "chatId">;
 
 function decode(data: string, type: string) {
   const raw = atob(data);
@@ -29,12 +30,7 @@ export async function nativeImage(path?: string) {
 }
 
 export async function upload(scope: Scope, generation: number, image: Blob) {
-  const header = new TextEncoder().encode(
-    `${JSON.stringify({ ...scope, generation })}\n`,
-  );
-  const frame = new Uint8Array(header.length + image.size);
-  frame.set(header);
-  frame.set(new Uint8Array(await image.arrayBuffer()), header.length);
+  const frame = await imageFrame({ ...scope, generation }, image);
   const result = await invoke<ChatReply_Serialize>(
     "coordinator_add_image",
     frame,

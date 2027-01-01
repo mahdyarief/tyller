@@ -410,6 +410,7 @@ fn confirmed_end_clears_only_a_match_and_quit_keeps_identity() {
 fn work_read(space: &str, label: &str) -> tyller_state::agents::policy::work::WorkRead {
     use tyller_state::agents::policy::{work::*, NotificationGroup, NotificationKind};
     let row = WorkNotice {
+        chat_id: None,
         id: WorkNotice::key(space, Some(1)),
         space_id: space.into(),
         space_name: space.into(),
@@ -419,10 +420,11 @@ fn work_read(space: &str, label: &str) -> tyller_state::agents::policy::work::Wo
         title: "Task".into(),
         note: String::new(),
         label: label.into(),
-        kind: NotificationKind::Finished,
-        group: NotificationGroup::New,
+        kind: NotificationKind::Attention,
+        group: NotificationGroup::Needs,
         agent: None,
         provider: None,
+        restored_question_revision: None,
         question: None,
         leaf_id: None,
         at: 10,
@@ -446,17 +448,15 @@ const WORK_CLOCK: tyller_state::agents::policy::work::WorkClock =
 #[test]
 fn work_is_told_in_the_window_in_use_unless_it_shows_it_already() {
     use tyller_state::agents::policy::NotificationDelivery;
-    let focus = |space: &str, focused| Owner {
-        focus: Some(AgentFocus {
-            window_focused: focused,
-            visible_leaves: BTreeSet::new(),
-            focused_leaf: None,
-            work: Some(WorkFocus {
-                space_id: space.into(),
-                chat: false,
-                tasks: true,
-            }),
-        }),
+    let focus = |space: &str, focused: bool| Owner {
+        focus: Some(
+            serde_json::from_value(serde_json::json!({
+                "windowFocused":focused,"visibleLeaves":[],"focusedLeaf":null,
+                "work":{"spaceId":space,"chat":false,"tasks":true,
+                "decisions":[{"spaceId":space,"activationEpoch":1,"task":1,"revision":1}]}
+            }))
+            .unwrap(),
+        ),
         ..Default::default()
     };
     let mut registry = Registry::default();
@@ -482,13 +482,52 @@ fn work_is_told_in_the_window_in_use_unless_it_shows_it_already() {
     assert_eq!(effect.delivery, NotificationDelivery::Native);
 }
 
+fn work_done(space: &str, sign: &str) -> tyller_state::agents::policy::work::WorkRead {
+    use tyller_state::agents::policy::NotificationKind;
+    let mut read = work_read(space, sign);
+    read.items[0].notice.set(NotificationKind::Finished, "Done");
+    read
+}
+
+#[test]
+fn only_a_decision_or_a_blocker_interrupts_and_only_once_in_its_own_space() {
+    let mut registry = Registry::default();
+    registry.windows.insert(
+        "main".into(),
+        Owner {
+            focus: Some(AgentFocus {
+                window_focused: false,
+                visible_leaves: BTreeSet::new(),
+                focused_leaf: None,
+                work: None,
+            }),
+            ..Default::default()
+        },
+    );
+    let settings = NotificationSettings::default();
+    let mut tell = |read| {
+        let (_, news) = work::take(&mut registry, vec![read], true, &WORK_CLOCK);
+        let alert = registry.announce(&news, settings);
+        alert.map(|(_, effect)| effect.notification.id)
+    };
+    // Task 1 of one Space is not task 1 of another one.
+    assert_eq!(tell(work_read("a", "asks")).as_deref(), Some("task:a:1"));
+    assert_eq!(tell(work_read("b", "asks")).as_deref(), Some("task:b:1"));
+    assert_eq!(tell(work_read("a", "asks")), None, "a replay is no news");
+    assert_eq!(tell(work_done("a", "done")), None, "a result is quiet");
+    let bell = registry.notifications.as_ref().unwrap();
+    let row = |id: &str| bell.work().iter().find(|row| row.id == id).unwrap();
+    assert!(row("task:a:1").label == "Done" && !row("task:a:1").read);
+    assert_eq!(row("task:b:1").label, "asks");
+}
+
 #[test]
 fn a_device_sees_and_dismisses_only_the_work_of_its_spaces() {
     let mut registry = Registry::default();
     for space in ["a", "b"] {
         work::take(
             &mut registry,
-            vec![work_read(space, "1")],
+            vec![work_done(space, "1")],
             true,
             &WORK_CLOCK,
         );
@@ -505,8 +544,12 @@ fn a_device_sees_and_dismisses_only_the_work_of_its_spaces() {
     let act = |bell: &mut NotificationState, action| {
         bell::apply_action(bell, "phone", action, 30, |_| false, sees).unwrap()
     };
-    let dismiss = |space: &str| AgentAcknowledgement::Dismiss {
-        id: WorkNotice::key(space, Some(1)),
+    let dismiss = |space: &str| {
+        serde_json::from_value(serde_json::json!({
+            "kind":"dismiss-work","id":WorkNotice::key(space, Some(1)),
+            "version":work_done(space,"1").items[0].notice
+        }))
+        .unwrap()
     };
     assert!(!act(&mut bell, dismiss("b")).0);
     let (_, token) = act(&mut bell, AgentAcknowledgement::Skip);

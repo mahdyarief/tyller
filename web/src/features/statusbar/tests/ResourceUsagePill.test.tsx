@@ -51,7 +51,7 @@ describe("ResourceUsageView", () => {
     const html = view.baseElement.innerHTML;
     expect(html).toContain("CPU 93%");
     expect(html).toContain("RAM 4.0/16G");
-    expect(html.match(/text-amber-600/g)?.length ?? 0).toBe(1);
+    expect(html.match(/text-amber-700/g)?.length ?? 0).toBe(1);
     view.unmount();
   });
 

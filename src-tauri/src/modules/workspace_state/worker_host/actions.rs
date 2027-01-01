@@ -60,14 +60,14 @@ pub(super) fn send_message(
     ) {
         return Err("stale_context".into());
     }
-    if run.deliver_message(
-        "user",
+    if host.tell(
         run_id,
         request_id,
         message,
         (root, relative),
         question_revision,
     )? {
+        let run = host.live.get(run_id).ok_or("stale_context")?;
         if question_revision.is_some() {
             host.tasklists.run_event(
                 &req.space_id,
@@ -125,6 +125,20 @@ pub(super) fn list_response(
         }
     }
     response["canManage"] = json!(manage);
+    response["closedMore"] = json!(host.tasklists.has_older(&req.space_id));
+    host.put_cleanup(&mut response, &req.space_id);
+    host.show_lost_tabs(&s.model, &req.space_id, &mut response);
+    let terminal = host.coordinators.get(&req.space_id);
+    let at = continuation::Place {
+        model: &s.model,
+        space: &req.space_id,
+        root,
+        epoch: req.activation_epoch,
+        coordinator: terminal
+            .filter(|c| c.valid(app, &s.model, meta, &team))
+            .map(|c| Owner::Terminal(c.pty)),
+    };
+    host.show_reuse(&at, team.mcp, &mut response);
     if let Some(c) = host.coordinators.get(&req.space_id).filter(|c| c.live) {
         response["coordinatorName"] = json!(c.name);
     }
@@ -134,10 +148,20 @@ pub(super) fn list_response(
             .get(&req.space_id)
             .filter(|c| c.valid(app, &s.model, meta, &team))
         {
-            response["stops"]=json!(c.stops.iter().filter_map(|(id,p)|{
-                        let run=host.live.get(&p.run)?;
-                        (p.until>clock()&&p.matches(run,&session,c.pty)).then(||json!({"id":id,"tabName":run.name,"provider":run.provider,"runId":p.run}))
-                    }).collect::<Vec<_>>());
+            response["stops"] = json!(c
+                .stops
+                .iter()
+                .filter_map(|(id, p)| {
+                    let run = host.live.get(&p.run)?;
+                    (team.approval_mode() == Approval::Ask
+                        && p.until > clock()
+                        && p.matches(run, &session, c.pty))
+                    .then(|| {
+                        json!({"id":id,"tabName":run.name,"provider":run.provider,"runId":p.run,
+                            "why":delegation::Asks::AskFirst.line()})
+                    })
+                })
+                .collect::<Vec<_>>());
         }
     }
     if manage || permissions.allows(Permission::Assign) {
@@ -335,7 +359,7 @@ pub(super) fn start_coordinator(
                  leaf: u32,
                  root: &std::path::Path,
                  launch: &crate::modules::agent_adapters::Launch| {
-        let snapshot = if provider == "freebuff" {
+        let snapshot = if crate::modules::agent_adapters::worker(provider).snapshot {
             use super::super::coordinator_bot::{freebuff_snapshot, SpaceKey};
             let space = SpaceKey {
                 id: req.space_id.clone(),
@@ -345,6 +369,7 @@ pub(super) fn start_coordinator(
         } else {
             None
         };
+        let login = super::super::usage::next_login(&workspace_path, provider, launch)?;
         crate::modules::pty::worker::spawn_worker(
             app,
             window,
@@ -352,6 +377,7 @@ pub(super) fn start_coordinator(
             leaf,
             root,
             launch,
+            login.as_ref(),
             snapshot.as_deref(),
         )
     };

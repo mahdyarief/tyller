@@ -1,12 +1,29 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
+mod budget;
+mod line;
+use budget::now;
+mod waits;
+#[cfg(unix)]
+pub(in super::super) use waits::dispatch as task_wait;
+pub(super) fn wait_time() -> u64 {
+    now()
+}
+mod comments;
+pub(in super::super) use comments::bound;
+mod checks;
+pub(in super::super) use checks::describe;
+mod check_back;
 mod look;
+mod tidy;
 pub(in super::super) use look::look;
 mod scheduler;
+use principal::Principal;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
-pub(crate) use scheduler::{permissions_changed, shutdown};
+pub(crate) use scheduler::{permissions_changed, remember, shutdown};
+pub(in super::super) use scheduler::{read_pull, remind, wait_pull};
 pub(in super::super::super) use scheduler::{report, signal};
 
 pub(super) fn finish(
@@ -19,19 +36,16 @@ pub(super) fn finish(
 ) {
     let writer = guard.as_mut().unwrap();
     scheduler::register(&slot, writer, &host, false);
-    let schedule = !writer.scheduled
-        && !writer.queue.is_empty()
-        && !writer.blocked
-        && !writer.awaiting_continue();
-    if schedule {
+    let slots = writer.reserve_drivers();
+    if slots > 0 {
         writer.host = Some(Arc::downgrade(&host));
     }
-    writer.scheduled |= schedule;
     drop(guard);
     if changed {
         host.notify(&space, &change)
     }
-    if schedule {
+    for _ in 0..slots {
+        let (slot, host, space) = (slot.clone(), host.clone(), space.clone());
         let run = move |slot: Slot, host: Arc<dyn Host>| {
             drive::run(slot, host.clone());
             host.settled(&space);
@@ -48,7 +62,15 @@ pub(super) fn finish(
 }
 pub(in super::super::super) mod delegation;
 mod follow;
+pub(crate) use follow::OWNER;
+pub(super) mod closing;
+mod next_move;
+#[cfg(unix)]
+pub(in super::super) use next_move::stops::heard;
+pub(super) mod pr;
+mod principal;
 mod reconcile;
+mod reminder;
 mod review;
 #[cfg(target_os = "linux")]
 pub(in super::super) use review::{finish_review, request_review};
@@ -57,44 +79,6 @@ mod access_tests;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Serialize, Deserialize)]
-enum Principal {
-    Desktop(String),
-    Device(String, u64),
-}
-impl Principal {
-    fn from(c: &Context) -> Self {
-        Self::caller(&c.caller)
-    }
-    fn caller(caller: &Caller) -> Self {
-        match caller {
-            Caller::Desktop(label) => Self::Desktop(label.clone()),
-            Caller::Browser(scope) => Self::Device(scope.device_id.clone(), scope.grant_epoch),
-        }
-    }
-    fn context(&self, w: &Writer) -> Context {
-        let caller = match self {
-            Self::Desktop(label) => Caller::Desktop(label.clone()),
-            Self::Device(id, epoch) => {
-                Caller::Browser(crate::modules::web_remote::access::AccessScope {
-                    device_id: id.clone(),
-                    grant_epoch: *epoch,
-                    space_ids: [w.space.id.clone()].into(),
-                    tab: String::new(),
-                    session_id: String::new(),
-                    document_id: String::new(),
-                })
-            }
-        };
-        Context {
-            workspace: w.workspace.clone(),
-            space: w.space.clone(),
-            activation: w.change.activation_epoch,
-            caller,
-        }
-    }
-}
-
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct Task {
     person: u64,
@@ -102,7 +86,7 @@ struct Task {
     last_assignment: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct State {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     answers: Vec<answers::Pending>,
@@ -110,6 +94,20 @@ pub(super) struct State {
     follow: follow::Follow,
     #[serde(default)]
     look: look::Look,
+    #[serde(default)]
+    tidy: tidy::Tidy,
+    #[serde(default)]
+    pub(super) reminders: reminder::Reminders,
+    #[serde(default)]
+    pulls: pr::Pulls,
+    // Older versions used waits for a task revision map.
+    #[serde(default, rename = "taskWaits")]
+    waits: waits::Waits,
+    #[serde(default)]
+    moves: next_move::Moves,
+    /// Tasks that wait for the turn limit, the longest wait first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    line: Vec<u32>,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -117,17 +115,21 @@ pub(super) struct State {
     spent: Vec<u64>,
     paused: Option<String>,
     cursor: u64,
+    /// Ungrouped reports left when a different chat took the last slot.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    deferred: HashMap<String, Option<u64>>,
     tasks: HashMap<u64, Task>,
+    /// Stalled tasks the Coordinator was told about, with their revision.
+    #[serde(default)]
+    stalled: HashMap<u64, u64>,
     #[serde(skip)]
     pending: Option<String>,
     #[serde(skip)]
-    review: Option<String>,
+    reviews: HashMap<String, String>,
 }
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
+#[cfg(test)]
+pub(super) fn saved_path(c: &Context) -> PathBuf {
+    path(&c.workspace, &c.space).unwrap()
 }
 fn path(workspace: &std::path::Path, space: &SpaceKey) -> Result<PathBuf, String> {
     Ok(journal::directory(workspace, space)?.join("wake.json"))
@@ -143,59 +145,70 @@ pub(super) fn manage(enabled: bool) -> ChatAction {
 impl State {
     pub(super) fn load(c: &Context) -> Result<Self, String> {
         let mut state = Self {
-            answers: vec![],
-            follow: Default::default(),
-            look: Default::default(),
             activation: c.activation,
-            owner: None,
             hourly: 12,
             daily: 48,
-            spent: vec![],
-            paused: None,
-            cursor: 0,
-            tasks: HashMap::new(),
-            pending: None,
-            review: None,
+            ..Default::default()
         };
         match std::fs::read(path(&c.workspace, &c.space)?) {
             Ok(bytes) => {
                 let mut saved: Self = serde_json::from_slice(&bytes).map_err(|_| BLOCKED)?;
+                saved.reminders.split();
                 if saved.activation == c.activation {
                     saved.look.reopen();
                     return Ok(saved);
                 }
                 state.follow.off = saved.follow.off;
                 state.spent = saved.spent;
+                // The tasks stay too, so what was promised on them still holds.
+                state.tidy = saved.tidy;
+                state.reminders = saved.reminders;
+                state.pulls = saved.pulls;
+                state.moves = saved.moves;
+                state.line = saved.line;
+                state.moves.reopen(saved.answers);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(BLOCKED.into()),
         }
         Ok(state)
     }
-    fn save(&self, w: &Writer) -> Result<(), String> {
+    pub(super) fn save(&self, w: &Writer) -> Result<(), String> {
+        self.save_at(&w.workspace, &w.space)
+    }
+    fn save_at(&self, workspace: &std::path::Path, space: &SpaceKey) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| BLOCKED)?;
-        fs::file::write_atomic(&path(&w.workspace, &w.space)?, &bytes).map_err(|_| BLOCKED.into())
+        fs::file::write_atomic(&path(workspace, space)?, &bytes).map_err(|_| BLOCKED.into())
     }
-    fn used(&self, time: u64, window: u64) -> u32 {
-        self.spent
-            .iter()
-            .filter(|t| time.saturating_sub(**t) < window)
-            .count() as u32
-    }
-    fn limit(&self, time: u64) -> Option<&'static str> {
-        if self.used(time, 86400) >= self.daily {
-            Some("Daily limit reached")
-        } else if self.used(time, 3600) >= self.hourly {
-            Some("Hourly limit reached")
+    /// The open reviews, each with why no automatic one follows.
+    fn reviews(&self) -> FollowStatus {
+        let mut follow = self.follow.status();
+        let held = if self.owner.is_some() {
+            self.pause_text(now())
         } else {
-            None
+            self.follow.off.then(|| follow::OFF.into())
+        };
+        if held.is_some() {
+            for r in follow.pending.iter_mut().filter(|r| r.waiting) {
+                r.waiting = self.owner.is_some() && self.waits_for_room();
+                r.reason.clone_from(&held);
+            }
         }
+        follow
     }
     pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
         let time = now();
         WakeStatus {
-            follow: Some(self.follow.status()),
+            waits: Some(self.waits.status()),
+            can_wait: Some(waits::allowed(host, c, engine)),
+            can_read_pull: None,
+            pull_repo: None,
+            pull_reads: Some(waits::reads(&self.pulls)),
+            follow: Some(self.reviews()),
             look: Some(self.look.status(host, engine)),
+            tidy: Some(self.tidy.enabled()),
+            reminders: Some(self.reminders.status()),
+            pulls: Some(self.pulls.status()),
             enabled: self.owner.is_some(),
             hourly: self.hourly,
             daily: self.daily,
@@ -213,6 +226,7 @@ impl State {
 impl Writer {
     pub(super) fn snapshot_reply(&self, host: &dyn Host, c: &Context) -> Result<ChatReply, String> {
         let mut snapshot = self.journal.snapshot(c.activation)?;
+        snapshot.change.turn.clone_from(&self.change.turn);
         snapshot.change.activity.clone_from(&self.change.activity);
         snapshot.change.activity_at = self.change.activity_at;
         snapshot.change.context.clone_from(&self.change.context);
@@ -261,10 +275,9 @@ impl Writer {
                 };
                 let label = entry.label.to_owned();
                 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-                let label = if id == ChatEngine::OpenClaude && catalog.contains(&id) {
-                    launch::extra::provider::label(policy.as_ref().is_some_and(|p| p.full))
-                } else {
-                    label
+                let label = match entry.route.filter(|_| catalog.contains(&id)) {
+                    Some(route) => (route.label)(policy.as_ref().is_some_and(|p| p.full)),
+                    None => label,
                 };
                 ChatAgent {
                     id,
@@ -353,7 +366,7 @@ impl Writer {
                     ImageSupport::resolve(agent.id, choice.model_id.as_deref(), &agent.models)
                 }),
         );
-        let wake = Some(self.wake.status(host, c, self.selection.engine));
+        let wake = Some(Box::new(self.wake.status(host, c, self.selection.engine)));
         let policy_access = Some(host.current(
             c,
             &ChatAction::Policy {
@@ -386,7 +399,8 @@ impl Writer {
     fn pause(&mut self, reason: &str) -> Result<(), String> {
         self.wake.paused = Some(reason.into());
         self.wake.save(self)?;
-        self.notice(format!("Automatic turns paused · {reason}"))
+        let why = self.wake.pause_text(now()).unwrap_or_default();
+        self.notice(format!("Automatic turns paused · {why}"))
     }
     pub(super) fn configure(
         &mut self,
@@ -406,10 +420,10 @@ impl Writer {
             self.wake.pending = None;
             self.state(&job.key.turn, TurnState::Cancelled, None)?;
         }
-        if self.wake.review.is_some() && self.active.is_some() {
+        if !self.wake.reviews.is_empty() && self.active.is_some() {
             return Err("turn_busy".into());
         }
-        self.wake.review = None;
+        self.wake.reviews.clear();
         let mut next = self.wake.clone();
         let summary = match action {
             ChatAction::ConfigureWake {
@@ -467,3 +481,8 @@ impl Writer {
     }
 }
 mod transition;
+
+pub(in super::super) fn capability(app: &AppHandle, folder: &str) -> (Option<String>, bool) {
+    let registry = app.state::<crate::modules::workspace::WorkspaceRegistry>();
+    crate::modules::github::checks::capability(&registry, folder)
+}

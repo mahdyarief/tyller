@@ -1,6 +1,5 @@
 use super::super::next_step::{split, MARKER};
 use super::*;
-use crate::modules::agent_adapters::reach::NEXT_STEP_RULE;
 use crate::modules::workspace_state::task_list::{self, TaskList};
 
 struct Chat {
@@ -88,7 +87,14 @@ const ASK: &str = "Run the <b>tests</b>";
 
 #[test]
 fn the_prompt_names_the_marker_the_host_reads() {
-    assert!(NEXT_STEP_RULE.contains(&format!("{MARKER} {{\"task\":")));
+    let policy = context::Policy {
+        mcp: true,
+        ..Default::default()
+    };
+    let text = context::empty(&policy, "");
+    let example = text.lines().find(|l| l.starts_with(MARKER)).unwrap();
+    let (_, offer) = split(example, false);
+    assert!(serde_json::from_str::<serde_json::Value>(offer.unwrap()).is_ok());
 }
 
 #[test]

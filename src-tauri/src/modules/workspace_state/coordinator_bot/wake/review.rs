@@ -15,10 +15,11 @@ fn with_turn(
         .ok_or(STALE)?;
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     let w = guard.as_mut().ok_or(STALE)?;
-    if !w
-        .active
-        .as_ref()
-        .is_some_and(|a| a.key == *key && !a.stopped)
+    if !w.focus(&key.turn)
+        || !w
+            .active
+            .as_ref()
+            .is_some_and(|a| a.key == *key && !a.stopped)
     {
         return Err(STALE.into());
     }
@@ -40,8 +41,8 @@ pub(in super::super::super) fn request_review(
 ) -> Result<(), String> {
     with_turn(key, |w| {
         insert()?;
+        w.pause_for_review(id)?;
         if w.reviews.is_empty() {
-            w.pause_for_review(id)?;
             w.append(
                 Some(&key.turn),
                 ChatItem::Turn {
@@ -86,7 +87,8 @@ impl Writer {
     #[cfg(target_os = "linux")]
     pub(super) fn pause_for_review(&mut self, id: &str) -> Result<(), String> {
         if self.wake.watching() {
-            self.wake.review = Some(id.to_owned());
+            let turn = &self.active.as_ref().ok_or(STALE)?.key.turn;
+            self.wake.reviews.insert(id.to_owned(), turn.clone());
             self.pause("Waiting for a person to decide a direct action")?;
         }
         Ok(())
@@ -96,10 +98,9 @@ impl Writer {
         let (PolicyEdit::Decide { id, .. } | PolicyEdit::Remove { id }) = edit else {
             return Ok(false);
         };
-        if self.wake.review.as_ref() != Some(id) {
+        if self.wake.reviews.remove(id).is_none() || !self.wake.reviews.is_empty() {
             return Ok(false);
         }
-        self.wake.review = None;
         self.wake.paused = self.wake.limit(now()).map(String::from);
         self.wake.save(self)?;
         self.notice(match &self.wake.paused {

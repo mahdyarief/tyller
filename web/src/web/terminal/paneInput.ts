@@ -1,3 +1,4 @@
+import { OrderedInput } from "@/core/OrderedInput";
 import { writeClipboardText } from "@/core/textClipboard";
 import {
   clipboardShortcut,
@@ -7,6 +8,7 @@ import {
 } from "@/features/terminal/ghostty/input/keyRouting";
 import {
   type MousePoint,
+  TerminalMouse,
   tapReports,
   wheelReports,
 } from "@/features/terminal/ghostty/input/TerminalMouse";
@@ -20,10 +22,12 @@ import {
   wheelRoute,
   wheelUnits,
 } from "@/features/terminal/ghostty/input/terminalWheel";
+import { eventImage } from "@/features/terminal/lib/eventImage";
 import { toast } from "@/ui/toast";
-import { createEffect } from "solid-js";
+import type { KeyEvent } from "@tyller/ghostty-core/protocol";
+import { createEffect, onCleanup } from "solid-js";
 import { sendInput } from "../api";
-import { encodeKeydown, encodePaste } from "./input";
+import { encodeKeydown, encodePaste, encodeRelease } from "./input";
 import {
   applyStickyMods,
   encodeRowKey,
@@ -32,6 +36,7 @@ import {
 } from "./namedKey";
 import type { PaneState } from "./paneState";
 import { attachSoftKeyboard } from "./softKeyboard";
+import { createDevicePaste, promptKey } from "./terminalImage";
 import { isAwayFromBottom } from "./view";
 
 /** The key events an input method owns are the same as on the desktop. */
@@ -63,14 +68,21 @@ export function createPaneInput(pane: PaneState) {
     setAwayFromBottom,
     refs,
   } = pane;
-  const post = (bytes: Uint8Array, paste = false) => {
-    if (refs.hidden || !props.typing || props.allowInput?.(bytes, paste) === false) return;
+  const queue = new OrderedInput(() => toast.error("Pending paste and input cancelled"));
+  const deliver = (bytes: Uint8Array, paste = false) => {
+    if (refs.hidden || !props.typing || refs.ended || props.allowInput?.(bytes, paste) === false) return false;
     void sendInput(
       props.ptyId,
       bytes,
       props.documentNonce ?? "",
       props.session,
     ).catch(() => undefined);
+    return true;
+  };
+  const post = (bytes: Uint8Array, paste = false) => {
+    if (!paste && bytes.length === 1 && bytes[0] === 3) queue.cancel();
+    const model = refs.modelRef;
+    return queue.after(() => model === refs.modelRef && deliver(bytes, paste));
   };
 
   /** Anything but the soft keyboard's own text, which mirrors its field. */
@@ -82,6 +94,81 @@ export function createPaneInput(pane: PaneState) {
   // The Ctrl+V whose paste event is due: the program gets the key when the
   // clipboard holds no text.
   let pasteKey: KeyboardEvent | null = null;
+
+  const pressed = new Map<string, {key: KeyEvent; model: typeof refs.modelRef}>();
+  const physical = (event: KeyboardEvent) => {
+    const model = refs.modelRef;
+    if (!props.typing || !model) return;
+    let key: KeyEvent | undefined;
+    const bytes = encodeKeydown(model, event, mods(), data => { key = data; });
+    if (!bytes) return;
+    event.preventDefault();
+    if ((bytes.length === 1 && bytes[0] === 3) || (event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey &&
+        event.key.toLowerCase() === "c")) queue.cancel();
+    setMods(NO_MODS);
+    refs.softKeyboard?.reset();
+    queue.after(() => {
+      if (model !== refs.modelRef || !deliver(bytes)) return false;
+      if (key && event.code) pressed.set(event.code, {key, model});
+      return true;
+    });
+  };
+  const release = (code: string, event?: KeyboardEvent) => {
+    const down = pressed.get(code);
+    pressed.delete(code);
+    if (!down?.model || down.model !== refs.modelRef || pane.control() === "other") return;
+    const bytes = encodeRelease(down.model, down.key, event);
+    if (bytes?.length) deliver(bytes, true);
+  };
+  const handleKeyUp = (event: KeyboardEvent) => {
+    if (pasteKey?.code === event.code) pasteKey = null;
+    if (pressed.has(event.code)) release(event.code, event);
+    if (queue.pending && refs.modelRef?.kittyKeyboardFlags()) queue.after(() => {
+      release(event.code, event);
+      return true;
+    });
+  };
+  let focused = false;
+  const reportFocus = (active: boolean) => {
+    if (active === focused) return;
+    focused = active;
+    if (pane.control() !== "other" && refs.modelRef?.modes().focusReporting)
+      deliver(Uint8Array.of(27, 91, active ? 73 : 79), true);
+  };
+  let mouse: TerminalMouse | undefined;
+  let pointer: number | undefined;
+  const resetMouse = () => {
+    mouse?.dispose();
+    mouse = undefined;
+    pointer = undefined;
+  };
+  const blur = () => {
+    mouse?.releaseButtons();
+    resetMouse();
+    pasteKey = null;
+    for (const code of pressed.keys()) release(code);
+    reportFocus(false);
+  };
+  const focus = () => {
+    if (document.activeElement === refs.input) reportFocus(true);
+  };
+  window.addEventListener("blur", blur);
+  window.addEventListener("focus", focus);
+  onCleanup(() => {
+    resetMouse();
+    window.removeEventListener("blur", blur);
+    window.removeEventListener("focus", focus);
+    pressed.clear();
+  });
+  createEffect(() => [props.ptyId, props.typing, props.hidden, props.focused,
+    props.documentNonce, props.session, pane.restarts(), pane.control() === "other"], () => {
+    resetMouse();
+    pressed.clear();
+    pasteKey = null;
+    focused = false;
+    setMods(NO_MODS);
+    refs.softKeyboard?.cancel();
+  });
 
   const handleKeyDown = (event: KeyboardEvent) => {
     pasteKey = null;
@@ -105,21 +192,15 @@ export function createPaneInput(pane: PaneState) {
       return;
     }
     if (clipboard === "paste") {
-      if (event.ctrlKey && !event.shiftKey) pasteKey = event;
+      if (event.ctrlKey) pasteKey = event;
       return;
     }
-    const model = refs.modelRef;
-    if (!props.typing || !model) return;
-    const bytes = encodeKeydown(model, event, mods());
-    if (!bytes) return;
-    event.preventDefault();
-    setMods(NO_MODS);
-    sendBytes(bytes);
+    physical(event);
   };
 
   const sendKey = (code: RowKeyCode) => {
     const model = refs.modelRef;
-    if (model) sendBytes(encodeRowKey(model, code, mods()));
+    if (model && !promptKey(pane,code,mods())) sendBytes(encodeRowKey(model, code, mods()));
     setMods(NO_MODS);
   };
   const sendChar = (char: string) => {
@@ -130,6 +211,48 @@ export function createPaneInput(pane: PaneState) {
   const isLatched = () => mods().ctrl || mods().alt || mods().shift;
 
   const attachInput = (el: HTMLTextAreaElement) => {
+    const tracked = (event: PointerEvent) => {
+      const model = refs.modelRef;
+      if (event.pointerType === "touch" || event.shiftKey || event.metaKey || event.ctrlKey ||
+          !props.typing || refs.hidden || pane.control() === "other" || !model?.modes().mouseTracking)
+        return;
+      if (!model.mode(1002) && !model.mode(1003) && !model.mode(1000) && !model.mode(9)) return;
+      mouse ??= new TerminalMouse({
+        pointerTarget: el, model, cellSize,
+        send: bytes => {
+          if (model === refs.modelRef && pane.control() !== "other") sendBytes(bytes, true);
+        },
+      }, true);
+      return mouse;
+    };
+    el.addEventListener("pointerdown", event => {
+      const handler = tracked(event);
+      if (!handler || event.button > 2) return;
+      event.stopImmediatePropagation();
+      el.focus({preventScroll:true});
+      pointer = event.pointerId;
+      el.setPointerCapture?.(pointer);
+      handler.button(event, false);
+    }, true);
+    el.addEventListener("pointermove", event => {
+      if (event.pointerId !== pointer && event.buttons) return;
+      if (pointer === undefined && !refs.modelRef?.mode(1003)) return;
+      tracked(event)?.move(event);
+    }, true);
+    el.addEventListener("pointerup", event => {
+      if (pointer !== event.pointerId) return;
+      pointer = undefined;
+      mouse?.button(event, true);
+    }, true);
+    const cancelDrag = (event: PointerEvent) => {
+      if (pointer !== event.pointerId) return;
+      mouse?.releaseButtons();
+      resetMouse();
+    };
+    el.addEventListener("pointercancel", cancelDrag);
+    el.addEventListener("lostpointercapture", cancelDrag);
+    el.addEventListener("focus", focus);
+    el.addEventListener("blur", blur);
     const coarse =
       typeof matchMedia === "function" &&
       matchMedia("(pointer: coarse)").matches;
@@ -161,17 +284,36 @@ export function createPaneInput(pane: PaneState) {
     });
   };
 
+  const pasteDevice = createDevicePaste(pane, (bytes, paste) => {
+    refs.softKeyboard?.reset();
+    return deliver(bytes, paste);
+  }, queue);
+
   const handlePaste = (event: ClipboardEvent) => {
     const model = refs.modelRef;
     const text = event.clipboardData?.getData("text") ?? "";
     const key = pasteKey;
     pasteKey = null;
-    if (!props.typing || !model) return;
-    if (!text) {
-      const bytes = key && encodeKeydown(model, key);
-      if (!bytes) return;
+    if (event.defaultPrevented || !props.typing || !model) return;
+    const image = !text && eventImage(event.clipboardData);
+    if (image) {
       event.preventDefault();
-      sendBytes(bytes);
+      void pasteDevice(image);
+      return;
+    }
+    if (!text) {
+      // Chromium strips files from a plain-text paste (Ctrl+Shift+V).
+      // Only ask for clipboard access when that gesture produced no text.
+      if (key?.shiftKey) {
+        if (props.app && event.isTrusted && typeof navigator.clipboard?.read === "function") {
+          event.preventDefault();
+          void pasteDevice();
+        }
+        return;
+      }
+      if (!key) return;
+      event.preventDefault();
+      physical(key);
       return;
     }
     event.preventDefault();
@@ -289,9 +431,14 @@ export function createPaneInput(pane: PaneState) {
     scroll,
     attachInput,
     handleKeyDown,
+    handleKeyUp,
     handlePaste,
+    pasteDevice,
     copyWithFeedback,
     sendKey,
+    interrupt: () => {
+      if (!promptKey(pane,"c",{...NO_MODS,ctrl:true})) sendBytes(Uint8Array.of(3));
+    },
     sendChar,
     sendBytes,
   };

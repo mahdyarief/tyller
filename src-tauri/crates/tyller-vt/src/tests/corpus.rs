@@ -261,3 +261,83 @@ fn default_library_version_visibility_and_dynamic_color_queries_are_ordered() {
     terminal.write(b"\x1b[>q\x1b[?998n\x1b]10;?\x07\x1b]11;?\x07\x1b]12;?\x07");
     assert_eq!(terminal.take_replies(),b"\x1bP>|libghostty\x1b\\\x1b[?999;1n\x1b]10;rgb:cdcd/d6d6/f4f4\x07\x1b]11;rgb:1111/1111/1b1b\x07\x1b]12;rgb:f9f9/e2e2/afaf\x07");
 }
+
+#[test]
+fn kitty_pixels_follow_the_viewport_and_delete_without_text_damage() {
+    let mut term = Terminal::new(20, 4, 100).unwrap();
+    term.set_pixel_size(160, 64).unwrap();
+    let mut bridge = RenderBridge::new().unwrap();
+    term.write(b"\x1b[2;4H\x1b_Ga=T,f=24,s=2,v=1,i=7,p=2,C=1,c=3,r=2;/wAA");
+    term.write(b"AP8A\x1b\\");
+    let frame = bridge.capture(&mut term).unwrap();
+    let word = |b: &[u8], i: usize| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap());
+    let b = &frame.images;
+    assert_eq!(b.len(), 86, "{:?}", term.take_replies());
+    assert_eq!((word(b, 0), word(b, 1), word(b, 18)), (1, 7, 2));
+    assert_eq!(
+        (word(b, 7), word(b, 8), word(b, 10), word(b, 11)),
+        (3, 1, 24, 32)
+    );
+    assert_eq!(&b[word(b, 5) as usize..], &[255, 0, 0, 0, 255, 0]);
+    let mut bytes = vec![];
+    frame.encode(&mut bytes).unwrap();
+    assert_ne!(bytes[8] & 4, 0);
+    assert!(bytes.ends_with(b));
+    assert!(bridge.capture(&mut term).unwrap().images.is_empty());
+    term.write(b"\x1b[4;1H\n");
+    assert_eq!(word(&bridge.capture(&mut term).unwrap().images, 8), 0);
+    term.scroll_to(1).unwrap();
+    assert_eq!(word(&bridge.capture(&mut term).unwrap().images, 8), 1);
+    term.scroll_to(0).unwrap();
+    term.resize_pixels(12, 4, 120, 80).unwrap();
+    assert_eq!(word(&bridge.capture(&mut term).unwrap().images, 10), 30);
+    term.write(b"\x1b_Ga=d,d=I,i=7\x1b\\");
+    assert_eq!(bridge.capture(&mut term).unwrap().images, [0; 4]);
+}
+
+#[test]
+fn kitty_rejects_indirect_media_and_invalid_dimensions() {
+    let mut term = Terminal::new(20, 4, 100).unwrap();
+    let mut bridge = RenderBridge::new().unwrap();
+    for medium in ["f", "t", "s"] {
+        term.write(format!("\x1b_Ga=T,t={medium},i=2,f=24,s=1,v=1;YWJj\x1b\\").as_bytes());
+        assert!(bridge.capture(&mut term).unwrap().images.is_empty());
+    }
+    term.write(b"\x1b_Ga=T,i=2,f=24,s=4294967295,v=4294967295;/wAA\x1b\\");
+    assert!(bridge.capture(&mut term).unwrap().images.is_empty());
+}
+
+#[test]
+fn headless_kitty_images_reflow_with_text_and_clear_on_reset() {
+    let mut term = Terminal::new(10, 4, 100).unwrap();
+    let mut bridge = RenderBridge::new().unwrap();
+    term.write(b"abcd\x1b_Ga=T,i=3,f=24,s=1,v=1,C=1;/wAA\x1b\\ef");
+    assert_eq!(bridge.capture(&mut term).unwrap().images[28], 4);
+    term.resize(3, 4).unwrap();
+    let frame = bridge.capture(&mut term).unwrap();
+    assert_eq!((frame.images[28], frame.images[32]), (1, 1));
+    term.write(b"\x1bc");
+    assert_eq!(bridge.capture(&mut term).unwrap().images, [0; 4]);
+}
+
+#[test]
+fn kitty_direct_png_and_zlib_decode_only_bounded_static_pixels() {
+    for payload in [
+        "f=100;iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4z8DwHwgbABB5A359Y87XAAAAAElFTkSuQmCC",
+        "f=100,o=z;eJzrDPBz5+WS4mJgYOD19HAJAtJMQMzIwQYkvyjVdwEpfk8Xx5CKOck/zh/4IM8hzSBQyVxXm3zuOlCKwdPVz2WdU0ITAA+UEfA=",
+        "f=32,o=z,s=2,v=1;eJz7z8DwHwgbABB4A34=",
+    ] {
+        let mut term = Terminal::new(20, 4, 100).unwrap();
+        term.set_pixel_size(160, 64).unwrap();
+        let mut bridge = RenderBridge::new().unwrap();
+        term.write(b"\x1b_Ga=T,i=2,f=100;iVBORw0KGgoAAAANSUhEUgAACAAAAAEBCAYAAADsY0VGAAAAD0lEQVR4nGP4z8DwHwgbABB5A359Y87XAAAAAElFTkSuQmCC\x1b\\");
+        assert!(bridge.capture(&mut term).unwrap().images.len() <= 4);
+        term.write(format!("\x1b_Ga=T,i=7,{payload}\x1b\\").as_bytes());
+        let frame = bridge.capture(&mut term).unwrap();
+        assert!(
+            frame.images.ends_with(&[255, 0, 0, 255, 0, 255, 0, 128]),
+            "{:?}",
+            term.take_replies()
+        );
+    }
+}

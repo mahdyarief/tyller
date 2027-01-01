@@ -46,7 +46,8 @@ export class TerminalMouse {
     ["mousemove", (event) => this.move(event)],
   ];
 
-  constructor(private readonly host: MouseHost) {
+  constructor(private readonly host: MouseHost, manual = false) {
+    if (manual) return;
     for (const [type, listener] of this.listeners)
       host.pointerTarget.addEventListener(type, listener as EventListener);
     host.pointerTarget.ownerDocument.defaultView?.addEventListener(
@@ -156,6 +157,7 @@ export class TerminalMouse {
       buttonMotion ? 1 : 0,
       anyMotion ? 1 : 0,
       model.mode(1006) ? 1 : 0,
+      model.mode(1016) ? 1 : 0,
       model.mode(1005) ? 1 : 0,
     ].join(":");
     consume(event);
@@ -220,6 +222,14 @@ function mousePosition(
   const rect = pointerTarget.getBoundingClientRect();
   const cell = cellSize();
   if (cell.width <= 0 || cell.height <= 0) return null;
+  if (model.mode(1016)) {
+    const pixel = (offset: number, size: number) =>
+      Math.max(1, Math.min(65535, Math.ceil(size), Math.floor(offset) + 1));
+    return {
+      col: pixel(event.clientX - rect.left, model.cols * cell.width),
+      row: pixel(event.clientY - rect.top + (gridShiftY?.() ?? 0), model.rows * cell.height),
+    };
+  }
   return {
     col: Math.max(
       1,
@@ -249,7 +259,7 @@ function mouseReport(
 ): Uint8Array {
   const modifiers = model.mode(9) ? 0 : terminalMouseModifiers(event);
   const encodedButton = button + modifiers;
-  if (model.mode(1006))
+  if (model.mode(1016) || model.mode(1006))
     return encoder.encode(
       `\x1b[<${encodedButton};${col};${row}${release ? "m" : "M"}`,
     );

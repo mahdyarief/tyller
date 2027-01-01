@@ -49,7 +49,7 @@ export function CwdBreadcrumb(props: {
     <Show
       when={directory()}
       fallback={
-        <span class="truncate text-xs text-muted-foreground/70">no directory</span>
+        <span class="truncate text-xs text-muted-foreground">no directory</span>
       }
     >
       <Breadcrumb>
@@ -64,7 +64,7 @@ export function CwdBreadcrumb(props: {
             )}
           </Show>
           <Show when={parents().length}>
-            <BreadcrumbItem class="md:hidden">
+            <BreadcrumbItem class="hidden max-md:inline-flex">
               <DropdownMenu
                 label="Hidden folders"
                 side="top"
@@ -72,6 +72,7 @@ export function CwdBreadcrumb(props: {
                 trigger={(trigger) => (
                   <button
                     type="button"
+                    data-status-icon=""
                     title="Show hidden folders"
                     aria-label="Show hidden folders"
                     aria-haspopup="menu"
@@ -167,7 +168,7 @@ function BreadcrumbSegment(props: {
         <button
           type="button"
           onClick={() => props.onCd(props.segment.fullPath)}
-          class="cursor-pointer transition-colors hover:text-foreground"
+          class="h-6 cursor-pointer transition-colors hover:text-foreground"
         >
           <Badge
             variant="outline"
@@ -202,7 +203,7 @@ function CurrentDirectory(props: {
           id={trigger.triggerId}
           onKeyDown={trigger.onKeyDown}
           onClick={trigger.toggle}
-          class="flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-foreground hover:bg-accent"
+          class="flex min-w-0 cursor-pointer h-6 items-center gap-1 rounded-md px-1 text-foreground hover:bg-accent"
         >
           <SegmentLabel segment={props.segment} />
           <Icon

@@ -59,6 +59,9 @@ pub struct GitDiffContentResult {
     pub is_binary: bool,
     pub fallback_patch: String,
     pub truncated: bool,
+    /// Both sides of a changed picture.
+    #[specta(optional)]
+    pub images: Option<super::images::ImageSides>,
 }
 
 #[derive(Serialize, specta::Type)]

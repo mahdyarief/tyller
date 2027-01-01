@@ -105,6 +105,11 @@ async function postChecked(
   return response;
 }
 
+export async function uploadTerminalImage(id: number, png: Blob, nonce: string, session: string): Promise<{path:string; shell:string}> {
+  const response = await postChecked(`/api/pty/${id}/image`, png, identityHeaders(nonce, session));
+  return response.json();
+}
+
 const inputQueues = new Map<number, Promise<void>>();
 /** Input per terminal that has not left yet, behind a request in flight. */
 const waitingInput = new Map<

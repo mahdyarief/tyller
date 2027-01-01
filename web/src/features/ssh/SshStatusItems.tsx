@@ -40,7 +40,7 @@ export function SshStatusLabel(props: { host: string; state: RemoteState }) {
     >
       <span class={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[shown().tone])} />
       <span class="max-w-28 truncate">SSH: {props.host}</span>
-      <span class={shown().tone === "error" ? "text-red-600 dark:text-red-400" : undefined}>
+      <span class={shown().tone === "error" ? "text-destructive" : undefined}>
         {shown().label}
       </span>
     </span>
@@ -97,6 +97,7 @@ export function SshStatusItems() {
       trigger={(trigger) => (
         <button
           type="button"
+          data-status-icon=""
           title="SSH connections"
           aria-haspopup="menu"
           aria-expanded={trigger.open() ? "true" : "false"}
@@ -104,7 +105,7 @@ export function SshStatusItems() {
           id={trigger.triggerId}
           onKeyDown={trigger.onKeyDown}
           onClick={trigger.toggle}
-          class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground"
+          class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-koma-accent hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground"
         >
           <Show
             when={only()}

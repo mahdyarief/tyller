@@ -1,7 +1,7 @@
 //! Private 0P messages. Identity, permissions, executable and root are host-owned.
 use super::coordinator_bot::Owner;
 use super::worker_roles::Team;
-use crate::modules::agent_adapters::reach::{self, Reach};
+use crate::modules::agent_adapters::reach::{self, Reach, Start, WorkerBrief};
 use crate::modules::agent_adapters::{executable, launch, permission_args, Launch};
 use crate::modules::agent_command;
 use crate::modules::agent_resume::continue_args;
@@ -53,6 +53,11 @@ pub(crate) enum Action {
         revision: u64,
     },
     /// The person has pasted the brief, or does not want to.
+    /// The person says that a worker they gave its prompt is finished.
+    MarkReported {
+        run_id: String,
+        revision: u64,
+    },
     DismissBrief {
         run_id: String,
         revision: u64,
@@ -74,6 +79,24 @@ pub(crate) enum Action {
     List,
     /// The tasks of one Space for the board across Spaces.
     Board,
+    /// Closed tasks older than those of the list, below the number `before`.
+    ClosedTasks {
+        #[serde(default)]
+        before: Option<u32>,
+    },
+    /// Every task for a file, below the number `before`.
+    ExportTasks {
+        #[serde(default)]
+        before: Option<u32>,
+        /// Only what a cleanup with this `until` would remove.
+        #[serde(default)]
+        closed_until: Option<u64>,
+    },
+    /// New planned tasks from a file. Without `apply` it only says what would happen.
+    ImportTasks {
+        rows: Vec<ImportRow>,
+        apply: bool,
+    },
     /// The person adds a planned task.
     AddTask {
         request_id: String,
@@ -108,7 +131,19 @@ pub(crate) enum Action {
     DeclineProposals {
         ids: Vec<String>,
     },
-    ClearTasks,
+    /// What a cleanup of tasks finished at least `age` days ago would remove.
+    PreviewCleanup {
+        age: u32,
+    },
+    /// Removes exactly what the preview with this `digest` counted.
+    ApplyCleanup {
+        until: u64,
+        digest: String,
+    },
+    /// The automatic cleanup of this Space.
+    SetCleanup {
+        on: bool,
+    },
     PinWorktree {
         id: String,
         run_id: String,
@@ -121,6 +156,12 @@ pub(crate) enum Action {
         #[serde(default)]
         stop_worker: bool,
     },
+    SnoozeTask {
+        task: u32,
+        revision: u64,
+        /// Nothing ends it.
+        until: Option<u64>,
+    },
     AllowSession {
         ids: Vec<String>,
         commands: Vec<String>,
@@ -131,11 +172,47 @@ pub(crate) enum Action {
     SetApproval {
         mode: String,
     },
+    SetSubLevels {
+        levels: u32,
+    },
+    SetPlanFirst {
+        on: bool,
+    },
     Settings,
     DiscoverSkills,
     SaveSettings {
         team: super::worker_roles::Team,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportRow {
+    pub title: String,
+    pub note: String,
+}
+
+impl Action {
+    /// What the board reads of a Space, also from another window.
+    pub(super) fn only_reads(&self) -> bool {
+        matches!(
+            self,
+            Self::Board | Self::ClosedTasks { .. } | Self::ExportTasks { .. }
+        )
+    }
+
+    /// The board answers these, without the rows of the panel.
+    pub(super) fn of_board(&self) -> bool {
+        self.only_reads()
+            || matches!(
+                self,
+                Self::AddTask { .. }
+                    | Self::ImportTasks { .. }
+                    | Self::PreviewCleanup { .. }
+                    | Self::ApplyCleanup { .. }
+                    | Self::SetCleanup { .. }
+            )
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -166,6 +243,9 @@ pub(crate) struct Member {
     pub placement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// What it does for a task with phases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<super::task_list::flow::Phase>,
 }
 
 pub(super) const MAX_TITLE_CHARS: usize = 80;
@@ -230,6 +310,25 @@ pub(super) struct Review {
     /// Whether each launch really gets the MCP server arguments.
     pub tools: Vec<bool>,
     pub digest: String,
+    /// The parts of each brief; none for a worker without a Coordinator.
+    briefs: Vec<Option<WorkerBrief>>,
+}
+
+impl Review {
+    /// Puts what is known only at the start into one brief. Not in the digest,
+    /// as others come and go between the review and the approval.
+    pub fn complete(&mut self, i: usize, start: Start) {
+        let Some(Some(brief)) = self.briefs.get_mut(i) else {
+            return;
+        };
+        brief.start = start;
+        let old = std::mem::replace(&mut self.members[i].brief, brief.render());
+        for word in &mut self.launches[i].argv {
+            if *word == old {
+                word.clone_from(&self.members[i].brief);
+            }
+        }
+    }
 }
 
 /// A shell looks the program up on the PATH set in front of it; the last one
@@ -292,6 +391,8 @@ pub(super) fn launch_tools(
 }
 
 pub(super) struct ReviewScope<'a> {
+    /// The name of the Space, as the person reads it.
+    pub space: &'a str,
     pub root: &'a str,
     pub session: &'a str,
     pub epoch: u64,
@@ -311,6 +412,7 @@ pub(super) fn review(
     let mut continues = Vec::new();
     let mut tools = Vec::with_capacity(members.len());
     let mut launches = Vec::with_capacity(members.len());
+    let mut briefs = Vec::with_capacity(members.len());
     for (i, member) in members.iter_mut().enumerate() {
         let mut agent = agent_command::resolve(settings, &member.provider, WORKER_SCOPE)
             .map_err(|e| format!("{}: {e}", e.code()))?;
@@ -324,17 +426,27 @@ pub(super) fn review(
         let member_tools = if team.mcp && scope.coordinator.is_some() {
             let found = reach::tools(&member.provider, &agent, scope.cli);
             let way = Reach::for_launch(found.is_some(), scope.cli);
-            let line = if matches!(agent.brief, AgentBrief::Manual { .. }) {
-                reach::pasted_report_line(way)
-            } else {
-                reach::report_line(way)
+            let pasted = matches!(agent.brief, AgentBrief::Manual { auto: false });
+            let brief = WorkerBrief {
+                space: scope.space.to_owned(),
+                name: member.tab_name.clone(),
+                title: member.title.clone().unwrap_or_default(),
+                start: Start {
+                    task: member.task,
+                    ..Start::default()
+                },
+                reports: reach::reports(way, pasted),
+                parts: reach::commands(way, &settings.agent_name(&member.provider)),
+                text: std::mem::take(&mut member.brief),
             };
-            reach::set_report_line(&mut member.brief, &line);
+            member.brief = brief.render();
+            briefs.push(Some(brief));
             if member.brief.len() > super::worker_roles::MAX_PROMPT_BYTES {
                 return Err("prompt_too_large".into());
             }
             found
         } else {
+            briefs.push(None);
             None
         };
         tools.push(member_tools.is_some());
@@ -363,6 +475,7 @@ pub(super) fn review(
         continues,
         tools,
         digest,
+        briefs,
     })
 }
 
@@ -374,17 +487,6 @@ pub(super) fn shown(member: &Member, command: Option<&str>) -> serde_json::Value
         value["command"] = command.into();
     }
     value
-}
-
-impl Serialize for Owner {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Terminal(pty) => ("terminal", pty).serialize(serializer),
-            Self::Bot(space, activation) => {
-                ("bot", &space.id, &space.root, activation).serialize(serializer)
-            }
-        }
-    }
 }
 
 #[cfg(test)]

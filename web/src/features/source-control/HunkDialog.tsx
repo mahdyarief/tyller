@@ -213,9 +213,9 @@ export function HunkDialog(props: {
                             class={[
                               "block min-w-fit px-2",
                               line().kind === "add" &&
-                                "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                                "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
                               line().kind === "remove" &&
-                                "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+                                "bg-rose-500/10 text-rose-700 dark:text-rose-400",
                             ]}
                           >
                             {line().kind === "add"

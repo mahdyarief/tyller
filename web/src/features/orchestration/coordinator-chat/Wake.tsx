@@ -19,6 +19,16 @@ export function wakeLabel(record: ChatRecord_Serialize) {
     return "Automatic turns";
 }
 
+/** What a turn of the host was about, without its standing instruction to the agent. */
+export function wakeText(text: string) {
+  return text
+    .replace(/^(?:Automatic turn|Worker update) · /, "")
+    .replace(/ ?\. Review current work and follow up where needed\.$/, "")
+    .replace(/(^| · )0 (?:worker|task) updates(?= · |$)/g, "")
+    .replace(/^ · /, "")
+    .replace(/\b1 (worker|task) updates/g, "1 $1 update");
+}
+
 export function WakeSettings(props: {
   status: WakeStatus_Serialize;
   generation: number;
@@ -33,10 +43,16 @@ export function WakeSettings(props: {
   const status = () => props.status;
   const disabled = () => busy() || props.disabled;
   const mode = () => {
-    if (status().paused) return "Paused. Reports wait for you.";
-    if (!status().enabled && !status().follow?.enabled) return "Off. Reports wait for you.";
-    if (!left()) return "No turns left. Reports wait for you.";
+    if (status().paused?.endsWith("limit reached")) return "Paused until the limit has room, then it goes on by itself.";
+    if (status().paused) return "Paused. Tyller asks you about open work.";
+    if (!status().enabled && !status().follow?.enabled) return "Off. Tyller asks you about open work.";
+    if (!left()) return "No turns left. Reports wait until there is room.";
     return status().enabled ? "Reports are reviewed together in one turn." : "Each report gets its own review.";
+  };
+  const turns = () => {
+    if (status().paused) return `paused · ${status().paused}`;
+    if (status().enabled) return "on";
+    return status().follow?.enabled ? "for worker reports" : "off";
   };
   const left = () => Math.max(0, Math.min(status().hourly - status().hourUsed, status().daily - status().dayUsed));
   function stop() {
@@ -64,18 +80,24 @@ export function WakeSettings(props: {
   return (
     <>
     <Show when={status().canManage && status().follow}>
-      {(follow)=><label class="flex items-center gap-2 text-xs">
+      {(follow)=><label class="flex min-h-7 items-center gap-2 text-xs pointer-coarse:min-h-11">
         <Switch size="sm" role="checkbox" checked={follow().enabled} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureFollow", enabled, generation:props.generation})} />
         Automatically review delegated worker reports
       </label>}
     </Show>
-    <p class="text-xs text-koma-dim">
+    <p class="text-[11px]/4 text-koma-dim">
       {mode()} {left()} automatic {left() === 1 ? "turn" : "turns"} left now. Each review uses one model turn. Workers have their own usage.
     </p>
     <Show when={status().canManage && (status().enabled || status().follow?.enabled)}>
       <Button class="self-start" size="sm" variant="outline" disabled={disabled()} onClick={stop}>Stop automatic reviews</Button>
     </Show>
-    <Disclosure class="text-xs" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
+    <Show when={status().canManage && status().tidy != null}>
+      <label class="flex min-h-7 items-center gap-2 text-xs pointer-coarse:min-h-11">
+        <Switch size="sm" role="checkbox" checked={!!status().tidy} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureTidy", enabled, generation:props.generation})} />
+        Automatically tidy old memory notes
+      </label>
+    </Show>
+    <Disclosure class="text-xs" summaryClass="min-h-7 pointer-coarse:min-h-11" summary={<>Automatic turns {turns()}
         {" · "}{status().hourUsed} of {status().hourly} this hour
         {" · "}{status().dayUsed} of {status().daily} in 24 hours</>}>
       <Show when={status().canManage && (props.canAssign || status().enabled)}>

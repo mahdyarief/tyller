@@ -1,4 +1,6 @@
 import { statusLabel } from "../TaskStatus";
+import { attentionOf, rankSuggestions } from "../taskSuggestions";
+import { ATTENTION_LABEL, countNeeds } from "../waitingLabel";
 import type {
   Attention,
   BoardCoordinator,
@@ -43,6 +45,8 @@ export type BoardCard = {
 
 /** What the board shows again when the person comes back to it. */
 export type BoardView = {
+  /** Current, unobscured Needs you cards. Cleared on close, never persisted. */
+  onVisible?: (cards: readonly BoardCard[]) => void;
   filter?: string;
   column?: ColumnId;
   /** Left by opening a card. */
@@ -51,38 +55,47 @@ export type BoardView = {
 };
 export type ListView = { limit: number; top: number };
 
+/** These say what became of the worker. The person has nothing to do. */
+const TOLD: readonly Attention[] = [
+  "review",
+  "exited",
+  "stopped",
+  "quiet",
+];
+
 export function columnOf(task: BoardTask): ColumnId {
   if (task.status === "done" || task.status === "canceled") return "done";
-  if (task.attention) return "needs_you";
+  if (task.attention && !TOLD.includes(task.attention)) return "needs_you";
+  if (!task.attention && task.status === "needs_you") return "needs_you";
   return task.status === "planned" ? "backlog" : "working";
 }
 
 const AMBER = "bg-amber-500/20 text-amber-900 dark:text-amber-200";
 const PLAIN = "bg-foreground/10 text-koma-fg";
 
-/** The label and colours of each reason; only Failed is a solid colour. */
-const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
-  approval: ["Waiting for approval", AMBER],
-  question: ["Question", "bg-sky-500/20 text-sky-900 dark:text-sky-200"],
-  stop: ["Stop requested", AMBER],
-  brief: ["Waiting for input", AMBER],
-  asked: ["Needs you", AMBER],
-  review: [
-    "Ready for review",
-    "bg-emerald-500/20 text-emerald-900 dark:text-emerald-200",
-  ],
-  failed: ["Failed", "bg-red-700 font-semibold text-white"],
-  exited: ["Exited", "bg-orange-500/20 text-orange-900 dark:text-orange-200"],
-  stopped: ["Stopped", PLAIN],
-  waiting: ["Waiting", PLAIN],
-  quiet: ["Quiet", "border-dashed border-foreground/50 text-koma-fg"],
+/** The colours of each reason; only Failed is a solid colour. */
+const TONE: Partial<Record<Attention, string>> = {
+  question: "bg-sky-500/20 text-sky-900 dark:text-sky-200",
+  review: "bg-violet-500/20 text-violet-900 dark:text-violet-200",
+  failed: "bg-red-700 font-semibold text-white",
+  exited: "bg-orange-500/20 text-orange-900 dark:text-orange-200",
+  stopped: PLAIN,
+  quiet: "border-dashed border-foreground/50 text-koma-fg",
 };
 
+const activeRuns = (task: BoardTask) =>
+  task.activeRuns ?? Number(!!task.run?.active);
+
 /** Says Running only while a worker runs. */
-export function cardLabel(task: BoardTask): readonly [label: string, tone: string] {
-  if (columnOf(task) === "needs_you")
-    return (task.attention && ATTENTION[task.attention]) || ATTENTION.asked;
-  if (task.status === "in_progress" && task.run?.active)
+export function cardLabel(
+  task: BoardTask,
+): readonly [label: string, tone: string] {
+  if (task.attention && columnOf(task) !== "done")
+    return [
+      ATTENTION_LABEL[task.attention] ?? ATTENTION_LABEL.asked,
+      TONE[task.attention] ?? AMBER,
+    ];
+  if (task.status === "in_progress" && activeRuns(task))
     return ["Running", "bg-sidebar-ring/20 text-koma-fg"];
   return [
     statusLabel(task.status),
@@ -113,15 +126,26 @@ export function coordinatorText(
   return `working${since ? ` ${formatElapsed(since, now)}` : ""}${queued ? `, ${queued} queued` : ""}`;
 }
 
-export type SpaceCount = { running: number; needsYou: number };
+/** `4 need you`, with failures named apart. */
+export const needsYouLabel = ({ needsYou, failed }: Omit<SpaceCount, "running">) => {
+  const you = `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`;
+  if (!failed) return you;
+  return needsYou ? `${you} · ${failed} failed` : `${failed} failed`;
+};
 
-/** A quiet worker still runs, so a task can count twice. */
+export type SpaceCount = { running: number; needsYou: number; failed: number };
+
+/** A worker that asks still runs, so a task can count twice. */
 export const countTasks = (boards: readonly Shown[]): SpaceCount => {
-  const tasks = boards.flatMap(({ reply }) => reply?.tasks ?? []);
-  return {
-    running: tasks.filter((task) => task.run?.active).length,
-    needsYou: tasks.filter((task) => columnOf(task) === "needs_you").length,
-  };
+  let running = 0;
+  const needs: BoardTask[] = [];
+  for (const { reply } of boards) {
+    for (const task of reply?.tasks ?? []) {
+      running += activeRuns(task);
+      if (columnOf(task) === "needs_you") needs.push(task);
+    }
+  }
+  return { running, ...countNeeds(needs) };
 };
 
 export type Shown = Pick<SpaceBoard, "space" | "reply" | "problem" | "readAt">;
@@ -140,14 +164,13 @@ export function scopeText(
   const loading = count(({ reply, problem }) => !reply && !problem);
   const unread = count(({ reply, problem }) => !reply && problem === "failed");
   const denied = count(({ problem }) => problem === "denied");
-  const readAt = Math.max(0, ...boards.map((board) => board.readAt ?? 0));
   return [
-    `Covers ${covered} of ${boards.length} ${boards.length === 1 ? "Space" : "Spaces"}`,
+    (covered !== 1 || boards.length !== 1) &&
+      `Covers ${covered} of ${boards.length} ${boards.length === 1 ? "Space" : "Spaces"}`,
     loading && `${loading} still loading`,
     unread && `${unread} not read`,
     denied && `${denied} not visible to this device`,
     off.length && (paired ? `${off.length} off` : `Off: ${off.join(", ")}`),
-    readAt && `Last refresh ${new Date(readAt).toLocaleTimeString()}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -211,17 +234,36 @@ export function projectBoard(boards: readonly Shown[]) {
         space,
         task,
         parent:
-          task.parentTask === undefined ? undefined : titles.get(task.parentTask),
+          task.parentTask === undefined
+            ? undefined
+            : titles.get(task.parentTask),
         parts: parts.get(task.id),
       });
   }
-  const calm = ({ task }: BoardCard) => (task.attention === "failed" ? 0 : 1);
   columns.backlog.sort(byPlace);
   columns.working.sort(byPlace);
-  columns.needs_you.sort(
-    (a, b) => calm(a) - calm(b) || changed(a) - changed(b) || byPlace(a, b),
-  );
+  columns.needs_you.sort((a, b) => changed(a) - changed(b) || byPlace(a, b));
   columns.done.sort((a, b) => changed(b) - changed(a) || byPlace(a, b));
   for (const { id } of COLUMNS) columns[id] = nest(columns[id]);
   return columns;
 }
+
+/** What to look at next in these Spaces, by the rules of the Tasks page. */
+export const suggestTasks = (boards: readonly Shown[], now: number) =>
+  rankSuggestions(
+    boards.flatMap(({ space, reply }) =>
+      (reply?.tasks ?? []).map((task) => {
+        const attention = task.attention ?? attentionOf(task, false);
+        return {
+          space: space.spaceId,
+          task,
+          attention,
+          active: !!activeRuns(task),
+          evidence: attention === "review" ? task.runs?.at(-1) : task.evidence,
+        };
+      }),
+    ),
+    now,
+  );
+
+export const PAGE = 50;

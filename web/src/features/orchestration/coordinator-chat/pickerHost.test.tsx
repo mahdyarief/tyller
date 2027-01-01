@@ -96,7 +96,7 @@ it("refreshes command permission after settings change without a chat event", as
   await screen.findByText("Hi");
   expect(screen.queryByLabelText("Worker permission")).toBeNull();
   fireEvent.click(screen.getByLabelText("Chat settings"));
-  fireEvent.click(await screen.findByText("Worker approval"));
+  fireEvent.click(await screen.findByRole("button", { name: "Set up worker approval" }));
   await screen.findByText("Allow workers");
   enable(true);
   flush();

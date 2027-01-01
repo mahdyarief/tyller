@@ -13,7 +13,7 @@ export function createAppFiles(app: AppShortcuts) {
     meta,
     environment,
     open,
-    setDrawer,
+    uncover,
     space,
     cards,
     joinCard,
@@ -52,7 +52,7 @@ export function createAppFiles(app: AppShortcuts) {
     if (request !== reviewRequest || spaceId !== meta()?.id || !later.localSpace())
       return;
     if (!info) throw new Error("No Git repository at this path.");
-    setDrawer(false);
+    uncover();
     const { selectReviewPull } = await import("@/features/review/pullSelection");
     if (request !== reviewRequest || spaceId !== meta()?.id) return;
     const select = () =>
@@ -89,10 +89,12 @@ export function createAppFiles(app: AppShortcuts) {
     window.removeEventListener("tyller:open-github-item", onPullReview);
   });
   function openFile(path: string, pin = false) {
+    uncover();
     void previews.openFile(path, pin).catch(reportError);
   }
   const isMarkdownPath = (p: string) => /\.(md|markdown|mdx)$/i.test(p);
   async function openFileToSide(path: string, line?: number) {
+    uncover();
     const existed = (space()?.tabs ?? []).some(
       (t) => t.kind === "editor" && t.path === path,
     );

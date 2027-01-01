@@ -5,31 +5,35 @@ use super::super::{
 };
 use super::*;
 use crate::modules::agent_command::{self, ResolveError};
-use crate::modules::pty::worker::TypeBrief;
-use crate::modules::pty::PaneTarget;
+use crate::modules::pty::{worker::TypeBrief, PaneTarget};
 use crate::modules::{agent_adapters::check_model, agent_resume};
 use tyller_state::settings::Settings;
 
 mod auto;
 mod board;
-pub(super) use board::*;
+mod by_hand;
+pub(super) use {board::*, by_hand::beside};
 mod write;
 #[cfg(unix)]
 pub(in super::super) use write::bot_write;
 mod calls;
 mod dispatch;
+pub(super) mod flow;
+mod named;
+pub(super) mod parts;
 mod proposals;
 #[cfg(test)]
 mod question_tests;
 mod replies;
-
+pub(super) mod report;
+mod reuse;
+#[cfg(unix)]
+pub(super) mod switching;
 pub(super) use auto::*;
 pub(crate) use calls::*;
 use dispatch::*;
-pub(super) use proposals::*;
-pub(super) use replies::*;
+pub(super) use {proposals::*, replies::*};
 
-/// How long a proposal waits, and then again its review.
 /// A person who was away still finds the question. It ends with its coordinator.
 pub(super) const PROPOSAL_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 /// How long a review that somebody opened holds its proposals and places.
@@ -41,14 +45,14 @@ pub(super) struct Proposal {
     pub(super) revision: u32,
     pub(super) until: u64,
     pub(super) member: Option<Member>,
+    pub(super) why: Option<Asks>,
     /// The member taken by claim, while the proposal still answers claimed.
     pub(super) claimed_member: Option<Member>,
     // Display only. Reserve and Approve each resolve again.
     pub(super) preview: std::sync::OnceLock<placement::Summary>,
 }
 impl Proposal {
-    /// Only a role is read from the team settings, so only a proposal with one
-    /// is void once they change.
+    /// Only a role is read from the team settings, so only that is void with them.
     pub(super) fn current(&self, team: &Team, now: u64) -> bool {
         self.until > now && (self.revision == team.revision || !self.has_role())
     }
@@ -426,7 +430,7 @@ impl Workers {
                     tools,
                     seats[i].as_ref(),
                 );
-                json!({"id": id, "member": member})
+                json!({"id": id, "member": member, "why": coordinator.proposals[id].why.map(Asks::line)})
             })
             .collect()
     }

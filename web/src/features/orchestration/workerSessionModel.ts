@@ -1,7 +1,10 @@
 import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
 import { createSignal } from "solid-js";
+import type { Attention } from "./board/boardRequests";
+import type { QuestionRow } from "./coordinator-chat/questionRows";
 import type { RulesPlace } from "./rules";
 import type { StopRequest } from "./StopRequests";
+import type { TaskSummary, TestOutcome } from "./taskSummary";
 
 /** The stored team file. The panel changes only mcp and preserves other fields. */
 export type Team = {
@@ -66,6 +69,8 @@ export type Member = {
   taskSkills?: string[];
   tools?: boolean;
   task?: number;
+  /** What it does for a task with phases. */
+  phase?: PhaseName;
 };
 
 export type Request =
@@ -80,6 +85,7 @@ export type Request =
   | { kind: "takeover"; runId: string; revision: number }
   | { kind: "returnRun"; runId: string; revision: number }
   | { kind: "stopRun"; runId: string; revision: number }
+  | { kind: "markReported"; runId: string; revision: number }
   | {
       kind: "sendMessage";
       questionRevision?: number;
@@ -100,7 +106,7 @@ export type Request =
   | { kind: "decideStop"; id: string; allow: boolean }
   | { kind: "list" }
   | { kind: "declineProposals"; ids: string[] }
-  | { kind: "clearTasks" }
+  | { kind: "closedTasks"; before?: number }
   | { kind: "addTask"; requestId: string; title: string; note?: string }
   | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
@@ -110,6 +116,7 @@ export type Request =
       status: TaskStatus;
       stopWorker?: boolean;
     }
+  | { kind: "snoozeTask"; task: number; revision: number; until: number | null }
   | {
       kind: "allowSession";
       ids: string[];
@@ -118,7 +125,9 @@ export type Request =
       total: number;
     }
   | { kind: "endAllow" }
-  | { kind: "setApproval"; mode: "ask" | "always" };
+  | { kind: "setApproval"; mode: "ask" | "always" }
+  | { kind: "setSubLevels"; levels: number }
+  | { kind: "setPlanFirst"; on: boolean };
 
 export type Reach = "connected" | "waiting" | "missing" | "stopped_early";
 
@@ -163,14 +172,20 @@ export type Run = {
   artifact?: string;
   provider?: string;
   model?: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   complete?: boolean;
   /** Done, still open, and ready for its next task. */
   free?: boolean;
   canStop?: boolean;
   role?: string | null;
   canSend?: boolean;
-  /** Freebuff: only a person writes to it, in its own tab. */
+  /** It has reported, so it reads no messages until its next task. */
+  settled?: boolean;
+  /** Only a person writes to it, in its own tab. */
   byHand?: boolean;
+  /** The person gave it its prompt and may say that it is finished. */
+  canReport?: boolean;
   startedAt?: number;
   updatedAt?: number;
   /** Last PTY output in Unix ms, only while the host confirms silence. */
@@ -190,18 +205,46 @@ export type TaskStatus =
 
 export type TaskReason = "approval" | "question" | "stop" | "brief";
 
+export type PhaseName = "plan" | "execute" | "review" | "test";
+
+/** What a task goes through. The host moves it by what happened. */
+export type TaskPhase = { name: PhaseName; done: boolean; now: boolean };
+
+export type TaskPlan = {
+  goal: string;
+  parts: { work: string; worker: string; files: string }[];
+  verify: string;
+  /** False while the owner still has to approve it. */
+  approved?: boolean;
+};
+
 export type TaskItem = {
+  /** None on questions and on tasks from before phases. */
+  phases?: TaskPhase[];
+  testPolicy?: "must_pass" | "investigation" | "not_applicable";
+  testOutcome?: TestOutcome;
+  testCounts?: { passed: number; total: number };
+  combined?: boolean;
+  reviewResult?: "passed" | "failed" | "unchecked";
+  plan?: TaskPlan | null;
+  summary?: TaskSummary | null;
   checked?: boolean;
   decision?: {
+    questions?: QuestionRow[];
     revision: number;
+    planApproval?: boolean;
     question: string;
     choices: string[];
     recommended?: string | null;
     confirm: boolean;
     closed?: boolean;
+    /** The finished task this follows: the last choice stops, the others start work. */
+    next?: number | null;
     answer?: string | null;
   };
   checkout?: CheckoutSummary;
+  /** The idle worker the host would continue this task with. */
+  reuse?: { runId: string; name: string; provider: string; model?: string | null; role?: string | null; placement?: "shared" | null };
   id: number;
   title: string;
   status: TaskStatus;
@@ -211,9 +254,26 @@ export type TaskItem = {
   setBy?: string;
   revision: number;
   runs?: string[];
+  /** The task this one is a part of. */
+  parentTask?: number;
+  /** Its worker split this part off, not the Coordinator. */
+  byWorker?: boolean;
+  /** The worker that split this part off and checks it. */
+  reportsTo?: string;
+  /** Commits and pull requests, the newest last. */
+  links?: string[];
+  branch?: string;
   reason?: TaskReason;
+  /** What the host says about it now; an older host says it only on the Board. */
+  attention?: Attention;
   createdAt?: number;
   updatedAt?: number;
+  /** Only while it is snoozed and nothing open asks. */
+  snoozedUntil?: number;
+  /** It waits for the turn limit until about then, in Unix seconds, and goes on by itself. */
+  turnAt?: number;
+  /** The number of the newest entry of its history. */
+  activity?: number;
 };
 
 export type WorkerMessage = {
@@ -230,12 +290,16 @@ export type FinishedTask = {
   tabName?: string;
   provider?: string;
   model?: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   role?: string;
   state: string;
   report?: string;
   artifact?: string;
   startedAt?: number;
   endedAt?: number;
+  /** Only for a worker lost in a restart whose tab is still open. */
+  tabId?: number;
   reach?: Reach;
   /** Only told for a stop by the coordinator. */
   stoppedBy?: "coordinator";
@@ -248,6 +312,8 @@ export type CoordinatorState = {
   name?: string;
   provider?: string;
   model?: string;
+  /** The name of the added account it runs with. */
+  account?: string;
   startedAt?: number;
   byHand?: boolean;
   canStop?: boolean;
@@ -283,15 +349,25 @@ export type WorkerResult = {
   coordinator?: number;
   coordinatorName?: string;
   stops?: StopRequest[];
-  proposals?: { id: string; member: Member }[];
+  /** `why` says why the host asks. */
+  proposals?: { id: string; member: Member; why?: string | null }[];
   members?: Member[];
   path?: string;
   opened?: boolean;
   finished?: FinishedTask[];
   ended?: WorkerEnd[];
   tasks?: TaskItem[];
+  /** There are closed tasks older than those in `tasks`. */
+  closedMore?: boolean;
+  /** Answer to `closedTasks`: older closed tasks, and the number to go on before. */
+  closed?: TaskItem[];
+  closedNext?: number;
   canSetStatus?: boolean;
   canClear?: boolean;
+  /** When the first automatic cleanup removes old finished tasks. */
+  cleanupAt?: number | null;
+  /** Grows when finished tasks were removed. */
+  cleaned?: number;
   canStart?: boolean;
   lastProvider?: string;
   /** Per agent id, the options Tyller adds to its command. */
@@ -302,6 +378,10 @@ export type WorkerResult = {
   access?: "full" | "limited";
   approval?: "ask" | "always";
   canSetApproval?: boolean;
+  /** Levels of workers below the Coordinator's own ones; 0 is off. */
+  subWorkerLevels?: number;
+  /** The owner approves the plan of a feature before its workers start. */
+  planFirst?: boolean;
   allowed?: Allowed;
   canAllow?: boolean;
   tabId?: number;

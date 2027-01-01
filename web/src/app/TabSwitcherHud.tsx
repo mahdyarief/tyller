@@ -57,7 +57,7 @@ export default function TabSwitcherHud(props: {
                       </span>
                       <Show when={subtitle(tab())}>
                         {(path) => (
-                          <span class="shrink-0 truncate text-[10px] text-muted-foreground/55">
+                          <span class="shrink-0 truncate text-[10px] text-muted-foreground">
                             {path()}
                           </span>
                         )}

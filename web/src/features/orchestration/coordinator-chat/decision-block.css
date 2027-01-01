@@ -1,0 +1,172 @@
+/* Open tasks above the composer: title first, then its number and state. */
+.space-work {
+  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 48rem;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+  font-size: 0.75rem;
+}
+
+.space-work .work-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.5rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.space-work .work-row > strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.space-work .work-row > strong > span {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.agents-ui .space-work summary {
+  padding: 0 0.5rem;
+}
+
+.space-work summary .work-row {
+  padding-inline: 0;
+}
+
+.space-work summary:hover {
+  background: var(--sidebar-accent);
+}
+
+.agents-ui .space-work ul {
+  padding-top: 0;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.space-work li {
+  border-top: 1px solid var(--sidebar-border);
+}
+
+/* Buttons are 28px tall there, so each row makes room for a 44px target. */
+@media (pointer: coarse) and (width >= 48rem) and (device-width > 500px) and (device-height > 500px) {
+  .space-work li {
+    padding-block: 0.5rem;
+  }
+}
+
+.decision-head {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.decision-head > button {
+  min-width: 0;
+  flex-shrink: 1;
+  justify-content: start;
+  padding-inline: 0.25rem;
+  color: inherit;
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
+.decision-head > button:hover {
+  color: var(--foreground);
+}
+
+.decision-head > time {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* One decision: marker, task and time, then the question with its options.
+   The one action is at the bottom right, or right of the text with room. */
+.agents-ui .owner-question:is(.decision-block, .decision-form) {
+  border: 1px solid var(--sidebar-border);
+  border-left: 2px solid var(--color-amber-500);
+  border-radius: var(--radius-lg);
+  padding: 0.5rem 0.625rem;
+  background: color-mix(in srgb, var(--color-amber-500) 4%, var(--sidebar));
+}
+
+.agents-ui .owner-question.decision-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+}
+
+.decision-block > :not(button) {
+  grid-column: 1 / -1;
+}
+
+.decision-block > :is(strong, p) {
+  margin-top: 0.25rem;
+}
+
+.decision-block > .decision-counts {
+  grid-column: 1;
+  align-self: center;
+  margin-top: 0;
+}
+
+.decision-block > button {
+  grid-column: 2;
+  margin-top: 0.25rem;
+}
+
+.decision-block > strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The height keeps the centered button clear of the time above it. */
+@media (width >= 48rem) {
+  @container (width >= 30rem) {
+    .agents-ui .owner-question.decision-block {
+      grid-template-rows: auto auto auto 1fr;
+      min-height: 5.375rem;
+    }
+
+    .decision-block > .decision-head {
+      grid-row: 1;
+    }
+
+    .decision-block > :is(strong, p) {
+      grid-column: 1;
+    }
+
+    .decision-block > .decision-counts {
+      align-self: start;
+      margin-top: 0.25rem;
+    }
+
+    .decision-block > button {
+      grid-row: 1 / -1;
+      align-self: center;
+      margin-block: 0;
+    }
+
+    .decision-block > .decision-head > button {
+      margin-block: -2px;
+    }
+  }
+}

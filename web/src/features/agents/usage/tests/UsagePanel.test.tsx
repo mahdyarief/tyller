@@ -9,6 +9,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import UsagePanel, { type UsageSnapshot } from "../UsagePanel";
+import type { UsageRequest } from "../usageSource";
 
 afterEach(() => {
   cleanup();
@@ -16,7 +17,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear";
+type Action = Parameters<UsageRequest>[1];
 type Request = (spaceId: string, action: Action) => Promise<UsageSnapshot>;
 
 const now = () => Date.now();
@@ -98,6 +99,7 @@ it("reads on mount, renders clients, quotas and explanations, and refreshes or c
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: "2.1.0",
         auth: "unknown",
@@ -119,6 +121,7 @@ it("reads on mount, renders clients, quotas and explanations, and refreshes or c
       },
       {
         provider: "codex",
+        name: "Codex",
         installed: false,
         version: null,
         auth: "",
@@ -128,10 +131,10 @@ it("reads on mount, renders clients, quotas and explanations, and refreshes or c
   });
   const { view, request, close } = setup(data);
   await waitFor(() => expect(request).toHaveBeenCalledWith("space-a", "read"));
-  expect(await view.findByText("5h window")).toBeTruthy();
+  expect(await view.findByText("5-hour")).toBeTruthy();
   expect(view.getByText(/42\.5% used/)).toBeTruthy();
-  expect(view.getByText("7d window · Fable")).toBeTruthy();
-  expect(view.getByText(/as of/)).toBeTruthy();
+  expect(view.getByText("7-day · Fable")).toBeTruthy();
+  expect(view.getByText(/^updated \d+d ago$/)).toBeTruthy();
   expect(view.getByText("Signed in")).toBeTruthy();
   expect(view.queryByText(/Auth:/)).toBeNull();
   expect(view.queryByText("Version unavailable")).toBeNull();
@@ -159,6 +162,7 @@ it("explains why no quota is shown per provider with one sentence", async () => 
   const clients = [
     {
       provider: "claude",
+      name: "Claude",
       installed: true,
       version: "2.1.0",
       auth: "Authenticated",
@@ -167,6 +171,7 @@ it("explains why no quota is shown per provider with one sentence", async () => 
     },
     {
       provider: "codex",
+      name: "Codex",
       installed: true,
       version: "0.5.0",
       auth: "Authenticated",
@@ -175,6 +180,7 @@ it("explains why no quota is shown per provider with one sentence", async () => 
     },
     {
       provider: "agy",
+      name: "agy",
       installed: true,
       version: "1.1.10",
       auth: "Unknown",
@@ -200,6 +206,7 @@ it("shows only Not installed for a missing program", async () => {
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: false,
           version: null,
           auth: "Unknown",
@@ -215,12 +222,39 @@ it("shows only Not installed for a missing program", async () => {
   expect(view.queryByText("No quota reported yet.")).toBeNull();
 });
 
+it("counts down to a reset, says a period once and marks a nearly used quota", async () => {
+  vi.useFakeTimers({ now: 1_700_000_000_000 });
+  const m = 60_000;
+  const quota = (windowMinutes: number, left: number, label?: string, usedPercent = 5) =>
+    ({ windowMinutes, usedPercent, resetsAt: now() + left, at: now() - 3 * m, label });
+  const { view, request } = setup(snapshot({ enabled: false, clients: [{
+    provider: "agy", name: "agy", installed: true, version: "1.6.4", auth: "authenticated",
+    quotas: [quota(300, 243 * m, "Gemini 5-hour"), quota(10080, (5 * 1440 + 14 * 60 + 9) * m, "Partner weekly", 85)],
+  }] }));
+  await flushAll();
+  const rows = () => view.getAllByRole("listitem").map((item) => item.textContent?.split(",")[0]);
+  expect(rows()).toEqual([
+    "5-hour · Gemini5% usedresets in 4h 3m",
+    "7-day · Partner85% usedresets in 5d 14h",
+  ]);
+  expect(view.getByText("updated 3m ago")).toBeTruthy();
+  expect(view.getAllByRole("listitem")[0].title).toMatch(/^5-hour · Gemini, 5% used, resets .*2023/);
+  expect(view.getByText("85% used").className).toContain("amber");
+  expect(view.getByText("5% used").className).not.toContain("amber");
+  vi.advanceTimersByTime(3 * m);
+  await flushAll();
+  expect(rows()[0]).toBe("5-hour · Gemini5% usedresets in 4h");
+  expect(view.getByText("updated 6m ago")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 it("keeps client name, version and login state on one line", async () => {
   const { view } = setup(
     snapshot({
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: true,
           version: "2.1.0",
           auth: "Authenticated",
@@ -239,10 +273,70 @@ it("keeps client name, version and login state on one line", async () => {
   expect(line.textContent).not.toContain("Not installed");
 });
 
+it("shows Coordinator replies from just after local midnight and filters by them", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 30, 2, 17).getTime());
+  const { view } = setup(
+    snapshot({
+      rows: [
+        row({ workerName: "Builder" }),
+        row({
+          at: new Date(2026, 11, 30, 0, 47).getTime(),
+          provider: "codex",
+          session: "coordinator:codex",
+          worker: "coordinator",
+          workerName: "Coordinator",
+          model: "",
+          input: 80_000,
+          output: 300,
+          cacheRead: 6000,
+          cacheWrite: 0,
+          costMicros: null,
+        }),
+      ],
+    }),
+  );
+  await waitFor(() => expect(view.getAllByRole("listitem")).toHaveLength(2));
+  await choose(view, "Worker", "Coordinator");
+  await waitFor(() => expect(view.getAllByRole("listitem")).toHaveLength(1));
+  const text = view.getByRole("listitem").textContent;
+  expect(text).toContain("Coordinator");
+  expect(text).toContain("86.3K tokens · 1 message");
+  expect(view.container.textContent).toContain("without a price");
+});
+
+it("gives the range buttons and both custom dates room for touch", async () => {
+  const { view } = setup();
+  const range = await view.findByRole("group", { name: "Date range" });
+  expect(range.classList.contains("pointer-coarse:[&>button]:min-w-11")).toBe(
+    true,
+  );
+  expect(range.classList.contains("pointer-coarse:[&>button]:min-h-11")).toBe(
+    true,
+  );
+  for (const name of ["Day", "Week", "Month", "Custom"]) {
+    const button = view.getByRole("button", { name });
+    expect(button.parentElement).toBe(range);
+    fireEvent.click(button);
+    flush();
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+  }
+  for (const label of ["From date", "To date"]) {
+    const date = view.getByLabelText(label);
+    expect(
+      date.closest('[class~="pointer-coarse:[&_input]:min-h-11"]'),
+    ).toBeTruthy();
+  }
+});
+
 it("filters rows by provider, model, session, worker and local date range", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 5, 15, 12).getTime());
   const data = snapshot({
+    clients: [
+      { ...readyClient(), quotas: [] },
+      { ...readyClient(), quotas: [], provider: "codex", name: "Codex" },
+    ],
     rows: [
       row({
         provider: "claude",
@@ -496,6 +590,7 @@ async function flushAll() {
 function pendingClient() {
   return {
     provider: "claude",
+    name: "Claude",
     installed: true,
     version: "2.1.0",
     auth: "Authenticated",
@@ -507,6 +602,7 @@ function pendingClient() {
 function readyClient() {
   return {
     provider: "claude",
+    name: "Claude",
     installed: true,
     version: "2.1.0",
     auth: "Authenticated",
@@ -715,6 +811,7 @@ it("tells two sessions of one minute apart", async () => {
   const at = localStartOfDay() + 1000;
   const { view } = setup(
     snapshot({
+      clients: [readyClient()],
       rows: [
         row({ at, session: "a".repeat(64), worker: null }),
         row({ at, session: "b".repeat(64), worker: null }),
@@ -790,6 +887,7 @@ it("keeps non-denial errors retryable and shows stale quota wording", async () =
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: "1.0.0",
         auth: "authenticated",
@@ -805,8 +903,8 @@ it("keeps non-denial errors retryable and shows stale quota wording", async () =
     ],
   });
   const second = setup(data);
-  expect(await second.view.findByText("45m window")).toBeTruthy();
-  expect(second.view.getByText(/Reset time passed/)).toBeTruthy();
+  expect(await second.view.findByText("45-minute")).toBeTruthy();
+  expect(second.view.getByText(/reset time passed/)).toBeTruthy();
   expect(second.view.getByText("Signed in")).toBeTruthy();
   expect(second.view.queryByText(/Auth:/)).toBeNull();
 });
@@ -852,6 +950,7 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: true,
           version: "2.1.0",
           auth: "Unknown",
@@ -876,6 +975,7 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
       clients: [
         {
           provider: "codex",
+          name: "Codex",
           installed: true,
           version: "0.5.0",
           auth: "NotAuthenticated",
@@ -884,6 +984,7 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
         },
         {
           provider: "agy",
+          name: "agy",
           installed: true,
           version: "1.5.22",
           auth: "Unknown",
@@ -898,12 +999,41 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
   expect(second.view.queryByText(/Auth:/)).toBeNull();
 });
 
+it("says what state the account is in, with its plan, and drops only a signed-out login's windows", async () => {
+  const words = {
+    signedOut: "Not signed in",
+    stale: "Login expired",
+    throttled: "Status limited",
+    exhausted: "Limit reached",
+    ok: "Signed in",
+  } as const;
+  for (const [accountState, label] of Object.entries(words)) {
+    const { view } = setup(
+      snapshot({
+        clients: [
+          {
+            ...readyClient(),
+            plan: "Pro",
+            accountState: accountState as keyof typeof words,
+            quotaNote: accountState === "stale" ? "Claude's login has expired." : null,
+          },
+        ],
+      }),
+    );
+    expect(await view.findByText(label)).toBeTruthy();
+    expect(view.getByText("Pro")).toBeTruthy();
+    expect(view.queryAllByText(/% used/).length > 0).toBe(accountState !== "signedOut");
+    cleanup();
+  }
+});
+
 it("shows the reason beside old windows, drops absurd reset times and marks buttons", async () => {
   const { view } = setup(
     snapshot({
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: true,
           version: "2.1.0",
           auth: "Authenticated",
@@ -920,9 +1050,9 @@ it("shows the reason beside old windows, drops absurd reset times and marks butt
       ],
     }),
   );
-  expect(await view.findByText("5h window")).toBeTruthy();
+  expect(await view.findByText("5-hour")).toBeTruthy();
   expect(view.getByText("25% used")).toBeTruthy();
-  expect(view.getByText("Reset time unavailable")).toBeTruthy();
+  expect(view.getByText("no reset time")).toBeTruthy();
   expect(
     view.getByText("Claude's quota reply could not be read."),
   ).toBeTruthy();
@@ -965,6 +1095,7 @@ it("shows rows at once and fills version and login state on a poll", async () =>
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: null,
         auth: "Unknown",
@@ -977,6 +1108,7 @@ it("shows rows at once and fills version and login state on a poll", async () =>
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: "2.1.0",
         auth: "NotAuthenticated",

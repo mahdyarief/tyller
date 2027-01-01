@@ -21,13 +21,14 @@ pub(super) fn remember<V>(
 pub(in super::super) fn error_code(error: TaskError) -> String {
     match error.code {
         "invalid_input" | "note_required" => "invalid_params".into(),
+        code if task_list::flow::CODES.contains(&code) => format!("{code}: {}", error.message),
         code => code.into(),
     }
 }
 
 impl SpaceTasks {
     /// Writes the list now. The caller holds the flush order.
-    fn save(&mut self) -> bool {
+    pub(super) fn save(&mut self) -> bool {
         if self.path.as_os_str().is_empty() {
             self.dirty = true;
             return true;
@@ -55,13 +56,13 @@ impl TaskLists {
         if self.spaces.get(space).is_some_and(|s| s.path == path) {
             return;
         }
+        let mut dirty = task_list::unreadable_before(&path);
         let Ok(mut list) = task_list::load(&path) else {
             self.spaces.remove(space);
             self.blocked.insert(space.to_owned());
             return;
         };
         self.blocked.remove(space);
-        let mut dirty = false;
         let live_ids: Vec<String> = live.iter().map(|record| record.run_id.clone()).collect();
         if task_list::after_restart(&mut list, &live_ids, coordinator_live, now) > 0 {
             dirty = true;
@@ -82,6 +83,7 @@ impl TaskLists {
         self.spaces.insert(
             space.to_owned(),
             SpaceTasks {
+                archived: task_list::has_archive(&path),
                 path,
                 list,
                 dirty,
@@ -104,6 +106,16 @@ impl TaskLists {
             .get(space)
             .map(|s| s.list.tasks.as_slice())
             .unwrap_or_default()
+    }
+
+    pub(in super::super) fn edit<T>(
+        &mut self,
+        space: &str,
+        change: impl FnOnce(&mut TaskList) -> T,
+    ) -> T {
+        let s = self.space_mut(space);
+        s.dirty = true;
+        change(&mut s.list)
     }
 
     pub(in super::super) fn task(&self, space: &str, id: u32) -> Option<&ListTask> {
@@ -170,21 +182,16 @@ impl TaskLists {
         }
     }
 
-    /// Returns whether a list became unsaved or saved again.
-    pub(super) fn note_written(&mut self, written: &[PathBuf], failed: &[PathBuf]) -> bool {
-        let mut turned = false;
-        for space in self.spaces.values_mut() {
-            if written.contains(&space.path) {
-                let unsaved = failed.contains(&space.path);
-                turned |= space.unsaved != unsaved;
-                space.unsaved = unsaved;
-            }
-        }
-        turned
-    }
-
     pub(in super::super) fn is_unsaved(&self, space: &str) -> bool {
         self.spaces.get(space).is_some_and(|s| s.unsaved)
+    }
+
+    /// The file has everything that is known of this Space's tasks.
+    pub(in super::super) fn is_saved(&self, space: &str) -> bool {
+        self.spaces
+            .get(space)
+            .is_some_and(|s| !s.dirty && !s.unsaved)
+            && !self.is_blocked(space)
     }
 
     pub(in super::super) fn restore(&mut self, space: &str, list: TaskList, dirty: bool) {
@@ -199,11 +206,27 @@ impl TaskLists {
         Some((s.list.clone(), s.dirty))
     }
 
-    pub(in super::super) fn listed(&self, space: &str) -> Vec<(u32, u64)> {
+    pub(in super::super) fn listed(
+        &self,
+        space: &str,
+        now: u64,
+    ) -> Vec<(u32, u64, u32, Option<u64>)> {
         let Some(s) = self.spaces.get(space) else {
             return Vec::new();
         };
-        let mut items: Vec<_> = s.list.tasks.iter().map(|t| (t.id, t.revision)).collect();
+        let mut items: Vec<_> = s
+            .list
+            .tasks
+            .iter()
+            .map(|t| {
+                (
+                    t.id,
+                    t.revision,
+                    t.activity(),
+                    t.snoozed(now).or(self.turn_at(space, t.id)),
+                )
+            })
+            .collect();
         items.sort_unstable();
         items
     }
@@ -283,6 +306,10 @@ impl TaskLists {
             .unwrap_or_default();
         let pane = pane.into();
         let key = format!("{pane:?}:{epoch}:{request_id}");
+        let made = self.spaces.get(space).and_then(|s| s.creates.get(&key));
+        if let Some(id) = made.map(|(_, id)| *id) {
+            self.recall(space, id)?;
+        }
         let s = self.space_mut(space);
         if let Some((known, id)) = s.creates.get(&key) {
             if *known != content {
@@ -373,7 +400,9 @@ impl TaskLists {
             .iter_mut()
             .find(|t| t.id == id)
             .ok_or("not_found")?;
-        if parent >= id || t.revision != 1 {
+        // Its plan may have become a question while it was made.
+        let new = t.revision == 1 || t.revision == 2 && t.runs.is_empty();
+        if parent >= id || !new {
             return Err("invalid_parent".into());
         }
         t.parent_task = Some(parent);
@@ -384,6 +413,49 @@ impl TaskLists {
         s.dirty = true;
         Ok(())
     }
+
+    /// Links the task of a new worker below the task of the worker that asked for it.
+    pub(in super::super) fn make_part(
+        &mut self,
+        space: &str,
+        id: u32,
+        parent: u32,
+    ) -> Result<(), String> {
+        if self.task(space, id).and_then(ListTask::split_from) == Some(parent) {
+            return Ok(());
+        }
+        self.set_parent(space, id, parent)?;
+        let s = self.space_mut(space);
+        let task = s.list.tasks.iter_mut().find(|t| t.id == id);
+        task.ok_or("not_found")?.by_worker = true;
+        Ok(())
+    }
+
+    /// Cancels a part nobody works on any more. Returns whether it was open.
+    pub(in super::super) fn drop_part(
+        &mut self,
+        space: &str,
+        id: u32,
+        note: &str,
+        now: u64,
+    ) -> bool {
+        let s = self.space_mut(space);
+        let Some(revision) = s.list.task(id).map(|t| t.revision) else {
+            return false;
+        };
+        let change = Change {
+            status: Some(Status::Canceled),
+            note: Some(note.to_owned()),
+            ..Default::default()
+        };
+        let worker = WorkerView::default();
+        let dropped = task_list::agent_update(&mut s.list, id, revision, change, worker, now);
+        let changed = dropped.is_ok_and(|update| update.changed);
+        s.dirty |= changed;
+        changed
+    }
+
+    /// When the next snooze of a Space ends.
     pub(in super::super) fn update_person(
         &mut self,
         space: &str,
@@ -421,70 +493,5 @@ impl TaskLists {
         if let Some(s) = self.spaces.get_mut(space) {
             s.dirty |= task_list::follow_proposals(&mut s.list, open, now);
         }
-    }
-
-    pub(in super::super) fn clear_closed(&mut self, space: &str) -> usize {
-        let Some(s) = self.spaces.get_mut(space) else {
-            return 0;
-        };
-        let cleared = task_list::clear_closed(&mut s.list);
-        if cleared > 0 {
-            s.dirty = true;
-        }
-        cleared
-    }
-
-    pub(in super::super) fn take_writes(&mut self) -> Vec<(PathBuf, Vec<u8>)> {
-        let spaces: Vec<String> = self
-            .spaces
-            .iter()
-            .filter(|(_, s)| s.dirty)
-            .map(|(space, _)| space.clone())
-            .collect();
-        let mut writes = Vec::new();
-        for space in spaces {
-            let Some(s) = self.spaces.get_mut(&space) else {
-                continue;
-            };
-            if s.path.as_os_str().is_empty() {
-                continue;
-            }
-            let Ok(bytes) = task_list::encode_list(&s.list) else {
-                continue;
-            };
-            s.dirty = false;
-            writes.push((s.path.clone(), bytes));
-        }
-        writes
-    }
-}
-
-impl TaskLists {
-    pub(in super::super) fn bot_tasks(&self, space: &str, path: &Path) -> Result<Value, String> {
-        let loaded;
-        let tasks = match self.spaces.get(space).filter(|s| s.path == path) {
-            Some(s) => &s.list.tasks,
-            None => {
-                // The standard loader quarantines corrupt files. A bot read must never write.
-                use std::io::Read;
-                loaded = match std::fs::File::open(path) {
-                    Ok(file) => {
-                        let mut bytes = Vec::new();
-                        file.take(MAX_BYTES as u64 + 1)
-                            .read_to_end(&mut bytes)
-                            .map_err(|_| "unavailable")?;
-                        if bytes.len() > MAX_BYTES {
-                            return Err("unavailable".into());
-                        }
-                        serde_json::from_slice::<TaskList>(&bytes).map_err(|_| "unavailable")?
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => TaskList::new(),
-                    Err(_) => return Err("unavailable".into()),
-                };
-                &loaded.tasks
-            }
-        };
-        let rows:Vec<_>=tasks.iter().map(|t|json!({"id":t.id,"title":t.title,"status":t.status.as_str(),"revision":t.revision,"personRevision":t.person_revision,"doneMeans":t.done_means,"parentTask":t.parent_task,"decision":t.decision})).collect();
-        Ok(json!({"tasks":rows}))
     }
 }

@@ -1,5 +1,7 @@
 //! The only peer is a host-launched bundled bridge. Its stdin becomes MCP
 //! only after the fixed-size prelude. No listener or descriptor file.
+mod refusal;
+
 use super::*;
 use crate::modules::workspace_state::coordinator_bot::grant;
 use std::{
@@ -81,9 +83,13 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
                         }
                         Err(_) => break,
                     }
-                    let Ok(call) = bot::receive(&mut socket) else {
+                    let Ok(call) = bot::receive::<bot::Call>(&mut socket) else {
                         break;
                     };
+                    let tool = call.name.clone();
+                    let task = call.arguments["task"]
+                        .as_u64()
+                        .and_then(|id| id.try_into().ok());
                     let response = grant::dispatch(&app, &identity, call, &|| {
                         use std::os::fd::AsRawFd;
                         let mut fd = libc::pollfd {
@@ -98,7 +104,11 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
                         // SAFETY: socket is borrowed for this call, poll receives one valid entry.
                         unsafe { libc::poll(&mut fd, 1, 0) == 0 }
                     })
-                    .map_err(public_error);
+                    .map_err(|reason| {
+                        log::info!("{}", refusal::line(&tool, &reason));
+                        refusal::public_error(reason)
+                    });
+                    identity.heard(&tool, task, response.as_ref().err().map(String::as_str));
                     if bot::send(socket.get_mut(), &response).is_err() {
                         break;
                     }
@@ -115,52 +125,10 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
     Ok(child)
 }
 
-// Never pass arbitrary host, path or process errors over MCP.
-fn public_error(reason: String) -> String {
-    match reason.as_str() {
-        "replace_only" => "invalid_request:this tool only replaces an existing file".into(),
-        "mindmap_invalid" => "invalid_request:provide a short title and Markdown headings or nested bullets".into(),
-        "mindmap_limit" => "invalid_request:mind maps support 500 nodes and 100,000 characters including the title".into(),
-        "mindmap_duplicate" => "limit:only one mind map per turn".into(),
-        "mindmap_unavailable" => "not_granted:cannot create a mind map here. A writable local Space is required, SSH is unsupported.".into(),
-        "effect_uncertain"
-        | "request_conflict"
-        | "memory_invalid"
-        | "memory_conflict"
-        | "memory_secret"
-        | "memory_review_required"
-        | "memory_unavailable"
-        | "not_found"
-        | "ambiguous_name"
-        | "worker_running"
-        | "task_closed"
-        | "rate_limited"
-        | "question_pending"
-        | "stale_context"
-        | "invalid_params"
-        | "direct actions are not available on this machine" => reason,
-        _ if reason.starts_with("stale_context:{") && reason.len() < 256 => reason,
-        _ => "permission_denied".into(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    #[test]
-    fn tool_errors_explain_limits_without_echoing_private_paths() {
-        assert!(public_error("replace_only".into()).contains("only replaces an existing file"));
-        assert!(public_error("mindmap_unavailable".into()).contains("SSH"));
-        assert_eq!(
-            public_error("replace_only:/private/.env".into()),
-            "permission_denied"
-        );
-        assert_eq!(
-            public_error("mindmap_invalid:private".into()),
-            "permission_denied"
-        );
-    }
     #[test]
     fn only_private_stdin_receives_prelude() {
         let dir = tempfile::tempdir().unwrap();

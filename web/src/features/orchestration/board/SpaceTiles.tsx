@@ -1,16 +1,12 @@
-import { cn } from "@/core/utils";
 import { Button } from "@/ui/button";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { BoardCoordinator } from "./boardRequests";
-import { coordinatorText, countTasks, type Shown } from "./boardState";
-
-const DOT: Record<BoardCoordinator["state"], string> = {
-  idle: "border border-koma-dim",
-  queued: "bg-koma-dim",
-  working: "bg-sidebar-ring motion-safe:animate-pulse",
-  waiting: "bg-amber-500",
-  failed: "bg-red-700 dark:bg-red-500",
-};
+import {
+  coordinatorText,
+  countTasks,
+  needsYouLabel,
+  type Shown,
+} from "./boardState";
 
 function Tile(props: {
   name: string;
@@ -20,26 +16,31 @@ function Tile(props: {
   now: number;
   onClick: () => void;
 }) {
-  const count = () => countTasks(props.boards);
+  const count = createMemo(() => countTasks(props.boards));
   return (
     <Button
       variant="outline"
       aria-pressed={props.pressed ? "true" : "false"}
-      class={cn(
-        "h-auto max-w-60 flex-col items-start justify-start gap-0.5 px-2.5 py-1.5 text-[11px] font-normal text-koma-dim",
-        props.pressed && "border-ring bg-koma-hover",
-      )}
+      class="board-space menu-row"
       onClick={() => props.onClick()}
     >
-      <span class="max-w-full truncate text-xs font-medium text-koma-fg">
+      <span class="max-w-full text-xs font-medium text-koma-fg">
         {props.name}
       </span>
       <span class="tabular-nums">
         {count().running} running ·{" "}
-        <span class={count().needsYou ? "font-medium text-amber-800 dark:text-amber-300" : ""}>
-          {count().needsYou} {count().needsYou === 1 ? "needs" : "need"} you
+        <span
+          class={
+            count().needsYou || count().failed
+              ? "font-medium text-amber-800 dark:text-amber-300"
+              : ""
+          }
+        >
+          {needsYouLabel(count())}
         </span>
-        {props.boards.length === 1 && props.boards[0].space.window && " · other window"}
+        {props.boards.length === 1 &&
+          props.boards[0].space.window &&
+          " · other window"}
       </span>
       <Show when={props.coordinator}>
         {(coordinator) => (
@@ -47,9 +48,9 @@ function Tile(props: {
             <span
               aria-hidden="true"
               data-state={coordinator().state}
-              class={cn("size-2 shrink-0 rounded-full", DOT[coordinator().state])}
+              class="board-state"
             />
-            <span class="truncate tabular-nums">
+            <span class="tabular-nums">
               Coordinator {coordinatorText(coordinator(), props.now)}
             </span>
           </span>
@@ -67,19 +68,14 @@ export default function SpaceTiles(props: {
   choose: (spaceId: string) => void;
 }) {
   return (
-    <fieldset
-      aria-label="Spaces"
-      class="flex max-h-40 min-w-0 shrink-0 gap-1.5 overflow-auto p-0.5 md:flex-wrap"
-    >
-      <Show when={props.boards.length > 1 || props.filter}>
-        <Tile
-          name="All Spaces"
-          boards={props.boards}
-          pressed={!props.filter}
-          now={props.now}
-          onClick={() => props.choose("")}
-        />
-      </Show>
+    <fieldset aria-label="Spaces" class="grid min-w-0 gap-1.5 p-0.5 max-md:gap-0.5 pointer-coarse:gap-0.5">
+      <Tile
+        name="All Spaces"
+        boards={props.boards}
+        pressed={!props.filter}
+        now={props.now}
+        onClick={() => props.choose("")}
+      />
       <For each={props.boards} keyed={(board) => board.space.key}>
         {(board) => (
           <Tile

@@ -5,7 +5,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Run, TaskItem, WorkerSession } from "../WorkerPanel";
 import { RunningWorkers } from "./RunningWorkers";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function worker(runId: string, patch: Partial<Run> = {}): Run {
   return { runId, child: true, status: "running", tabName: runId, provider: "codex",
@@ -94,4 +97,23 @@ it("requires confirmation for the selected worker and hides stop on permission l
   update([worker("a", { canStop: false })]);
   flush();
   expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
+});
+
+it("opens the list below the header and never wider than the chat", async () => {
+  mount([worker("a")]);
+  const count = button("1 worker");
+  const header = document.createElement("header");
+  Object.defineProperty(header, "clientWidth", { value: 336 });
+  count.replaceWith(header);
+  header.append(count);
+  await open("1 worker");
+  expect(screen.getByRole("dialog", { name: "Active workers" }).dataset.placement).toBe("bottom-start");
+  expect(screen.getByRole("group", { name: "Workers" }).style.width).toContain("336px");
+});
+
+it("names the account a worker runs with", async () => {
+  mount([worker("a", { title: "One", account: "Work" }), worker("b", { title: "Two" })]);
+  await open("2 workers");
+  expect(button(/One Work · Running/)).toBeTruthy();
+  expect(button(/^Two Running/)).toBeTruthy();
 });

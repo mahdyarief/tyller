@@ -3,7 +3,7 @@
 use super::*;
 
 pub(in super::super) fn worker_op_supported(op: &str) -> bool {
-    matches!(op, "" | "task_inbox" | "task_report")
+    matches!(op, "" | "task_inbox" | "task_report" | "task_list")
 }
 
 /// The worker run a terminal call belongs to, if any.
@@ -35,6 +35,83 @@ pub(in super::super) fn coordinator_for_caller<'a>(
     Ok(c)
 }
 
+/// A worker that never started has no tab or conversation to go on with, so its
+/// next task is a new start of the same agent.
+pub(in super::super) fn start_again(
+    args: &Value,
+    space: &str,
+    live: &HashMap<String, Live>,
+    exited: &[continuation::Past],
+    tasks: &tasks::Tasks,
+    lists: &tasks::TaskLists,
+) -> Option<Value> {
+    let name = args["name"].as_str()?;
+    if live.values().any(|r| r.space == space && r.name == name)
+        || exited.iter().any(|p| p.space == space && p.name == name)
+    {
+        return None;
+    }
+    let last = tasks.finished(space).iter().find(|t| t.tab_name == name)?;
+    // Only a failed start ends in the moment it began.
+    if last.state != "failed" || last.checkout.is_some() || last.started_at != last.ended_at {
+        return None;
+    }
+    let mut request = args.clone();
+    request["provider"] = json!(last.provider);
+    request["newWorker"] = json!(true);
+    for (key, value) in [("model", &last.model), ("role", &last.role)] {
+        if let Some(value) = value {
+            request[key] = json!(value);
+        }
+    }
+    if args.get("task").is_none() {
+        if let Some(task) = lists.run_task(space, &last.task_id) {
+            request["task"] = json!(task);
+        }
+    }
+    Some(request)
+}
+
+/// A spawn that names an open worker: a free one of the same agent gets the work
+/// in its own tab, and any other keeps its name.
+pub(in super::super) fn named_worker(
+    args: &Value,
+    (space, owner): (&str, &Owner),
+    settings: &Settings,
+    live: &HashMap<String, Live>,
+    lists: &tasks::TaskLists,
+    current: impl Fn(&Live) -> bool,
+    open: impl Fn(&Live) -> bool,
+) -> Result<bool, String> {
+    let (Some(name), Some(agent)) = (args["name"].as_str(), args["provider"].as_str()) else {
+        return Ok(false);
+    };
+    let Some((id, run)) = live
+        .iter()
+        .find(|(_, r)| r.space == space && r.name == name && !r.hidden && open(r))
+    else {
+        return Ok(false);
+    };
+    let agent = settings.agent_id(agent).unwrap_or_else(|| agent.to_owned());
+    let model = args["model"].as_str();
+    let same = run.provider == agent && (model.is_none() || run.model.as_deref() == model);
+    if same && run.is_free() && run.coordinator.as_ref() == Some(owner) && current(run) {
+        return Ok(true);
+    }
+    let on = lists
+        .run_task(space, id)
+        .map_or(String::new(), |task| format!(" on task #{task}"));
+    let why = if run.is_free() {
+        "is an open worker with another agent or model, or not yours".to_owned()
+    } else {
+        format!("is still open{on} with status {}", run_status(run))
+    };
+    Err(format!(
+        "name_in_use:Nothing was started and no task failed: {name} {why}. Wait for it, or call \
+         agent_spawn with another name and a new requestId."
+    ))
+}
+
 /// The next task reuses what the owner approved for this run, role or not.
 pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: &str) -> Value {
     let mut request = args.clone();
@@ -57,28 +134,25 @@ pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: 
 }
 
 /// The worker of this coordinator that can take a task for this agent: the one
-/// used last. In "always" mode only a worker Tyller started itself, because the
-/// next task of any other one waits for a person.
-pub(super) fn free_worker<'a>(
+/// used last. Who started it before does not count.
+pub(in super::super) fn free_worker<'a>(
     live: &'a HashMap<String, Live>,
     c: &Board,
-    space: &str,
-    epoch: u64,
-    root: &str,
+    (space, epoch, root): (&str, u64, &str),
     agent: (&str, Option<&str>),
-    host_session: Option<&str>,
+    taken: &std::collections::HashSet<u32>,
 ) -> Option<&'a Live> {
     let now = clock();
     live.iter()
         .filter(|(id, r)| {
             r.is_free()
+                && !taken.contains(&r.pty)
                 && r.space == space
                 && r.epoch == epoch
                 && r.coordinator.as_ref() == Some(&c.owner)
                 && (!matches!(c.owner, Owner::Bot(..)) || !r.taken_over && !r.manual && !r.hidden)
                 && (r.provider.as_str(), r.model.as_deref()) == agent
                 && (r.talk.ran_in(root) || r.talk.checkout.as_ref().is_some_and(|p| p.root == root))
-                && host_session.is_none_or(|host| r.owner_session == host)
                 && !c.follows(id, now)
         })
         .map(|(_, r)| r)
@@ -171,6 +245,9 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
         "complete":run.complete,"status":run_status(run),"child":true,
         "startedAt":run.started_at,"updatedAt":run.updated_at,
         "conversation":conversation(run.continued)});
+    if run.talk.news.passed() && !run.has_reported() {
+        value["status"] = json!("idle");
+    }
     placement::add(&mut value, run);
     run.show_question(&mut value, true);
     run.add_wait(&mut value);
@@ -182,10 +259,6 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
     }
     if let Some(state) = run.paste_state {
         value["pasteState"] = json!(state);
-    }
-    if run.paste.is_some() && run.paste_state != Some("typing") && run.is_freebuff() {
-        value["note"] =
-            json!("The person pastes the task into this Freebuff tab. No setting changes that.");
     }
     if let Some(model) = &run.model {
         value["model"] = json!(model);

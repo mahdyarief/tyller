@@ -120,6 +120,22 @@ async fn caps_at_three_sessions_and_reuses_owned_session() {
 }
 
 #[tokio::test]
+async fn paired_tabs_use_device_ids_even_with_the_same_display_name() {
+    let devices = DeviceStore::memory();
+    let (a, _) = devices.add("Phone");
+    let (b, _) = devices.add("Phone");
+    assert_eq!(a.name, b.name);
+    let mgr = SessionManager::new(Arc::new(FakeHost::default()));
+    let first = open(&mgr, &a.id, T).await;
+    let other = open(&mgr, &b.id, T).await;
+    let reloaded = open(&mgr, &a.id, T).await;
+    assert_eq!(first.label, format!("remote-{}-{T}", a.id));
+    assert_ne!(first.label, other.label);
+    assert_eq!(first.label, reloaded.label);
+    assert_ne!(first.id, reloaded.id);
+}
+
+#[tokio::test]
 async fn a_second_session_of_one_tab_supersedes_the_first_and_keeps_its_label() {
     let host = Arc::new(FakeHost::default());
     let mgr = SessionManager::new(host.clone());

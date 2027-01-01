@@ -173,6 +173,21 @@ describe("soft keyboard text", () => {
     expect(k.field.value).toBe("");
   });
 
+  it("drops the abandoned composition and its final input on blur", () => {
+    const k = harness({keepText:false, stream:false});
+    k.compose("ni");
+    k.field.blur();
+    k.field.value = "你";
+    k.field.dispatchEvent(new CompositionEvent("compositionend", {data:"你"}));
+    k.field.value = "你";
+    k.input("insertFromComposition");
+    expect(k.out()).toBe("");
+    k.field.focus();
+    k.field.value = "z";
+    k.input("insertText");
+    expect(k.out()).toBe("z");
+  });
+
   it("pastes several lines and pasted text", () => {
     const k = harness();
     k.commit("one\ntwo");

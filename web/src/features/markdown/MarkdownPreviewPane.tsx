@@ -6,6 +6,7 @@ import { findMarkdownFragment } from "@/features/markdown/lib/headingAnchors";
 import { markdownMindMap, rememberMarkdownView } from "@/features/markdown/lib/markmapView";
 import { buildAnchors, lineForOffset } from "@/features/markdown/lib/sourceMap";
 import { stampHeadingIds } from "@/features/markdown/lib/stampHeadingIds";
+import { Button } from "@/ui/button";
 import type { MarkdownViewMode as MarkdownView } from "@/ui/markdown-view-toggle";
 import { createEffect, createMemo, createRenderEffect, createSignal, lazy, onCleanup, Show, untrack } from "solid-js";
 import { MARKDOWN_FIND_EVENT } from "./lib/findEvent";
@@ -403,38 +404,35 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
           .join(" ")}
       >
         <Show when={showOutlineToggle() || props.onSetView}>
-          <div class="sticky top-0 z-10 float-end -me-4 -mt-2 flex items-center gap-1">
+          <div class="markdown-file-tools">
             <Show when={showOutlineToggle()}>
-              <button
-                type="button"
-                onClick={showOutline}
-                class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-                title="Show outline"
-              >
+              <Button size="xs" variant="outline" onClick={showOutline} title="Show outline">
                 Outline
-              </button>
+              </Button>
             </Show>
             <Show when={props.onSetView}>
-              <button type="button" onClick={() => selectMap(true)}
-                class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+              <Button size="xs" variant="outline" onClick={() => selectMap(true)}>
                 Mind map
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
                 onClick={() => props.onSetView?.("split", sourceLineAtTop())}
-                class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
                 title="Edit with the preview alongside"
               >
                 Split
-              </button>
-              <button
-                type="button"
-                onClick={() => { selectMap(false); props.onSetView?.("raw", sourceLineAtTop()); }}
-                class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  selectMap(false);
+                  props.onSetView?.("raw", sourceLineAtTop());
+                }}
                 title="Switch to raw markdown"
               >
                 Raw
-              </button>
+              </Button>
             </Show>
           </div>
         </Show>
@@ -492,7 +490,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
         </Show>
         <div
           ref={body}
-          class="markdown-body select-text"
+          class="markdown-body markdown-file select-text"
         />
       </div>
     </div>

@@ -14,6 +14,9 @@ The host decides from the pane and its process; see
 | Running worker, orchestration and MCP ON | yes | no | yes |
 | Private terminal, or a remote Space | no | no | no |
 
+While "Sub-worker levels" of the Space allows it, a worker also has some
+coordinator operations, for parts of its own task only.
+
 A worker that was marked complete, or that a person took over, has no worker
 operations. A coordinator only sees workers launched while it was bound.
 
@@ -42,7 +45,7 @@ device gets them back, until the desktop changes it.
 | `takeover` | Take control of a worker. |
 | `stop` | Stop a worker and answer a stop request. |
 | `cliDecisions` | Answer permission questions of agent CLIs. |
-| `usageRead`, `usageQuota` | See usage; also see quotas. |
+| `usageRead`, `usageQuota` | See usage; also see quotas and the names of added agent accounts. Changing those accounts also needs the right to type in terminals. |
 
 Turning orchestration OFF or ON cancels waiting proposals and approvals.
 Running workers keep running.

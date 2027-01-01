@@ -1,5 +1,5 @@
-import { Button } from "@/ui/button";
-import { For, Show } from "solid-js";
+import { OptionList } from "@/ui/option-list";
+import { Show } from "solid-js";
 import type { Run } from "./WorkerPanel";
 
 export default function QuestionChoices(props: {
@@ -12,23 +12,16 @@ export default function QuestionChoices(props: {
       <p class="text-koma-dim">
         Reply in the inbox. This grants no permissions.
       </p>
-      <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <For each={props.run.choices}>
-          {(choice, index) => (
-            <Button
-              type="button"
-              variant="outline"
-              class="max-w-full"
-              title={choice}
-              disabled={props.disabled}
-              onClick={() => props.answer(choice)}
-            >
-              <span class="truncate">{choice}</span>
-              {index() === props.run.suggestedIndex ? " (suggested)" : ""}
-            </Button>
-          )}
-        </For>
-      </div>
+      <Show when={props.run.choices?.length ? props.run.choices : undefined}>
+        {(choices) => (
+          <OptionList
+            label="Answers"
+            options={choices().map((label, index) => ({ label, recommended: index === props.run.suggestedIndex }))}
+            disabled={props.disabled}
+            onAnswer={(index) => props.answer(choices()[index])}
+          />
+        )}
+      </Show>
     </Show>
   );
 }

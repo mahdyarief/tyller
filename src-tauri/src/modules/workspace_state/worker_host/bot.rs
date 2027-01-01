@@ -1,8 +1,9 @@
 use super::super::coordinator_bot::grant::ReadTool;
 use super::*;
 
-fn visible(run: &Live, owner: &Owner) -> bool {
-    matches!(owner,Owner::Bot(key,activation) if key.id==run.space && *activation==run.epoch)
+pub(super) fn visible(run: &Live, owner: &Owner) -> bool {
+    (matches!(owner, Owner::Terminal(_))
+        || matches!(owner,Owner::Bot(key,activation) if key.id==run.space && *activation==run.epoch))
         && run.coordinator.as_ref() == Some(owner)
         && !run.hidden
         && !run.manual
@@ -16,7 +17,7 @@ fn agents<'a>(
 ) -> Result<Value, String> {
     let mut rows=runs.filter(|(_,r)|visible(r,owner) && name.is_none_or(|n|n==r.name))
         .map(|(id,r)|{let mut row=json!({"runId":id,"name":r.name,"title":r.title,"status":run_status(r),
-            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state,"provider":r.provider,"model":r.model,"free":r.is_free()}); r.show_question(&mut row,true); r.add_wait(&mut row); row});
+            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state,"provider":r.provider,"model":r.model,"free":r.is_free()}); r.show_question(&mut row,true); r.add_wait(&mut row); r.add_by_hand(&mut row,name.is_some()); row});
     if name.is_some() {
         let row = rows.next().ok_or("not_found")?;
         if rows.next().is_some() {
@@ -55,12 +56,9 @@ pub(in super::super) fn bot_read(
     let Owner::Bot(key, _) = &owner else {
         return Err("not granted".into());
     };
+    let recall = key.recall(&session.path)?;
     let registry = app.state::<Mutex<Workers>>();
     let host = registry.lock().map_err(|_| "unavailable")?;
-    if tool == ReadTool::TaskList {
-        let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
-        return host.tasklists.bot_tasks(&key.id, &path);
-    }
     let state = app.state::<PtyState>();
     let runs = host.live.iter().filter(|(_, r)| {
         visible(r, &owner)
@@ -73,11 +71,63 @@ pub(in super::super) fn bot_read(
                         .is_some_and(|p| p.owner.as_ref() == m.terminal_window())
             })
     });
-    let name = match tool {
-        ReadTool::AgentStatus => Some(args["name"].as_str().ok_or("invalid_params")?),
-        _ => None,
+    if tool == ReadTool::AgentList {
+        let mut rows = agents(runs, &owner, None)?;
+        recall.project(&mut rows);
+        return Ok(rows);
+    }
+    let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
+    let saved;
+    let finished = if host.tasks.is_loaded(&key.id) {
+        host.tasks.finished(&key.id)
+    } else {
+        // After a restart nothing may have opened this Space yet.
+        saved = tasks::saved(&super::super::team_store::tasks_path(
+            &session.path,
+            &key.id,
+            &key.root,
+        )?);
+        &saved
     };
-    agents(runs, &owner, name)
+    let attempts = tasks::Attempts {
+        seen: runs.map(|(id, run)| (id.as_str(), run)).collect(),
+        live: &host.live,
+        finished,
+    };
+    if tool == ReadTool::TaskList {
+        return host
+            .tasklists
+            .bot_tasks(&key.id, &path, &attempts, &|s| recall.redact(s), |v| {
+                recall.project(v)
+            });
+    }
+    let name = args["name"].as_str().ok_or("invalid_params")?;
+    let tasks = host.tasklists.peek(&key.id, &path)?;
+    let mut row = worker(&attempts, &tasks, &owner, name)?;
+    recall.project(&mut row);
+    Ok(row)
+}
+
+/// One worker by name with its whole report, also after it ended.
+fn worker(
+    attempts: &tasks::Attempts,
+    tasks: &[super::super::task_list::Task],
+    owner: &Owner,
+    name: &str,
+) -> Result<Value, String> {
+    let ids: Vec<_> = attempts.seen.keys().map(|id| (*id).to_owned()).collect();
+    let runs = ids.iter().map(|id| (id, attempts.seen[id.as_str()]));
+    match agents(runs, owner, Some(name)) {
+        Ok(mut row) => {
+            let of =
+                |t: &&super::super::task_list::Task| t.runs.iter().any(|r| row["runId"] == **r);
+            let task = tasks.iter().find(of).map(|t| t.id);
+            row["task"] = json!(task);
+            Ok(row)
+        }
+        Err(error) if error == "not_found" => attempts.ended(tasks, name).ok_or(error),
+        Err(error) => Err(error),
+    }
 }
 
 impl Workers {
@@ -85,6 +135,7 @@ impl Workers {
         &mut self,
         s: &Session,
     ) -> Vec<super::super::coordinator_bot::events::Batch> {
+        self.keep_workers(&s.path);
         let mut batches = vec![];
         for (id, b) in &mut self.bots {
             let Ok((meta, root)) = super::super::usage::local_root(&s.model, id) else {
@@ -98,6 +149,7 @@ impl Workers {
                 b.events
                     .changed(t.id, t.revision, t.status.as_str(), &t.title);
             }
+            b.events.closed(id, self.tasklists.tasks(id));
             if let Some(batch) = b.events.take(&s.path, &b.owner) {
                 batches.push(batch)
             }
@@ -131,18 +183,78 @@ impl Workers {
     }
 }
 
+/// Saves what follows from the change before the change itself is saved.
+pub(in super::super) type Prepare<'a> =
+    &'a mut dyn FnMut(&super::super::task_list::Task) -> Result<(), String>;
+
 pub(in super::super) fn answer_task(
     app: &AppHandle,
     c: &super::super::coordinator_bot::Context,
-    id: u32,
-    revision: u64,
-    text: &str,
-    close: bool,
-    prepare: &mut dyn FnMut(&super::super::task_list::Task) -> Result<(), String>,
+    ask: &super::super::coordinator_bot::TaskAnswer,
+    prepare: Prepare,
 ) -> Result<(), String> {
+    change_list(app, c, true, "Could not save your answer.", |list, now| {
+        let id = ask.task;
+        let task = super::super::task_list::respond(list, ask, now)?;
+        prepare(&task)?;
+        Ok((task.status.is_closed().then_some(id), ()))
+    })
+}
+
+/// Asks the owner about lost work that no review will go on with.
+pub(in super::super) fn ask_lost(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    id: u32,
+) -> Result<(), String> {
+    use super::super::task_list::LOST_NOTE;
+    change_list(app, c, false, "unavailable", |list, now| {
+        let mut tasks = list.tasks.iter_mut();
+        let waits = tasks.find(|t| t.id == id && t.note == LOST_NOTE && !t.proposed);
+        waits.ok_or("stale_context")?.ask_lost(now);
+        Ok((None, ()))
+    })
+}
+
+/// The task of a chat request that ended without one.
+pub(in super::super) fn track_request(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    request: &str,
+    turn: &str,
+    named: &[u64],
+) -> Result<u32, String> {
+    // An old one can be in the archive only.
+    let state = app.state::<Mutex<Workers>>();
+    for id in named.iter().filter_map(|id| u32::try_from(*id).ok()) {
+        let mut host = state.lock().map_err(|_| "unavailable")?;
+        host.tasklists.recall(&c.space.id, id)?;
+    }
+    change_list(app, c, true, "unavailable", |list, now| {
+        let id = super::super::task_list::record_request(
+            list,
+            request,
+            (c.activation, turn),
+            now,
+            named,
+        )?;
+        Ok((None, id))
+    })
+}
+
+/// Changes the list of the chat's Space for its sender and saves it at once.
+/// `change` also names a task it closed. Only what a person asks for needs the
+/// rights of that person.
+pub(super) fn change_list<T>(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    asked: bool,
+    unsaved: &str,
+    change: impl FnOnce(&mut super::super::task_list::TaskList, u64) -> Result<(Option<u32>, T), String>,
+) -> Result<T, String> {
     use super::super::task_list;
     let order = tasks::lock_flush();
-    app.state::<WorkspaceService>().with_session(|s| {
+    let result = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = super::super::usage::local_root(&s.model, &c.space.id)?;
         let pref = meta.orchestration.unwrap_or_default();
         if s.path != c.workspace
@@ -152,38 +264,87 @@ pub(in super::super) fn answer_task(
         {
             return Err("stale_context".into());
         }
-        if !c.caller.context(app, meta)?.1.allows(Permission::Assign) {
+        if asked && !c.caller.context(app, meta)?.1.allows(Permission::Assign) {
             return Err("not granted".into());
         }
         let path = task_list::tasklist_path(&s.path, &meta.id, &root)?;
         let registry = app.state::<Mutex<Workers>>();
         let mut host = registry.lock().map_err(|_| "unavailable")?;
         host.ensure_tasklist(&meta.id, path.clone());
+        host.follow_proposals(&meta.id, clock());
         let (mut list, _) = host
             .tasklists
             .list_and_dirty(&meta.id)
             .ok_or("unavailable")?;
         let now = clock();
-        let task = task_list::answer(&mut list, id, revision, text, close, now)?;
+        let (closed, result) = change(&mut list, now)?;
         let bytes = task_list::encode_list(&list).map_err(|e| e.to_string())?;
-        prepare(&task)?;
         if !tasks::flush(vec![(path, bytes)]).is_empty() {
-            return Err("Could not save your answer.".into());
+            return Err(unsaved.into());
         }
         host.tasklists.restore(&meta.id, list, false);
-        if close {
+        if let Some(id) = closed {
             host.close_task_side_effects(&meta.id, id, now)
         }
-        Ok(())
+        Ok(result)
     })?;
     drop(order);
     panel_topic::sync(app, None);
-    Ok(())
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_request_is_one_waiting_task_until_the_list_is_full() {
+        use super::super::super::task_list::{record_request, SetBy, Status, TaskList, MAX_OPEN};
+        let mut list = TaskList::new();
+        let text = format!("  Fix\u{202e} it\n{}", "x".repeat(300));
+        let id = record_request(&mut list, &text, (1, "first"), 110, &[]).unwrap();
+        let task = list.task(id).unwrap();
+        assert_eq!(
+            (task.title.as_str(), task.status),
+            ("Fix it", Status::Waiting)
+        );
+        assert_eq!(
+            (task.set_by, task.note.chars().count()),
+            (SetBy::Agent, 240)
+        );
+        // Found again also when closed. The same words sent later are new work.
+        list.tasks[0].status = Status::Done;
+        assert_eq!(
+            record_request(&mut list, &text, (1, "first"), 120, &[]),
+            Ok(id)
+        );
+        assert_ne!(
+            record_request(&mut list, &text, (1, "second"), 120, &[]),
+            Ok(id)
+        );
+        // The turn was about an open task, so its words make no second one.
+        let open = record_request(&mut list, "Fix P2", (1, "third"), 210, &[]).unwrap();
+        let before = list.tasks.len();
+        let near = |list: &mut TaskList, named| {
+            record_request(list, "lanjut P2", (1, "fourth"), 230, &[u64::from(named)])
+        };
+        assert_eq!(near(&mut list, open), Ok(open));
+        assert_eq!(list.tasks.len(), before);
+        list.tasks[before - 1].status = Status::Done;
+        assert_eq!(near(&mut list, open), Ok(open), "also when it was closed");
+        for i in list.open_count()..MAX_OPEN {
+            record_request(
+                &mut list,
+                &format!("Task {i}"),
+                (1, &format!("turn-{i}")),
+                1,
+                &[],
+            )
+            .unwrap();
+        }
+        assert_eq!(list.open_count(), MAX_OPEN);
+        let error = record_request(&mut list, "More", (1, "more"), 1, &[]).unwrap_err();
+        assert_eq!(error, "queue_full");
+    }
     use crate::modules::workspace_state::coordinator_bot::SpaceKey;
     #[test]
     fn status_never_adopts_terminal_or_other_space() {
@@ -243,9 +404,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("synthetic.json");
         let lists = tasks::TaskLists::default();
-        assert_eq!(lists.bot_tasks("s", &path).unwrap(), json!({"tasks":[]}));
+        let live = HashMap::new();
+        let attempts = tasks::Attempts {
+            seen: HashMap::new(),
+            live: &live,
+            finished: &[],
+        };
+        let read = || lists.bot_tasks("s", &path, &attempts, &str::to_owned, |_| {});
+        assert_eq!(read().unwrap(), json!({"tasks":[]}));
         std::fs::write(&path, b"bad").unwrap();
-        assert!(lists.bot_tasks("s", &path).is_err());
-        assert_eq!(std::fs::read(path).unwrap(), b"bad");
+        assert!(read().is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"bad");
     }
 }

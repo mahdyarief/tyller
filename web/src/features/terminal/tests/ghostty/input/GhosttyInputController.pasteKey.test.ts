@@ -30,6 +30,7 @@ function harness(
   onPaste?: () => boolean,
   selection = "selected text",
   isWindows = true,
+  image?: {acceptsClipboardImage: () => boolean; onPasteImage: () => Promise<string | null>},
 ) {
   const input = new FakeTextArea();
   const onData = vi.fn<(bytes: Uint8Array) => void>();
@@ -78,6 +79,7 @@ function harness(
     onCopy,
     isMac: false,
     isWindows,
+    ...image,
   });
   const key = (
     type: "keydown" | "keyup",
@@ -120,6 +122,37 @@ describe("Ctrl+V forwarded as a key when the clipboard has no text", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it.each([true, false])("orders paste, text and Enter on the native path (%s)", async interrupt => {
+    const {controller, model, key, input, pressPaste} = withoutSelection(0);
+    const nativeInput = vi.fn(() => true);
+    model.nativeInput = nativeInput;
+    const paste = pressPaste();
+    for (const name of ["x", "Enter"]) input.dispatchEvent(new KeyboardEvent("keydown", {
+      key:name, code:name === "x" ? "KeyX" : name, cancelable:true,
+    }));
+    expect(nativeInput).not.toHaveBeenCalled();
+    if (interrupt) key("keydown", false, true, "c", "KeyC");
+    paste.resolve("image");
+    await settle();
+    if (interrupt) expect(nativeInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({utf8:"c"}));
+    else {
+      expect(nativeInput).toHaveBeenCalledTimes(3);
+      expect(nativeInput).toHaveBeenNthCalledWith(1, {kind:"paste", text:"image"});
+      expect(nativeInput).toHaveBeenNthCalledWith(2, expect.objectContaining({fallback:"x"}));
+    }
+    controller.dispose();
+  });
+
+  it.each([true, false])("forwards Ctrl+V only to a local clipboard consumer (%s)", async native => {
+    const onPasteImage = vi.fn(async () => "'/tmp/image.png' ");
+    const { controller, pressPaste, sent } = harness(0, undefined, undefined, "", true, {acceptsClipboardImage: () => native, onPasteImage});
+    pressPaste().resolve("");
+    await settle();
+    expect(sent()).toEqual([native ? "\x16" : "'/tmp/image.png' "]);
+    expect(onPasteImage).toHaveBeenCalledTimes(native ? 0 : 1);
+    controller.dispose();
   });
 
   it.each([

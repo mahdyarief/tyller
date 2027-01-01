@@ -33,6 +33,17 @@ it("replaces a cumulative batch without losing an older concurrent page", () => 
   expect(expand(base, "previous", update)?.page).toEqual(page);
 });
 
+it("keeps the shape of a settled answer for the rebuilt text", () => {
+  const shape = { version: 1, total: 1, steps: [{ label: "Read", at: 11 }], answer: { start: 11, end: 18 } };
+  const settled = answer(6, " selesai");
+  if (settled.item.kind === "assistant") Object.assign(settled.item, { partial: false, shape });
+  const next = { ...update, snapshot: { ...update.snapshot, page: { records: [record(5, "middle"), settled], nextBefore: 3 } } };
+  const item = expand(base, "previous", next)?.page.records.at(-1)?.item;
+  if (item?.kind !== "assistant") throw Error();
+  expect(item.shape).toEqual(shape);
+  expect(item.text.slice(shape.answer.start)).toBe("selesai");
+});
+
 it("resyncs on a missing base, rejects duplicates and starts reconnects with a snapshot", async () => {
   expect(expand(base, "wrong", update)).toBeUndefined();
   expect(expand(base, "previous", { ...update, delta: { ...update.delta, keep: [3, 3] } })).toBeUndefined();

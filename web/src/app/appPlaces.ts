@@ -43,6 +43,7 @@ export function createAppPlaces(app: AppState) {
     setHeldSpaces,
     refs,
     later,
+    uncover,
   } = app;
   later.open = open;
   const sidebar = createSidebar(
@@ -204,7 +205,9 @@ export function createAppPlaces(app: AppState) {
   // Markdown, preview and Git graph tabs inside a granted space.
   function open(tab: OpenTab_Deserialize) {
     const id = meta()?.id;
-    if (id) act({ kind: "openTab", spaceId: id, tab, activate: true });
+    if (!id) return;
+    uncover();
+    act({ kind: "openTab", spaceId: id, tab, activate: true });
   }
   createEffect(() => undefined, () => {
     setPreviewNavigator({
@@ -220,6 +223,7 @@ export function createAppPlaces(app: AppState) {
   });
   function terminal(blocks = false, privateTab = false) {
     if (remote) {
+      uncover();
       remoteTabs?.newTab(
         privateTab ? "private" : blocks ? "blocks" : "terminal",
       );

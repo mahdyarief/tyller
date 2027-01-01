@@ -3,6 +3,31 @@
 use super::*;
 use crate::modules::git::plumbing::{common_dir, run, stdout_text};
 
+/// What a start says about a folder inside a repository.
+pub(crate) const INSIDE: &str = "Open the Git repository root to isolate tasks.";
+
+/// Other tools keep files such as `info/exclude` in a `.git` folder of their
+/// own, which Git does not take for a repository. One that is only damaged
+/// still counts, so work there is never moved to the shared folder.
+pub(crate) fn has_repository(dir: &Path) -> std::io::Result<bool> {
+    let dot = dir.join(".git");
+    if !dot.try_exists()? || dot.is_file() {
+        return dot.try_exists();
+    }
+    for part in ["HEAD", "objects", "refs"] {
+        if dot.join(part).try_exists()? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether no repository holds this folder, so all work there is shared.
+pub(crate) fn outside_git(root: &Path) -> bool {
+    root.ancestors()
+        .all(|dir| !has_repository(dir).unwrap_or(true))
+}
+
 fn stale() -> GitError {
     GitError::command("placement", "stale_context")
 }
@@ -38,12 +63,10 @@ impl Batch {
         if !registry.is_authorized(path) || to_canon(path.canonicalize()?) != root {
             return Err(GitError::PathOutsideWorkspace(path.into()));
         }
-        if !path.join(".git").try_exists()? {
+        if !has_repository(path)? {
             for parent in path.ancestors().skip(1) {
-                if parent.join(".git").try_exists()? {
-                    return Err(GitError::Unsupported(
-                        "Open the Git repository root to isolate tasks.",
-                    ));
+                if has_repository(parent)? {
+                    return Err(GitError::Unsupported(INSIDE));
                 }
             }
             return Ok(None);

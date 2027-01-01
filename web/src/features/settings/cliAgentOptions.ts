@@ -1,11 +1,5 @@
 export const NO_INTEGRATION = "none";
 
-export const FREEBUFF_NOTE =
-  "You paste the task yourself: Freebuff takes no task from other programs and may block your account.";
-
-export const AUTOMATIC_NOTE =
-  "Do not use this for Freebuff, also not through another command: your account may be blocked.";
-
 export type BriefChoice = "automatic" | "argument" | "flag" | "manual";
 
 export const BRIEFS: { value: BriefChoice; label: string }[] = [

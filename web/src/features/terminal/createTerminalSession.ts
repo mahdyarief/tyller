@@ -24,6 +24,7 @@ type Options = {
   blocks: boolean;
   beginEditorNavigation?: BeginEditorNavigation;
   onExit?: (code: number) => void;
+  onTitle?: (title: string) => void;
   onCwd?: (cwd: string) => void;
   onPty?: (id: number | undefined) => void;
   onSearchReady?: (search: TerminalSearchController) => void;
@@ -59,8 +60,7 @@ export function createTerminalSession(options: Options) {
     }
     const update = () =>
       setScrolledUp(
-        current.scrollPosition().offset > 0 &&
-          !current.modes().alternateScreen,
+        current.scrollPosition().offset > 0 && !current.modes().alternateScreen,
       );
     update();
     return current.subscribeDamage(update);
@@ -87,6 +87,7 @@ export function createTerminalSession(options: Options) {
         onSearchReady: options.onSearchReady,
         onExit: options.onExit,
         onCwd: options.onCwd,
+        onTitle: options.onTitle,
         onDevServer: options.onDevServer,
       },
     });

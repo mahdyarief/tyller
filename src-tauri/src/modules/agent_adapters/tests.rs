@@ -116,7 +116,7 @@ fn commandcode_runs_without_questions_and_no_option_twice() {
 
 #[test]
 fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
-    let skip = super::CLAUDE_SKIP;
+    let skip = super::workers::SKIP;
     let codex = "--dangerously-bypass-approvals-and-sandbox";
     let added = |program: &str, args: &[&str]| {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
@@ -191,7 +191,6 @@ fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
             "{other}"
         );
     }
-    assert_eq!(added("opencode", &["freebuff"]), "");
 }
 
 #[test]
@@ -269,12 +268,8 @@ fn automatic_brief_changes_the_digest_but_never_reaches_argv() {
 }
 
 #[test]
-fn a_shell_or_freebuff_is_never_automatic() {
+fn a_shell_is_never_automatic() {
     for program in [
-        "freebuff",
-        "/usr/bin/freebuff",
-        "/opt/FreeBuff",
-        "freebuff.exe",
         "sh",
         "/bin/sh",
         "bash",
@@ -307,11 +302,7 @@ fn a_shell_or_freebuff_is_never_automatic() {
 
 #[test]
 fn split_env_and_package_options_are_never_automatic() {
-    let refused = [
-        ("env", vec!["-S", "bash -l"]),
-        ("env", vec!["-S", "freebuff"]),
-        ("npx", vec!["--package=freebuff", "x"]),
-    ];
+    let refused = [("env", vec!["-S", "bash -l"])];
     for (program, args) in refused {
         let mut custom = agent(AgentBrief::Manual { auto: true }, None);
         custom.program = program.into();
@@ -327,24 +318,8 @@ fn split_env_and_package_options_are_never_automatic() {
 }
 
 #[test]
-fn freebuff_and_shells_through_other_commands_are_never_automatic() {
+fn shells_through_other_commands_are_never_automatic() {
     let refused = [
-        ("npx", vec!["freebuff"]),
-        ("npx", vec!["freebuff@latest"]),
-        ("env", vec!["freebuff"]),
-        ("node", vec!["/opt/freebuff/index.js"]),
-        ("node", vec!["/opt/FreeBuff@2/lib/index.js"]),
-        ("freebuff@latest", vec![]),
-        ("freebuff-auth", vec!["run", "auto"]),
-        ("/home/me/.local/bin/freebuff-auth", vec!["run", "auto"]),
-        ("FreeBuff-Auth.exe", vec!["run", "auto"]),
-        ("env", vec!["A=1", "freebuff-auth", "run", "auto"]),
-        ("env", vec!["-S", "freebuff-auth run auto"]),
-        ("npx", vec!["freebuff-auth@1.2", "run", "auto"]),
-        ("npx", vec!["--package=@me/freebuff-auth", "x"]),
-        ("node", vec!["/opt/freebuff-auth-go/index.js"]),
-        ("freebuff-switch", vec![]),
-        ("npx", vec!["-y", "freebuff-switch@latest"]),
         ("env", vec!["bash"]),
         ("env", vec!["/bin/ksh"]),
         ("ksh", vec![]),

@@ -1,3 +1,5 @@
+use super::agy::*;
+use super::codex::*;
 use super::*;
 use serde_json::json;
 use std::fs;
@@ -7,6 +9,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
+
+#[cfg(unix)]
+mod accounts;
+mod commandcode;
+#[cfg(unix)]
+mod default_login;
+mod status;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -45,7 +54,11 @@ fn config(home: &Path, endpoint: &str) -> Deps {
         home: Some(home.to_path_buf()),
         path_env: None,
         config_dir: None,
+        account: None,
+        folder: None,
         claude_endpoint: endpoint.to_string(),
+        commandcode_endpoint: endpoint.trim_end_matches("/api/oauth/usage").to_string(),
+        commandcode_key: None,
         claude_timeout: Duration::from_millis(400),
         codex_timeout: Duration::from_millis(500),
         agy_version_timeout: Duration::from_millis(400),

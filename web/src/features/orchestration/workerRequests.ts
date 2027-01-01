@@ -72,9 +72,9 @@ export function createWorkerRequests(state: ReturnType<typeof createWorkerSessio
       else applyResult(result);
       if (
         request.kind === "setTaskStatus" ||
+        request.kind === "snoozeTask" ||
         request.kind === "decideStop" ||
         request.kind === "declineProposals" ||
-        request.kind === "clearTasks" ||
         request.kind === "endAllow"
       )
         state.listNeeded = true;
@@ -92,16 +92,13 @@ export function createWorkerRequests(state: ReturnType<typeof createWorkerSessio
           g && g.ids.every((id) => ids.includes(id)) ? undefined : g,
         );
       }
-      if (request.kind === "clearTasks") {
-        setCatalog((c) => c && { ...c, finished: result.finished ?? [] });
-      }
       if (request.kind === "endAllow") {
         setCatalog((c) => c && { ...c, allowed: result.allowed });
       }
     } catch (e) {
       if (current !== state.generation) return;
       setError(errorText(e));
-      if (request.kind === "setTaskStatus") state.listNeeded = true;
+      if (request.kind === "setTaskStatus" || request.kind === "snoozeTask") state.listNeeded = true;
       if (request.kind === "declineProposals") {
         const held = untrack(group);
         if (!held?.claimed && !held?.approvalId) {

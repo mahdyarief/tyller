@@ -2,6 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 use crate::modules::git::errors::{GitError, Result};
+use crate::modules::git::images::{image_sides, Source};
 use crate::modules::git::parser::parse_porcelain_v2;
 use crate::modules::git::process::{
     ensure_git_available, ensure_success, git_show_text, git_stdout_line_opt, git_stdout_lines,
@@ -309,6 +310,18 @@ pub fn diff_content(
     let patch = diff_inner(&repo_root, Some(&rel_path), staged)?;
     let is_binary =
         matches!(original, TextSource::Binary) || matches!(modified, TextSource::Binary);
+    let images = if is_binary {
+        let index = format!(":{rel_path}");
+        let (before, after) = if staged {
+            let old = original_rel.as_deref().unwrap_or(&rel_path);
+            (format!("HEAD:{old}"), Source::Object(index))
+        } else {
+            (index, Source::Disk(rel_path.clone()))
+        };
+        image_sides(&repo_root, &rel_path, Source::Object(before), after)?
+    } else {
+        None
+    };
 
     Ok(GitDiffContentResult {
         original_content: original.into_text(),
@@ -316,6 +329,7 @@ pub fn diff_content(
         is_binary,
         fallback_patch: patch.diff_text,
         truncated: patch.truncated,
+        images,
     })
 }
 mod mutate;

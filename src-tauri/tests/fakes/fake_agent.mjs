@@ -17,13 +17,15 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { alwaysCoordinator, splitCoordinator, splitWorker } from "./split.mjs";
 
 const NAME = process.env.REACH_FAKE_NAME || path.basename(process.argv[1]);
 const ARGV = process.argv.slice(2);
 const HOME = process.env.HOME || "";
 const HERE = import.meta.dirname;
 const LOG_DIR = path.join(HOME, "fake-agents");
-const REPORT_START = "When you finish, or need an answer,";
+// The task of a worker stands last in its brief, after this line.
+const TASK_START = "=== TASK ===\n";
 fs.mkdirSync(LOG_DIR, { recursive: true });
 
 const secrets = [process.env.TYLLER_CONTROL_TOKEN, process.env.REACH_FOREIGN_TOKEN].filter((v) => typeof v === "string" && v.length >= 4);
@@ -54,6 +56,13 @@ function scenario() {
     return "two";
   }
 }
+// What Tyller refuses a request or a done report without. `null` leaves it out.
+function whole(op, args) {
+  const needs = /^agent_(spawn|assign)$/.test(op) ? { doneMeans: "It was looked at." }
+    : op === "task_report" && args.state === "done" ? { verified: "Looked at it.", files: "none" } : {};
+  return Object.fromEntries(Object.entries({ ...needs, ...args }).filter(([, value]) => value !== null));
+}
+const DONE_FLAGS = "--verified 'Looked at it.' --files none";
 const shq = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function usage(message) {
@@ -228,12 +237,11 @@ function decoder() {
 const { p, server } = decoder();
 const brief = p.brief || "";
 const role = /You coordinate CLI workers/.test(brief) ? "coordinator" : "worker";
-const taskHead = brief.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith(REPORT_START)) ?? "task";
+const ownTask = brief.slice(brief.includes(TASK_START) ? brief.indexOf(TASK_START) + TASK_START.length : 0);
+const taskHead = ownTask.split("\n").map((line) => line.trim()).find(Boolean) ?? "task";
 
 function reportHead() {
-  const cut = brief.indexOf(REPORT_START);
-  const own = (cut >= 0 ? brief.slice(0, cut) : brief).trim();
-  const first = own.split("\n").map((l) => l.trim()).filter(Boolean)[0] ?? "done";
+  const first = taskHead;
   return first.length > 120 ? `${first.slice(0, 117)}...` : first;
 }
 
@@ -410,7 +418,8 @@ async function mcpSession(cfg) {
   const listed = await request("tools/list", {});
   if (listed.error) throw new Error(`tools/list: ${listed.error.message}`);
   const tools = listed.result?.tools ?? [];
-  const callTool = async (name, args, timeoutMs = 8000) => {
+  const callTool = async (name, given, timeoutMs = 8000) => {
+    const args = whole(name, given);
     const response = await request("tools/call", { name, arguments: args }, timeoutMs);
     if (response.error) return { ok: false, text: `${response.error.code}: ${response.error.message}`, json: null };
     const result = response.result ?? {};
@@ -753,7 +762,7 @@ async function stoppedCoordinator(session) {
     if (!response.ok) event("tool-error", { role, tool: name, reason: safe(response.text).slice(0, 300) });
     return response.json ?? {};
   };
-  for (const by of ["coordinator", "person", "itself"]) {
+  for (const by of ["coordinator", "person", "itself", "done"]) {
     await gate(`spawn-${by}`, 240_000);
     for (const kind of ["reported", "silent"]) {
       const name = `${by}-${kind}`;
@@ -849,7 +858,7 @@ async function reuseCoordinator(session) {
 }
 
 /** A worker with hooks, as the real ones: one session, resumed by its id. */
-async function reuseWorker(report) {
+async function reuseWorker(report, call) {
   const session = p.resume ?? `ses_${process.pid}`;
   const pids = path.join(LOG_DIR, `${session}.pid`);
   const old = p.resume ? Number(fs.readFileSync(pids, "utf8")) : null;
@@ -871,6 +880,8 @@ async function reuseWorker(report) {
   hook("SessionStart");
   hook("UserPromptSubmit");
   event("task", { role, head, session, resumed: !!p.resume, pid: process.pid, oldAlive });
+  if (scenario() === "brief") await briefWorker(call, hook, head);
+  if (scenario() === "split") await splitWorker({ call, event: (name, data) => event(name, { role, ...data }), gate, sleep, head, brief, hook });
   await gate(`report-${head.replaceAll(" ", "-")}`, 240_000);
   if (head === "cc one" || head === "oc one") {
     // A file outside is refused with the way out, one inside by its full path is kept.
@@ -886,8 +897,55 @@ async function reuseWorker(report) {
   await sleep(600_000);
 }
 
+// Reports as its brief says, also once without what a done report needs.
+async function briefWorker(call, hook, head) {
+  event("brief", { role, head, text: brief });
+  const say = async (label, op, args) => event("said", { role, head, label, text: await call(op, args) });
+  await say("refused", "task_report", { message: "Fixed", state: "done", verified: null, files: null });
+  await say("progress", "task_report", { message: `Half of ${head}` });
+  await gate(`done-${head.replaceAll(" ", "-")}`, 240_000);
+  await say("done", "task_report", { message: `Result of ${head}`, state: "done", verified: "Ran it twice.", files: "a.txt" });
+  await say("again", "task_list", {});
+  hook("Stop");
+  await sleep(600_000);
+}
+
+// One worker for each way to report; each gets a follow-up on the same task.
+async function briefCoordinator(session) {
+  const call = async (name, args) => (await session.callTool(name, args, 15_000)).json ?? {};
+  // Case brief-real: "claude" is the real program there, with one short task.
+  const real = scenario() === "brief-real";
+  const texts = (name) => real ? {
+    first: { brief: "Write the file hello.txt with the single word hello in it. Report progress once before you write it.", doneMeans: "hello.txt holds the word hello." },
+    second: { brief: "Add the word again as a second line of the file you wrote before. Name that file in your report.", doneMeans: "The file has two lines: hello and again." },
+  } : { first: { brief: `${name} first` }, second: { brief: `${name} second` } };
+  await gate("begin", 240_000);
+  const lacks = await session.callTool("agent_spawn", { name: "lacks", provider: "opencode", brief: "Do it.", doneMeans: null, requestId: "br-lacks" });
+  event("said", { role, head: "lacks", label: "refused", text: lacks.text });
+  for (const [name, provider] of real ? [["real", "claude"]] : [["shell", "opencode"], ["tools", "claude"]]) {
+    const { task } = await call("task_create", { title: `Work of ${name}`, requestId: `br-${name}` });
+    const reported = async () => {
+      for (let round = 0; round < 1500; round++) {
+        const run = await call("agent_status", { name });
+        if (run.report && !run.reportState) event("progress", { role, label: name, text: run.report });
+        if (run.reportState === "done") return event("read", { role, label: name, run });
+        await sleep(200);
+      }
+      event("error", { role, reason: `${name} was never done` });
+    };
+    await call("agent_spawn", { name, provider, task, ...texts(name).first, requestId: `br-1-${name}` });
+    await reported();
+    await gate(`follow-${name}`, 240_000);
+    event("answer", { role, label: name, answer: await call("agent_assign", { name, task, ...texts(name).second, requestId: `br-2-${name}` }) });
+    await gate(`done-${name}-second`, 240_000);
+    await sleep(1500);
+    await reported();
+  }
+  await sleep(300_000);
+}
+
 async function stoppedWorker(session) {
-  const name = /(coordinator|person|itself)-(reported|silent)/.exec(reportHead())?.[0];
+  const name = /(coordinator|person|itself|done)-(reported|silent)/.exec(reportHead())?.[0];
   console.log(`Last screen of ${name}`);
   if (name?.endsWith("reported"))
     await session.callTool("task_report", { message: `Result of ${name}`, state: "done" });
@@ -981,10 +1039,16 @@ async function runMcp() {
     });
   }
   if (scenario() === "stopped") await (role === "coordinator" ? stoppedCoordinator : stoppedWorker)(session);
-  if (/^(reuse|groups.*)$/.test(scenario())) {
+  if (scenario().startsWith("brief") && role === "coordinator") await briefCoordinator(session);
+  if (/^(always|split)/.test(scenario()) && role === "coordinator") await (scenario() === "always" ? alwaysCoordinator : splitCoordinator)({
+    call: async (name, args) => (await session.callTool(name, args, 15_000)).json ?? {},
+    event: (name, data) => event(name, { role, ...data }), gate, sleep, real: scenario() === "split-real",
+  });
+  if (/^(always|brief|reuse|split|groups.*)$/.test(scenario())) {
     await (role === "coordinator" ? reuseCoordinator(session)
       : reuseWorker(async (message, artifact) =>
-        (await session.callTool("task_report", { message, state: "done", ...(artifact ? { artifact } : {}) })).text));
+        (await session.callTool("task_report", { message, state: "done", ...(artifact ? { artifact } : {}) })).text,
+      async (op, args) => (await session.callTool(op, args)).text));
   }
   if (scenario() === "tasks") {
     if (role === "coordinator") await tasksCoordinator(session);
@@ -1073,13 +1137,13 @@ async function runCliAgent() {
     await approvalCoordinator({
       // The first worker by nothing but the refusal of a next task for it.
       first: (a) => {
-        const refused = shellRun(`${program} agent assign --tab ${a.provider} --brief ${shq(a.brief)} --request-id ${a.requestId}`);
+        const refused = shellRun(`${program} agent assign --tab ${a.provider} --brief ${shq(a.brief)} --done-means 'It was looked at.' --request-id ${a.requestId}`);
         const message = parseCli(refused.out, refused.err)?.error?.message ?? "";
         const command = /`(.+?)`/.exec(message)?.[1] ?? "";
         event("refused", { role, code: refused.code, message, command });
         return runCli(command.replace('"<text>"', shq(a.brief)), "the command of the refusal").result;
       },
-      spawn: (a) => runCli(`${program} agent spawn --tab ${a.name} --provider ${a.provider} --brief ${shq(a.brief)} --request-id ${a.requestId}`, a.name).result,
+      spawn: (a) => runCli(`${program} agent spawn --tab ${a.name} --provider ${a.provider} --brief ${shq(a.brief)} --done-means 'It was looked at.' --request-id ${a.requestId}`, a.name).result,
       wait: (seconds) => runCli(`${program} agent wait --seconds ${seconds}`, "agent wait").result,
     });
   }
@@ -1096,7 +1160,7 @@ async function runCliAgent() {
           { name: "tests", provider: "codex", title: "Add tests.", brief: "Add tests." },
         ];
     for (const spec of specs) {
-      const command = `${program} agent spawn --tab ${shq(spec.name)} --title ${shq(spec.title)} --provider ${shq(spec.provider)} --brief ${shq(spec.brief)} --request-id ${shq(`coord-${spec.name}`)}`;
+      const command = `${program} agent spawn --tab ${shq(spec.name)} --title ${shq(spec.title)} --provider ${shq(spec.provider)} --brief ${shq(spec.brief)} --done-means 'It was looked at.' --request-id ${shq(`coord-${spec.name}`)}`;
       const answer = runCli(command, `agent spawn ${spec.name}`);
       event("proposed", { role, name: spec.name, provider: spec.provider, status: answer.result?.status ?? null });
     }
@@ -1127,9 +1191,13 @@ async function runCliAgent() {
     event("error", { role, reason: "no CLI program in the report line" });
     process.exit(1);
   }
-  if (/^(reuse|groups.*)$/.test(scenario())) {
+  if (/^(always|brief|reuse|split|groups.*)$/.test(scenario())) {
     await reuseWorker((message, file) => {
-      const sent = shellRun(`${program} task report --message ${shq(message)} --state done${file ? ` --artifact ${shq(file)}` : ""}`);
+      const sent = shellRun(`${program} task report --message ${shq(message)} --state done ${DONE_FLAGS}${file ? ` --artifact ${shq(file)}` : ""}`);
+      return sent.out + sent.err;
+    }, (op, args) => {
+      const flags = Object.entries(whole(op, args)).map(([key, value]) => ` --${{ name: "tab", doneMeans: "done-means", requestId: "request-id", questionRevision: "question-revision" }[key] ?? key} ${shq(value)}`).join("");
+      const sent = shellRun(`${program} ${op.replace("_", " ")}${flags}`);
       return sent.out + sent.err;
     });
   }

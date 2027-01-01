@@ -1,6 +1,7 @@
 mod controls;
 mod effects;
 pub mod frame;
+mod image_png;
 pub mod render;
 mod replay;
 mod shell_markers;
@@ -60,6 +61,7 @@ impl Drop for Terminal {
 
 impl Terminal {
     pub fn new(cols: u16, rows: u16, scrollback_lines: usize) -> Result<Self, Error> {
+        image_png::install()?;
         let mut raw = ptr::null_mut();
         unsafe { check(sys::ghostty_terminal_new(ptr::null(), &mut raw, cols, rows))? };
         let mut terminal = Self {
@@ -72,6 +74,28 @@ impl Terminal {
         };
         terminal.set_scrollback_limits(8 * 1024 * 1024, scrollback_lines)?;
         terminal.install_effects()?;
+        // libghostty defaults to direct transport. Keep file, temporary file
+        // and shared memory disabled, including on alternate screens.
+        unsafe {
+            for option in [
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_FILE,
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM,
+            ] {
+                terminal.set(option, ptr::from_ref(&false).cast())?;
+            }
+            terminal.set(
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE,
+                ptr::null(),
+            )?;
+            terminal.set(
+                sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
+                ptr::from_ref(&(2u64 * 1024 * 1024)).cast(),
+            )?;
+            terminal.set(
+                sys::GHOSTTY_TERMINAL_OPT_APC_MAX_BYTES_KITTY,
+                ptr::from_ref(&8192usize).cast(),
+            )?;
+        }
         let unfinished = replay::CONTINUATION_BYTES;
         unsafe {
             terminal.set(
@@ -86,8 +110,9 @@ impl Terminal {
                 ptr::from_ref(&terminfo).cast(),
             )?;
         }
-        terminal.effects.get_mut().size.columns = cols;
-        terminal.effects.get_mut().size.rows = rows;
+        // Give headless sessions the same one-pixel cell fallback as Adapted
+        // until the first viewer supplies measured cell dimensions.
+        terminal.resize(cols, rows)?;
         Ok(terminal)
     }
 

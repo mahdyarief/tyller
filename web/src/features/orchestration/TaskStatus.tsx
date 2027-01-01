@@ -42,9 +42,9 @@ const ICONS = {
 
 const COLORS: Record<TaskStatus, string> = {
   planned: "text-koma-dim [stroke-dasharray:3_3]",
-  in_progress: "text-amber-600 dark:text-amber-400",
+  in_progress: "text-attention",
   waiting: "text-koma-dim",
-  needs_you: "text-amber-600 dark:text-amber-400",
+  needs_you: "text-attention",
   done: "text-koma-accent",
   canceled: "text-koma-dim",
 };

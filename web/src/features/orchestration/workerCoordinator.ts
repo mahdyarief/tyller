@@ -1,7 +1,7 @@
 import { untrack } from "solid-js";
 import { errorText, newRequestId, withoutShown } from "./approveGroup";
 import type { createWorkerRequests } from "./workerRequests";
-import type { Member, TaskStatus, WorkerResult, WorkerSessionProps } from "./workerSessionModel";
+import type { Member, Request, TaskStatus, WorkerResult, WorkerSessionProps } from "./workerSessionModel";
 import { flights, mergeCatalog } from "./workerSessionModel";
 import type { createWorkerSessionState } from "./workerSessionState";
 
@@ -103,6 +103,23 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
       setBusy(false);
     }
   }
+  async function changeSetting(
+    request: Extract<Request, { kind: "setSubLevels" | "setPlanFirst" }>,
+  ) {
+    if (state.pending) return;
+    state.pending = request.kind;
+    const current = ++state.generation;
+    setBusy(true);
+    try {
+      const result = await send({ ...scope, ...request });
+      if (current !== state.generation) return;
+      if (result.runs) setRuns(result.runs);
+      setCatalog(mergeCatalog(catalog(), result));
+    } finally {
+      state.pending = undefined;
+      setBusy(false);
+    }
+  }
   function declineProposals(ids: string[]) {
     // Claimed workers are only held here; the host has nothing to decline.
     if (untrack(group)?.claimed) {
@@ -113,9 +130,6 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
       return relist();
     }
     return act({ kind: "declineProposals", ids });
-  }
-  function clearTasks() {
-    return act({ kind: "clearTasks" });
   }
   function setTaskStatus(
     task: number,
@@ -140,8 +154,9 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
     startContinue,
     confirmStopRun,
     changeApproval,
+    changeSubLevels: (levels: number) => changeSetting({ kind: "setSubLevels", levels }),
+    changePlanFirst: (on: boolean) => changeSetting({ kind: "setPlanFirst", on }),
     declineProposals,
-    clearTasks,
     setTaskStatus,
     endAllow,
   };

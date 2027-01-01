@@ -4,16 +4,39 @@ use crate::modules::workspace_state::{public_context, worker_host::public_agent,
 use tyller_control_protocol::public::{validate, OPS};
 use tyller_state::settings_store::SettingsStore;
 
+/// A public error carries a detail only after these codes: the current task, the
+/// agents that are turned on, what to do with an attached file, how to read in
+/// pages, the models there are, who has a name, what a brief or a report lacks,
+/// and what a worker does instead of starting workers.
+const DETAILED: [&str; 16] = [
+    "candidate_required",
+    "stale_context",
+    "unknown_agent",
+    "not_found",
+    "list_too_large",
+    "model_not_allowed",
+    "name_in_use",
+    "incomplete_brief",
+    "incomplete_report",
+    "worker_only",
+    "level_limit",
+    "already_reported",
+    "not_your_part",
+    "close_only",
+    "no_coordinator",
+    "parts_open",
+];
+
+fn detailed(error: &str) -> Option<(&str, &str)> {
+    error
+        .split_once(':')
+        .filter(|(code, _)| DETAILED.contains(code))
+}
+
 /// Only these codes reach an agent; anything else may describe the host.
 fn public_code(error: &str) -> &str {
-    if error.starts_with("stale_context:") {
-        return "stale_context";
-    }
-    if error.starts_with("unknown_agent:") {
-        return "unknown_agent";
-    }
-    if error.starts_with("not_found:") {
-        return "not_found";
+    if let Some((code, _)) = detailed(error) {
+        return code;
     }
     match error {
         "stale_context"
@@ -37,14 +60,9 @@ fn public_code(error: &str) -> &str {
     }
 }
 
-/// A public error carries a detail only after `stale_context` (the current
-/// task), `unknown_agent` (the agents that are turned on) and `not_found` (what
-/// to do with an attached file).
 fn public_message(error: &str) -> &str {
-    error
-        .strip_prefix("stale_context:")
-        .or_else(|| error.strip_prefix("unknown_agent:"))
-        .or_else(|| error.strip_prefix("not_found:"))
+    detailed(error)
+        .map(|(_, detail)| detail)
         .filter(|detail| !detail.is_empty())
         .unwrap_or("Public operation rejected")
 }
@@ -247,6 +265,16 @@ mod tests {
             "Agents turned on: claude."
         );
         assert_eq!(public_code("not_found:Save it."), "not_found");
+        for code in [
+            "incomplete_brief",
+            "incomplete_report",
+            "worker_only",
+            "candidate_required",
+        ] {
+            let told = format!("{code}:{{\"missing\":[\"files\"]}}");
+            assert_eq!(public_code(&told), code);
+            assert_eq!(public_message(&told), "{\"missing\":[\"files\"]}");
+        }
         assert_eq!(public_message("not_found:Save it."), "Save it.");
         assert_eq!(public_message("not_found"), "Public operation rejected");
         for code in [

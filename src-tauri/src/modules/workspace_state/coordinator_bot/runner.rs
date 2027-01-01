@@ -1,4 +1,5 @@
-use super::super::task_list::Task as ListTask;
+use super::super::task_list::{Ended, Task as ListTask};
+use super::super::worker_host::Prepare;
 use super::*;
 use engine::{Start, Stream};
 use journal::{Durability, Journal};
@@ -11,10 +12,15 @@ use std::{
 
 mod app_host;
 pub(super) mod chat_state;
+mod chats;
 mod delta;
-mod drive;
+pub(super) mod drive;
+mod first_run;
 #[cfg(unix)]
 pub(super) mod history;
+mod host;
+mod parallel;
+use host::Host;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;
@@ -38,55 +44,15 @@ const STALE: &str = "stale_context";
 type Slot = Arc<Mutex<Option<Writer>>>;
 static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::default);
 
-trait Host: Send + Sync {
-    fn answer(
-        &self,
-        _c: &Context,
-        _id: u32,
-        _revision: u64,
-        _text: &str,
-        _close: bool,
-        _prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
-    ) -> Result<(), String> {
-        Err(STALE.into())
-    }
-    fn terminal(&self, _: &Context) -> bool {
-        false
-    }
-    fn available(&self, engine: ChatEngine) -> bool;
-    fn catalog(&self) -> Vec<ChatEngine>;
-    fn bridge_available(&self) -> bool {
-        true
-    }
-    fn installed(&self, _c: &Context, engine: ChatEngine) -> bool {
-        self.available(engine)
-    }
-    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
-        self.installed(c, engine)
-            && (self.bridge_available() || self.policy(c, engine).is_ok_and(|p| !p.mcp))
-    }
-    fn cli_only(&self, _engine: ChatEngine) -> bool {
-        false
-    }
-    fn policy(&self, c: &Context, engine: ChatEngine) -> Result<context::Policy, String>;
-    fn work(&self, c: &Context) -> Result<context::Work, String>;
-    fn notes(&self, c: &Context) -> Result<String, String>;
-    fn current(&self, c: &Context, action: &ChatAction) -> bool;
-    fn begin(&self, _job: &Job) -> Result<(), String> {
-        Ok(())
-    }
-    fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String>;
-    fn revoke(&self, key: &TurnKey) -> Result<(), String>;
-    fn notify(&self, space: &SpaceKey, change: &ChatChanged);
-    /// The turn thread of this Space has ended, also after an error.
-    fn settled(&self, _: &SpaceKey) {}
-}
-
 struct Active {
     key: TurnKey,
     stopped: bool,
 }
 struct Writer {
+    parallel: Option<Box<parallel::Session>>,
+    address: Option<String>,
+    context_chat: String,
+    context_floor: u64,
     windows: delta::Windows,
     memory: knowledge::State,
     wake: wake::State,
@@ -97,7 +63,7 @@ struct Writer {
     change: ChatChanged,
     queue: VecDeque<Job>,
     active: Option<Active>,
-    scheduled: bool,
+    scheduled: usize,
     host: Option<std::sync::Weak<dyn Host>>,
     blocked: bool,
     draining: bool,
@@ -105,98 +71,8 @@ struct Writer {
     reviews: Vec<String>,
 }
 
+mod records;
 impl Writer {
-    fn append(
-        &mut self,
-        turn: Option<&str>,
-        item: ChatItem,
-        durability: Durability,
-    ) -> Result<(), String> {
-        self.append_seq(turn, item, durability).map(|_| ())
-    }
-
-    fn append_seq(
-        &mut self,
-        turn: Option<&str>,
-        item: ChatItem,
-        durability: Durability,
-    ) -> Result<u64, String> {
-        let record = ChatRecord {
-            version: 1,
-            seq: 0,
-            timestamp_ms: 0,
-            revision: 0,
-            turn: turn.map(String::from),
-            request: None,
-            source: if matches!(
-                item,
-                ChatItem::NewConversation
-                    | ChatItem::MemoryUpdated {
-                        author: Some(MemoryAuthor::You),
-                        ..
-                    }
-            ) {
-                "you"
-            } else {
-                "bot"
-            }
-            .into(),
-            engine: self.selection.engine,
-            model: self.selection.model.clone(),
-            item,
-        };
-        match self.journal.append(record, durability) {
-            Ok(seq) => Ok(seq),
-            Err(_) => {
-                self.blocked = true;
-                Err(BLOCKED.into())
-            }
-        }
-    }
-
-    fn state(
-        &mut self,
-        turn: &str,
-        state: TurnState,
-        reason: Option<String>,
-    ) -> Result<(), String> {
-        self.finish_state(turn, state, reason, None, None)
-    }
-
-    fn refresh(&mut self) -> Result<ChatChanged, String> {
-        let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
-        if self.active.is_some() {
-            change.context = self.change.context.take();
-            change.activity = self.change.activity.take();
-            change.activity_at = self.change.activity_at;
-        }
-        self.change = change;
-        Ok(self.change.clone())
-    }
-
-    fn stop(&mut self, host: &dyn Host) -> Result<(), String> {
-        if let Some(active) = &mut self.active {
-            if !active.stopped {
-                active.stopped = true;
-                #[cfg(target_os = "linux")]
-                policy::cancel_reviews(&mut self.reviews);
-                if host.revoke(&active.key).is_err() {
-                    self.blocked = true;
-                    return Err(BLOCKED.into());
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn invalidate(&mut self, host: &dyn Host) -> Result<(), String> {
-        self.stop(host)?;
-        while let Some(job) = self.queue.pop_front() {
-            self.state(&job.key.turn, TurnState::Cancelled, None)?;
-        }
-        Ok(())
-    }
-
     fn apply(
         &mut self,
         host: &dyn Host,
@@ -208,18 +84,24 @@ impl Writer {
         }
         if self.change.activation_epoch != c.activation {
             self.invalidate(host)?;
-            self.selection.clear();
+            self.selection.discard_review();
             self.selection.pending = None;
             self.wake = wake::State::load(&c)?;
             self.change.activation_epoch = c.activation;
         }
         let generation = match action {
+            ChatAction::LocateMessage { seq, ref turn } => return self.locate(seq, Some(turn)),
+            ChatAction::LocateTurn { seq } => return self.locate(seq, None),
+            ChatAction::CreateChat { .. }
+            | ChatAction::HandoffChat { .. }
+            | ChatAction::MakeHome { .. } => return self.edit_chats(&action),
             ChatAction::Snapshot {} | ChatAction::Updates { .. } => {
                 let mut reply = self.snapshot_reply(host, &c)?;
                 let since = match &action {
                     ChatAction::Updates { cursor } => Some(cursor.as_str()),
                     _ => None,
                 };
+                self.project(&mut reply, host, &c)?;
                 self.windows.encode(&mut reply, since);
                 return Ok((reply, false));
             }
@@ -232,26 +114,17 @@ impl Writer {
                 return Ok((reply, changed));
             }
             ChatAction::Policy { .. } => return Err(STALE.into()),
-            ChatAction::Archive {} => {
-                if !matches!(c.caller, Caller::Desktop(_)) {
-                    return Err(STALE.into());
-                }
-                let parent = self.workspace.parent().ok_or(BLOCKED)?;
-                let path = journal::archive(&self.workspace, &self.space, parent)?;
-                return Ok((
-                    ChatReply::Archived {
-                        path: path.to_string_lossy().into_owned(),
-                    },
-                    false,
-                ));
-            }
+            ChatAction::Archive {} => return self.archive(&c),
             ChatAction::Search { query, before } => {
-                return Ok((self.journal.search(&query, before)?, false))
+                return Ok((
+                    self.journal.search_in(&query, before, self.address())?,
+                    false,
+                ))
             }
             ChatAction::Page { before } => {
                 return Ok((
                     ChatReply::Page {
-                        page: self.journal.page(Some(before))?,
+                        page: self.journal.page_in(Some(before), self.address())?,
                     },
                     false,
                 ))
@@ -273,13 +146,24 @@ impl Writer {
                     false,
                 ));
             }
-            ChatAction::Look(_) | ChatAction::AnswerTask { .. } => self.change.generation,
+            ChatAction::Look(_)
+            | ChatAction::TaskActivity { .. }
+            | ChatAction::WaitTask(_)
+            | ChatAction::CancelWait(_)
+            | ChatAction::Remind(_)
+            | ChatAction::ReadPull(_) => self.change.generation,
+            ChatAction::AnswerTask(ref ask) => ask
+                .part
+                .as_ref()
+                .and_then(|p| p.generation)
+                .unwrap_or(self.change.generation),
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }
             | ChatAction::MemoryUndo { generation, .. }
             | ChatAction::SendMessage { generation, .. }
             | ChatAction::ConfigureFollow { generation, .. }
+            | ChatAction::ConfigureTidy(Tidying { generation, .. })
             | ChatAction::ContinueWorker { generation, .. }
             | ChatAction::ConfigureWake { generation, .. }
             | ChatAction::AssignWake { generation, .. }
@@ -287,7 +171,10 @@ impl Writer {
             | ChatAction::SetChoice { generation, .. }
             | ChatAction::ListModels { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
+            | ChatAction::EndReply { generation, .. }
             | ChatAction::ContinueReply { generation, .. }
+            | ChatAction::InstructTask(Instruction { generation, .. })
+            | ChatAction::CommentTask(TaskComment { generation, .. })
             | ChatAction::Stop { generation, .. } => generation,
         };
         if let ChatAction::SendMessage {
@@ -318,10 +205,11 @@ impl Writer {
             return Err(STALE.into());
         }
         if let ChatAction::Stop { turn, .. } = &action {
-            if self
-                .active
-                .as_ref()
-                .is_some_and(|a| a.key.turn == *turn && a.key.activation == c.activation)
+            if self.focus(turn)
+                && self
+                    .active
+                    .as_ref()
+                    .is_some_and(|a| a.key.activation == c.activation)
             {
                 self.mark_stopping(turn)?;
                 self.stop(host)?;
@@ -350,16 +238,35 @@ impl Writer {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
-            ChatAction::AnswerTask {
-                task,
-                revision,
-                text,
-                close,
-            } => return self.answer_task(host, c, task, revision, text, close),
+            ChatAction::WaitTask(_) | ChatAction::CancelWait(_) => {
+                let changed = self.edit_wait(
+                    host,
+                    &c,
+                    action,
+                    wake::wait_time(),
+                    Default::default(),
+                    |state, w| state.save(w),
+                )?;
+                return self.wait_reply(changed);
+            }
+            ChatAction::AnswerTask(ask) => return self.answer_task(host, c, ask),
+            ChatAction::CommentTask(ask) => return self.comment_task(host, c, ask),
             ChatAction::SendMessage { ref text, .. } if selection::is_clear(text) => {
+                if !self
+                    .owner_interruptions(&*self.journal.routes()?, self.address())?
+                    .is_empty()
+                {
+                    return Err("continue_required".into());
+                }
                 return self.new_conversation(&c);
             }
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),
+            ChatAction::EndReply { ref turn, seq, .. } => {
+                if !host.wait_access(&c, self.selection.engine, &action) {
+                    return Err(STALE.into());
+                }
+                self.end_reply(turn, seq)?;
+            }
             ChatAction::ContinueReply { turn, .. } => {
                 self.continue_reply(host, Some((c, &turn)))?;
             }
@@ -369,13 +276,16 @@ impl Writer {
                     .iter()
                     .position(|j| j.key.turn == turn)
                     .ok_or(STALE)?;
-                self.state(&turn, TurnState::Cancelled, None)?;
+                // A waiting Continue has no new journal turn to cancel.
+                if !self.queue[index].continuing {
+                    self.state(&turn, TurnState::Cancelled, None)?;
+                }
                 self.queue.remove(index);
             }
-            ChatAction::ContinueWorker { task, seq, .. } => {
-                return self.continue_worker(host, c, task, seq)
-            }
-            ChatAction::ConfigureFollow { enabled, .. } => return self.configure_follow(enabled),
+            ChatAction::ContinueWorker { .. }
+            | ChatAction::InstructTask(_)
+            | ChatAction::ConfigureFollow { .. } => return self.follow_action(host, c, action),
+            ChatAction::ConfigureTidy(ask) => return self.configure_tidy(ask.enabled),
             ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
             ChatAction::SetChoice {
                 choice_revision,
@@ -420,6 +330,7 @@ pub(super) fn execute(
     app: &AppHandle,
     context: Context,
     action: ChatAction,
+    chat_id: Option<String>,
 ) -> Result<ChatReply, String> {
     let slot = SPACES
         .lock()
@@ -427,15 +338,29 @@ pub(super) fn execute(
         .entry(context.space.id.clone())
         .or_default()
         .clone();
-    dispatch_slot(slot, Arc::new(app.clone()), context, action)
+    dispatch_in(slot, Arc::new(app.clone()), context, action, chat_id)
 }
 
+#[cfg(test)]
 fn dispatch_slot(
     slot: Slot,
     host: Arc<dyn Host>,
     c: Context,
     action: ChatAction,
 ) -> Result<ChatReply, String> {
+    dispatch_in(slot, host, c, action, None)
+}
+
+fn dispatch_in(
+    slot: Slot,
+    host: Arc<dyn Host>,
+    c: Context,
+    action: ChatAction,
+    chat_id: Option<String>,
+) -> Result<ChatReply, String> {
+    if matches!(action, ChatAction::SendMessage { .. }) && host.current(&c, &action) {
+        host.warm_models(&c);
+    }
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     if !host.current(&c, &action) {
         return Err(STALE.into());
@@ -443,7 +368,7 @@ fn dispatch_slot(
     if let Some(writer) = guard.as_mut() {
         if writer.workspace != c.workspace || writer.space != c.space {
             writer.invalidate(&*host)?;
-            if writer.scheduled {
+            if writer.scheduled > 0 {
                 return Err("turn_busy".into());
             }
             *guard = None;
@@ -489,7 +414,20 @@ fn dispatch_slot(
         }
     }
     let writer = guard.as_mut().ok_or(STALE)?;
-    let (reply, changed) = writer.apply(&*host, c, action)?;
+    // Reject new interactive messages before admission. Existing requests must
+    // still go through the normal route, payload and receipt checks.
+    if let ChatAction::SendMessage { request, text, .. } = &action {
+        let chat = chat_id.as_deref().unwrap_or(journal::chats::BASE);
+        if !selection::is_clear(text)
+            && writer.selection.needs_review(&c, chat)?
+            && writer.journal.request_turn(request)?.is_none()
+        {
+            return Err("context_review_required".into());
+        }
+    }
+    let applied = writer.route(chat_id, &*host, c, action);
+    writer.settle_comments(&*host);
+    let (reply, changed) = applied?;
     let change = writer.change.clone();
     let space = writer.space.clone();
     wake::finish(slot.clone(), guard, host, space, change, changed);

@@ -242,6 +242,7 @@ fn only_scoped_bridge_events_and_missing_host_fails_closed() {
         s.next(WAIT).unwrap(),
         Some(Event::Tool("task_list"))
     ));
+    assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Step { .. })));
     assert!(matches!(
         s.next(WAIT).unwrap(),
         Some(Event::Ended(Outcome::Completed))
@@ -350,17 +351,25 @@ event('item/completed',turnId='turn',item=dict(id='a',type='agentMessage',phase=
         assert!(
             matches!(s.next(WAIT).unwrap(), Some(Event::FinalText{ text,.. }) if text=="Checking")
         );
+        assert!(matches!(
+            s.next(WAIT).unwrap(),
+            Some(Event::Phase { answer: false, .. })
+        ));
         if final_reply {
             assert!(
                 matches!(s.next(WAIT).unwrap(), Some(Event::FinalText{ text,.. }) if text=="Result")
             );
             assert!(matches!(
                 s.next(WAIT).unwrap(),
+                Some(Event::Phase { answer: true, .. })
+            ));
+            assert!(matches!(
+                s.next(WAIT).unwrap(),
                 Some(Event::Ended(Outcome::Completed))
             ));
         } else {
             assert!(
-                matches!(s.next(WAIT).unwrap(), Some(Event::Ended(Outcome::Failed(reason))) if reason=="incomplete_reply")
+                matches!(s.next(WAIT).unwrap(), Some(Event::Ended(Outcome::Failed(reason))) if reason=="no_answer")
             );
         }
     }

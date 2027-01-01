@@ -35,6 +35,14 @@ impl Live {
         bound && self.inbox.pending.as_ref().is_some_and(|q| q.coordinator)
     }
 
+    /// The revision that the panel shows for its open question.
+    pub(super) fn question_revision(&self) -> u64 {
+        if self.inbox.pending.is_some() && !self.manual && !self.complete {
+            return self.task_revision.into();
+        }
+        self.revision
+    }
+
     pub(super) fn show_question(&self, row: &mut Value, bound: bool) {
         let Some(q) = &self.inbox.pending else { return };
         if self.manual || self.complete {
@@ -54,6 +62,13 @@ impl Live {
         }
     }
 
+    fn has_message(&self, run_id: &str, request: &str) -> bool {
+        let known = self.inbox.list(run_id).unwrap_or_default();
+        known
+            .iter()
+            .any(|m| m.sender == "user" && m.request_id == request)
+    }
+
     pub(super) fn deliver_message(
         &mut self,
         sender: &str,
@@ -63,7 +78,7 @@ impl Live {
         file: (Option<&str>, Option<&str>),
         revision: Option<u32>,
     ) -> Result<bool, String> {
-        if self.manual || self.complete || self.hidden || self.is_freebuff() {
+        if self.manual || self.complete || self.hidden {
             return Err("stale_context".into());
         }
         if let Some(q) = &self.inbox.pending {
@@ -77,5 +92,36 @@ impl Live {
             .deliver(sender, run_id, request, message, file, revision)
             .map_err(failure)?;
         Ok(self.answered())
+    }
+}
+
+impl Workers {
+    /// Gives a working worker the owner's message. The chat Coordinator that
+    /// started it reads the same words when it reviews the report.
+    pub(super) fn tell(
+        &mut self,
+        run_id: &str,
+        request: &str,
+        message: &str,
+        file: (Option<&str>, Option<&str>),
+        revision: Option<u32>,
+    ) -> Result<bool, String> {
+        let run = self.live.get_mut(run_id).ok_or("stale_context")?;
+        // It reads no inbox now, so the message would wait forever.
+        if run.has_reported() {
+            return Err("stale_context".into());
+        }
+        let repeated = run.has_message(run_id, request);
+        let answered = run.deliver_message("user", run_id, request, message, file, revision)?;
+        self.tasklists.told(run_id, run, clock());
+        let board = self.bots.get_mut(&run.space);
+        if let Some(b) = board.filter(|b| !repeated && Some(&b.owner) == run.coordinator.as_ref()) {
+            b.events.push(
+                run_id,
+                self.tasklists.run_task(&run.space, run_id),
+                format!("{}{message}", super::super::coordinator_bot::OWNER),
+            );
+        }
+        Ok(answered)
     }
 }

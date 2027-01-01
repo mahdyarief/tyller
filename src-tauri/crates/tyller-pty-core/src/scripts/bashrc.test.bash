@@ -17,6 +17,27 @@ check() {
   fi
 }
 
+# Probe a synthetic host entry without touching the user's terminfo database.
+if command -v tic >/dev/null && command -v infocmp >/dev/null; then
+  (
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    mkdir "$dir/db" "$dir/home"
+    export HOME="$dir/home" TERMINFO="$dir/db" TERMINFO_DIRS="$dir/db"
+    export TERM=xterm-256color TYLLER_TERMINFO=xterm-ghostty
+    probe() {
+      bash --norc --noprofile -c 'source "$1" >/dev/null 2>&1; printf "%s" "$TERM"' _ "$rcfile"
+    }
+    check "missing terminfo falls back" xterm-256color "$(probe)"
+    printf 'xterm-ghostty|synthetic fixture,\n  am, cols#80, lines#24,\n' > "$dir/entry"
+    tic -o "$dir/db" "$dir/entry"
+    check "installed opt-in entry" xterm-ghostty "$(probe)"
+    check "default remains portable" xterm-256color "$(TYLLER_TERMINFO= probe)"
+    check "preserves another TERM" screen "$(TERM=screen probe)"
+    exit "$failures"
+  ) || failures=$((failures + 1))
+fi
+
 # --- cwd reporting ----------------------------------------------------------
 # Drives the rc file in a pty and prints one line per OSC 7 path reported.
 cwd_reports() {

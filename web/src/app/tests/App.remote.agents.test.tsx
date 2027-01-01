@@ -7,6 +7,7 @@ import { DEFAULT_AGENT_SETTINGS, saveAgentSettings } from "@/features/agents";
 import { hostBuiltins, hostDefaults } from "@/features/agents/tests/hostAgents";
 import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
 import { coordinatorReply } from "@/features/orchestration/tests/fixtures/coordinator";
+import { toast, toastEntries } from "@/ui/toast";
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -147,6 +148,7 @@ const fakeTabs = {
   createRemoteTabActions: () => ({
     focusTab: helpers.focusTab,
     closeTab: vi.fn(),
+    run: vi.fn(async () => true),
     newTab: vi.fn(),
     switchSpace: vi.fn(),
     allowInput: () => true,
@@ -289,6 +291,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
 
   update(true, 4);
   const button = await view.findByRole("button", { name: /Open Coordinator.*1 decision waiting/ });
+  expect(button.closest(".workspace-header")).toBeTruthy();
   await vi.dynamicImportSettled();
   fireEvent.click(button);
   expect(commands.workspaceCommand).toHaveBeenCalledWith({
@@ -609,7 +612,7 @@ it.each([
   ["390 px", (query: string) => query.includes("max-width")],
   ["1440 px", (query: string) => query.includes("1100")],
 ] as const)(
-  "Copy & open tab gives the keyboard to a terminal already on screen at %s",
+  "Copy prompt gives the keyboard to a terminal already on screen at %s",
   async (_name, matches) => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: matches(query),
@@ -642,7 +645,7 @@ it.each([
     for (const id of [1, 10, 11]) setRemotePtyFocus(id, () => leaf.focus());
     if (!view.container.querySelector("[data-panel-frame]"))
       togglePanel();
-    fireEvent.click(await view.findByRole("button", { name: "Copy & open tab" }));
+    fireEvent.click(await view.findByRole("button", { name: "Copy prompt and open tab" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(leaf));
     expect(helpers.sendInput).not.toHaveBeenCalled();
     leaf.remove();
@@ -769,6 +772,11 @@ it("shows the panel full width in drawer mode below 1100 px", async () => {
     return found!;
   });
   expect(frame.className).toContain("w-full");
+  // A new tab would open behind it.
+  fireEvent.click(view.getByRole("button", { name: "New main tab" }));
+  await vi.waitFor(() =>
+    expect(view.container.querySelector("[data-panel-frame]")).toBeNull(),
+  );
 });
 
 const barMember = {
@@ -1032,36 +1040,228 @@ it("keeps a restored Coordinator without requesting workers or enabling permissi
 });
 
 it("opens the board while any Space is on and a card in the Tasks of its Space", async () => {
-  const update = (activeId: string, on: boolean) => publish({
-    workspace: { activeId, stamp, spaces: [
-      space("a", "Project", { enabled: false, revision: 1, activationEpoch: 1 }),
-      space("b", "Other", { enabled: on, revision: 1, activationEpoch: 1 }),
-    ] },
-    "space:a": { activeTabId: null, tabs: [], tabMru: [] },
-    "space:b": { activeTabId: null, tabs: [], tabMru: [] },
-  });
+  const update = (activeId: string, on: boolean, projectOn = false) =>
+    publish({
+      workspace: {
+        activeId,
+        stamp,
+        spaces: [
+          space("a", "Project", {
+            enabled: projectOn,
+            revision: 1,
+            activationEpoch: 1,
+          }),
+          space("b", "Other", { enabled: on, revision: 1, activationEpoch: 1 }),
+        ],
+      },
+      "space:a": { activeTabId: null, tabs: [], tabMru: [] },
+      "space:b": { activeTabId: null, tabs: [], tabMru: [] },
+    });
   const tasks = [{ id: 7, title: "Ship it", status: "planned", revision: 1 }];
   const asked: string[] = [];
   helpers.worker = (request) => {
     asked.push(`${request.action.kind}:${request.spaceId}`);
     return request.action.kind === "board"
-      ? { enabled: true, activationEpoch: 1, canAdd: true, canSetStatus: true, generation: asked.length, tasks }
+      ? {
+          enabled: true,
+          activationEpoch: 1,
+          canAdd: true,
+          canSetStatus: true,
+          generation: asked.length,
+          tasks,
+        }
       : { runs: [], tasks };
   };
   update("a", false);
   const view = await mount();
   expect(view.queryByRole("button", { name: "Board" })).toBeNull();
   update("a", true);
-  fireEvent.click(view.getByRole("button", { name: "Board" }));
+  const trigger = view.getByRole("button", { name: "Board" });
+  expect(trigger.getAttribute("data-size")).toBe("icon");
+  fireEvent.click(trigger);
   const card = await screen.findByRole("button", { name: "Ship it" });
   // The Space that is off is never asked.
   expect(asked).toEqual(["board:b"]);
+  const board = screen.getByRole("dialog", { name: "Board" });
+  expect(within(board).getByText("Other")).toBeTruthy();
+  expect(
+    within(board).queryByRole("button", { name: /^Filter by Space/ }),
+  ).toBeNull();
   fireEvent.click(card);
   flush();
   update("b", true);
-  await vi.waitFor(() => expect(document.querySelector('[data-panel-frame] [data-task-id="7"]')).toBeTruthy());
+  // The deferred Space switch mounts the lazy Tasks panel for the first time
+  // when this case runs alone. Wait for that import before checking its rows.
+  await vi.waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull(),
+  );
+  await vi.dynamicImportSettled();
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-panel-frame] [data-task-id="7"]'),
+    ).toBeTruthy(),
+  );
   expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull();
-  // Back from a card, the board shows what it showed before.
-  fireEvent.click(within(document.querySelector("[data-panel-frame]") as HTMLElement).getByRole("button", { name: "Board" }));
-  expect((await screen.findByRole("button", { name: /^Other.*need/ })).getAttribute("aria-pressed")).toBe("false");
+  // Another Space joins while the card is open. Returning keeps the all-Spaces scope.
+  update("b", true, true);
+  fireEvent.click(
+    within(
+      document.querySelector("[data-panel-frame]") as HTMLElement,
+    ).getByRole("button", { name: "Board" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Filter by Space: All Spaces" }),
+  );
+  const spaces = within(await screen.findByRole("group", { name: "Spaces" }));
+  expect(
+    spaces.getByRole("button", { name: /^All Spaces/, pressed: true }),
+  ).toBeTruthy();
+  expect(
+    spaces.getByRole("button", { name: /^Other.*need/, pressed: false }),
+  ).toBeTruthy();
+});
+
+it("alerts only for decisions outside the selected Board filter and phone column", async () => {
+  const bounds = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 96, 32));
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const control = { enabled: true, revision: 1, activationEpoch: 1 };
+  const summary = {
+    activeCount: 0,
+    badge: 0,
+    waitingCount: 0,
+    mutedAgents: [],
+    history: [],
+    work: [],
+  };
+  publish({
+    workspace: {
+      activeId: "a",
+      stamp,
+      spaces: [space("a", "Alpha", control), space("b", "Beta", control)],
+    },
+    "space:a": { activeTabId: null, tabs: [], tabMru: [] },
+    "agents:summary": summary,
+    settings: {
+      ...hostDefaults,
+      welcomeSeen: true,
+      agentNotificationSound: false,
+    },
+  });
+  const question = {
+    revision: 1,
+    question: "Keep it?",
+    choices: [],
+    confirm: false,
+  };
+  helpers.worker = (request) => {
+    const tasks = [
+      {
+        id: 1,
+        title: request.spaceId,
+        status: "needs_you",
+        decision: question,
+        revision: 1,
+      },
+    ];
+    if (request.action.kind === "board")
+      return { ...control, generation: 1, tasks };
+    return { runs: [], tasks };
+  };
+  const view = await mount();
+  const row = (id: string, at: number) => ({
+    id: `task:${id}:1`,
+    spaceId: id,
+    spaceName: id,
+    activationEpoch: 1,
+    task: 1,
+    revision: 1,
+    group: "needs",
+    kind: "attention",
+    question,
+    title: id,
+    label: "Choose",
+    at,
+    read: false,
+  });
+  const announce = (...work: ReturnType<typeof row>[]) => {
+    publish({ ...store(), "agents:summary": { ...summary, work } });
+    return toastEntries()
+      .filter(
+        (e) => !e.closing && String(e.notification.id).startsWith("task:"),
+      )
+      .map((e) => [e.notification.id, e.notification.description]);
+  };
+  try {
+    fireEvent.click(view.getByRole("button", { name: "Board" }));
+    await screen.findByRole("button", { name: "Review decision for b" });
+    const select = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Filter by Space/ }));
+      const group = await screen.findByRole("group", { name: "Spaces" });
+      fireEvent.click(within(group).getByRole("button", { name }));
+      flush();
+    };
+    await select(/^Beta/);
+    expect(
+      screen.queryByRole("button", { name: "Review decision for a" }),
+    ).toBeNull();
+    expect(announce(row("a", 1), row("b", 1))).toEqual([["task:a:1", "a"]]);
+    expect(announce()).toEqual([]);
+    await select(/^All Spaces/);
+    expect(announce(row("a", 2), row("b", 2))).toEqual([]);
+    fireEvent.click(screen.getByRole("radio", { name: "Working 0" }));
+    flush();
+    expect(announce(row("a", 3), row("b", 3))).toEqual([
+      ["task:a:1", "a · and 1 more"],
+    ]);
+    expect(
+      screen
+        .getByRole("radio", { name: "Working 0" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Needs you 2" }));
+    flush();
+    expect(announce(row("a", 3), row("b", 3))).toEqual([]);
+    expect(announce(row("a", 4), row("b", 4))).toEqual([]);
+    // The question has changed in the bell, but the Board still has revision 1.
+    expect(
+      announce({ ...row("a", 4), question: { ...question, revision: 2 } }),
+    ).toEqual([["task:a:1", "a"]]);
+    expect(announce()).toEqual([]);
+    fireEvent.click(screen.getByRole("radio", { name: "Working 0" }));
+    flush();
+    expect(announce(row("a", 5))).toEqual([["task:a:1", "a"]]);
+    const entry = toastEntries().find((e) => e.notification.id === "task:a:1");
+    entry?.notification.action?.onClick?.(new MouseEvent("click"));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull();
+      expect(
+        document.querySelector('[data-panel-frame] [data-task-id="1"]'),
+      ).toBeTruthy();
+    });
+    const second = { ...row("a", 6), task: 2, id: "task:a:2" };
+    expect(announce(row("a", 6), second)).toEqual([["task:a:2", "a"]]);
+    expect(announce()).toEqual([]);
+    publish({
+      ...store(),
+      settings: {
+        ...hostDefaults,
+        welcomeSeen: true,
+        agentNotifications: false,
+      },
+    });
+    expect(announce(row("b", 7))).toEqual([]);
+  } finally {
+    toast.dismiss("task:a:1");
+    toast.dismiss("task:b:1");
+    toast.dismiss("task:a:2");
+    bounds.mockRestore();
+    focus.mockRestore();
+  }
 });

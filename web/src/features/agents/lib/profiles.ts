@@ -389,10 +389,7 @@ export function updateAgent(
   };
 }
 
-/**
- * Mirrors the host: the person pastes Freebuff's task, whatever is stored, and
- * it gets no model option. A workspace command can start Freebuff on its own.
- */
+/** Whether an agent is Freebuff, also behind another name. */
 export function startsFreebuff(
   agent: Pick<AgentProfile, "id" | "command">,
 ): boolean {

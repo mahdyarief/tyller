@@ -31,6 +31,7 @@ import { SpaceSwitcher } from "@/features/spaces";
 import { groupStrip } from "@/features/tabs";
 import { createCoordinatorTab } from "./coordinatorTab";
 import "@/features/orchestration/panel-controls.css";
+import "@/app/styles/mobile.css";
 import AgentsButton from "@/features/orchestration/AgentsButton";
 import WaitingSpaces from "@/features/orchestration/WaitingSpaces";
 import { Button } from "@/ui/button";
@@ -39,12 +40,9 @@ import { KanbanIcon } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  type Accessor,
-  createSignal,
   For,
   Loading,
   lazy,
-  onCleanup,
   Show,
   untrack,
 } from "solid-js";
@@ -58,18 +56,6 @@ const UsagePanel = lazy(() => import("@/features/agents/usage/UsagePanel"));
 const RemoteDrawer = lazy(() => import("@/features/web-remote/panels"), {
   export: "RemoteDrawer",
 });
-
-const PANEL_COLUMN_QUERY = "(min-width: 1100px)";
-
-function usePanelColumn(): Accessor<boolean> {
-  if (typeof matchMedia !== "function") return () => false;
-  const list = matchMedia(PANEL_COLUMN_QUERY);
-  const [matches, setMatches] = createSignal(list.matches);
-  const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
-  list.addEventListener?.("change", onChange);
-  onCleanup(() => list.removeEventListener?.("change", onChange));
-  return matches;
-}
 
 export function App(props: AppProps) {
   // In this order: each part reads the ones above it, and effects run in turn.
@@ -148,8 +134,8 @@ export function App(props: AppProps) {
     environment,
     refs,
   } = app;
-  const requestUsage: UsageRequest = (spaceId, action) =>
-    invoke("agent_usage_snapshot", { request: { spaceId, action } });
+  const requestUsage: UsageRequest = (spaceId, action, change) =>
+    invoke("agent_usage_snapshot", { request: { spaceId, action, change } });
   const usage = createUsageSource(
     () =>
       (native || remote) && (panelKind() === "usage" || (!zen() && localSpace()))
@@ -159,13 +145,7 @@ export function App(props: AppProps) {
     () => panelKind() === "usage",
   );
   const AppStatusBar = createAppStatusBar(app, usage);
-  const panelColumn = usePanelColumn();
-  const panelOpen = () =>
-    panelKind() === "agents"
-      ? !!agentsContext()
-      : panelKind() === "usage" && !!panelContext();
-  /** The open panel lies over the terminal and what is below it. */
-  const panelCovers = () => panelOpen() && (drawerMode() || !panelColumn());
+  const { panelColumn, panelOpen, panelCovers } = app;
   // One bar that moves with its state: below the terminal, or at the foot of
   // a panel that would cover it there.
   const barPlace = () => (panelCovers() ? panelBarSlot() : undefined) ?? barSlot();
@@ -214,9 +194,14 @@ export function App(props: AppProps) {
       </Portal>
     </Show>
   );
-  const { openChat, focusRequest } = createCoordinatorTab(app, panelCovers);
-  const workerView = (current: NonNullable<ReturnType<typeof panelContext>>, chat = false, focused = () => 0) => (
-    <div class="agents-ui contents">
+  const { openChat, focusRequest } = createCoordinatorTab(app);
+  const workerView = (
+    current: NonNullable<ReturnType<typeof panelContext>>,
+    chat = false,
+    focused = () => 0,
+    panel?: (element: HTMLDivElement) => void,
+  ) => (
+    <div ref={panel} class="agents-ui contents">
       <Loading>
         <WorkerPanel
           snapshot={chat ? undefined : app.workerSnapshot()}
@@ -279,7 +264,13 @@ export function App(props: AppProps) {
         {(_key: string) => {
           const current = panelContext();
           if (!current) return null;
-          if (kind === "agents") return workerView(current);
+          if (kind === "agents") {
+            let panel!: HTMLDivElement;
+            app.observePanel(() => panel, current.key);
+            return workerView(current, false, undefined, (element) => {
+              panel = element;
+            });
+          }
           const spaceId = meta()?.id;
           if (!spaceId) return null;
           return (
@@ -291,6 +282,10 @@ export function App(props: AppProps) {
                   close={closePanel}
                   request={requestUsage}
                   source={usage}
+                  openTab={(tabId) => {
+                    if (panelCovers()) closePanel(); // it would hide the tab
+                    void openTabToType(tabId);
+                  }}
                 />
               </div>
             </Loading>
@@ -303,6 +298,7 @@ export function App(props: AppProps) {
     <div class="relative flex h-dvh flex-col overflow-hidden bg-frame text-foreground">
       <Show when={!zen()}>
         <Header
+          sidebarOpen={drawerMode() ? drawer() : !sidebar.collapsed()}
           onToggleSidebar={() =>
             drawerMode() ? setDrawer((open) => !open) : sidebar.toggle()
           }
@@ -317,35 +313,36 @@ export function App(props: AppProps) {
           registerSearchFocus={(fn) => {
             refs.focusSearch = fn;
           }}
-          agentsButton={(compact) => (
+          agentsButton={() => (
             <>
-            <Show when={app.boardSpaces().length}>
-              <Button variant="ghost" size="icon" title="Board" aria-label="Board"
-                class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
-                onClick={() => app.setBoard({})}>
-                <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
-              </Button>
-            </Show>
-            {/* A phone has room for both only without the visible label. */}
-            <span class="contents max-sm:[&_button>span:nth-of-type(2)]:hidden">
-            <Show when={agentsContext()}>
-              {(context) => (
-                <AgentsButton
-                  compact={compact}
-                  open={isCoordinator(app.active())}
-                  on={context().enabled}
-                  key={context().key}
-                  spaceId={context().spaceId}
-                  activationEpoch={context().activationEpoch}
-                  bootId={context().bootId}
-                  toggle={openChat}
-                  send={(request) =>
-                    workersRequest<{ waiting?: number }>(request)
-                  }
-                />
-              )}
-            </Show>
-            </span>
+              <Show when={app.boardSpaces().length}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title="Board"
+                  aria-label="Board"
+                  class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
+                  onClick={() => app.setBoard({})}
+                >
+                  <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
+                </Button>
+              </Show>
+              <Show when={agentsContext()}>
+                {(context) => (
+                  <AgentsButton
+                    open={isCoordinator(app.active())}
+                    on={context().enabled}
+                    key={context().key}
+                    spaceId={context().spaceId}
+                    activationEpoch={context().activationEpoch}
+                    bootId={context().bootId}
+                    toggle={openChat}
+                    send={(request) =>
+                      workersRequest<{ waiting?: number }>(request)
+                    }
+                  />
+                )}
+              </Show>
             </>
           )}
           spaceSwitcher={

@@ -4,6 +4,7 @@ import { ghosttyWasmPath } from "@/features/terminal/tests/ghosttyWasmPath";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RemoteTerminalFeed } from "../terminal/feed";
+import { createOutput } from "../terminal/output";
 
 // What bash with the shell integration prints: at its start, then on SIGWINCH.
 const TEXT = "ada@machine:~/code/project$";
@@ -154,4 +155,26 @@ describe("a full-screen program after a cut log (real Ghostty core)", () => {
     expect(screen()).toBe("shell 1\nshell 2\n$ opencode");
     expect([model.cursor().x, model.cursor().y]).toEqual([10, 2]);
   });
+});
+
+it("navigates retained remote scrollback in both directions and clears the mask", async () => {
+  const { target, search } = createOutput(model, () => {}, () => {}, null);
+  try {
+    feed.meta({cols: 80, rows: 24, truncated: true, theme: null});
+    feed.snapshot("10", btoa("match one\r\n" + "padding\r\n".repeat(45) + "match two"));
+    target.setQuery("match");
+    await expect.poll(() => search.viewportMaskBytes()?.includes(2)).toBe(true);
+    const selected = model.viewportOriginLine();
+    target.findNext?.("match");
+    const next = model.viewportOriginLine();
+    expect(next).not.toBe(selected);
+    expect(search.viewportMaskBytes()?.includes(2)).toBe(true);
+    target.findPrevious?.("match");
+    expect(model.viewportOriginLine()).toBe(selected);
+    expect(Math.min(selected, next)).toBe(0);
+    target.clearQuery();
+    expect(search.viewportMaskBytes()).toBeNull();
+  } finally {
+    search.dispose();
+  }
 });

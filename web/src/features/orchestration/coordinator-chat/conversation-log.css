@@ -1,0 +1,185 @@
+@reference "../../../app/styles/globals.css";
+
+.chat-history {
+  @apply relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1;
+}
+
+/* Anchor message offsets to the log even when the outer chat also scrolls. */
+.chat-history > [role="log"] {
+  @apply relative h-full select-text overflow-y-auto;
+  overflow-anchor: none;
+}
+
+/* A decision or card at the end can scroll clear of the jump control. */
+.chat-history > [role="log"] > div > :last-child:is(.owner-question, :has(.owner-question, .agents-task-card)) {
+  @apply mb-9;
+}
+
+/* At the right, where lines often end early. It adds no height, scrolls the log
+   under it, and keeps its 44 px target inside. */
+.chat-history > [role="log"] > button {
+  @apply sticky bottom-2 z-2 -mt-7 mr-2 ml-auto flex;
+}
+
+[data-slot="popover-content"][aria-label="Conversations"] {
+  width: 17rem;
+  max-width: calc(100vw - 1rem);
+  gap: 0;
+  padding: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+[data-ch] {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-left: 0.375rem;
+}
+
+[data-ch] > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 0.125rem;
+}
+
+[data-slot="popover-content"][aria-label="Conversations"] [data-ch] [aria-label="New chat"]::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4V20M20 12H4'/%3E%3C/svg%3E") center / 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4V20M20 12H4'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+
+[data-ch] + p {
+  padding: 0 0.5rem 0.25rem;
+  color: var(--color-koma-dim);
+}
+
+[data-cl] {
+  display: grid;
+  max-height: 40dvh;
+  overflow: auto;
+}
+
+[data-cs] {
+  display: grid;
+  border-top: 1px solid var(--color-koma-border);
+}
+
+.cvr {
+  height: auto;
+  min-height: 1.75rem;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  text-align: left;
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cvr[aria-current="true"] {
+  background-color: var(--color-koma-active);
+}
+
+.cvr:has(> span)::before {
+  content: "";
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: linear-gradient(transparent, transparent);
+  mask: linear-gradient(transparent, transparent);
+}
+
+.cvr[aria-current="true"]:has(> span)::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 14L8.5 17.5L19 6.5'/%3E%3C/svg%3E") center / 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 14L8.5 17.5L19 6.5'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+.cvr > span:first-child {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.cvr > span:nth-child(2) {
+  margin-left: auto;
+  white-space: normal;
+  text-align: right;
+  color: var(--color-koma-dim);
+}
+
+.chat-history > [role="log"] > div > article {
+  @apply flex min-w-0 flex-col gap-1 text-xs leading-relaxed wrap-anywhere empty:hidden;
+}
+
+.chat-history [data-message="user"] {
+  @apply mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap;
+}
+
+.chat-history .conversation-divider {
+  @apply flex items-center gap-3 text-koma-dim;
+}
+
+.chat-history .conversation-divider::before,
+.chat-history .conversation-divider::after {
+  content: "";
+  @apply flex-1 border-t border-koma-border;
+}
+
+.chat-history .engine-change {
+  @apply border-y border-koma-border py-2 text-center text-xs text-koma-dim;
+}
+
+.chat-search {
+  @apply mx-auto max-h-[38%] w-full max-w-3xl shrink-0 overflow-y-auto;
+}
+
+.chat-search > button {
+  @apply block w-full border-b border-koma-border px-2 py-1 text-left hover:bg-koma-accent/10;
+}
+
+.chat-search > button > span:last-child {
+  @apply block wrap-anywhere;
+}
+
+/* The shared search clear icon expands beyond a compact input on touch.
+   Give it its own column so the first result owns its entire top edge. */
+@media (pointer: coarse), (width < 40rem), (any-pointer: coarse) {
+  .chat-search {
+    max-height: max(88px, 38%);
+    overflow-wrap: anywhere;
+  }
+
+  .chat-search > div {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .chat-search :is(input, button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .chat-search > div > input {
+    flex: 1;
+    padding-right: 8px;
+  }
+
+  .chat-search > div > button {
+    position: static;
+  }
+
+  .chat-search > div > button::after {
+    content: none;
+  }
+}

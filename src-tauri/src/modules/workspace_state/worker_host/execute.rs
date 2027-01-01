@@ -4,7 +4,7 @@ use super::*;
 mod access;
 mod review;
 mod step;
-pub(super) use step::ApproveStep;
+pub(super) use step::{check_tasks, ApproveStep};
 
 pub(super) fn execute_inner(
     app: &AppHandle,
@@ -34,6 +34,7 @@ pub(super) fn execute_inner(
     let mut i = 0;
     while i < count {
         let mut pending_writes = Vec::new();
+        let candidate = evidence::prepare_start(app, caller, req, auto, i);
         let flush = tasks::lock_flush();
         let admission = service.with_session(|s| {
             if s.stamp.boot_id.as_str() != req.boot_id {
@@ -54,13 +55,8 @@ pub(super) fn execute_inner(
                 return access::before_setup(app, caller, req, s, meta, permissions);
             }
             on?;
-            if let Some(start) = auto.filter(|start| matches!(start.owner, Owner::Bot(..))) {
-                start.permit.as_ref().ok_or("stale_context")?.check(
-                    app,
-                    s,
-                    &start.owner,
-                    start.team_revision,
-                )?;
+            if let Some(start) = auto {
+                may_begin(app, s, start, meta)?;
             }
             let cli = app
                 .try_state::<crate::modules::control::ControlState>()
@@ -92,28 +88,22 @@ pub(super) fn execute_inner(
                 host.registry.observe_control(&view).map_err(failure)?;
                 host.refresh(app, &view, &s.model);
                 let mut response = host.first_reply(&view, &req.action);
-                let manage = match caller {
-                    Caller::Desktop(_) => true,
-                    Caller::Browser(scope) => browser_manage(
-                        &app.state::<WebRemoteState>().devices(),
-                        scope,
-                        &req.space_id,
-                    ),
-                };
+                let manage = access::manage(app, caller, req);
                 let local_root = meta.env.is_local()
                     && !s.model.is_remote_preserved(&meta.id)
                     && Path::new(root).is_absolute();
-                // Repeat under the workspace lock for every admission. A space
-                // may change location while a human reviews the assignment.
-                if !matches!(
-                    &req.action,
-                    Action::List
-                        | Action::Board
-                        | Action::Waiting
-                        | Action::Takeover { .. }
-                        | Action::StopRun { .. }
-                        | Action::Cancel { .. }
-                ) && !local_root
+                // Repeat under the workspace lock for every admission: a Space
+                // may move during a review.
+                if !req.action.only_reads()
+                    && !matches!(
+                        &req.action,
+                        Action::List
+                            | Action::Waiting
+                            | Action::Takeover { .. }
+                            | Action::StopRun { .. }
+                            | Action::Cancel { .. }
+                    )
+                    && !local_root
                 {
                     return Err("local workspace root required".into());
                 }
@@ -201,21 +191,8 @@ pub(super) fn execute_inner(
                         .map_err(String::from)?;
                         cleanup::schedule(app);
                     }
-                    Action::ClearTasks => {
-                        host.clear_tasks(&req.space_id, permissions)?;
-                        response = host.snapshot(&view);
-                    }
-                    Action::SetTaskStatus {
-                        task,
-                        revision,
-                        status,
-                        stop_worker,
-                    } => {
-                        let change = (*task, *revision, status.as_str(), *stop_worker);
-                        response = review::set_task_status(admission, &mut host, change)?;
-                    }
-                    Action::Board | Action::AddTask { .. } => {
-                        response = board::respond(&admission, &mut host, local_root)?;
+                    change @ (Action::SetTaskStatus { .. } | Action::SnoozeTask { .. }) => {
+                        response = review::change_task(admission, &mut host, change)?;
                     }
                     Action::AllowSession {
                         ids,
@@ -262,9 +239,10 @@ pub(super) fn execute_inner(
                             response["canSetApproval"] = json!(true);
                         }
                     }
-                    Action::Waiting => {
-                        response = review::waiting(&host, admission);
+                    Action::SetSubLevels { .. } | Action::SetPlanFirst { .. } => {
+                        response = review::choose(&host, admission, req)?
                     }
+                    Action::Waiting => response = review::waiting(&host, admission),
                     Action::List => {
                         response = list_response(admission, s, &mut host, response)?;
                     }
@@ -306,11 +284,8 @@ pub(super) fn execute_inner(
                             run_id,
                         )?;
                     }
-                    Action::DismissBrief { run_id, revision } => {
-                        if !permissions.allows(Permission::Assign) {
-                            return Err("permission denied".into());
-                        }
-                        host.dismiss_brief(&view, run_id, *revision)?;
+                    Action::DismissBrief { .. } | Action::MarkReported { .. } => {
+                        host.settle_by_hand(&view, meta, &req.action)?;
                         response = host.snapshot(&view);
                     }
                     Action::SendMessage {
@@ -423,6 +398,7 @@ pub(super) fn execute_inner(
                         members,
                     } => {
                         let step = ApproveStep {
+                            candidate,
                             request_id,
                             approval_id,
                             members,
@@ -435,6 +411,7 @@ pub(super) fn execute_inner(
                         };
                         response = approve_member(admission, s, &mut host, response, step)?;
                     }
+                    _ => response = board::respond(&admission, &mut host, local_root)?,
                 }
                 Ok(response)
             })();

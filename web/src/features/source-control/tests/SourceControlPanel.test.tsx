@@ -560,6 +560,24 @@ it.each([
   },
 );
 
+it("keeps Discard in the one menu of a row on touch", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const ui = panel();
+  expect(
+    ui.queryByRole("button", { name: `Discard ${file.path}` }),
+  ).toBeNull();
+  fireEvent.click(ui.getByRole("button", { name: `Actions for ${file.path}` }));
+  flush();
+  expect(
+    await screen.findByRole("menuitem", { name: "Discard Changes" }),
+  ).toBeTruthy();
+});
+
 it("rechecks a collapsed untracked directory when clean stops partway through it", async () => {
   const refresh = vi.fn();
   onTestFinished(onFileRefresh(refresh));

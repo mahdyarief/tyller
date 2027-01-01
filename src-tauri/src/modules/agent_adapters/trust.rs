@@ -12,15 +12,45 @@ use std::time::{Duration, Instant};
 
 use serde_json::value::RawValue;
 
-use super::file_stem;
+use super::{file_stem, workers::of_program};
 
 const LOCK_WAIT: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Copy)]
-enum Mark {
-    Claude,
-    Antigravity,
+/// The folder a variable names.
+type Folders<'a> = &'a dyn Fn(&str) -> Option<PathBuf>;
+
+/// Where an agent keeps its trusted folders.
+pub(crate) struct Trust {
+    /// From the home folder and the variables it will get.
+    file: fn(PathBuf, Folders) -> Result<PathBuf, &'static str>,
+    /// The text of the file with this folder marked.
+    /// `None`: not the expected shape. `Some(None)`: the folder is already trusted.
+    mark: fn(&str, &str) -> Option<Option<String>>,
 }
+
+pub(super) const PROJECTS: Trust = Trust {
+    file: |home, dir| {
+        let own = dir("CLAUDE_CONFIG_DIR");
+        if own.as_ref().is_some_and(|own| !own.is_absolute()) {
+            return Err("the config folder is relative");
+        }
+        let config = own
+            .clone()
+            .unwrap_or_else(|| home.join(".claude"))
+            .join(".config.json");
+        Ok(if config.exists() {
+            config
+        } else {
+            own.unwrap_or(home).join(".claude.json")
+        })
+    },
+    mark: mark_project,
+};
+
+pub(super) const WORKSPACES: Trust = Trust {
+    file: |home, _| Ok(home.join(".gemini/antigravity-cli/settings.json")),
+    mark: mark_workspace,
+};
 
 /// Call only for a start the person approved or allowed, with the root of its
 /// Space. `env` reads the environment the agent will get.
@@ -34,12 +64,8 @@ pub(crate) fn trust_folder<'a>(
     }
 }
 
-fn mark_of(program: &str) -> Option<Mark> {
-    match file_stem(program).as_str() {
-        "claude" => Some(Mark::Claude),
-        "agy" => Some(Mark::Antigravity),
-        _ => None,
-    }
+fn trust_of(program: &str) -> Option<&'static Trust> {
+    of_program(&file_stem(program))?.trust.as_ref()
 }
 
 /// Whether `folder`, a real path, is or holds this home.
@@ -54,7 +80,7 @@ fn holds(folder: &Path, home: &Path) -> Result<bool, &'static str> {
 /// program, but never one that is or holds the home folder.
 pub(crate) fn asks_for_home(program: &str, root: &Path) -> bool {
     !cfg!(windows)
-        && mark_of(program).is_some()
+        && trust_of(program).is_some()
         && root.canonicalize().is_ok_and(|root| {
             dirs::home_dir().is_some_and(|home| holds(&root, &home).unwrap_or(false))
         })
@@ -67,7 +93,7 @@ fn trust<'a>(
     env: impl Fn(&str) -> Option<&'a OsStr>,
     wait: Duration,
 ) -> Result<bool, &'static str> {
-    let Some(mark) = mark_of(program) else {
+    let Some(trust) = trust_of(program) else {
         return Ok(false);
     };
     // How these programs write a Windows path in their file is not verified.
@@ -90,24 +116,7 @@ fn trust<'a>(
         }
     }
     let folder = root.to_str().ok_or("the folder name is not text")?;
-    let file = match mark {
-        Mark::Antigravity => home.join(".gemini/antigravity-cli/settings.json"),
-        Mark::Claude => {
-            let own = dir("CLAUDE_CONFIG_DIR");
-            if own.as_ref().is_some_and(|own| !own.is_absolute()) {
-                return Err("the config folder is relative");
-            }
-            let config = own
-                .clone()
-                .unwrap_or_else(|| home.join(".claude"))
-                .join(".config.json");
-            if config.exists() {
-                config
-            } else {
-                own.unwrap_or(home).join(".claude.json")
-            }
-        }
-    };
+    let file = (trust.file)(home, &dir)?;
     if !file.is_file() {
         return Err("no file");
     }
@@ -122,11 +131,7 @@ fn trust<'a>(
         return Err("the file is read-only");
     }
     let text = std::fs::read_to_string(&file).map_err(|_| "the file is not readable")?;
-    let marked = match mark {
-        Mark::Claude => mark_claude(&text, folder),
-        Mark::Antigravity => mark_antigravity(&text, folder),
-    };
-    let Some(marked) = marked.ok_or("the file has another shape")? else {
+    let Some(marked) = (trust.mark)(&text, folder).ok_or("the file has another shape")? else {
         return Ok(false);
     };
     crate::modules::mcp_config::write_atomic(&file, marked.as_bytes())
@@ -162,9 +167,8 @@ impl Drop for Lock {
     }
 }
 
-/// `None`: not the expected shape. `Some(None)`: the folder is already trusted.
 /// Claude stores `false` for every folder it was opened in, so that is no refusal.
-fn mark_claude(text: &str, folder: &str) -> Option<Option<String>> {
+fn mark_project(text: &str, folder: &str) -> Option<Option<String>> {
     const KEY: &str = "hasTrustDialogAccepted";
     let key = serde_json::to_string(folder).ok()?;
     let top = object(text)?;
@@ -201,7 +205,7 @@ fn mark_claude(text: &str, folder: &str) -> Option<Option<String>> {
     Some(Some(insert(text, project.get(), &item, fields.is_empty())))
 }
 
-fn mark_antigravity(text: &str, folder: &str) -> Option<Option<String>> {
+fn mark_workspace(text: &str, folder: &str) -> Option<Option<String>> {
     let key = serde_json::to_string(folder).ok()?;
     let top = object(text)?;
     let Some(list) = top.get("trustedWorkspaces") else {

@@ -1,4 +1,5 @@
 import { loopbackPreviewOrigin } from "@/features/preview/lib/previewUrl";
+import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import {
   Alert02Icon,
@@ -18,7 +19,7 @@ import {
   untrack,
 } from "solid-js";
 import { PreviewAddressBar } from "./PreviewAddressBar";
-import { isAllowedPreviewUrl, remoteProxyUrl } from "./previewUrl";
+import { isAllowedPreviewUrl, previewUnreachable, remoteProxyUrl } from "./previewUrl";
 
 export function PreviewPane(props: {
   url: string;
@@ -37,6 +38,18 @@ export function PreviewPane(props: {
   const frame = createMemo(() => {
     const url = props.url;
     return url && allowed() && loaded() ? { url, revision: nonce() } : null;
+  });
+  const [unreachable, setUnreachable] = createSignal(false);
+  createEffect(frame, (entry) => {
+    setUnreachable(false);
+    if (!entry) return;
+    let current = true;
+    void previewUnreachable(entry.url).then((missing) => {
+      if (current) setUnreachable(missing);
+    });
+    return () => {
+      current = false;
+    };
   });
   const reload = () => {
     setLoaded(true);
@@ -69,7 +82,7 @@ export function PreviewPane(props: {
         onReload={reload}
       />
       <Show when={props.url && !cookieOrigin()}>
-        <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 bg-amber-500/8 px-3 text-[11px] text-amber-600 dark:text-amber-400">
+        <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 bg-amber-500/8 px-3 text-[11px] text-attention">
           <Icon
             icon={Alert02Icon}
             size={12}
@@ -102,7 +115,7 @@ export function PreviewPane(props: {
           <button
             type="button"
             onClick={() => void openUrl(props.url).catch(console.error)}
-            class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium hover:bg-sky-500/15"
+            class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-medium hover:bg-sky-500/15"
           >
             <Icon icon={LinkSquare02Icon} size={10} strokeWidth={1.75} />
             Open in browser
@@ -112,7 +125,7 @@ export function PreviewPane(props: {
             aria-label="Dismiss cookie sign-in notice"
             title="Dismiss"
             onClick={() => setDismissedCookieOrigin(cookieOrigin())}
-            class="flex size-5 shrink-0 items-center justify-center rounded-md text-sky-700/70 hover:bg-sky-500/15 hover:text-sky-800 dark:text-sky-300/70 dark:hover:text-sky-200"
+            class="flex size-6 shrink-0 items-center justify-center rounded-md text-sky-700/70 hover:bg-sky-500/15 hover:text-sky-800 dark:text-sky-300/70 dark:hover:text-sky-200"
           >
             <Icon icon={Cancel01Icon} size={10} strokeWidth={2} />
           </button>
@@ -134,6 +147,9 @@ export function PreviewPane(props: {
           <Match when={props.url && !loaded()}>
             <SuspendedState onReload={reload} />
           </Match>
+          <Match when={unreachable()}>
+            <UnreachableState url={props.url} onRetry={reload} />
+          </Match>
           <Match when={frame()} keyed>
             {(entry) => (
               <iframe
@@ -148,6 +164,27 @@ export function PreviewPane(props: {
           </Match>
         </Switch>
       </div>
+    </div>
+  );
+}
+
+function UnreachableState(props: { url: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      class="flex h-full w-full flex-col items-center justify-center gap-3 bg-background px-6 text-center"
+    >
+      <div class="space-y-1">
+        <p class="text-sm font-medium wrap-anywhere text-foreground">
+          Cannot reach {props.url.replace(/^https?:\/\//, "")}
+        </p>
+        <p class="max-w-xs text-xs text-muted-foreground">
+          No server answers there. Start it in a terminal in Tyller, then retry.
+        </p>
+      </div>
+      <Button size="sm" onClick={() => props.onRetry()}>
+        Retry
+      </Button>
     </div>
   );
 }

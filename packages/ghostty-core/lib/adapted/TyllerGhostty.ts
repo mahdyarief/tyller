@@ -1,3 +1,4 @@
+import { InlineImages } from "./inlineImages";
 import type {
   TyllerGhosttyGpuRenderState,
   TyllerGhosttyLine,
@@ -62,12 +63,11 @@ import {
   type MemoryHolder,
   RECLAIM_DELAY_MS,
   compileBytes,
-  createImports,
-  defaultInstantiate,
+  instantiateCore,
   detachMemoryViews,
   hintGarbageCollection,
   requiredExports,
-  supportsWasmSimd,
+  fetchModule,
   unrefTimer,
 } from "./wasmModule";
 
@@ -101,24 +101,7 @@ export class TyllerGhostty {
     wasmPath?: string,
     options: TyllerGhosttyLoadOptions = {},
   ): Promise<TyllerGhostty> {
-    const path =
-      wasmPath ?? (supportsWasmSimd()
-        ? new URL("../../adapted/ghostty-vt.wasm", import.meta.url).href
-        : new URL("../../adapted/ghostty-vt-scalar.wasm", import.meta.url).href);
-    const response = await fetch(path);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch adapted Ghostty WASM: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    const fallback = response.clone();
-    let module: WebAssembly.Module;
-    try {
-      module = await WebAssembly.compileStreaming(response);
-    } catch {
-      module = await compileBytes(await fallback.arrayBuffer());
-    }
+    const module = await fetchModule(wasmPath);
     return TyllerGhostty.fromModule(module, options);
   }
 
@@ -154,14 +137,7 @@ export class TyllerGhostty {
    * drop the memory; terminals created on it share that memory.
    */
   instantiate(): TyllerGhosttyInstance {
-    const holder: MemoryHolder = { current: null };
-    const instantiate = this.options.instantiate ?? defaultInstantiate;
-    const raw = instantiate(this.module, createImports(holder, this.options));
-    const exports = raw.exports as TyllerGhosttyWasmExports;
-    if (!(exports.memory instanceof WebAssembly.Memory)) {
-      throw new Error("Adapted Ghostty WASM does not export its memory");
-    }
-    holder.current = exports.memory;
+    const { holder, exports } = instantiateCore(this.module, this.options);
     const instance = new TyllerGhosttyInstance(this, exports, holder);
     this.live.add(instance);
     this.created += 1;
@@ -302,7 +278,7 @@ export class TyllerGhosttyInstance {
     this.liveExports = null;
     for (const terminal of [...this.terminals]) terminal.invalidate();
     this.terminals.clear();
-    if (this.holder) this.holder.current = null;
+    if (this.holder) { this.holder.current = null; this.holder.allocate = undefined; }
     this.holder = null;
     detachMemoryViews(exports.memory);
     this.owner?.releaseInstance(this, bytes);
@@ -311,6 +287,7 @@ export class TyllerGhosttyInstance {
 }
 
 export class TyllerGhosttyTerminal {
+  readonly inlineImages = new InlineImages();
   private readonly cache: RenderViewCache = createRenderViewCache();
   #memoryView: DataView | null = null;
   private readonly handle: number;
@@ -492,6 +469,7 @@ export class TyllerGhosttyTerminal {
       this.exports.restty_render_update(this.handle),
       "update render state",
     );
+    this.inlineImages.update(this.exports, this.handle);
     return this.readRenderState();
   }
 
@@ -507,6 +485,7 @@ export class TyllerGhosttyTerminal {
       this.exports.restty_render_update(this.handle),
       "update GPU render state",
     );
+    this.inlineImages.update(this.exports, this.handle);
     return this.readGpuRenderState();
   }
 
@@ -598,6 +577,7 @@ export class TyllerGhosttyTerminal {
 
   releaseRenderState(): void {
     this.assertLive();
+    this.inlineImages.clear();
     this.exports.restty_render_release(this.handle);
   }
 
@@ -1096,6 +1076,7 @@ export class TyllerGhosttyTerminal {
   /** @internal Drops every reference into the instance without calling WASM. */
   invalidate(): void {
     if (this.disposed) return;
+    this.inlineImages.clear();
     this.disposed = true;
     this.inputPointer = 0;
     this.inputCapacity = 0;

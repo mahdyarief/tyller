@@ -17,12 +17,43 @@ const MAX_WORK: usize = 200;
 
 /// The open question of a task, so the person can answer it from the row.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkQuestion {
+    /// Open the task for a group. The bell does not need a copy of its rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub remaining: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub created_at: Option<u64>,
+    /// Only the host's current plan question has this context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub approval: Option<WorkPlan>,
     pub revision: u64,
     pub question: String,
     pub choices: Vec<String>,
     pub recommended: Option<String>,
     pub confirm: bool,
+    /// The finished task this follows. The last choice stops, the others start work.
+    #[serde(default)]
+    pub next: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkPlan {
+    pub goal: String,
+    pub parts: Vec<WorkPlanPart>,
+    pub verify: String,
+    pub done_means: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+pub struct WorkPlanPart {
+    pub work: String,
+    pub worker: String,
+    pub files: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
@@ -32,7 +63,9 @@ pub struct WorkNotice {
     pub space_id: String,
     pub space_name: String,
     pub activation_epoch: u64,
-    /// `None` is the Coordinator chat of the Space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub chat_id: Option<String>,
     pub task: Option<u32>,
     pub revision: u64,
     pub title: String,
@@ -44,10 +77,38 @@ pub struct WorkNotice {
     pub agent: Option<String>,
     pub provider: Option<String>,
     pub question: Option<WorkQuestion>,
+    /// Keeps the same alert and navigation target until a task read supplies the question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub restored_question_revision: Option<u64>,
     /// The terminal that asks, when the task itself does not.
     pub leaf_id: Option<u32>,
     pub at: u64,
     pub read: bool,
+}
+
+// Persist the bell row, but rebuild the actionable plan from the task on refresh.
+// Never store another copy of its file list in notification history.
+pub(super) fn saved_rows<S: serde::Serializer>(
+    rows: &[WorkNotice],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    let mut out = serializer.serialize_seq(Some(rows.len()))?;
+    for row in rows {
+        if row
+            .question
+            .as_ref()
+            .is_some_and(|q| q.approval.is_some() || q.remaining.is_some())
+        {
+            let mut saved = row.clone();
+            saved.restored_question_revision = saved.question.take().map(|q| q.revision);
+            out.serialize_element(&saved)?;
+        } else {
+            out.serialize_element(row)?;
+        }
+    }
+    out.end()
 }
 
 impl WorkNotice {
@@ -61,6 +122,34 @@ impl WorkNotice {
         self.kind = kind;
         self.group = kind.group();
         self.label = label.to_owned();
+    }
+
+    pub fn question_revision(&self) -> Option<u64> {
+        self.question
+            .as_ref()
+            .map(|q| q.revision)
+            .or(self.restored_question_revision)
+    }
+
+    fn stamp_prefix(&self) -> String {
+        format!("task:{}:{}:", self.activation_epoch, self.revision)
+    }
+
+    /// A new activation or revision can repeat the same label and run. Upgrade a
+    /// saved legacy sign without replaying an unchanged or dismissed request.
+    fn stamp(&self, sign: String, before: Option<&String>, prior: Option<&Self>) -> (String, bool) {
+        if self.task.is_none() || self.group != NotificationGroup::Needs {
+            return (sign, false);
+        }
+        let question = self.question_revision();
+        let legacy = before == Some(&sign)
+            && prior.is_none_or(|old| {
+                old.activation_epoch == self.activation_epoch
+                    && old.revision == self.revision
+                    && old.question_revision() == question
+            });
+        let question = question.map(|n| n.to_string()).unwrap_or_default();
+        (format!("{}{question}:{sign}", self.stamp_prefix()), legacy)
     }
 
     fn in_part(&self, space: &str, part: WorkPart) -> bool {
@@ -117,7 +206,7 @@ impl NotificationState {
     pub fn read_work(
         &mut self,
         read: WorkRead,
-        looking: bool,
+        visible: impl Fn(&WorkNotice) -> bool,
         enabled: bool,
         clock: &WorkClock,
     ) -> (bool, Vec<WorkNotice>) {
@@ -136,9 +225,8 @@ impl NotificationState {
         }
         let known = self.work_seen.contains_key(&space);
         let seen = self.work_seen.entry(space.clone()).or_default();
-        let chat = WorkNotice::key(&space, None);
         let before = seen.clone();
-        seen.retain(|id, _| (*id == chat) != (part == WorkPart::Chat));
+        seen.retain(|id, _| id.starts_with("chat:") != (part == WorkPart::Chat));
         let old_rows = self.work.clone();
         let mut old: BTreeMap<String, WorkNotice> = BTreeMap::new();
         self.work.retain(|row| {
@@ -150,17 +238,22 @@ impl NotificationState {
         });
         let mut news = Vec::new();
         for WorkItem { sign, weak, notice } in items {
-            let same = before.get(&notice.id) == Some(&sign);
-            seen.insert(notice.id.clone(), sign);
             let row = old.remove(&notice.id);
-            if let Some(row) = row.as_ref().filter(|row| weak && row.leaf_id.is_some()) {
+            let looking = visible(&notice);
+            let previous = before.get(&notice.id);
+            let (sign, legacy) = notice.stamp(sign, previous, row.as_ref());
+            let same = legacy || previous == Some(&sign);
+            seen.insert(notice.id.clone(), sign);
+            if let Some(row) = row.as_ref().filter(|row| {
+                weak && row.leaf_id.is_some() && row.activation_epoch == notice.activation_epoch
+            }) {
                 self.work.push(row.clone());
                 continue;
             }
             if same {
                 self.work.extend(row.map(|row| WorkNotice {
                     at: row.at,
-                    read: row.read,
+                    read: row.read || looking,
                     ..notice
                 }));
                 continue;
@@ -185,7 +278,11 @@ impl NotificationState {
         self.work.extend(old.into_values().filter(|row| {
             row.leaf_id
                 .and_then(|leaf| panes.get(&leaf))
-                .is_some_and(|task| task.group == NotificationGroup::Needs)
+                .is_some_and(|task| {
+                    task.group == NotificationGroup::Needs
+                        && task.activation_epoch == row.activation_epoch
+                        && task.id == row.id
+                })
         }));
         self.sort_work();
         (
@@ -218,8 +315,18 @@ impl NotificationState {
     }
 
     /// The person opened the chat or the tasks: what finished there is no news.
-    pub fn saw_work(&mut self, space: &str, part: WorkPart) -> bool {
-        self.drop_work(|row| row.in_part(space, part) && row.kind != NotificationKind::Attention)
+    pub fn saw_work(
+        &mut self,
+        space: &str,
+        part: WorkPart,
+        visible: impl Fn(&WorkNotice) -> bool,
+    ) -> bool {
+        self.drop_work(|row| {
+            row.in_part(space, part)
+                && visible(row)
+                && row.kind != NotificationKind::Attention
+                && (part == WorkPart::Chat || row.group == NotificationGroup::New)
+        })
     }
 
     pub fn mute_work(&mut self, muted: bool) -> bool {
@@ -326,6 +433,22 @@ impl NotificationState {
     /// After a start: what needs the person stays, what finished long ago or was
     /// read does not. Terminals have new numbers, so their own rows go.
     pub(super) fn restore_work(&mut self, now: u64) -> bool {
+        // Cached choices may predate the approval marker. Only a task read
+        // can make the row answerable, even if the first read is delayed.
+        for row in &mut self.work {
+            row.restored_question_revision = row.question_revision().or_else(|| {
+                // Older plan rows kept the question revision only in the alert stamp.
+                self.work_seen
+                    .get(&row.space_id)?
+                    .get(&row.id)?
+                    .strip_prefix(&row.stamp_prefix())?
+                    .split_once(':')?
+                    .0
+                    .parse()
+                    .ok()
+            });
+            row.question = None;
+        }
         self.drop_work(|row| {
             row.leaf_id.is_some()
                 || row.group == NotificationGroup::New
@@ -340,43 +463,7 @@ impl NotificationState {
     }
 }
 
-impl WorkNotice {
-    /// How the person hears about it when nobody looks at it.
-    pub fn effect(
-        &self,
-        focus: NotificationFocus,
-        settings: NotificationSettings,
-    ) -> NotificationEffect {
-        let delivery = if focus.focused && focus.visible {
-            NotificationDelivery::Bell
-        } else if focus.focused {
-            NotificationDelivery::Toast
-        } else {
-            NotificationDelivery::Native
-        };
-        NotificationEffect {
-            notification: AgentNotification {
-                target: NotificationTarget {
-                    source: AgentSource::Work,
-                    agent: self.provider.clone().unwrap_or_default(),
-                    kind: self.kind,
-                    tab_id: None,
-                    leaf_id: 0,
-                },
-                id: self.id.clone(),
-                at: self.at,
-                read: self.read,
-                group: self.group,
-                muted: false,
-                title: format!("{} · {}", self.label, self.space_name),
-                body: Some(self.title.clone()),
-            },
-            delivery,
-            sound: settings.sound && delivery != NotificationDelivery::Bell,
-        }
-    }
-}
-
+mod effect;
 #[cfg(test)]
 #[path = "../tests/work.rs"]
 mod tests;

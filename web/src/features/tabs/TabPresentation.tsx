@@ -104,12 +104,10 @@ export const TabDot = (props: { mark: "attention" | "finished" }) => (
 export function tabLabel(tab: Tab_Serialize) {
   if (isCoordinator(tab)) return "Coordinator";
   if (tab.kind !== "terminal") return tab.title;
-  return (
-    tab.customTitle ||
-    (tab.cwd
-      ? (tab.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? "/")
-      : tab.title)
-  );
+  if (tab.customTitle) return tab.customTitle;
+  if (tab.private) return "private";
+  if (tab.cwd) return tab.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? "/";
+  return /^[\p{L}\p{N}._+-]+$/u.test(tab.title) ? tab.title : `Tab ${tab.id}`;
 }
 
 function brand(name: string | null) {
@@ -131,9 +129,7 @@ export function TabIcon(props: { tab: Tab_Serialize; agents?: TabAgents }) {
         : undefined,
     {
       equals: (a, b) =>
-        a?.state === b?.state &&
-        a?.agent === b?.agent &&
-        a?.quiet === b?.quiet,
+        a?.state === b?.state && a?.agent === b?.agent && a?.quiet === b?.quiet,
     },
   );
   const icon = () => {

@@ -1,9 +1,12 @@
 import { ZoomControls } from "@/features/editor/lib/ZoomControls";
 import { stepZoom } from "@/features/editor/lib/zoomPan";
-import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/icon";
-import { ArrowExpandDiagonal01Icon } from "@hugeicons/core-free-icons";
+import { IconButton } from "@/ui/icon-button";
+import {
+  ArrowExpandDiagonal01Icon,
+  Cancel01Icon,
+  Download01Icon,
+} from "@hugeicons/core-free-icons";
 import { render } from "@solidjs/web";
 import type { Markmap } from "markmap-view";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
@@ -166,25 +169,11 @@ export function MarkmapPreview(props: Props) {
               </>
             }
           >
-            <button
-              type="button"
-              class={`${button} flex items-center gap-1`}
-              onClick={() => setOpen(true)}
-              aria-label="Expand mind map"
-            >
-              <Icon icon={ArrowExpandDiagonal01Icon} size={12} /> Expand
-            </button>
+            <IconButton label="Expand mind map" icon={ArrowExpandDiagonal01Icon} variant="outline" onClick={() => setOpen(true)} />
           </Show>
           <MermaidCopyButtons copy={copy} />
           <Show when={!props.inline}>
-            <button
-              type="button"
-              class={button}
-              onClick={copy.downloadPng}
-              disabled={copy.busy()}
-            >
-              Download PNG
-            </button>
+            <IconButton label="Download PNG" icon={Download01Icon} variant="outline" disabled={copy.busy()} onClick={copy.downloadPng} />
           </Show>
         </div>
       </Show>
@@ -221,14 +210,7 @@ export function MarkmapPreview(props: Props) {
         >
           <div class="flex items-center justify-between">
             <span class="font-heading text-xs font-medium">Mind map</span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Close
-            </Button>
+            <IconButton label="Close" icon={Cancel01Icon} onClick={() => setOpen(false)} />
           </div>
           <div class="min-h-0 flex-1">
             <MarkmapPreview

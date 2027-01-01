@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskItemRow } from "../TaskItemRow";
@@ -17,6 +17,7 @@ function mount(ids: string[], canOpen = false, conversation = "continues") {
   const [space, changeSpace] = createSignal("A");
   const send = vi.fn(async () => ({}));
   const session = {
+    worktreeRoot: () => undefined,
     runs: () => [
       {
         runId: "second",
@@ -77,15 +78,18 @@ function mount(ids: string[], canOpen = false, conversation = "continues") {
 it("shows the latest update on the panel clock and wraps long reports on expansion", () => {
   const { view, tick, changeSpace } = mount(["first", "second"]);
   expect(view.queryByText(/Continued|Updated/)).toBeNull();
-  expect(view.getByText(/Long/).classList.contains("truncate")).toBe(true);
+  // A report is a detail of the open card.
+  expect(view.queryByText(/Long/)).toBeNull();
   expect(view.queryByText("First result")).toBeNull();
   fireEvent.click(view.getByText("Export"));
   flush();
-  expect(view.getByText(/Continued/).textContent).toContain("1 min ago");
+  expect(view.getByText(/Continued/)).toBeTruthy();
+  const latest = within(view.getByRole("region", { name: "Latest report" }));
+  expect(latest.getByText("1 min ago")).toBeTruthy();
   tick(240_000);
   flush();
-  expect(view.getByText(/Continued/).textContent).toContain("2 min ago");
-  expect(view.getByText(/Long/).classList.contains("break-words")).toBe(true);
+  expect(latest.getByText("2 min ago")).toBeTruthy();
+  expect(latest.getByText(/Long/).classList.contains("truncate")).toBe(false);
   expect(view.getByText("First result")).toBeTruthy();
   expect(view.queryByText("Private")).toBeNull();
   expect(view.queryByRole("button", { name: /Open file/ })).toBeNull();
@@ -114,6 +118,8 @@ it("opens only the referenced previous artifact in scope, skipping missing runs"
 
 it("does not infer continuity or another task's report from a reused tab", () => {
   const { view } = mount(["first"]);
+  fireEvent.click(view.getByText("Export"));
+  flush();
   expect(view.getByText(/First result/)).toBeTruthy();
   expect(view.queryByText(/Long|Continued|New conversation/)).toBeNull();
 });
@@ -130,23 +136,22 @@ it("leaves absent history empty", () => {
   fireEvent.click(view.getByText("Export"));
   flush();
   expect(
-    view.queryByText(/Previous attempts|First result|Long|Continued/),
+    view.queryByText(/earlier attempt|First result|Long|Continued/),
   ).toBeNull();
 });
 
 it("marks an older report when the newest attempt is missing", () => {
   const { view } = mount(["first", "missing"]);
-  expect(view.getByText(/Last available/).textContent).toContain(
-    "First result",
-  );
+  fireEvent.click(view.getByText("Export"));
+  flush();
+  const result = view.getByRole("region", { name: "From an earlier attempt · shared" });
+  expect(result.textContent).toContain("First result");
 });
 
 it("keeps fallback reports in history and out of the current result", () => {
   const { view } = mount(["first", "second", "missing"]);
-  expect(view.getByText(/Last available/).textContent).toContain("First result");
-  expect(view.queryByText(/Long/)).toBeNull();
   fireEvent.click(view.getByText("Export"));
   flush();
-  expect(view.getByText("First result").closest("section")?.getAttribute("aria-label")).toBe("Previous attempts");
+  expect(view.getByText("First result").closest("details")?.textContent).toContain("1 earlier attempt");
   expect(view.queryByText(/Long/)).toBeNull();
 });

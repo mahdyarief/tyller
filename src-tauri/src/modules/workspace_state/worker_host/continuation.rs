@@ -15,9 +15,13 @@ use tyller_control_protocol::hook::{AgentEvent, HookKind};
 use tyller_state::settings::Settings;
 use tyller_state::workspace::PaneNode;
 
+#[cfg(test)]
+mod idle_tests;
 mod retry;
+mod reviewed;
 mod talk;
 
+pub(super) use reviewed::*;
 pub(super) use talk::*;
 
 /// Exited workers a coordinator can still name, over all Spaces.
@@ -78,21 +82,21 @@ pub(super) struct Past {
     /// It said that its task is over; a progress report alone does not.
     settled: bool,
     pub(super) in_use: bool,
-    /// Only the person starts, types in or ends Freebuff.
-    pub(super) freebuff: bool,
+    /// Found again for one review. Its name can belong to another worker now.
+    pub(super) recalled: bool,
     pub(super) talk: Talk,
 }
 
 impl Past {
-    /// The coordinator's own worker for a stop or follow-up; a worker a person
-    /// started or took over never is, also after it was returned.
-    pub(super) fn own_for(&self, host_session: &str) -> bool {
-        self.owner_session == host_session && !self.taken_over
-    }
-
     /// None for a worker that a person controls or that left its Space.
     pub(super) fn of(run_id: &str, run: &Live) -> Option<Self> {
-        (!run.manual && !run.hidden).then(|| Self {
+        (!run.manual && !run.hidden).then(|| Self::any(run_id, run))
+    }
+
+    fn any(run_id: &str, run: &Live) -> Self {
+        // Its turn ended without a result, so the next one may go on there.
+        let stopped = run.talk.news.passed();
+        Self {
             run: run_id.to_owned(),
             space: run.space.clone(),
             epoch: run.epoch,
@@ -106,12 +110,12 @@ impl Past {
             role: run.role.clone(),
             owner_session: run.owner_session.clone(),
             taken_over: run.taken_over,
-            busy: run.report.is_none() && !run.complete,
-            settled: run.complete || run.report_state.is_some(),
+            busy: run.report.is_none() && !run.complete && !stopped,
+            settled: run.complete || run.report_state.is_some() || stopped,
             in_use: run.hands.in_use(),
-            freebuff: run.is_freebuff(),
+            recalled: false,
             talk: run.talk.clone(),
-        })
+        }
     }
 
     /// The session a follow-up may continue, or why it may not, in words.
@@ -217,22 +221,32 @@ impl Workers {
             .get(run_id)
             .and_then(|run| self.coordinators.get(&run.space))
             .is_some_and(|c| c.live);
+        let led = self.live.get(run_id).is_some_and(|run| {
+            let list = self.tasklists.tasks(&run.space);
+            delegation::parts::leader(&self.live, list, run_id).is_some()
+        });
         let mut bound = coordinator_live;
         if let Some(run) = self
             .live
             .get(run_id)
             .filter(|r| !r.manual && !r.taken_over && !r.hidden)
         {
+            // The chat goes on with its work, also when it comes back later.
+            bound |= matches!(run.coordinator, Some(Owner::Bot(..)));
+            let task = self.tasklists.run_task(&run.space, run_id);
+            // Nothing is left to review once its task is closed.
+            let closed = task
+                .and_then(|id| self.tasklists.task(&run.space, id))
+                .is_some_and(|t| t.status.is_closed());
             if let Some(b) = self
                 .bots
                 .get_mut(&run.space)
-                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
+                .filter(|b| !closed && Some(&b.owner) == run.coordinator.as_ref())
             {
-                bound = true;
                 b.events.push(
                     run_id,
-                    self.tasklists.run_task(&run.space, run_id),
-                    format!("{} · exited", run.name),
+                    task,
+                    format!("{} · {}exited", run.name, delegation::of_part(led)),
                 );
             }
         }
@@ -254,6 +268,11 @@ impl Workers {
             state,
             bound,
         );
+        if let Some(past) = self.exited.last().filter(|p| p.run == run_id) {
+            if matches!(past.coordinator, Some(Owner::Bot(..))) {
+                self.left.push(past.clone());
+            }
+        }
         if early {
             self.finished_reach
                 .insert(run_id.to_owned(), "stopped_early");
@@ -278,7 +297,8 @@ impl Workers {
             p.space != space
                 || p.epoch == epoch
                     && (p.coordinator == bound || matches!(&p.coordinator, Some(Owner::Bot(key, activation)) if key.id == space && *activation == epoch))
-                    && !live.values().any(|r| r.space == space && r.name == p.name)
+                    && (p.recalled
+                        || !live.values().any(|r| r.space == space && r.name == p.name))
         });
     }
 
@@ -286,6 +306,22 @@ impl Workers {
         match self.live.get(run_id) {
             Some(run) => Past::of(run_id, run),
             None => self.exited.iter().find(|p| p.run == run_id).cloned(),
+        }
+    }
+
+    /// Whether another worker may take the folder of this run.
+    pub(super) fn made_room(&self, space: &str, run: &str) -> bool {
+        if self.live.get(run).is_some_and(Live::is_free) {
+            return true;
+        }
+        match self.past(run) {
+            Some(past) => past.talk.ended(),
+            // A worker that goes on with another task leaves no past here, only its record.
+            // One lost in a restart is "unknown": nobody saw it end.
+            None => {
+                let mut records = self.tasks.finished(space).iter();
+                records.any(|t| t.task_id == run && t.state != "unknown")
+            }
         }
     }
 
@@ -297,6 +333,7 @@ impl Workers {
                 && past.epoch == at.epoch
                 && past.coordinator.is_some()
                 && past.coordinator == at.coordinator
+                && !(past.taken_over && matches!(past.coordinator, Some(Owner::Bot(..))))
                 && !matches!(&at.coordinator,Some(Owner::Bot(key,activation)) if key.id!=at.space || key.root!=at.root || *activation!=at.epoch)
                 && past.provider == member.provider
         })
@@ -304,9 +341,6 @@ impl Workers {
 
     fn resume(&self, at: &Place, member: &Member) -> Option<String> {
         let past = self.follows(at, member)?;
-        if past.freebuff {
-            return None;
-        }
         let root = match &past.talk.checkout {
             Some(previous) if previous.task != member.task || previous.root != at.root => {
                 return None
@@ -325,11 +359,7 @@ impl Workers {
     /// first of two follow-ups to one worker gets it.
     pub(super) fn seats(&self, at: &Place, members: &[Member]) -> Vec<Option<Past>> {
         let mut taken = std::collections::HashSet::new();
-        let seat = |m: &Member| {
-            let past = self.follows(at, m).filter(|p| p.gives_tab(at.model))?;
-            // What an ended Freebuff left stays for the person.
-            (!past.freebuff || self.live.contains_key(&past.run)).then_some(past)
-        };
+        let seat = |m: &Member| self.follows(at, m).filter(|p| p.gives_tab(at.model));
         members
             .iter()
             .map(|m| {
@@ -343,7 +373,7 @@ impl Workers {
 
     /// Starting this member ends a live process first.
     pub(super) fn ends_live(&self, member: &Member, continues: bool, seat: Option<&Past>) -> bool {
-        (continues || seat.is_some_and(|p| !p.freebuff))
+        (continues || seat.is_some())
             && member
                 .origin
                 .as_ref()
@@ -418,16 +448,25 @@ impl Workers {
     }
 
     /// Another agent started by the worker does not change its conversation.
-    fn session_seen(&mut self, pane: u32, pty: u32, agent: &str, id: &str, kind: HookKind) {
-        let own =
-            |r: &&mut Live| r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent);
-        if let Some(run) = self.live.values_mut().find(own) {
+    /// True when the turn of a worker is over that has parts or is to be replaced.
+    fn session_seen(&mut self, pane: u32, pty: u32, agent: &str, id: &str, kind: HookKind) -> bool {
+        let own = |r: &Live| r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent);
+        let mut over = None;
+        if let Some((run_id, run)) = self.live.iter_mut().find(|(_, r)| own(r)) {
             run.talk.seen(id);
             run.hands.event(kind, clock());
+            if !run.hands.turn_over() {
+                run.talk.news.works();
+            } else {
+                over = Some((run.space.clone(), run_id.clone()));
+            }
         }
         for coordinator in self.coordinators.values_mut() {
             coordinator.session_seen(pane, pty, agent, id);
         }
+        over.is_some_and(|(space, run)| {
+            self.has_parts(&run) || self.tasks.switches.waits_for(&space, &run)
+        })
     }
 }
 
@@ -439,7 +478,7 @@ pub(crate) fn session_seen(app: &AppHandle, event: &AgentEvent) {
     ) else {
         return;
     };
-    state
+    let over = state
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .session_seen(
@@ -449,6 +488,10 @@ pub(crate) fn session_seen(app: &AppHandle, event: &AgentEvent) {
             id,
             event.facts.kind,
         );
+    if over {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || panel_topic::sync(&app, None));
+    }
 }
 
 #[cfg(test)]

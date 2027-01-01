@@ -3,6 +3,7 @@
 //! is copied here first.
 use super::*;
 use serde::Serialize;
+use wake::closing::{Hold, HoldKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +24,18 @@ pub struct ChatState {
     pub queued: usize,
 }
 
+/// A reminder the owner was told about, for the bell. In Unix seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    pub task: u32,
+    pub revision: u64,
+    pub reason: String,
+    pub at: u64,
+}
+
 struct Seen {
+    told: Vec<Told>,
+    holds: Vec<Hold>,
     space: SpaceKey,
     activation: u64,
     turn: Option<String>,
@@ -39,10 +51,47 @@ pub fn chat_state(space: &str, activation: u64) -> Option<ChatState> {
         .map(|seen| seen.state)
 }
 
+pub fn told(space: &str, activation: u64) -> Vec<Told> {
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    seen.get(space)
+        .filter(|seen| seen.activation == activation)
+        .map(|seen| seen.told.clone())
+        .unwrap_or_default()
+}
+
+/// Why the Coordinator may not close this task yet. `dropped`: it ends the reminder with it.
+pub fn held(
+    space: &str,
+    activation: u64,
+    task: u32,
+    dropped: bool,
+    cached_pulls: bool,
+) -> Option<String> {
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = seen
+        .get(space)
+        .filter(|seen| seen.activation == activation)?;
+    let counts = |h: &&Hold| {
+        h.task == task
+            && (cached_pulls || !matches!(h.kind, HoldKind::Pull(_)))
+            && !(dropped && h.kind == HoldKind::Reminder)
+    };
+    Some(seen.holds.iter().find(counts)?.kind.reason())
+}
+
+/// Whether the pull request of a task was open when a person last read it.
+pub fn pull_open(space: &str, task: u32) -> bool {
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let open = |h: &Hold| h.task == task && matches!(h.kind, HoldKind::Pull(_));
+    seen.get(space).is_some_and(|s| s.holds.iter().any(open))
+}
+
 /// The state as a turn would leave it, for tests of the board.
 #[cfg(test)]
 pub fn show_chat_state(space: &str, activation: u64, state: ChatState) {
     let seen = Seen {
+        told: vec![],
+        holds: vec![],
         space: SpaceKey {
             id: space.into(),
             root: String::new(),
@@ -93,7 +142,7 @@ pub(super) fn note(slot: &Slot, now: u64) -> bool {
         return false;
     };
     let activity = w.activity();
-    let turn = w.active.as_ref().map(|active| active.key.turn.clone());
+    let turn = w.turns().into_iter().map(|k| k.turn).min();
     let activation = w.change.activation_epoch;
     // Taken while the writer is held, so an older state never lands last.
     let Ok(mut seen) = SEEN.lock() else {
@@ -112,10 +161,14 @@ pub(super) fn note(slot: &Slot, now: u64) -> bool {
         since,
         queued: w.queue.len(),
     };
-    let changed = old.map(|s| s.state) != Some(state);
+    let told = w.wake.reminders.told();
+    let before = old.map(|s| (s.state, s.told.as_slice()));
+    let changed = before != Some((state, told.as_slice()));
     seen.insert(
         w.space.id.clone(),
         Seen {
+            told,
+            holds: w.wake.holds(),
             space: w.space.clone(),
             activation,
             turn,

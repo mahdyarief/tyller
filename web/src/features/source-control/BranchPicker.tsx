@@ -338,7 +338,7 @@ export function BranchPicker(props: {
                         }
                         aria-current={row().current ? "true" : undefined}
                         title={row().path ?? row().name}
-                        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-xs outline-none"
+                        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-xs outline-none pointer-coarse:py-2"
                         onFocus={() => setIndex(place())}
                         onClick={() => pick(row())}
                       >
@@ -372,7 +372,7 @@ export function BranchPicker(props: {
                               role={why() ? "status" : undefined}
                               class={
                                 why()
-                                  ? "text-[11px] text-amber-600 dark:text-amber-400"
+                                  ? "text-[11px] text-attention"
                                   : "truncate text-[11px] text-muted-foreground"
                               }
                             >
@@ -489,7 +489,7 @@ function PickerAction(props: { onClick(): void; children: Element }) {
   return (
     <button
       type="button"
-      class="w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent"
+      class="w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent pointer-coarse:py-2"
       onClick={props.onClick}
     >
       {props.children}

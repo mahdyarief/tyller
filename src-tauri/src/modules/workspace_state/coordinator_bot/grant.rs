@@ -4,8 +4,10 @@ use std::time::Instant;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadTool {
     TaskList,
+    TaskWait,
     AgentList,
     AgentStatus,
+    RequestStatus,
     TaskCreate,
     TaskUpdate,
     AgentSpawn,
@@ -23,10 +25,12 @@ impl ReadTool {
     }
     pub fn parse(name: &str) -> Result<Self, String> {
         match name {
-            bot::HISTORY => Ok(Self::History),
+            bot::HISTORY | bot::GUIDE => Ok(Self::History),
             bot::MINDMAP => Ok(Self::MindMap),
+            bot::TASK_WAIT => Ok(Self::TaskWait),
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
+            bot::REQUEST_STATUS => Ok(Self::RequestStatus),
             "agent_status" => Ok(Self::AgentStatus),
             "task_create" => Ok(Self::TaskCreate),
             "task_update" | "ask_owner" => Ok(Self::TaskUpdate),
@@ -40,9 +44,15 @@ impl ReadTool {
     }
 }
 
+/// The task that a review may touch, and the one the owner's message names.
+pub(super) type Bound = (Option<(u32, String)>, Option<u32>);
+
 pub struct Grant {
     #[cfg(unix)]
     pub review: Option<(u32, String)>,
+    /// The task that the owner's message names.
+    #[cfg(unix)]
+    pub about: Option<u32>,
     pub key: TurnKey,
     pub tools: Vec<ReadTool>,
     pub expires: Instant,
@@ -62,7 +72,7 @@ const DENIED: &str = "not granted";
 
 /// Integration supplies a live runner lookup. Return None on permission loss,
 /// cancellation or a non-running turn. Never acquire the workspace lock here.
-pub type CurrentTurn = fn(&AppHandle, &super::super::Session, &SpaceKey) -> Option<(TurnKey, u64)>;
+pub type CurrentTurn = fn(&AppHandle, &super::super::Session, &TurnKey) -> Option<(TurnKey, u64)>;
 
 pub struct Registry {
     current: CurrentTurn,
@@ -109,7 +119,7 @@ enum Binding {
 }
 
 #[derive(Default)]
-struct Entries(HashMap<String, Entry>);
+struct Entries(HashMap<TurnKey, Entry>);
 
 pub struct LaunchProof([u8; 32]);
 
@@ -144,14 +154,20 @@ impl VerifiedConnection {
 impl Entries {
     fn issue(&mut self, grant: Grant, revision: Revision) -> Result<LaunchProof, String> {
         let now = Instant::now();
-        self.0.retain(|_, e| e.grant.expires > now);
+        self.0.retain(|k, e| {
+            e.grant.expires > now
+                && (k.space.id != grant.key.space.id
+                    || (k.space == grant.key.space
+                        && k.activation == grant.key.activation
+                        && k.generation == grant.key.generation))
+        });
         if grant.expires <= now || grant.tools.is_empty() || grant.key.turn.is_empty() {
             return Err(DENIED.into());
         }
         let mut proof = [0; 32];
         getrandom::fill(&mut proof).map_err(|_| DENIED)?;
         self.0.insert(
-            grant.key.space.id.clone(),
+            grant.key.clone(),
             Entry {
                 grant,
                 revision,
@@ -184,7 +200,7 @@ impl Entries {
         tool: Option<ReadTool>,
     ) -> Result<Owner, String> {
         self.0
-            .get(&current.space.id)
+            .get(current)
             .filter(|e| {
                 identity.matches(e)
                     && &e.grant.key == current
@@ -197,7 +213,7 @@ impl Entries {
     }
 
     fn revoke(&mut self, key: &TurnKey) {
-        self.0.retain(|_, e| &e.grant.key != key);
+        self.0.remove(key);
     }
 }
 
@@ -219,8 +235,7 @@ fn scoped<T>(
                 return Err(DENIED.into());
             }
             let team = team_store::load(&team_store::path(&session.path, &meta.id, &root)?)?;
-            let (current, authorization) =
-                (registry.current)(app, session, &key.space).ok_or(DENIED)?;
+            let (current, authorization) = (registry.current)(app, session, key).ok_or(DENIED)?;
             if &current != key {
                 return Err(DENIED.into());
             }
@@ -291,10 +306,13 @@ pub(super) fn authorized<T>(
             // leave this section before Reserve takes the session lock again.
             let entries = registry.entries.lock().map_err(|_| DENIED)?;
             let owner = entries.validate(identity, &identity.key, &revision, tool)?;
-            let value = f(session, owner)?;
+            let value = match f(session, owner) {
+                Ok(value) => value,
+                Err(error) => return Ok(Err(error)),
+            };
             drop(entries);
             let (current, authorization) =
-                (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
+                (registry.current)(app, session, &identity.key).ok_or(DENIED)?;
             if authorization != revision.authorization {
                 return Err(DENIED.into());
             }
@@ -303,20 +321,10 @@ pub(super) fn authorized<T>(
                 .lock()
                 .map_err(|_| DENIED)?
                 .validate(identity, &current, &revision, tool)?;
-            Ok(value)
+            Ok(Ok(value))
         },
     );
-    if result.is_err() {
-        drop_binding(identity);
-    }
-    result
-}
-
-#[cfg(any(unix, test))]
-fn drop_binding(identity: &VerifiedConnection) {
-    if let Ok(mut entries) = identity.entries.lock() {
-        entries.0.retain(|_, e| !identity.matches(e));
-    }
+    settle(identity, result)
 }
 
 #[cfg(unix)]
@@ -349,7 +357,7 @@ pub(crate) fn operations(identity: &VerifiedConnection) -> Vec<&'static str> {
     };
     let Some(entry) = entries
         .0
-        .get(&identity.key.space.id)
+        .get(&identity.key)
         .filter(|e| identity.matches(e) && e.grant.expires > Instant::now())
     else {
         return vec![];
@@ -372,7 +380,8 @@ pub(crate) fn dispatch(
     let key = &identity.key;
     check(app, identity, key, tool)?;
     match tool {
-        ReadTool::History => return runner::history::dispatch(app, identity, key, call.arguments),
+        ReadTool::TaskWait => return runner::wake::task_wait(app, identity, key, call.arguments),
+        ReadTool::History => return runner::history::dispatch(app, identity, key, call),
         ReadTool::MindMap => {
             return journal::mindmap::dispatch(app, identity, key, call.arguments, connected)
         }
@@ -380,60 +389,13 @@ pub(crate) fn dispatch(
         ReadTool::Direct => return policy::call(app, identity, key, call, connected),
         _ => {}
     }
-    let args = review::prepare(app, identity, &call.name, call.arguments)?;
-    let review = review::restrict(identity, tool, &args)?;
-    if bot::READS.contains(&call.name.as_str()) {
-        return authorized(app, identity, Some(tool), |session, owner| {
-            let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
-            if let Some((id, _)) = review {
-                value["tasks"]
-                    .as_array_mut()
-                    .ok_or(DENIED)?
-                    .retain(|t| t["id"] == id);
-            }
-            Ok(Ok::<_, String>(value))
-        })?;
-    }
-    let workspace = authorized(app, identity, Some(tool), |session, _| {
-        Ok(session.path.clone())
-    })?;
-    let mut replay = true;
-    let result = journal::receipts::once(&workspace, key, &call.name, &args, || {
-        replay = false;
-        let mut pending = None;
-        let result = authorized(app, identity, Some(tool), |session, owner| {
-            if session.path != workspace {
-                return Err(DENIED.into());
-            }
-            Ok(worker_host::bot_write(
-                session,
-                app,
-                owner,
-                &call.name,
-                &args,
-                &mut pending,
-            ))
-        })??;
-        if let Some(start) = pending.as_mut() {
-            start.permit = Some(AutoPermit {
-                key: key.clone(),
-                connection: identity.connection,
-                tool,
-            });
-        }
-        worker_host::finish_call(app, &call.name, result, pending)
-    })?;
-    if replay && result["proposalId"].is_string() {
-        return authorized(app, identity, Some(tool), |_, owner| {
-            worker_host::refresh_proposal(app, &owner, &result)
-        });
-    }
-    Ok(result)
+    review::dispatch(app, identity, tool, call)
 }
 
 /// A delayed automatic start crosses two more workspace admissions.
 /// Neither may reuse the bot's long-lived ownership as an engine grant.
 pub(in super::super) struct AutoPermit {
+    pub(in super::super) request: String,
     key: TurnKey,
     connection: u64,
     tool: ReadTool,
@@ -447,7 +409,7 @@ impl AutoPermit {
         team: u32,
     ) -> Result<(), String> {
         let registry = app.try_state::<Registry>().ok_or(DENIED)?;
-        let (current, authorization) = (registry.current)(app, s, &self.key.space).ok_or(DENIED)?;
+        let (current, authorization) = (registry.current)(app, s, &self.key).ok_or(DENIED)?;
         let (meta, _) = local_root(&s.model, &current.space.id)?;
         let policy = meta.orchestration.ok_or(DENIED)?.revision;
         if owner != &Owner::Bot(current.space.clone(), current.activation) {
@@ -472,7 +434,7 @@ impl AutoPermit {
     ) -> Result<(), String> {
         entries
             .0
-            .get(&current.space.id)
+            .get(current)
             .filter(|entry| {
                 current == &self.key
                     && entry.grant.key == self.key
@@ -498,3 +460,7 @@ mod tests;
 
 #[cfg(unix)]
 mod review;
+#[cfg(any(unix, test))]
+mod settle;
+#[cfg(any(unix, test))]
+use settle::{drop_binding, settle};

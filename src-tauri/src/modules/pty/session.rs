@@ -19,6 +19,7 @@ mod app_host;
 mod input;
 mod lifecycle;
 mod pipeline;
+mod running;
 mod spawn;
 
 pub use app_host::spawn;
@@ -197,6 +198,10 @@ impl Drop for Session {
 }
 
 impl Session {
+    /// Changes when a person sends something, not only text.
+    pub(crate) fn touched(&self) -> watch::Receiver<bool> {
+        self.touched.subscribe()
+    }
     pub(crate) fn typed_at(&self) -> u64 {
         self.typed_at.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -252,36 +257,6 @@ impl Session {
     pub(crate) fn unused(&self) -> bool {
         let held = self.output.attached() && !crate::modules::web_remote::is_headless();
         !held && self.output.unwatched() && !self.has_foreground_job()
-    }
-    /// Freebuff runs in this terminal, so Tyller writes nothing into it.
-    pub(super) fn runs_freebuff(&self) -> bool {
-        self.link.is_freebuff()
-            || self.shell_pid != 0 && super::foreground::runs_freebuff(self.shell_pid)
-    }
-    /// Something runs that a close would end: a child of the shell, or the agent itself.
-    pub(super) fn has_process(&self) -> bool {
-        self.is_agent.load(Ordering::Acquire) && !self.exited.load(Ordering::Acquire)
-            || self.shell_pid != 0 && super::foreground::shell_has_children(self.shell_pid)
-    }
-    /// A job owns the terminal (its foreground group is not the shell's).
-    pub(crate) fn has_foreground_job(&self) -> bool {
-        if self.shell_pid == 0 {
-            return false;
-        }
-        #[cfg(unix)]
-        {
-            let leader = self
-                .master
-                .lock()
-                .unwrap()
-                .as_ref()
-                .and_then(|master| master.process_group_leader());
-            matches!(leader, Some(pid) if pid > 0 && pid as u32 != self.shell_pid)
-        }
-        #[cfg(windows)]
-        {
-            super::foreground::shell_has_children(self.shell_pid)
-        }
     }
     pub(crate) fn replay_subscribe(&self) -> watch::Receiver<u64> {
         self.output.replay_subscribe()
@@ -448,6 +423,13 @@ struct ResumeSlot {
     prompted: bool,
 }
 
+impl ResumeSlot {
+    fn on_prompt(&mut self) -> Option<ResumeLine> {
+        self.prompted = true;
+        self.line.take()
+    }
+}
+
 /// Forgets the stored session only when the resume line reached the shell. A
 /// dropped write (full queue, finished session) leaves it stored so the next
 /// start tries again instead of opening a plain shell for a live conversation.
@@ -455,6 +437,11 @@ pub fn forget_after_send(sent: bool, forget: &(dyn Fn() + Send + Sync)) {
     if sent {
         forget();
     }
+}
+
+pub(super) enum TerminalNotice {
+    Attention(TerminalNotificationEvent),
+    Progress(String),
 }
 
 /// Everything a PTY needs from the host that is not the shell itself.
@@ -468,8 +455,8 @@ pub(super) struct Host {
     /// Called when an agent is seen to exit (OSC 133;D while armed), so its
     /// resumable session can be forgotten.
     pub agent_exited: Arc<dyn Fn(u32) + Send + Sync>,
-    /// Bell and OSC notifications from programs that are not known agents.
-    pub notify: Arc<dyn Fn(TerminalNotificationEvent) + Send + Sync>,
+    /// Rate-limited attention or a progress update for the owning window.
+    pub notify: Arc<dyn Fn(TerminalNotice) + Send + Sync>,
     /// The shell moved to another folder; true when the pane has it now.
     pub cwd: Arc<dyn Fn(&str) -> bool + Send + Sync>,
     /// This machine's name for a shell on it; `None` for SSH and WSL.

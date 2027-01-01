@@ -195,7 +195,7 @@ it("keeps ordinary replies clear until the gear row is clicked", async () => {
   await screen.findByText("Hello");
   expect(screen.queryByLabelText("Worker permission")).toBeNull();
   fireEvent.click(screen.getByLabelText("Chat settings"));
-  fireEvent.click(await screen.findByText("Worker approval"));
+  fireEvent.click(await screen.findByRole("button", { name: "Set up worker approval" }));
   await waitFor(() => expect(screen.getByText("Allow workers")).toBeTruthy());
   expect(api.workspace).not.toHaveBeenCalled();
 });

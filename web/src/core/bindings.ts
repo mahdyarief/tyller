@@ -41,7 +41,7 @@ export const commands = {
 	workspaceClose: (confirmed: ClosePlan_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloseOutcome>("workspace_close", { confirmed }, options),
 	workspaceFlush: (options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_flush", undefined, options),
 	agentFocus: (focus: AgentFocus_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_focus", { focus }, options),
-	agentAcknowledge: (acknowledgement: AgentAcknowledgement, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("agent_acknowledge", { acknowledgement }, options),
+	agentAcknowledge: (acknowledgement: AgentAcknowledgement_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("agent_acknowledge", { acknowledgement }, options),
 	agentSessionsList: (spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<AgentSessionsPage_Serialize>("agent_sessions_list", { spaceId }, options),
 	agentSessionsSearch: (spaceId: string, words: string, options?: InvokeOptions) => __TAURI_INVOKE<AgentSessionRow_Serialize[]>("agent_sessions_search", { spaceId, words }, options),
 	agentSessionContinue: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("agent_session_continue", { key }, options),
@@ -251,7 +251,7 @@ export const commands = {
 	gitPanelSnapshot: (cwd: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitPanelSnapshot_Serialize>("git_panel_snapshot", { cwd, workspace }, options),
 	gitStatus: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitStatusSnapshot_Serialize>("git_status", { repoRoot, workspace }, options),
 	gitDiff: (repoRoot: string, path: string | null, staged: boolean, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffResult>("git_diff", { repoRoot, path, staged, workspace }, options),
-	gitDiffContent: (repoRoot: string, path: string, staged: boolean, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult>("git_diff_content", { repoRoot, path, staged, originalPath, workspace }, options),
+	gitDiffContent: (repoRoot: string, path: string, staged: boolean, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult_Serialize>("git_diff_content", { repoRoot, path, staged, originalPath, workspace }, options),
 	gitStage: (repoRoot: string, paths: string[], workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage", { repoRoot, paths, workspace }, options),
 	gitUnstage: (repoRoot: string, paths: string[], workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_unstage", { repoRoot, paths, workspace }, options),
 	gitDiscard: (repoRoot: string, entries: DiscardEntry[], workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_discard", { repoRoot, entries, workspace }, options),
@@ -264,7 +264,7 @@ export const commands = {
 	gitLog: (repoRoot: string, limit: number | null, beforeSha: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitLogEntry[]>("git_log", { repoRoot, limit, beforeSha, workspace }, options),
 	gitShowCommit: (repoRoot: string, sha: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffResult>("git_show_commit", { repoRoot, sha, workspace }, options),
 	gitCommitFiles: (repoRoot: string, sha: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitCommitFileChange_Serialize[]>("git_commit_files", { repoRoot, sha, workspace }, options),
-	gitCommitFileDiff: (repoRoot: string, sha: string, path: string, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult>("git_commit_file_diff", { repoRoot, sha, path, originalPath, workspace }, options),
+	gitCommitFileDiff: (repoRoot: string, sha: string, path: string, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult_Serialize>("git_commit_file_diff", { repoRoot, sha, path, originalPath, workspace }, options),
 	gitRemoteUrl: (repoRoot: string, name: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("git_remote_url", { repoRoot, name, workspace }, options),
 	gitListBranches: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitBranchListResult_Serialize>("git_list_branches", { repoRoot, workspace }, options),
 	gitCheckoutBranch: (repoRoot: string, branch: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_checkout_branch", { repoRoot, branch, workspace }, options),
@@ -277,7 +277,8 @@ export const commands = {
 	taskProjectConfig: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectConfig_Serialize>("task_project_config", { repoRoot, workspace }, options),
 	taskWorktreeList: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskRecord_Serialize[]>("task_worktree_list", { repoRoot, workspace }, options),
 	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
-	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[]>("task_worktree_view", { repoRoot, spaceId }, options),
+	/**  `None` when the folder is not a Git repository, so nothing can be isolated. */
+	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[] | null>("task_worktree_view", { repoRoot, spaceId }, options),
 	taskWorktreeAction: (repoRoot: string, spaceId: string, request: TreeRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize | null>("task_worktree_action", { repoRoot, spaceId, request }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),
@@ -393,7 +394,21 @@ export type Activity = "idle" | "finished" | "working" | "attention";
 
 export type Agent = Agent_Serialize | Agent_Deserialize;
 
-export type AgentAcknowledgement = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
+export type AgentAcknowledgement = AgentAcknowledgement_Serialize | AgentAcknowledgement_Deserialize;
+
+export type AgentAcknowledgement_Deserialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
+/**  Older pages also sent Dismiss automatically. Reserve it for terminal rows. */
+{ kind: "dismiss-work"; id: string; version: WorkVersion_Deserialize } |
+/**  An automatic read can arrive after the same bell slot has been reused. */
+{ kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId?: string | null; task?: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
+/**  The updates about tasks and the Coordinator, for every Space. */
+{ kind: "mute-work"; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
+
+export type AgentAcknowledgement_Serialize = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } |
+/**  Older pages also sent Dismiss automatically. Reserve it for terminal rows. */
+{ kind: "dismiss-work"; id: string; version: WorkVersion_Serialize } |
+/**  An automatic read can arrive after the same bell slot has been reused. */
+{ kind: "seen-work"; id: string; spaceId: string; activationEpoch: number; chatId: string | null; task: number | null; revision: number } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
 /**  The updates about tasks and the Coordinator, for every Space. */
 { kind: "mute-work"; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
 
@@ -444,14 +459,14 @@ export type AgentFocus_Deserialize = {
 	windowFocused: boolean,
 	visibleLeaves: number[],
 	focusedLeaf?: number | null,
-	work?: WorkFocus | null,
+	work?: WorkFocus_Deserialize | null,
 };
 
 export type AgentFocus_Serialize = {
 	windowFocused: boolean,
 	visibleLeaves: number[],
 	focusedLeaf: number | null,
-	work?: WorkFocus | null,
+	work?: WorkFocus_Serialize | null,
 };
 
 export type AgentLaunchCommands = {
@@ -722,6 +737,12 @@ export type ApplySelection_Serialize =
  */
 { kind: "file" } | { kind: "hunks"; items: HunkSelection_Serialize[] };
 
+export type AskState =
+/**  In the inbox. Nothing proves that the worker read it. */
+"sent" | "read" | "answered" |
+/**  Another worker took the task. */
+"superseded" | "stopped" | "exited";
+
 export type AssignmentRow = AssignmentRow_Serialize | AssignmentRow_Deserialize;
 
 export type AssignmentRow_Deserialize = {
@@ -854,6 +875,11 @@ export type BuiltinAgent_Serialize = {
 	install?: string,
 };
 
+export type CancelWait = {
+	request: string,
+	task: number,
+};
+
 export type Card = {
 	tabs: number[],
 	activeTabId: number,
@@ -902,13 +928,45 @@ export type ChatAccess_Serialize = {
 
 export type ChatAction = ChatAction_Serialize | ChatAction_Deserialize;
 
-export type ChatAction_Deserialize = ({ kind: "memoryRead"; generation: number; document: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "memorySave"; generation: number; document: string; revision: string; text: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; task?: never; turn?: never; undo?: never } | ({ kind: "memoryUndo"; generation: number; undo: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never } | ({ kind: "policy"; generation: number; edit: PolicyEdit }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | {
+export type ChatAction_Deserialize = ({ kind: "createChat"; revision: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "handoffChat"; revision: number; target: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "makeHome"; revision: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "locateTurn"; seq: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "locateMessage"; turn: string; seq: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "memoryRead"; generation: number; document: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "memorySave"; generation: number; document: string; revision: string; text: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; turn?: never; undo?: never } | ({ kind: "memoryUndo"; generation: number; undo: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never } | ({ kind: "policy"; generation: number; edit: PolicyEdit }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | {
 	kind: "look",
-} & LookRequest | ({ kind: "snapshot" }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "updates"; cursor: string }) & { before?: never; choiceRevision?: never; close?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "search"; query: string; before?: number | null }) & { choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "archive" }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureFollow"; enabled: boolean; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "continueWorker"; task: number; seq: number; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "assignWake"; task: number; revision: number; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; text?: never; turn?: never; undo?: never } | ({ kind: "page"; before: number }) & { choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "addImage"; generation: number; data: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "readImage"; turn: string; id: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; undo?: never } | ({ kind: "answerTask"; task: number; revision: number; text: string; close: boolean }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; turn?: never; undo?: never } | ({ kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number }) & { before?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; model?: never; query?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; turn?: never; undo?: never } | ({ kind: "continueReply"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; undo?: never } | ({ kind: "stop"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; undo?: never } | ({ kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; revision?: never; seq?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "listModels"; model?: string | null; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "setChoice"; effort?: string | null; choiceRevision?: number | null; engine: ChatEngine; model?: string | null; generation: number; revision: number }) & { before?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "selectEngine"; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never };
+} & LookRequest | {
+	kind: "remind",
+} & Reminding | {
+	kind: "waitTask",
+} & WaitTask_Deserialize | {
+	kind: "cancelWait",
+} & CancelWait | {
+	kind: "readPull",
+} & PullAsk | {
+	kind: "instructTask",
+} & Instruction | ({ kind: "taskActivity"; task: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; text?: never; turn?: never; undo?: never } | ({ kind: "snapshot" }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "updates"; cursor: string }) & { before?: never; choiceRevision?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "search"; query: string; before?: number | null }) & { choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "archive" }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureFollow"; enabled: boolean; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | {
+	kind: "configureTidy",
+} & Tidying | ({ kind: "continueWorker"; task: number; seq: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "assignWake"; task: number; revision: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; text?: never; turn?: never; undo?: never } | ({ kind: "page"; before: number }) & { choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "addImage"; generation: number; data: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "readImage"; turn: string; id: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | {
+	kind: "answerTask",
+} & TaskAnswer_Deserialize | {
+	kind: "commentTask",
+} & TaskComment_Deserialize | ({ kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number }) & { before?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; model?: never; query?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; turn?: never; undo?: never } | ({ kind: "endReply"; turn: string; seq: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "continueReply"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "stop"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; revision?: never; seq?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "listModels"; model?: string | null; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "setChoice"; effort?: string | null; choiceRevision?: number | null; engine: ChatEngine; model?: string | null; generation: number; revision: number }) & { before?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "selectEngine"; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never };
 
-export type ChatAction_Serialize = ({ kind: "memoryRead"; generation: number; document: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "memorySave"; generation: number; document: string; revision: string; text: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; task?: never; turn?: never; undo?: never } | ({ kind: "memoryUndo"; generation: number; undo: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never } | ({ kind: "policy"; generation: number; edit: PolicyEdit }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | {
+export type ChatAction_Serialize = ({ kind: "createChat"; revision: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "handoffChat"; revision: number; target: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "makeHome"; revision: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "locateTurn"; seq: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "locateMessage"; turn: string; seq: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "memoryRead"; generation: number; document: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "memorySave"; generation: number; document: string; revision: string; text: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; turn?: never; undo?: never } | ({ kind: "memoryUndo"; generation: number; undo: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never } | ({ kind: "policy"; generation: number; edit: PolicyEdit }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | {
 	kind: "look",
-} & LookRequest | ({ kind: "snapshot" }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "updates"; cursor: string }) & { before?: never; choiceRevision?: never; close?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "search"; query: string; before: number | null }) & { choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "archive" }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureFollow"; enabled: boolean; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "continueWorker"; task: number; seq: number; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "assignWake"; task: number; revision: number; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; text?: never; turn?: never; undo?: never } | ({ kind: "page"; before: number }) & { choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "addImage"; generation: number; data: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "readImage"; turn: string; id: string }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; undo?: never } | ({ kind: "answerTask"; task: number; revision: number; text: string; close: boolean }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; turn?: never; undo?: never } | ({ kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number }) & { before?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; model?: never; query?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; turn?: never; undo?: never } | ({ kind: "continueReply"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; undo?: never } | ({ kind: "stop"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; undo?: never } | ({ kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; revision?: never; seq?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "listModels"; model?: string | null; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "setChoice"; effort?: string | null; choiceRevision?: number | null; engine: ChatEngine; model: string | null; generation: number; revision: number }) & { before?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "selectEngine"; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; close?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; task?: never; text?: never; turn?: never; undo?: never };
+} & LookRequest | {
+	kind: "remind",
+} & Reminding | {
+	kind: "waitTask",
+} & WaitTask_Serialize | {
+	kind: "cancelWait",
+} & CancelWait | {
+	kind: "readPull",
+} & PullAsk | {
+	kind: "instructTask",
+} & Instruction | ({ kind: "taskActivity"; task: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; text?: never; turn?: never; undo?: never } | ({ kind: "snapshot" }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "updates"; cursor: string }) & { before?: never; choiceRevision?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "search"; query: string; before: number | null }) & { choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "archive" }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureFollow"; enabled: boolean; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | {
+	kind: "configureTidy",
+} & Tidying | ({ kind: "continueWorker"; task: number; seq: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; text?: never; turn?: never; undo?: never } | ({ kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; data?: never; document?: never; edit?: never; effort?: never; engine?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "assignWake"; task: number; revision: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; text?: never; turn?: never; undo?: never } | ({ kind: "page"; before: number }) & { choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "addImage"; generation: number; data: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "readImage"; turn: string; id: string }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; generation?: never; hourly?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | {
+	kind: "answerTask",
+} & TaskAnswer_Serialize | {
+	kind: "commentTask",
+} & TaskComment_Serialize | ({ kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number }) & { before?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; model?: never; query?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; turn?: never; undo?: never } | ({ kind: "endReply"; turn: string; seq: number; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "continueReply"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "stop"; turn: string; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; engine?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; undo?: never } | ({ kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; revision?: never; seq?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "listModels"; model?: string | null; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "setChoice"; effort?: string | null; choiceRevision?: number | null; engine: ChatEngine; model: string | null; generation: number; revision: number }) & { before?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; enabled?: never; hourly?: never; id?: never; images?: never; query?: never; request?: never; review?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never } | ({ kind: "selectEngine"; engine: ChatEngine; generation: number }) & { before?: never; choiceRevision?: never; cursor?: never; daily?: never; data?: never; document?: never; edit?: never; effort?: never; enabled?: never; hourly?: never; id?: never; images?: never; model?: never; query?: never; request?: never; review?: never; revision?: never; seq?: never; sharing?: never; target?: never; task?: never; text?: never; turn?: never; undo?: never };
 
 export type ChatAgent = ChatAgent_Serialize | ChatAgent_Deserialize;
 
@@ -931,18 +989,24 @@ export type ChatAgent_Serialize = {
 export type ChatChanged = ChatChanged_Serialize | ChatChanged_Deserialize;
 
 export type ChatChanged_Deserialize = {
+	turn?: string | null,
 	context?: TurnContext_Deserialize | null,
 	activity?: string | null,
 	activityAt?: number | null,
+	/**  When a request to a worker changed, for a change that writes no record. */
+	asks?: number | null,
 	activationEpoch: number,
 	generation: number,
 	revision: number,
 };
 
 export type ChatChanged_Serialize = {
+	turn?: string,
 	context?: TurnContext_Serialize,
 	activity?: string,
 	activityAt?: number,
+	/**  When a request to a worker changed, for a change that writes no record. */
+	asks?: number,
 	activationEpoch: number,
 	generation: number,
 	revision: number,
@@ -1010,9 +1074,13 @@ export type ChatHit = {
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+export type ChatItem_Deserialize = ({ kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null }) & { allowed?: never; batch?: never; context?: never; effort?: never; file?: never; fingerprint?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never } | ({ kind: "user"; images?: string[]; text: string; fingerprint: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; first?: never; generation?: never; handover?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean; shape?: ReplyShape_Deserialize | null }) & { allowed?: never; author?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; reason?: never; receipt?: never; run?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; title?: never; undo?: never } | ({ kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null }) & { allowed?: never; author?: never; batch?: never; change?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; receipt?: never; run?: never; shape?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "mindMap"; title: string; file: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; truncated?: never; undo?: never } | ({ kind: "tool"; name: string; summary: string; allowed: boolean }) & { author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "worker"; run: string; task?: string | null; summary: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; shape?: never; state?: never; stats?: never; success?: never; text?: never; title?: never; truncated?: never; undo?: never } | {
+	kind: "closed",
+} & Closure_Deserialize | ({ kind: "newConversation" }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; fact?: never; file?: never; fingerprint?: never; first?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "effectStarted"; operation: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; partial?: never; reason?: never; run?: never; shape?: never; state?: never; stats?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never };
 
-export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+export type ChatItem_Serialize = ({ kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange }) & { allowed?: never; batch?: never; context?: never; effort?: never; file?: never; fingerprint?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never } | ({ kind: "user"; images?: string[]; text: string; fingerprint: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; first?: never; generation?: never; handover?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean; shape?: ReplyShape_Serialize }) & { allowed?: never; author?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; reason?: never; receipt?: never; run?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; title?: never; undo?: never } | ({ kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null }) & { allowed?: never; author?: never; batch?: never; change?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; receipt?: never; run?: never; shape?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "mindMap"; title: string; file: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; truncated?: never; undo?: never } | ({ kind: "tool"; name: string; summary: string; allowed: boolean }) & { author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "worker"; run: string; task: string | null; summary: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; shape?: never; state?: never; stats?: never; success?: never; text?: never; title?: never; truncated?: never; undo?: never } | {
+	kind: "closed",
+} & Closure_Serialize | ({ kind: "newConversation" }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; fact?: never; file?: never; fingerprint?: never; first?: never; images?: never; name?: never; operation?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "effectStarted"; operation: string }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; partial?: never; reason?: never; receipt?: never; run?: never; shape?: never; state?: never; stats?: never; success?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never } | ({ kind: "effectEnded"; receipt?: string; operation: string; success: boolean }) & { allowed?: never; author?: never; batch?: never; change?: never; context?: never; document?: never; effort?: never; fact?: never; file?: never; fingerprint?: never; first?: never; generation?: never; handover?: never; images?: never; name?: never; partial?: never; reason?: never; run?: never; shape?: never; state?: never; stats?: never; summary?: never; task?: never; text?: never; title?: never; truncated?: never; undo?: never };
 
 export type ChatModel = ChatModel_Serialize | ChatModel_Deserialize;
 
@@ -1080,19 +1148,21 @@ export type ChatRemedy = "askOwner" | "chooseAgent" | "checkSettings" | "checkSt
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before?: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel_Deserialize[]; remembered?: string | null; reason?: string | null } | { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; cursor?: string | null; delta?: ChatDelta_Deserialize | null; access?: ChatAccess_Deserialize | null; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Deserialize };
+export type ChatReply_Deserialize = { kind: "located"; chatId: string } | { kind: "activity"; activity: TaskActivity_Deserialize } | { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before?: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel_Deserialize[]; remembered?: string | null; reason?: string | null } | { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; cursor?: string | null; delta?: ChatDelta_Deserialize | null; access?: ChatAccess_Deserialize | null; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Deserialize };
 
-export type ChatReply_Serialize = { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel_Serialize[]; remembered: string | null; reason: string | null } | { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; cursor?: string; delta?: ChatDelta_Serialize; access?: ChatAccess_Serialize | null; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Serialize };
+export type ChatReply_Serialize = { kind: "located"; chatId: string } | { kind: "activity"; activity: TaskActivity_Serialize } | { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel_Serialize[]; remembered: string | null; reason: string | null } | { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; cursor?: string; delta?: ChatDelta_Serialize; access?: ChatAccess_Serialize | null; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Serialize };
 
 export type ChatRequest = ChatRequest_Serialize | ChatRequest_Deserialize;
 
 export type ChatRequest_Deserialize = {
+	chatId?: string | null,
 	spaceId: string,
 	activationEpoch: number,
 	action: ChatAction_Deserialize,
 };
 
 export type ChatRequest_Serialize = {
+	chatId?: string | null,
 	spaceId: string,
 	activationEpoch: number,
 	action: ChatAction_Serialize,
@@ -1111,6 +1181,7 @@ export type ChatRights = {
 export type ChatSnapshot = ChatSnapshot_Serialize | ChatSnapshot_Deserialize;
 
 export type ChatSnapshot_Deserialize = {
+	chats?: SpaceChats_Deserialize | null,
 	imageSupport?: ImageSupport | null,
 	change: ChatChanged_Deserialize,
 	engine: ChatEngine,
@@ -1126,6 +1197,7 @@ export type ChatSnapshot_Deserialize = {
 };
 
 export type ChatSnapshot_Serialize = {
+	chats?: SpaceChats_Serialize,
 	imageSupport?: ImageSupport | null,
 	change: ChatChanged_Serialize,
 	engine: ChatEngine,
@@ -1332,6 +1404,57 @@ export type ClosePlan_Serialize = {
 export type CloseTarget = { kind: "tab"; tabId: number } | { kind: "leaf"; leafId: number } | { kind: "exitedLeaf"; leafId: number } | { kind: "otherTabs"; anchorId: number } | { kind: "tabsToRight"; anchorId: number } |
 /**  The main tab that holds `tab_id`, with all its tabs. */
 { kind: "group"; tabId: number } | { kind: "space"; spaceId: string } | { kind: "window" } | { kind: "deletedPaths"; env: WorkspaceEnv; paths: string[]; dirty: boolean };
+
+/**
+ *  What a task was closed with, and the decision it opened. The verdict is empty
+ *  until the closing step tells one.
+ */
+export type Closure = Closure_Serialize | Closure_Deserialize;
+
+export type ClosureLink = {
+	space: string,
+	task: number,
+};
+
+/**
+ *  What a task was closed with, and the decision it opened. The verdict is empty
+ *  until the closing step tells one.
+ */
+export type Closure_Deserialize = {
+	task: number,
+	/**  The accepted one. */
+	revision: number,
+	title: string,
+	/**  The result, its checks and its gaps. */
+	result: string,
+	links: string[],
+	verdict?: string | null,
+	/**  The worker run whose report this result comes from. */
+	report?: string | null,
+	/**  What the owner was asked on this task, and what they answered. */
+	decision?: string | null,
+	followUp?: ClosureLink | null,
+};
+
+/**
+ *  What a task was closed with, and the decision it opened. The verdict is empty
+ *  until the closing step tells one.
+ */
+export type Closure_Serialize = {
+	task: number,
+	/**  The accepted one. */
+	revision: number,
+	title: string,
+	/**  The result, its checks and its gaps. */
+	result: string,
+	links: string[],
+	verdict: string | null,
+	/**  The worker run whose report this result comes from. */
+	report?: string,
+	/**  What the owner was asked on this task, and what they answered. */
+	decision?: string,
+	followUp: ClosureLink | null,
+};
 
 export type CommandOutput = CommandOutput_Serialize | CommandOutput_Deserialize;
 
@@ -1754,12 +1877,16 @@ export type FilePatch_Deserialize = {
 	path: string,
 	hunks: DiffHunk_Deserialize[],
 	truncated: boolean,
+	/**  Both sides of a changed picture, when one file was asked for. */
+	images?: ImageSides_Deserialize | null,
 };
 
 export type FilePatch_Serialize = {
 	path: string,
 	hunks: DiffHunk_Serialize[],
 	truncated: boolean,
+	/**  Both sides of a changed picture, when one file was asked for. */
+	images?: ImageSides_Serialize | null,
 };
 
 export type FileRequest = FileRequest_Serialize | FileRequest_Deserialize;
@@ -1835,16 +1962,44 @@ export type FolderTurns_Serialize = {
 	lastUndo: LastUndo | null,
 };
 
-export type FollowReview = {
+export type FollowReview = FollowReview_Serialize | FollowReview_Deserialize;
+
+export type FollowReview_Deserialize = {
 	task: number,
 	seq: number,
 	reviewing: boolean,
 	paused: boolean,
+	/**  An automatic review follows without a click. */
+	waiting: boolean,
+	/**  Why no automatic review follows, when known. */
+	reason?: string | null,
 };
 
-export type FollowStatus = {
+export type FollowReview_Serialize = {
+	task: number,
+	seq: number,
+	reviewing: boolean,
+	paused: boolean,
+	/**  An automatic review follows without a click. */
+	waiting: boolean,
+	/**  Why no automatic review follows, when known. */
+	reason: string | null,
+};
+
+export type FollowStatus = FollowStatus_Serialize | FollowStatus_Deserialize;
+
+export type FollowStatus_Deserialize = {
 	enabled: boolean,
-	pending: FollowReview[],
+	pending: FollowReview_Deserialize[],
+	/**  Requests that a worker has not answered. */
+	asked: WorkerAsk[],
+};
+
+export type FollowStatus_Serialize = {
+	enabled: boolean,
+	pending: FollowReview_Serialize[],
+	/**  Requests that a worker has not answered. */
+	asked: WorkerAsk[],
 };
 
 export type FrontendResponse = FrontendResponse_Serialize | FrontendResponse_Deserialize;
@@ -1951,12 +2106,26 @@ export type GitCommitResult = {
 	summary: string,
 };
 
-export type GitDiffContentResult = {
+export type GitDiffContentResult = GitDiffContentResult_Serialize | GitDiffContentResult_Deserialize;
+
+export type GitDiffContentResult_Deserialize = {
 	originalContent: string,
 	modifiedContent: string,
 	isBinary: boolean,
 	fallbackPatch: string,
 	truncated: boolean,
+	/**  Both sides of a changed picture. */
+	images?: ImageSides_Deserialize | null,
+};
+
+export type GitDiffContentResult_Serialize = {
+	originalContent: string,
+	modifiedContent: string,
+	isBinary: boolean,
+	fallbackPatch: string,
+	truncated: boolean,
+	/**  Both sides of a changed picture. */
+	images?: ImageSides_Serialize | null,
 };
 
 export type GitDiffMode = "-" | "+";
@@ -2547,7 +2716,34 @@ export type HunkSelection_Serialize = {
 	lines: number[] | null,
 };
 
+/**  A side is missing where the file was added or deleted. */
+export type ImageSides = ImageSides_Serialize | ImageSides_Deserialize;
+
+/**  A side is missing where the file was added or deleted. */
+export type ImageSides_Deserialize = {
+	/**  `data:` addresses. */
+	before?: string | null,
+	after?: string | null,
+	tooLarge: boolean,
+};
+
+/**  A side is missing where the file was added or deleted. */
+export type ImageSides_Serialize = {
+	/**  `data:` addresses. */
+	before: string | null,
+	after: string | null,
+	tooLarge: boolean,
+};
+
 export type ImageSupport = "unsupported" | "unknown" | "supported";
+
+/**  What the owner wants for a task whose worker no longer listens. */
+export type Instruction = {
+	task: number,
+	request: string,
+	text: string,
+	generation: number,
+};
 
 export type InventoryReason = "exactMatch" | "missingFolder" | "interruptedCreation" | "mismatchedBranch" | "unverifiedCheckout" | "unknownProcess" | "unclaimed";
 
@@ -2632,6 +2828,8 @@ export type ListFilesResult = {
 	files: string[],
 	truncated: boolean,
 };
+
+export type ListTaskStatus = "planned" | "in_progress" | "waiting" | "needs_you" | "done" | "canceled";
 
 export type LiveServerInfo = {
 	id: number,
@@ -2790,7 +2988,9 @@ export type ManualUpdateInfo_Serialize = {
 
 export type MemoryAuthor = "you" | "bot" | "outside";
 
-export type MemoryChange = "added" | "corrected" | "forgotten" | "undone";
+export type MemoryChange = "added" | "corrected" | "forgotten" | "undone" |
+/**  Older notes that newer ones cover, taken away by Tyller. */
+"tidied";
 
 export type MergeMethod = "squash" | "merge" | "rebase";
 
@@ -3350,6 +3550,80 @@ export type PtySessionDiagnostics = {
 
 export type Publication = { kind: "unknown" } | { kind: "local" } | { kind: "remote"; remote: string; destination: string };
 
+/**  A person asks GitHub about a pull request that the task links to. */
+export type PullAsk = {
+	task: number,
+	link: string,
+};
+
+export type PullRead = PullRead_Serialize | PullRead_Deserialize;
+
+export type PullRead_Deserialize = {
+	task: number,
+	link: string,
+	repo?: string | null,
+	number: number,
+	attemptedAt: number,
+	stale: boolean,
+	lastSuccess?: number | null,
+};
+
+export type PullRead_Serialize = {
+	task: number,
+	link: string,
+	repo: string | null,
+	number: number,
+	attemptedAt: number,
+	stale: boolean,
+	lastSuccess: number | null,
+};
+
+/**  A pull request as GitHub showed it at `at`, in Unix seconds. */
+export type PullStatus = PullStatus_Serialize | PullStatus_Deserialize;
+
+/**  A pull request as GitHub showed it at `at`, in Unix seconds. */
+export type PullStatus_Deserialize = {
+	task: number,
+	link: string,
+	number: number,
+	state: GithubState,
+	head: string,
+	checks?: GithubCheckState | null,
+	at: number,
+};
+
+/**  A pull request as GitHub showed it at `at`, in Unix seconds. */
+export type PullStatus_Serialize = {
+	task: number,
+	link: string,
+	number: number,
+	state: GithubState,
+	head: string,
+	checks: GithubCheckState | null,
+	at: number,
+};
+
+/**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
+export type QuestionAnswer = QuestionAnswer_Serialize | QuestionAnswer_Deserialize;
+
+/**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
+export type QuestionAnswer_Deserialize = {
+	generation?: number | null,
+	id: string,
+	revision: number,
+	selected: string[],
+	text?: string | null,
+};
+
+/**  One row only. A grouped answer never doubles as a legacy answer or an approval. */
+export type QuestionAnswer_Serialize = {
+	generation?: number | null,
+	id: string,
+	revision: number,
+	selected: string[],
+	text?: string | null,
+};
+
 export type QueueDiagnostics = {
 	sentBytes: number,
 	acknowledgedBytes: number,
@@ -3378,6 +3652,49 @@ export type Refusal = {
 };
 
 export type RefusalCode = "unchanged" | "staleHunks" | "wholeFileOnly" | "unsupportedScope" | "invalidSelection" | "patchRejected" | "needsSeparateScopes";
+
+/**  One notice about a task at a set time. Times are Unix seconds. */
+export type ReminderStatus = ReminderStatus_Serialize | ReminderStatus_Deserialize;
+
+/**  One notice about a task at a set time. Times are Unix seconds. */
+export type ReminderStatus_Deserialize = {
+	task: number,
+	revision: number,
+	reason: string,
+	due: number,
+	/**  When the owner was told. */
+	told?: number | null,
+	/**  The owner set it. Otherwise the Coordinator promised it. */
+	byOwner: boolean,
+	/**  When a wait is looked at again that nothing else would end. */
+	checkBack: boolean,
+	/**  The Coordinator does that check, so the owner has nothing to do. */
+	byCoordinator: boolean,
+};
+
+/**  One notice about a task at a set time. Times are Unix seconds. */
+export type ReminderStatus_Serialize = {
+	task: number,
+	revision: number,
+	reason: string,
+	due: number,
+	/**  When the owner was told. */
+	told: number | null,
+	/**  The owner set it. Otherwise the Coordinator promised it. */
+	byOwner: boolean,
+	/**  When a wait is looked at again that nothing else would end. */
+	checkBack: boolean,
+	/**  The Coordinator does that check, so the owner has nothing to do. */
+	byCoordinator: boolean,
+};
+
+/**  `due` 0 ends the reminder of the task. */
+export type Reminding = {
+	task: number,
+	revision: number,
+	due: number,
+	reason: string,
+};
 
 export type RemoteAccessInfo = RemoteAccessInfo_Serialize | RemoteAccessInfo_Deserialize;
 
@@ -3440,6 +3757,46 @@ export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "ed
  */
 "inconclusive";
 
+export type ReplyRange = {
+	start: number,
+	end: number,
+};
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape = ReplyShape_Serialize | ReplyShape_Deserialize;
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape_Deserialize = {
+	version: number,
+	/**  All tool starts, including those past the listed ones. */
+	total: number,
+	steps: ReplyStep[],
+	/**  Null when nothing was written after the last tool. */
+	answer?: ReplyRange | null,
+};
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape_Serialize = {
+	version: number,
+	/**  All tool starts, including those past the listed ones. */
+	total: number,
+	steps: ReplyStep[],
+	/**  Null when nothing was written after the last tool. */
+	answer: ReplyRange | null,
+};
+
 export type ReplyStats = ReplyStats_Serialize | ReplyStats_Deserialize;
 
 export type ReplyStats_Deserialize = {
@@ -3458,6 +3815,13 @@ export type ReplyStats_Serialize = {
 	/**  Everything the provider counted: input, cache reads and writes, output. */
 	total?: number,
 	modelMs?: number,
+};
+
+/**  `label` is a name the host knows, never an argument or a title. */
+export type ReplyStep = {
+	label: string,
+	/**  The step started after the text before this offset. */
+	at: number,
 };
 
 export type ResourceUsage = ResourceUsage_Serialize | ResourceUsage_Deserialize;
@@ -4052,6 +4416,68 @@ export type Snapshot = {
 	host: string,
 } & State;
 
+export type SpaceChat = SpaceChat_Serialize | SpaceChat_Deserialize;
+
+export type SpaceChat_Deserialize = {
+	id: string,
+	archived: boolean,
+	target?: string | null,
+	running?: string[],
+	pending?: string[],
+	queued: number,
+	state?: TurnState | null,
+};
+
+export type SpaceChat_Serialize = {
+	id: string,
+	archived: boolean,
+	target: string | null,
+	running?: string[],
+	pending?: string[],
+	queued: number,
+	state: TurnState | null,
+};
+
+export type SpaceChats = SpaceChats_Serialize | SpaceChats_Deserialize;
+
+export type SpaceChats_Deserialize = {
+	stopGeneration?: number | null,
+	endGeneration?: number | null,
+	/**  An unused approval in this chat belongs to another caller. */
+	reviewRequired?: boolean | null,
+	/**
+	 *  Owner decisions for this destination, independent of history pagination.
+	 *  Older hosts omit the list, while an empty list retires every old button.
+	 */
+	interruptions?: ([string, number, string | null])[] | null,
+	current: string,
+	home: string,
+	revision: number,
+	items: SpaceChat_Deserialize[],
+	tasks: { [key in string]: string },
+	/**  Destination for tasks created before conversations were available. */
+	fallback: string,
+};
+
+export type SpaceChats_Serialize = {
+	stopGeneration?: number,
+	endGeneration?: number,
+	/**  An unused approval in this chat belongs to another caller. */
+	reviewRequired?: boolean,
+	/**
+	 *  Owner decisions for this destination, independent of history pagination.
+	 *  Older hosts omit the list, while an empty list retires every old button.
+	 */
+	interruptions?: ([string, number, string | null])[] | null,
+	current: string,
+	home: string,
+	revision: number,
+	items: SpaceChat_Serialize[],
+	tasks: { [key in string]: string },
+	/**  Destination for tasks created before conversations were available. */
+	fallback: string,
+};
+
 export type SpaceMeta = SpaceMeta_Serialize | SpaceMeta_Deserialize;
 
 export type SpaceMeta_Deserialize = {
@@ -4257,6 +4683,59 @@ export type Target = {
 	ptyId: number,
 };
 
+/**  The history of one task, the oldest entry first. */
+export type TaskActivity = TaskActivity_Serialize | TaskActivity_Deserialize;
+
+/**  The history of one task, the oldest entry first. */
+export type TaskActivity_Deserialize = {
+	task: number,
+	entries: TaskEntry_Deserialize[],
+	/**  What came before was not recorded, or is not kept any more. */
+	earlier: boolean,
+	sources?: TaskMessageSource[],
+};
+
+/**  The history of one task, the oldest entry first. */
+export type TaskActivity_Serialize = {
+	task: number,
+	entries: TaskEntry_Serialize[],
+	/**  What came before was not recorded, or is not kept any more. */
+	earlier: boolean,
+	sources?: TaskMessageSource[],
+};
+
+export type TaskActor = TaskActor_Serialize | TaskActor_Deserialize;
+
+export type TaskActor_Deserialize = "agent" | "tyller" | "terax" | "person";
+
+export type TaskActor_Serialize = "agent" | "tyller" | "person";
+
+export type TaskAnswer = TaskAnswer_Serialize | TaskAnswer_Deserialize;
+
+export type TaskAnswer_Deserialize = {
+	task: number,
+	revision: number,
+	text: string,
+	close: boolean,
+	part?: QuestionAnswer_Deserialize | null,
+	/**  Only the explicit start button sends the plan question's revision. */
+	approvePlanRevision?: number | null,
+	images?: string[],
+	choiceRevision?: number | null,
+};
+
+export type TaskAnswer_Serialize = {
+	task: number,
+	revision: number,
+	text: string,
+	close: boolean,
+	part?: QuestionAnswer_Serialize | null,
+	/**  Only the explicit start button sends the plan question's revision. */
+	approvePlanRevision?: number | null,
+	images?: string[],
+	choiceRevision?: number | null,
+};
+
 export type TaskArchive = TaskArchive_Serialize | TaskArchive_Deserialize;
 
 export type TaskArchive_Deserialize = {
@@ -4276,6 +4755,31 @@ export type TaskArchive_Serialize = {
 };
 
 export type TaskBase = { kind: "current" } | { kind: "branch"; name: string } | { kind: "origin"; branch: string };
+
+/**  What the owner says on an open task. It is no answer and no decision. */
+export type TaskComment = TaskComment_Serialize | TaskComment_Deserialize;
+
+/**  What the owner says on an open task. It is no answer and no decision. */
+export type TaskComment_Deserialize = {
+	task: number,
+	generation: number,
+	/**  Chosen by the sender. A second try with it is no second comment. */
+	request: string,
+	text: string,
+	images?: string[],
+	choiceRevision?: number | null,
+};
+
+/**  What the owner says on an open task. It is no answer and no decision. */
+export type TaskComment_Serialize = {
+	task: number,
+	generation: number,
+	/**  Chosen by the sender. A second try with it is no second comment. */
+	request: string,
+	text: string,
+	images?: string[],
+	choiceRevision?: number | null,
+};
 
 export type TaskCreateRequest = TaskCreateRequest_Serialize | TaskCreateRequest_Deserialize;
 
@@ -4309,6 +4813,65 @@ export type TaskCreated_Serialize = {
 	shared: string[],
 	skipped: Skipped[],
 	includeTruncated: boolean,
+};
+
+/**
+ *  `outcome` is the verdict of a closing or an answer, the state of a report,
+ *  how the turn of a comment ended, or `failed` for a worker that never started.
+ *  `key` binds a reply to its comment.
+ */
+export type TaskEntry = TaskEntry_Serialize | TaskEntry_Deserialize;
+
+export type TaskEntryKind = "created" | "status" |
+/**
+ *  With a worker: what it was told. Kinds are not added: an older build then
+ *  reads no task at all.
+ */
+"note" | "criteria" | "worker" | "report" | "question" | "answer" | "comment" | "reply" | "links";
+
+/**
+ *  `outcome` is the verdict of a closing or an answer, the state of a report,
+ *  how the turn of a comment ended, or `failed` for a worker that never started.
+ *  `key` binds a reply to its comment.
+ */
+export type TaskEntry_Deserialize = {
+	id: number,
+	at: number,
+	by: TaskActor_Deserialize,
+	kind: TaskEntryKind,
+	text?: string,
+	status?: ListTaskStatus | null,
+	run?: string | null,
+	worker?: string | null,
+	outcome?: string | null,
+	key?: string | null,
+	images?: number | null,
+};
+
+/**
+ *  `outcome` is the verdict of a closing or an answer, the state of a report,
+ *  how the turn of a comment ended, or `failed` for a worker that never started.
+ *  `key` binds a reply to its comment.
+ */
+export type TaskEntry_Serialize = {
+	id: number,
+	at: number,
+	by: TaskActor_Serialize,
+	kind: TaskEntryKind,
+	text?: string,
+	status?: ListTaskStatus,
+	run?: string,
+	worker?: string,
+	outcome?: string,
+	key?: string,
+	images?: number,
+};
+
+/**  An address in the Space journal, never a copy of the image or its contents. */
+export type TaskMessageSource = {
+	entry: number,
+	turn: string,
+	seq: number,
 };
 
 export type TaskRecord = TaskRecord_Serialize | TaskRecord_Deserialize;
@@ -4531,6 +5094,11 @@ export type Theme_Serialize = {
 	editorTheme?: ThemeEditorVariants_Serialize,
 };
 
+export type Tidying = {
+	enabled: boolean,
+	generation: number,
+};
+
 export type TreeOperation = "open" | "remove" | "forget";
 
 export type TreeRequest = TreeRequest_Serialize | TreeRequest_Deserialize;
@@ -4712,13 +5280,71 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 /**  Server-issued per-document attachment id (frozen contract: `ViewId`). */
 export type ViewId = string;
 
+export type VisibleChat = {
+	id: string,
+	activationEpoch: number,
+	revision: number,
+};
+
+export type WaitState = "waiting" | "retrying" | "event" | "elapsed" | "checked" | "failed" | "cancelled";
+
+/**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
+export type WaitStatus = WaitStatus_Serialize | WaitStatus_Deserialize;
+
+/**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
+export type WaitStatus_Deserialize = {
+	state: WaitState,
+	attempts: number,
+	next?: number | null,
+	at?: number | null,
+} & WaitTask_Deserialize;
+
+/**  Times are Unix seconds. The task and the result belong to the snapshot Space. */
+export type WaitStatus_Serialize = {
+	state: WaitState,
+	attempts: number,
+	next: number | null,
+	at: number | null,
+} & WaitTask_Serialize;
+
+export type WaitTask = WaitTask_Serialize | WaitTask_Deserialize;
+
+export type WaitTask_Deserialize = {
+	request: string,
+	task: number,
+	revision: number,
+	due: number,
+	trigger: WaitTrigger,
+	link?: string | null,
+};
+
+export type WaitTask_Serialize = {
+	request: string,
+	task: number,
+	revision: number,
+	due: number,
+	trigger: WaitTrigger,
+	link?: string | null,
+};
+
+export type WaitTrigger = "taskChanged" | "pull";
+
 export type WaitingReason = "permission" | "input" | "idle" | "elicitation" | "attention" | "error";
 
 export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
 
 export type WakeStatus_Deserialize = {
-	follow?: FollowStatus | null,
+	waits?: WaitStatus_Deserialize[] | null,
+	canWait?: boolean | null,
+	canReadPull?: boolean | null,
+	pullRepo?: string | null,
+	pullReads?: PullRead_Deserialize[] | null,
+	follow?: FollowStatus_Deserialize | null,
 	look?: LookStatus_Deserialize | null,
+	reminders?: ReminderStatus_Deserialize[] | null,
+	pulls?: PullStatus_Deserialize[] | null,
+	/**  Whether old memory notes are tidied automatically. */
+	tidy?: boolean | null,
 	enabled: boolean,
 	hourly: number,
 	daily: number,
@@ -4729,8 +5355,17 @@ export type WakeStatus_Deserialize = {
 };
 
 export type WakeStatus_Serialize = {
-	follow?: FollowStatus | null,
+	waits?: WaitStatus_Serialize[] | null,
+	canWait?: boolean | null,
+	canReadPull?: boolean | null,
+	pullRepo?: string | null,
+	pullReads?: PullRead_Serialize[] | null,
+	follow?: FollowStatus_Serialize | null,
 	look?: LookStatus_Serialize | null,
+	reminders?: ReminderStatus_Serialize[] | null,
+	pulls?: PullStatus_Serialize[] | null,
+	/**  Whether old memory notes are tidied automatically. */
+	tidy?: boolean | null,
 	enabled: boolean,
 	hourly: number,
 	daily: number,
@@ -4740,11 +5375,46 @@ export type WakeStatus_Serialize = {
 	canManage: boolean,
 };
 
+/**  A visible request, identified without the question text or its answers. */
+export type WorkDecisionFocus = WorkDecisionFocus_Serialize | WorkDecisionFocus_Deserialize;
+
+/**  A visible request, identified without the question text or its answers. */
+export type WorkDecisionFocus_Deserialize = {
+	spaceId: string,
+	activationEpoch: number,
+	task: number,
+	revision: number,
+	questionRevision?: number | null,
+};
+
+/**  A visible request, identified without the question text or its answers. */
+export type WorkDecisionFocus_Serialize = {
+	spaceId: string,
+	activationEpoch: number,
+	task: number,
+	revision: number,
+	questionRevision?: number | null,
+};
+
 /**  The tasks or Coordinator chat on screen in a desktop window. */
-export type WorkFocus = {
+export type WorkFocus = WorkFocus_Serialize | WorkFocus_Deserialize;
+
+/**  The tasks or Coordinator chat on screen in a desktop window. */
+export type WorkFocus_Deserialize = {
 	spaceId: string,
 	chat: boolean,
+	visibleChat?: VisibleChat | null,
 	tasks: boolean,
+	decisions?: WorkDecisionFocus_Deserialize[] | null,
+};
+
+/**  The tasks or Coordinator chat on screen in a desktop window. */
+export type WorkFocus_Serialize = {
+	spaceId: string,
+	chat: boolean,
+	visibleChat?: VisibleChat | null,
+	tasks: boolean,
+	decisions?: WorkDecisionFocus_Serialize[] | null,
 };
 
 export type WorkNotice = WorkNotice_Serialize | WorkNotice_Deserialize;
@@ -4754,7 +5424,7 @@ export type WorkNotice_Deserialize = {
 	spaceId: string,
 	spaceName: string,
 	activationEpoch: number,
-	/**  `None` is the Coordinator chat of the Space. */
+	chatId?: string | null,
 	task?: number | null,
 	revision: number,
 	title: string,
@@ -4766,6 +5436,8 @@ export type WorkNotice_Deserialize = {
 	agent?: string | null,
 	provider?: string | null,
 	question?: WorkQuestion_Deserialize | null,
+	/**  Keeps the same alert and navigation target until a task read supplies the question. */
+	restoredQuestionRevision?: number | null,
 	/**  The terminal that asks, when the task itself does not. */
 	leafId?: number | null,
 	at: number,
@@ -4777,7 +5449,7 @@ export type WorkNotice_Serialize = {
 	spaceId: string,
 	spaceName: string,
 	activationEpoch: number,
-	/**  `None` is the Coordinator chat of the Space. */
+	chatId?: string,
 	task: number | null,
 	revision: number,
 	title: string,
@@ -4789,10 +5461,34 @@ export type WorkNotice_Serialize = {
 	agent: string | null,
 	provider: string | null,
 	question: WorkQuestion_Serialize | null,
+	/**  Keeps the same alert and navigation target until a task read supplies the question. */
+	restoredQuestionRevision?: number,
 	/**  The terminal that asks, when the task itself does not. */
 	leafId: number | null,
 	at: number,
 	read: boolean,
+};
+
+export type WorkPlan = WorkPlan_Serialize | WorkPlan_Deserialize;
+
+export type WorkPlanPart = {
+	work: string,
+	worker: string,
+	files: string,
+};
+
+export type WorkPlan_Deserialize = {
+	goal: string,
+	parts: WorkPlanPart[],
+	verify: string,
+	doneMeans?: string | null,
+};
+
+export type WorkPlan_Serialize = {
+	goal: string,
+	parts: WorkPlanPart[],
+	verify: string,
+	doneMeans: string | null,
 };
 
 /**  The open question of a task, so the person can answer it from the row. */
@@ -4800,20 +5496,83 @@ export type WorkQuestion = WorkQuestion_Serialize | WorkQuestion_Deserialize;
 
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion_Deserialize = {
+	/**  Open the task for a group. The bell does not need a copy of its rows. */
+	remaining?: number | null,
+	createdAt?: number | null,
+	/**  Only the host's current plan question has this context. */
+	approval?: WorkPlan_Deserialize | null,
 	revision: number,
 	question: string,
 	choices: string[],
 	recommended?: string | null,
 	confirm: boolean,
+	/**  The finished task this follows. The last choice stops, the others start work. */
+	next?: number | null,
 };
 
 /**  The open question of a task, so the person can answer it from the row. */
 export type WorkQuestion_Serialize = {
+	/**  Open the task for a group. The bell does not need a copy of its rows. */
+	remaining?: number,
+	createdAt?: number,
+	/**  Only the host's current plan question has this context. */
+	approval?: WorkPlan_Serialize,
 	revision: number,
 	question: string,
 	choices: string[],
 	recommended: string | null,
 	confirm: boolean,
+	/**  The finished task this follows. The last choice stops, the others start work. */
+	next: number | null,
+};
+
+/**
+ *  The version shown when the owner clicked. A Space or task may reuse
+ *  its bell slot. Never echo the title, plan or question text to dismiss it.
+ */
+export type WorkVersion = WorkVersion_Serialize | WorkVersion_Deserialize;
+
+/**
+ *  The version shown when the owner clicked. A Space or task may reuse
+ *  its bell slot. Never echo the title, plan or question text to dismiss it.
+ */
+export type WorkVersion_Deserialize = {
+	spaceId: string,
+	activationEpoch: number,
+	chatId?: string | null,
+	task?: number | null,
+	revision: number,
+	kind: NotificationKind,
+	questionRevision?: number | null,
+	leafId?: number | null,
+	at: number,
+};
+
+/**
+ *  The version shown when the owner clicked. A Space or task may reuse
+ *  its bell slot. Never echo the title, plan or question text to dismiss it.
+ */
+export type WorkVersion_Serialize = {
+	spaceId: string,
+	activationEpoch: number,
+	chatId: string | null,
+	task: number | null,
+	revision: number,
+	kind: NotificationKind,
+	questionRevision: number | null,
+	leafId: number | null,
+	at: number,
+};
+
+/**  Times are Unix milliseconds. */
+export type WorkerAsk = {
+	task: number,
+	run: string,
+	state: AskState,
+	sentAt: number,
+	activeAt: number,
+	/**  It took too long, so the Coordinator goes on without the answer. */
+	late: boolean,
 };
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;

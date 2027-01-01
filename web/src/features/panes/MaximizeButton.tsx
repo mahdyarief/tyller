@@ -14,7 +14,7 @@ export function MaximizeButton(props: {
       aria-label={name()}
       title={name()}
       class={[
-        "grid size-6 shrink-0 place-items-center rounded-md text-koma-dim outline-none transition-colors hover:bg-koma-hover hover:text-koma-fg focus-visible:ring-2 focus-visible:ring-koma-accent/60",
+        "grid size-6 shrink-0 place-items-center rounded-md text-koma-dim outline-none transition-colors hover:bg-koma-hover hover:text-koma-fg focus-visible:ring-2 focus-visible:ring-koma-accent",
         props.class,
       ]}
       onClick={() => props.onClick()}

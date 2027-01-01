@@ -1,0 +1,77 @@
+{
+  "focus": {
+    "spaceId": "a",
+    "chat": false,
+    "tasks": false,
+    "decisions": [
+      {
+        "spaceId": "a",
+        "activationEpoch": 3,
+        "task": 1,
+        "revision": 5,
+        "questionRevision": 4
+      },
+      {
+        "spaceId": "b",
+        "activationEpoch": 3,
+        "task": 2,
+        "revision": 5,
+        "questionRevision": 4
+      }
+    ]
+  },
+  "tracking": {
+    "source": "bot",
+    "item": {
+      "kind": "effectEnded",
+      "operation": "track_turn",
+      "success": true,
+      "receipt": "{\"auto\":true,\"task\":1}"
+    }
+  },
+  "answer": {
+    "kind": "answerTask",
+    "task": 1,
+    "revision": 3,
+    "text": "Tomorrow",
+    "close": false
+  },
+  "planQuestion": {
+    "revision": 2,
+    "createdAt": 1,
+    "question": "Should the work start with this plan?",
+    "choices": ["Start with this plan", "Change the plan"],
+    "recommended": "Start with this plan",
+    "confirm": false,
+    "next": null,
+    "approval": {
+      "goal": "Export CSV",
+      "verify": "Open file",
+      "parts": [{ "work": "Export", "worker": "oak", "files": "src" }],
+      "doneMeans": "All rows present"
+    }
+  },
+  "approval": {
+    "kind": "answerTask",
+    "task": 1,
+    "revision": 3,
+    "text": "Start with this plan",
+    "close": false,
+    "approvePlanRevision": 2
+  },
+  "answerReceipt": {
+    "kind": "accepted",
+    "request": "answer/1/2"
+  },
+  "comment": {
+    "kind": "commentTask",
+    "task": 1,
+    "generation": 1,
+    "request": "again",
+    "text": "Use CSV"
+  },
+  "commentReceipt": {
+    "kind": "accepted",
+    "request": "comment/1/again"
+  }
+}

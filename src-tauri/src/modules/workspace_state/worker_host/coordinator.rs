@@ -204,6 +204,9 @@ pub(super) fn state(ctx: &StateCtx<'_>) -> Value {
     if let Some(model) = &c.model {
         value["model"] = json!(model);
     }
+    if let Some(account) = c.talk.account().filter(|_| running) {
+        value["account"] = json!(account.label);
+    }
     if ctx.manage {
         if let Some(paste) = &c.paste {
             value["paste"] = json!(paste);
@@ -276,6 +279,8 @@ pub(super) fn list_extra(ctx: &ListCtx<'_>) -> Value {
         "canStart": ctx.manage && ctx.permissions.allows(Permission::Approve),
         "access": if ctx.team.full_access() {"full"} else {"limited"},
         "approval": ctx.team.approval_mode().as_str(),
+        "subWorkerLevels": ctx.team.sub_levels(),
+        "planFirst": ctx.team.plan_first,
         "canSetApproval": super::allow::may_set_approval(ctx.manage, ctx.permissions),
     });
     value["added"] = added_options(ctx.settings);

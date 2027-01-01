@@ -12,6 +12,11 @@ pub(super) fn tasks_path(workspace: &Path, space: &str, root: &str) -> Result<Pa
     Ok(workspace.with_file_name(format!("tasks-{key}.json")))
 }
 
+/// It exists while the owner approves plans first.
+pub(super) fn plan_first_path(path: &Path) -> PathBuf {
+    path.with_extension("plan-first")
+}
+
 /// A Space whose settings were never saved: everything is allowed, so the
 /// coordinator has its task and worker tools as soon as a person turns agent
 /// orchestration on. A saved "off" always wins.
@@ -23,6 +28,14 @@ fn unsaved() -> Team {
 }
 
 pub(super) fn load(path: &Path) -> Result<Team, String> {
+    let mut team = read(path)?;
+    team.plan_first = plan_first_path(path)
+        .try_exists()
+        .map_err(|_| "Cannot read team settings")?;
+    Ok(team)
+}
+
+fn read(path: &Path) -> Result<Team, String> {
     use std::io::Read;
     let file = match std::fs::File::open(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(unsaved()),
@@ -60,6 +73,8 @@ pub(super) fn save(path: &Path, mut team: Team) -> Result<Team, String> {
 pub(super) fn save_settings(path: &Path, mut incoming: Team) -> Result<Team, String> {
     let existing = load(path)?;
     incoming.approval = existing.approval;
+    incoming.sub_worker_levels = existing.sub_worker_levels;
+    incoming.plan_first = existing.plan_first;
     save(path, incoming)
 }
 
@@ -69,8 +84,34 @@ pub(super) fn set_approval(
     path: &Path,
     approval: super::worker_roles::Approval,
 ) -> Result<Team, String> {
+    set(path, |team| team.approval = Some(approval))
+}
+
+/// Only the owner's panel comes here, so no worker can raise its own limit.
+pub(super) fn set_sub_levels(path: &Path, levels: u32) -> Result<Team, String> {
+    if levels > super::worker_roles::MAX_SUB_LEVELS {
+        return Err("invalid_params".into());
+    }
+    set(path, |team| team.sub_worker_levels = Some(levels))
+}
+
+pub(super) fn set_plan_first(path: &Path, on: bool) -> Result<Team, String> {
+    let file = plan_first_path(path);
+    let done = if on {
+        crate::modules::fs::file::write_atomic(&file, b"on")
+    } else {
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    };
+    done.map_err(|_| "Cannot save team settings")?;
+    load(path)
+}
+
+fn set(path: &Path, change: impl FnOnce(&mut Team)) -> Result<Team, String> {
     let mut team = load(path)?;
-    team.approval = Some(approval);
+    change(&mut team);
     let bytes = serde_json::to_vec(&team).map_err(|_| "Invalid team")?;
     if bytes.len() > 65536 {
         return Err("Team settings are too large".into());
@@ -164,6 +205,21 @@ mod tests {
             assert_eq!(load(&path).unwrap().approval, Some(Approval::Always));
         }
         assert_eq!(load(&path).unwrap().revision, 3);
+    }
+
+    #[test]
+    fn plan_approval_is_off_until_the_owner_turns_it_on_and_survives_other_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("team.json");
+        assert!(!load(&path).unwrap().plan_first);
+        assert!(set_plan_first(&path, true).unwrap().plan_first);
+        save_settings(&path, unsaved()).unwrap();
+        assert!(load(&path).unwrap().plan_first);
+        // Build 0e0ce187 refuses settings with a field that it does not know.
+        let stored = std::fs::read_to_string(&path).unwrap();
+        assert!(!stored.contains("planFirst"));
+        assert!(!set_plan_first(&path, false).unwrap().plan_first);
+        assert!(!set_plan_first(&path, false).unwrap().plan_first);
     }
 
     #[test]

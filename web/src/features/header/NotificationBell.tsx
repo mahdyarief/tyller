@@ -6,6 +6,7 @@ import {
 } from "@/core/commands";
 import type { BellDecision } from "@/features/header/BellCard";
 import { Button } from "@/ui/button";
+import { CountBadge } from "@/ui/count-badge";
 import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
 import { Notification01Icon } from "@hugeicons/core-free-icons";
@@ -46,14 +47,21 @@ export function NotificationBell(props: {
             session.pendingPermissions.length > 0),
       ) ?? [],
   );
+  const failed = () =>
+    [
+      ...(props.summary?.work ?? []),
+      ...(props.summary?.history.filter((line) => !line.read) ?? []),
+    ].filter((line) => line.group === "needs" && line.kind === "error").length;
   const needs = () =>
-    (props.summary?.needs ?? 0) + (props.webDecisions?.length ?? 0);
+    Math.max(0, (props.summary?.needs ?? 0) - failed()) +
+    (props.webDecisions?.length ?? 0);
   const finished = () =>
     (props.summary?.badge ?? 0) - (props.summary?.needs ?? 0);
   const title = () =>
     [
       label,
       needs() && `${needs()} need you`,
+      failed() && `${failed()} failed`,
       finished() && `${finished()} finished`,
     ]
       .filter(Boolean)
@@ -119,15 +127,15 @@ export function NotificationBell(props: {
         >
           <Icon icon={Notification01Icon} size={16} strokeWidth={1.75} />
           <Show when={needs() > 0}>
-            <Count
+            <CountBadge
               of={needs()}
               class="-top-0.5 bg-primary text-primary-foreground"
             />
           </Show>
-          <Show when={finished() > 0}>
-            <Count
-              of={finished()}
-              class={`bg-accent text-foreground ring-1 ring-border ${needs() > 0 ? "-bottom-0.5" : "-top-0.5"}`}
+          <Show when={failed() > 0 || finished() > 0}>
+            <span
+              aria-hidden="true"
+              class={`absolute right-1 size-1.5 rounded-full ${failed() > 0 ? "bg-destructive" : "bg-primary"} ${needs() > 0 ? "bottom-1" : "top-1"}`}
             />
           </Show>
         </Button>
@@ -167,15 +175,5 @@ export function NotificationBell(props: {
         </>
       )}
     </Popover>
-  );
-}
-
-function Count(props: { of: number; class: string }) {
-  return (
-    <span
-      class={`absolute -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] font-semibold leading-none ${props.class}`}
-    >
-      {props.of > 9 ? "9+" : props.of}
-    </span>
   );
 }

@@ -38,7 +38,7 @@ fn routed_questions_are_pending_until_the_right_inbox_receives_one_answer() {
             ("r".into(), h.live.get_mut("r").unwrap()),
             (&mut h.tasks, &mut h.tasklists),
             (&mut h.report_seq, h.bots.get_mut(space)),
-            true,
+            (true, false),
         )
     };
     let ask = json!({"message":"Which?","state":"question","recipient":"coordinator","choices":["CSV","JSON"],"suggestedIndex":1});
@@ -178,7 +178,7 @@ fn terminal_and_bot_worker_reports_stay_with_their_owner_once() {
             (id.into(), &mut run),
             (&mut host.tasks, &mut host.tasklists),
             (&mut host.report_seq, host.bots.get_mut(space)),
-            true,
+            (true, false),
         )
         .unwrap();
         host.live.insert(id.into(), run);
@@ -203,6 +203,50 @@ fn terminal_and_bot_worker_reports_stay_with_their_owner_once() {
         .collect();
     assert_eq!(owned.len(), 1);
     assert_eq!(owned[0].report.as_deref(), Some("terminal"));
+}
+
+#[test]
+fn a_worker_reads_its_own_task_again_and_learns_that_it_may_stop() {
+    let mut model = Workspace::new();
+    let create = WorkspaceCommand::CreateSpace {
+        name: "A".into(),
+        root: Some("/work".into()),
+        env: WorkspaceEnv::Local,
+    };
+    model.apply(create, 1.0).unwrap();
+    let meta = &model.spaces()[0].meta;
+    let mut host = Workers::default();
+    let task = host
+        .tasklists
+        .create_with_criteria(&meta.id, "Fix", "", "Tests pass", 1)
+        .unwrap();
+    host.tasklists
+        .start_run(&meta.id, Some(task.id), "r", "Fix", false, 2)
+        .unwrap();
+    host.tasklists.create(&meta.id, "Private", "", 1).unwrap();
+    let mut run = live(&meta.id);
+    run.brief = "The whole brief".into();
+    let mut call = |op: &str, args: Value| {
+        worker_call(
+            op,
+            &args,
+            meta,
+            ("r".into(), &mut run),
+            (&mut host.tasks, &mut host.tasklists),
+            (&mut host.report_seq, None),
+            (true, false),
+        )
+        .unwrap()
+    };
+    let own = call("task_list", json!({}));
+    assert_eq!(own["task"], task.id);
+    assert_eq!(own["brief"], "The whole brief");
+    assert_eq!(own["doneMeans"], "Tests pass");
+    assert!(!own.to_string().contains("Private"));
+    for (state, last) in [("progress", false), ("failed", true), ("done", true)] {
+        let reply = call("task_report", json!({"message":"m","state":state}));
+        assert_eq!(reply["final"] == true, last, "{state}");
+    }
 }
 
 #[test]
@@ -239,4 +283,125 @@ fn new_work_always_gets_something_to_check() {
         done_means(&json!({}), &"界".repeat(900)).chars().count(),
         240
     );
+}
+
+#[test]
+fn an_owner_message_reaches_the_chat_coordinator_until_the_worker_reports() {
+    use super::super::super::coordinator_bot::{ChatItem, SpaceKey, OWNER};
+    let owner = Owner::Bot(
+        SpaceKey {
+            id: "s".into(),
+            root: "/work".into(),
+        },
+        1,
+    );
+    let mut host = Workers::default();
+    let mut run = live("s");
+    run.coordinator = Some(owner.clone());
+    host.live.insert("r".into(), run);
+    host.live.insert("own".into(), live("s"));
+    host.bots.insert("s".into(), Board::new(owner.clone(), 1));
+    let events = |host: &mut Workers| {
+        let board = host.bots.get_mut("s").unwrap();
+        let batch = board.events.take(std::path::Path::new("/w.json"), &owner);
+        batch.map_or(vec![], |b| b.test_items().to_vec())
+    };
+    let tell = |host: &mut Workers, run: &str, id: &str| {
+        host.tell(run, id, "commit and push", (None, None), None)
+    };
+    tell(&mut host, "r", "one").unwrap();
+    tell(&mut host, "r", "one").unwrap();
+    // A worker of the person has no Coordinator that reviews it.
+    tell(&mut host, "own", "one").unwrap();
+    let sent = events(&mut host);
+    assert!(matches!(&sent[..], [ChatItem::Worker { run, summary, .. }]
+        if run == "r" && *summary == format!("{OWNER}commit and push")));
+
+    for (state, heard) in [("question", true), ("done", false), ("failed", false)] {
+        let run = host.live.get_mut("r").unwrap();
+        run.set_report_state("report", None, Some(state));
+        let sent = tell(&mut host, "r", state);
+        assert_eq!(sent.is_ok(), heard, "{state}");
+        assert_eq!(events(&mut host).len(), usize::from(heard));
+        let row = host_view_row(&host, "r");
+        assert_eq!(
+            row["settled"],
+            if heard { Value::Null } else { json!(true) }
+        );
+    }
+}
+
+fn host_view_row(host: &Workers, id: &str) -> Value {
+    let scope = SpaceScope::new("boot", "s", "host").unwrap();
+    let reply = host.snapshot(&host_view(&scope));
+    let runs = reply["runs"].as_array().unwrap();
+    runs.iter().find(|r| r["runId"] == id).unwrap().clone()
+}
+
+/// The review saw a worker start before its new criteria were on the task.
+#[test]
+fn changed_criteria_are_saved_before_the_same_worker_goes_on() {
+    use task_list::{Change, WorkerEvent};
+    let mut lists = tasks::TaskLists::default();
+    let key = crate::modules::workspace_state::coordinator_bot::SpaceKey {
+        id: "s".into(),
+        root: "/root".into(),
+    };
+    let board = Board::new(Owner::Bot(key, 5), 5);
+    let id = lists
+        .create_with_criteria("s", "Filter fix", "", "Desktop checked", 1)
+        .unwrap()
+        .id;
+    lists
+        .start_run("s", Some(id), "r1", "Filter fix", false, 2)
+        .unwrap();
+    let done = WorkerEvent::ReportedDone { run: "r1".into() };
+    lists.run_event("s", "r1", "Filter fix", done, true, 3);
+    let read = lists.task("s", id).unwrap().revision;
+    // Meanwhile the owner changes the same criteria.
+    let means = |text: &str| Change {
+        done_means: Some(text.into()),
+        ..Default::default()
+    };
+    let edit = means("Desktop checked at 1280 px");
+    lists.update_person("s", id, read, edit, 4).unwrap();
+
+    let mut args = json!({"requestId":"p","name":"ivy","task":id,"brief":"Verify the phone",
+        "doneMeans":"Desktop and phone checked"});
+    let refused = by_hand::criteria_saved(&board, &args, lists.task("s", id)).unwrap_err();
+    assert!(refused.starts_with("criteria_not_saved:") && refused.contains("1280 px"));
+    assert_eq!(lists.task("s", id).unwrap().runs, ["r1"], "nothing started");
+    let save = |lists: &mut tasks::TaskLists, revision, text: &str| {
+        let worker = Default::default();
+        lists
+            .agent_update_detail("s", None, id, revision, means(text), worker, 5)
+            .map_err(task_update_error)
+    };
+    let stale = save(&mut lists, read, "Desktop and phone checked").unwrap_err();
+    assert!(stale.starts_with("stale_context:") && stale.contains("1280 px"));
+    let both = "Desktop checked at 1280 px, phone checked";
+    save(&mut lists, read + 1, both).unwrap();
+    args.as_object_mut().unwrap().remove("doneMeans");
+    by_hand::criteria_saved(&board, &args, lists.task("s", id)).unwrap();
+    let (same, new) = resolve_proposal_task(
+        &mut lists,
+        &board,
+        "s",
+        "agent_assign",
+        &args,
+        Some("r1"),
+        6,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!((same, new), (id, false));
+    lists
+        .start_run("s", Some(id), "r2", "Filter fix", false, 7)
+        .unwrap();
+    let task = lists.task("s", id).unwrap();
+    assert_eq!(task.done_means.as_deref(), Some(both));
+    assert_eq!((task.runs.len(), lists.tasks("s").len()), (2, 1));
+    // A coordinator in a terminal keeps its own rules.
+    args["doneMeans"] = json!("Other");
+    by_hand::criteria_saved(&Board::terminal(1, 1), &args, Some(task)).unwrap();
 }

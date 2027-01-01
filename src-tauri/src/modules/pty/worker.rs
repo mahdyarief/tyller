@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use portable_pty::{CommandBuilder, PtySize};
 use tauri::{AppHandle, Manager};
@@ -19,6 +19,7 @@ pub(crate) use super::type_brief::TypeBrief;
 use super::PtyState;
 use crate::modules::agent_adapters::{trust::trust_folder, Launch};
 use crate::modules::agent_events::TauriAgentHost;
+use crate::modules::agent_usage::profiles::Login;
 use crate::modules::control::{hook_key, ControlState, ShellControlEnv};
 use crate::modules::lsp;
 
@@ -165,10 +166,14 @@ fn with_exit_wake(
     (host, exit)
 }
 
+mod ended;
 mod freebuff;
+
+pub(crate) use ended::Ended;
 
 /// Runs on a blocking thread. The tab stays unpublished until the caller
 /// commits the staged model; a failed spawn leaves no session registered.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_worker(
     app: &AppHandle,
     window: &str,
@@ -176,6 +181,7 @@ pub(crate) fn spawn_worker(
     pane_id: u32,
     root: &Path,
     launch: &Launch,
+    login: Option<&Login>,
     snapshot: Option<&str>,
 ) -> Result<(u32, Ended), String> {
     let (control_env, pending) = match app.try_state::<ControlState>() {
@@ -190,7 +196,10 @@ pub(crate) fn spawn_worker(
     };
     let project = freebuff::project(snapshot, launch, control_env.as_ref())?;
     let root = project.as_ref().map_or(root, |d| d.path());
-    let command = command_for(launch, root, lsp::login_path(), control_env.as_ref())?;
+    let mut command = command_for(launch, root, lsp::login_path(), control_env.as_ref())?;
+    if let Some(login) = login {
+        login.apply(&mut command);
+    }
     // An agent reads its hooks only when it starts.
     if let Some(program) = launch.argv.first() {
         crate::modules::agent::turn_on_hooks(program);
@@ -242,6 +251,7 @@ pub(crate) fn spawn_worker(
             let ended = Ended {
                 exited: session.exited.clone(),
                 pid: session.shell_pid,
+                account: login.map(|login| login.profile.clone()),
             };
             exit.armed(ended.clone());
             (id, ended)
@@ -377,73 +387,17 @@ fn stop_with(
     let ended = Ended {
         exited: session.exited.clone(),
         pid: session.shell_pid,
+        account: None,
     };
     super::reap(id, session, "worker-stop");
     watch_ended(ended, wake);
     Ok(())
 }
 
-/// Tells whether one worker's process is really gone. A stop only sends a
-/// hangup, which an agent may handle slowly or ignore.
-#[derive(Clone, Default)]
-pub(crate) struct Ended {
-    /// Set by the waiter thread after the process was reaped.
-    exited: Arc<AtomicBool>,
-    pid: u32,
-}
-
-impl Ended {
-    pub(crate) fn now(&self) -> bool {
-        self.exited.load(Ordering::Acquire) && group_gone(self.pid)
-    }
-
-    /// Sleeps in short steps, so never call it with a lock held.
-    pub(crate) fn wait(&self, limit: Duration) -> bool {
-        let deadline = Instant::now() + limit;
-        while !self.now() {
-            if Instant::now() >= deadline {
-                return false;
-            }
-            std::thread::sleep(Duration::from_millis(25));
-        }
-        true
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fake(exited: bool) -> Self {
-        Self {
-            exited: Arc::new(AtomicBool::new(exited)),
-            pid: i32::MAX as u32,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_pid(exited: Arc<AtomicBool>, pid: u32) -> Self {
-        Self { exited, pid }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fake_flag() -> (Self, Arc<AtomicBool>) {
-        let flag = Arc::new(AtomicBool::new(false));
-        (Self::with_pid(flag.clone(), i32::MAX as u32), flag)
-    }
-}
-
-/// The worker leads its own process group, so this also sees an agent that a
-/// launcher script started. An unknown pid proves nothing.
-#[cfg(unix)]
-fn group_gone(pid: u32) -> bool {
-    let Some(group) = i32::try_from(pid).ok().filter(|pid| *pid > 1) else {
-        return false;
-    };
-    // SAFETY: signal 0 only checks for existence.
-    let missing = unsafe { libc::kill(-group, 0) } == -1;
-    missing && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
-}
-
-#[cfg(not(unix))]
-fn group_gone(_pid: u32) -> bool {
-    true
+/// Hangs up a session of `spawn_probe` as `stop` does.
+#[cfg(all(test, unix))]
+pub(crate) fn stop_probe(state: &PtyState, id: u32) -> Result<(), String> {
+    stop_with(state, id, || ())
 }
 
 /// Spawns a hidden worker-like session into `state`, wired exactly as
@@ -479,6 +433,7 @@ pub(crate) fn spawn_probe(state: &PtyState, id: u32, pane: u32, command: Command
     let ended = Ended {
         exited: session.exited.clone(),
         pid: session.shell_pid,
+        account: None,
     };
     exit.armed(ended.clone());
     state.sessions.write().unwrap().insert(id, session);

@@ -179,7 +179,7 @@ function NextPane(props: { terminal: TerminalProps }) {
       type="button"
       aria-label={`Pane ${at() + 1} of ${ids().length}, show the next`}
       title="Next pane"
-      class="absolute top-0 right-0 z-10 h-7 min-w-11 rounded-md border border-koma-border bg-koma-panel px-2 text-[11px] tabular-nums text-koma-fg outline-none focus-visible:ring-2 focus-visible:ring-koma-accent/60"
+      class="absolute top-0 right-0 z-10 h-7 min-w-11 rounded-md border border-koma-border bg-koma-panel px-2 text-[11px] tabular-nums text-koma-fg outline-none focus-visible:ring-2 focus-visible:ring-koma-accent"
       onClick={() => {
         const next = ids()[(at() + 1) % ids().length];
         if (next !== undefined) props.terminal.focusLeaf(next);

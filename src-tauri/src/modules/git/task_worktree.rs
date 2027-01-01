@@ -308,6 +308,7 @@ pub(crate) fn measure(root: &Path, max_entries: u64, budget: Duration) -> DiskUs
 
 mod assignment;
 pub(crate) mod cleanup;
+pub(crate) mod evidence;
 pub(crate) mod storage;
 pub use super::task_state::{Cleanup, CleanupReceipt};
 pub mod inventory;
@@ -315,4 +316,5 @@ pub use super::task_state::{AssignmentStage, Publication, WorktreeAssignment};
 pub use assignment::{bind_assignment, reserve_assignment, AssignmentRequest};
 pub use inventory::{reconcile, AssignmentRow, InventoryReason};
 pub(crate) mod placement;
+mod repository;
 pub mod view;

@@ -1,10 +1,12 @@
+import { defaultStorage } from "@/core/defaultStorage";
+import { createSignal, onCleanup } from "solid-js";
 import type { Attention } from "./board/boardRequests";
 import type { TaskItem } from "./workerSessionModel";
 
 /** A task the viewer may already see, with what its host knows about it. */
 export type SuggestionSource = {
   space: string;
-  task: Pick<TaskItem, "id" | "title" | "status" | "revision" | "decision" | "createdAt" | "updatedAt">;
+  task: Pick<TaskItem, "id" | "title" | "status" | "revision" | "decision" | "snoozedUntil" | "createdAt" | "updatedAt" | "parentTask" | "byWorker">;
   attention?: Attention;
   /** A worker is on it now, or may be. */
   active: boolean;
@@ -20,6 +22,16 @@ export type Suggestion = {
   why: string;
 };
 
+/** Why the task is worth a look, the same in Tasks and on the board. */
+export function attentionOf(
+  task: Pick<TaskItem, "reason" | "status">,
+  reviewable: boolean,
+): Attention | undefined {
+  if (task.reason) return task.reason;
+  if (task.status === "needs_you") return "asked";
+  return reviewable ? "review" : undefined;
+}
+
 const DAY = 86_400_000;
 export const NEGLECTED_DAYS = 7;
 
@@ -30,12 +42,12 @@ const DECISIONS: Partial<Record<Attention, string>> = {
   asked: "Waits for your answer",
 };
 /** Nothing is suggested for a state this version does not know. */
-const OTHERS: Attention[] = ["brief", "review", "failed", "stopped", "waiting", "quiet"];
+const OTHERS: Attention[] = ["brief", "review", "failed", "stopped", "quiet"];
 const OPEN = ["in_progress", "waiting", "needs_you"];
 
 function reasonOf({ task, attention, active }: SuggestionSource, now: number) {
   const { status } = task;
-  if (status !== "planned" && !OPEN.includes(status)) return;
+  if (task.snoozedUntil || (status !== "planned" && !OPEN.includes(status))) return;
   const decision = attention && DECISIONS[attention];
   if (attention && !decision && !OTHERS.includes(attention)) return;
   if (decision && !task.decision?.answer) return { rank: 0, reason: attention, why: decision };
@@ -47,12 +59,17 @@ function reasonOf({ task, attention, active }: SuggestionSource, now: number) {
   if (days >= NEGLECTED_DAYS) return { rank: 2, reason: "neglected", why: `No change for ${days} days` };
 }
 
+/** The worker that split its task checks this result itself while it works. */
+const checkedByWorker = ({ space, task, attention }: SuggestionSource, all: readonly SuggestionSource[]) =>
+  attention === "review" && !!task.byWorker &&
+  all.some((other) => other.active && other.space === space && other.task.id === task.parentTask);
+
 /** Every task worth a look, best first and in the same order on every read. */
 export function rankSuggestions(sources: readonly SuggestionSource[], now: number) {
   return sources
     .flatMap((source) => {
       const found = reasonOf(source, now);
-      if (!found) return [];
+      if (!found || checkedByWorker(source, sources)) return [];
       const { space, task, evidence } = source;
       return {
         rank: found.rank,
@@ -75,4 +92,43 @@ export function pickSuggestions(
   const left = ranked.filter((item) => !dismissed.includes(item.key));
   const backlog = left.find((item) => item.rank === 3);
   return left.filter((item) => item.rank < 3 || item === backlog).slice(0, 3);
+}
+
+const STORE = "tyller.tasks.dismissed";
+type Dismissed = Record<string, string[]>;
+
+/** Dismissed keys by Space. They hold numbers and ids, never a title. */
+function readDismissed(): Dismissed {
+  try {
+    const value = JSON.parse(defaultStorage()?.getItem(STORE) ?? "{}");
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The strips on screen: the board can lie over Tasks. */
+const strips = new Set<(dismissed: Dismissed) => void>();
+
+/** What the person dismissed, shared by every strip. */
+export function createDismissals() {
+  const [dismissed, setDismissed] = createSignal(readDismissed());
+  const update = (next: Dismissed) => void setDismissed(next);
+  strips.add(update);
+  onCleanup(() => strips.delete(update));
+  function dismiss({ space, key }: Suggestion, ranked: readonly Suggestion[]) {
+    const saved = readDismissed();
+    const current = new Set(ranked.map((item) => item.key));
+    // Keys of an earlier revision can never match again.
+    const old = [...(saved[space] ?? []), ...(dismissed()[space] ?? [])].filter((item) =>
+      current.has(item));
+    const next = { ...dismissed(), ...saved, [space]: [...new Set([...old, key])] };
+    for (const show of strips) show(next);
+    try {
+      defaultStorage()?.setItem(STORE, JSON.stringify(next));
+    } catch {
+      // It stays dismissed until the strips close.
+    }
+  }
+  return { dismissed: () => Object.values(dismissed()).flat(), dismiss };
 }

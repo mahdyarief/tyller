@@ -169,10 +169,23 @@ fn paste_labels(value: &str) -> usize {
 #[cfg(feature = "native-vt")]
 impl Session {
     pub(crate) fn type_brief(&self, text: &str, still: impl Fn() -> bool) -> TypeBrief {
-        self.type_brief_with(text, still, TIMING)
+        self.type_brief_with(text, still, TIMING, true)
     }
 
-    fn type_brief_with(&self, text: &str, still: impl Fn() -> bool, timing: Timing) -> TypeBrief {
+    /// The same for a program that waits at its prompt after a turn. What a person
+    /// typed before is sent, and its screen shows a conversation, no start question.
+    pub(crate) fn type_message(&self, text: &str, still: impl Fn() -> bool) -> TypeBrief {
+        self.forget_typed();
+        self.type_brief_with(text, still, TIMING, false)
+    }
+
+    fn type_brief_with(
+        &self,
+        text: &str,
+        still: impl Fn() -> bool,
+        timing: Timing,
+        starting: bool,
+    ) -> TypeBrief {
         let started = std::time::Instant::now();
         let (mut last, mut equal): (Option<String>, u32) = (None, 0);
         let before = loop {
@@ -211,12 +224,8 @@ impl Session {
         if self.typed() {
             return TypeBrief::Typed;
         }
-        if let Some(reason) = before_prompt(&before) {
+        if let Some(reason) = before_prompt(&before).filter(|_| starting) {
             return reason;
-        }
-        // A script can hide the name from the check at launch.
-        if self.runs_freebuff() {
-            return TypeBrief::Stopped;
         }
         match self.queue_own_paste_blocking(text.to_owned(), &still, timing.queue_limit) {
             super::session::NativeWait::Written => {}
@@ -315,6 +324,9 @@ impl Session {
 #[cfg(not(feature = "native-vt"))]
 impl Session {
     pub(crate) fn type_brief(&self, _text: &str, _still: impl Fn() -> bool) -> TypeBrief {
+        TypeBrief::NotReady
+    }
+    pub(crate) fn type_message(&self, _text: &str, _still: impl Fn() -> bool) -> TypeBrief {
         TypeBrief::NotReady
     }
 }

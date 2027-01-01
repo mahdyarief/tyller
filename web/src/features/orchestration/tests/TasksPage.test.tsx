@@ -2,6 +2,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  screen,
   waitFor,
   within,
 } from "@solidjs/testing-library";
@@ -37,14 +38,16 @@ vi.mock("@/features/agents", () => ({
   agentSettings: () => undefined,
   enabledAgentProfiles: () => [
     {
-      id: "claude", icon: "claude",
+      id: "claude",
+      icon: "claude",
       label: "Claude",
       command: "claude --full",
       enabled: true,
       workspaceCommands: {},
     },
     {
-      id: "codex", icon: "codex",
+      id: "codex",
+      icon: "codex",
       label: "Codex",
       command: "codex --safe",
       enabled: true,
@@ -240,8 +243,6 @@ it("groups each state, hides empty groups, and shows the coordinator line", asyn
   fireEvent.click(view.getByRole("button", { name: "End" }));
   await waitFor(() => expect(kinds(send)).toContain("endAllow"));
   await settle();
-  fireEvent.click(within(done).getByRole("button", { name: "Clear" }));
-  await waitFor(() => expect(kinds(send)).toContain("clearTasks"));
   cleanup();
   const onlyRunning = await mount({
     initial: {
@@ -773,10 +774,19 @@ it("opens the file of a finished worker through the host on an older list", asyn
 
 it("names the coordinator's stop in the row and opens the task a tab asks for", async () => {
   const task = (id: number, note: string, status: "waiting" | "done") => ({
-    id, title: `Task ${id}`, status, note, revision: 1, runs: [`r${id}`],
+    id,
+    title: `Task ${id}`,
+    status,
+    note,
+    revision: 1,
+    runs: [`r${id}`],
   });
   const ended = (id: number, stoppedBy?: "coordinator") => ({
-    taskId: `r${id}`, tabName: `w${id}`, state: "stopped", report: `Result ${id}`, stoppedBy,
+    taskId: `r${id}`,
+    tabName: `w${id}`,
+    state: "stopped",
+    report: `Result ${id}`,
+    stoppedBy,
   });
   const { view } = await mount({
     initial: {
@@ -787,15 +797,23 @@ it("names the coordinator's stop in the row and opens the task a tab asks for", 
         task(3, "Stopped", "waiting"),
         task(4, "", "done"),
       ],
-      finished: [ended(1, "coordinator"), ended(2, "coordinator"), ended(3), ended(4, "coordinator")],
+      finished: [
+        ended(1, "coordinator"),
+        ended(2, "coordinator"),
+        ended(3),
+        ended(4, "coordinator"),
+      ],
     },
     props: { openRun: { runId: "r4" } },
   });
   await settle();
   await settle();
   const note = (id: number) =>
-    view.container.querySelector(`[data-task-id="${id}"] [data-task-note]`)?.textContent;
-  expect(note(1)).toBe("Reported, coordinator checks it. Stopped by the coordinator");
+    view.container.querySelector(`[data-task-id="${id}"] [data-task-note]`)
+      ?.textContent;
+  expect(note(1)).toBe(
+    "Reported, coordinator checks it. Stopped by the coordinator",
+  );
   expect(note(2)).toBe("Stopped by the coordinator");
   expect(note(3)).toBe("Stopped");
   expect(note(4)).toBe("Stopped by the coordinator");
@@ -803,13 +821,21 @@ it("names the coordinator's stop in the row and opens the task a tab asks for", 
   expect(view.queryByText("Result 1")).toBeNull();
 });
 
-it("shows wrapping acceptance criteria above progress only when expanded", async () => {
+it("shows wrapping acceptance criteria under the reason only when expanded", async () => {
   const doneMeans = "a".repeat(240);
   const { view } = await mount({
     initial: {
       runs: [],
       tasks: [
-        { id: 1, title: "Export", status: "waiting", revision: 1, runs: [], note: "Review", doneMeans },
+        {
+          id: 1,
+          title: "Export",
+          status: "waiting",
+          revision: 1,
+          runs: [],
+          note: "Review",
+          doneMeans,
+        },
       ],
     },
   });
@@ -817,36 +843,327 @@ it("shows wrapping acceptance criteria above progress only when expanded", async
   expect(view.queryByText("Done means")).toBeNull();
   view.getByText("Export").click();
   await settle();
-  const criteria = view.getByText("Done means").parentElement;
-  expect(criteria?.textContent).toContain(doneMeans);
-  expect(criteria?.className).toContain("overflow-wrap:anywhere");
-  expect(criteria?.nextElementSibling?.textContent).toBe("Review");
+  const fold = view.getByText("Done means").closest("details");
+  // Nothing was made yet, so what it takes is the most useful part.
+  expect(fold?.open).toBe(true);
+  expect(view.getByText(doneMeans).className).toContain(
+    "overflow-wrap:anywhere",
+  );
+  expect(view.container.querySelector("[data-task-note]")?.textContent).toBe(
+    "ReviewWith a new worker · no idle worker",
+  );
 });
 
-it("groups a worker report awaiting review under Needs you", async () => {
+it("keeps a worker report that the Coordinator reviews out of Needs you", async () => {
   const { view } = await mount({
     initial: {
       runs: [],
-      tasks: [{
-        id: 1, title: "Read marker", status: "waiting", revision: 1,
-        runs: ["worker"], note: "Reported, coordinator checks it", setBy: "tyller",
-      }],
+      tasks: [
+        {
+          id: 1,
+          title: "Read marker",
+          status: "waiting",
+          revision: 1,
+          runs: ["worker"],
+          note: "Reported, coordinator checks it",
+          setBy: "tyller",
+        },
+      ],
     },
   });
   await settle();
-  expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy();
-  expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
+  expect(view.queryByRole("heading", { name: /Needs you/ })).toBeNull();
+  expect(view.getByRole("heading", { name: /Waiting/ })).toBeTruthy();
+  expect(view.getByText("Ready for review")).toBeTruthy();
 });
 
-it("groups waiting tasks without a live run under Needs you", async () => {
-  const { view } = await mount({ initial: { runs: [], tasks: [
-    { id: 1, title: "Verify output", status: "waiting", revision: 2,
-      runs: ["lost"], note: "Tyller restarted, result unknown", setBy: "tyller" },
-    { id: 2, title: "Get feedback", status: "waiting", revision: 1, runs: [] },
-  ] } });
+it("shows waiting tasks without a question as waiting, not as needing the owner", async () => {
+  const { view } = await mount({
+    initial: {
+      runs: [],
+      tasks: [
+        {
+          id: 1,
+          title: "Verify output",
+          status: "waiting",
+          revision: 2,
+          runs: ["lost"],
+          note: "Tyller restarted, result unknown",
+          setBy: "tyller",
+        },
+        {
+          id: 2,
+          title: "Get feedback",
+          status: "waiting",
+          revision: 1,
+          runs: [],
+        },
+      ],
+    },
+  });
   await settle();
-  expect(view.getByRole("heading", { name: /Needs you/ }).textContent).toContain("2");
+  expect(view.queryByRole("heading", { name: /Needs you/ })).toBeNull();
+  expect(view.getByRole("heading", { name: /Waiting/ }).textContent).toContain(
+    "2",
+  );
   expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
   expect(view.getByText("Needs check")).toBeTruthy();
-  expect(view.getByText("Waiting")).toBeTruthy();
+  expect(view.container.querySelector("[data-accent=needs_you]")).toBeNull();
+});
+
+it("reads older closed tasks page by page and keeps them while the list changes", async () => {
+  const done = (id: number, title: string) => ({
+    id,
+    title,
+    status: "done" as const,
+    note: "",
+    setBy: "person" as const,
+    revision: 2,
+    runs: [],
+    createdAt: id,
+    updatedAt: id,
+  });
+  let tasks = [done(9, "Newest"), done(8, "Leaves the list")];
+  let refuse = true;
+  const { view, send } = await mount({
+    initial: { ...base },
+    handle: (request) => {
+      if (request.kind === "list") return { ...base, tasks, closedMore: true };
+      if (request.kind !== "closedTasks") return undefined;
+      if (refuse) throw { code: "forbidden", message: "unavailable" };
+      return request.before === undefined
+        ? { closed: [done(7, "Older")], closedNext: 5 }
+        : { closed: [done(2, "Oldest")] };
+    },
+  });
+  expect(view.getByText("2+")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Show" }));
+  await settle();
+
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
+  refuse = false;
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(view.getByText("Older")).toBeTruthy());
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByText("3+")).toBeTruthy();
+
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByText("Oldest")).toBeTruthy());
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  const asked = send.mock.calls
+    .map(([r]) => r)
+    .filter((r) => r.kind === "closedTasks");
+  expect(asked.map((r) => r.before)).toEqual([undefined, undefined, 5]);
+
+  // The host moved one to the archive after it was read here.
+  tasks = [done(10, "Just closed"), done(9, "Newest")];
+  topics.publish({ activationEpoch: 1, revision: 2 });
+  await waitFor(() => expect(view.getByText("Just closed")).toBeTruthy());
+  expect(view.getByText("Leaves the list")).toBeTruthy();
+  expect(view.getByText("5")).toBeTruthy();
+});
+
+it("opens a task that asks the owner at its question, not on a choice", async () => {
+  const scroll = vi.fn();
+  const previous = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = scroll;
+  const task = (id: number, status: "needs_you" | "in_progress") => ({
+    id,
+    title: `Task ${id}`,
+    status,
+    note: "",
+    setBy: "agent" as const,
+    revision: 2,
+    runs: [],
+    decision:
+      status === "needs_you"
+        ? {
+            revision: 2,
+            question: `Which ${id}?`,
+            choices: ["A", "B"],
+            confirm: false,
+          }
+        : undefined,
+  });
+  const props = (taskId: number) => ({
+    key: "here",
+    openRun: { taskId, key: "here" },
+  });
+  const tasks = [
+    task(1, "needs_you"),
+    task(2, "needs_you"),
+    task(3, "in_progress"),
+  ];
+  const first = await mount({ initial: { ...base, tasks }, props: props(2) });
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      first.view.container.querySelector('[data-owner-question="2"]'),
+    ),
+  );
+  expect(document.activeElement?.textContent).toContain("Which 2?");
+  expect(scroll.mock.contexts.at(-1)).toBe(document.activeElement);
+  cleanup();
+  const second = await mount({ initial: { ...base, tasks }, props: props(3) });
+  await settle();
+  expect(second.view.container.contains(document.activeElement)).toBe(false);
+  expect(scroll).toHaveBeenLastCalledWith({ block: "nearest" });
+  Element.prototype.scrollIntoView = previous;
+});
+
+it("reads older pages until the task that was opened elsewhere is there", async () => {
+  const done = (id: number, title: string) => ({
+    id,
+    title,
+    status: "done" as const,
+    note: "",
+    setBy: "person" as const,
+    revision: 2,
+    runs: [],
+    createdAt: id,
+    updatedAt: id,
+  });
+  const { view, send } = await mount({
+    initial: { ...base },
+    props: { key: "here", openRun: { taskId: 2, key: "here" } },
+    handle: (request) => {
+      if (request.kind === "list")
+        return { ...base, tasks: [done(9, "Newest")], closedMore: true };
+      if (request.kind !== "closedTasks") return undefined;
+      return request.before === undefined
+        ? { closed: [done(7, "Older")], closedNext: 5 }
+        : { closed: [done(2, "Wanted")], closedNext: 1 };
+    },
+  });
+  await waitFor(() => expect(view.getByText("Wanted")).toBeTruthy());
+  await settle();
+  expect(kinds(send).filter((kind) => kind === "closedTasks")).toHaveLength(2);
+});
+
+it("cleans up only after a preview, exports exactly that first and drops older pages", async () => {
+  const done = (id: number, title: string) => ({
+    id,
+    title,
+    status: "done" as const,
+    note: "",
+    setBy: "person" as const,
+    revision: 2,
+    runs: [],
+    createdAt: id,
+    updatedAt: id,
+  });
+  const at = new Date(2027, 0, 5, 12).getTime();
+  let left: Partial<WorkerResult> = {
+    canClear: true,
+    tasks: [done(9, "Newest")],
+    closedMore: true,
+    cleanupAt: at,
+    cleaned: 0,
+  };
+  const preview = { until: 77, digest: "d", auto: true, autoFrom: at };
+  const { view, send } = await mount({
+    initial: { ...base },
+    handle: (request) => {
+      const { kind } = request as { kind: string };
+      if (kind === "list") return { ...base, ...left };
+      if (kind === "closedTasks") return { closed: [done(2, "Old one")] };
+      if (kind === "previewCleanup")
+        return { ...preview, count: left.cleaned ? 0 : 1 } as never;
+      if (kind === "setCleanup") return { auto: false } as never;
+      if (kind === "applyCleanup") {
+        left = { ...left, cleanupAt: null, cleaned: 1 };
+        return { removed: 1 } as never;
+      }
+      return undefined;
+    },
+  });
+  await waitFor(() =>
+    expect(view.getByText(/will be\s+removed from/)).toBeTruthy(),
+  );
+  fireEvent.click(view.getByRole("button", { name: "Show" }));
+  await settle();
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByText("Old one")).toBeTruthy());
+
+  fireEvent.click(view.getByRole("button", { name: "Clean up" }));
+  const remove = await screen.findByRole("button", { name: "Remove 1 task" });
+  expect(kinds(send)).not.toContain("applyCleanup");
+  fireEvent.click(screen.getByRole("switch"));
+  await waitFor(() => expect(kinds(send)).toContain("setCleanup"));
+  await waitFor(() =>
+    expect((remove as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(remove);
+  await waitFor(() => expect(screen.getByText("Removed 1 task")).toBeTruthy());
+  const applied = send.mock.calls
+    .map(([r]) => r as object)
+    .find((r) => "digest" in r);
+  expect(applied).toMatchObject({
+    kind: "applyCleanup",
+    until: 77,
+    digest: "d",
+  });
+
+  topics.publish({ activationEpoch: 1, revision: 3 });
+  await waitFor(() => expect(view.queryByText("Old one")).toBeNull());
+  expect(view.queryByText(/will be\s+removed from/)).toBeNull();
+});
+
+it("keeps every open decision in Needs you and suggests a different task in this Space", async () => {
+  const tasks = [1, 2, 3, 4].map((id) => ({
+    id,
+    revision: 1,
+    title: "Export",
+    status: "needs_you" as const,
+    decision: {
+      revision: 1,
+      question: `Include list ${id}?`,
+      confirm: false,
+      choices: ["Yes", "No"],
+    },
+  }));
+  const { view } = await mount({
+    initial: {
+      ...base,
+      tasks: [
+        ...tasks,
+        { id: 5, title: "Export", status: "planned", revision: 1 },
+      ],
+    },
+  });
+  const strip = within(view.getByRole("region", { name: "Suggestions" }));
+  expect(strip.getByRole("button", { name: "Open #5 Export" })).toBeTruthy();
+  expect(strip.getAllByRole("listitem")).toHaveLength(1);
+  expect(view.getAllByRole("region", { name: "Needs you" })).toHaveLength(4);
+  for (const task of tasks)
+    expect(view.getAllByText(task.decision.question)).toHaveLength(1);
+});
+
+it("puts a failure after the decisions in Needs you, and suggestions after the open work", async () => {
+  const { view } = await mount({
+    initial: {
+      ...base,
+      tasks: [
+        { id: 1, title: "Build", status: "waiting", attention: "failed", revision: 1 },
+        { id: 2, title: "Choose", status: "needs_you", revision: 1 },
+        { id: 3, title: "Deploy", status: "waiting", revision: 1 },
+        { id: 4, title: "Later", status: "planned", revision: 1 },
+      ],
+    },
+  });
+  expect(
+    [...view.container.querySelectorAll("h3, [data-task-id], [aria-label=Suggestions]")]
+      .map(
+        (item) =>
+          (item as HTMLElement).dataset.taskId ??
+          item.getAttribute("aria-label") ??
+          item.textContent,
+      )
+      .filter((name) => name !== "Finished"),
+  ).toEqual([
+    "Needs you1 · 1 failed", "2", "1", "Waiting1", "3", "Suggestions", "Planned1", "4",
+  ]);
+  const failed = view.container.querySelector("[data-task-id='1']");
+  expect(failed?.querySelector(".task-pill")?.textContent).toBe("Failed");
 });

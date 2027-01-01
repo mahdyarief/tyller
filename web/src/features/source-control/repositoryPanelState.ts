@@ -3,7 +3,7 @@ import { notifyRepositoryChanged, requestFileRefresh } from "@/core/gitChanges";
 import { IS_MAC, IS_WINDOWS } from "@/core/platform";
 import { useStateStreamToken, useTopic } from "@/core/state";
 import { createMemo, createSignal, createUniqueId, onCleanup, untrack } from "solid-js";
-import { fileName } from "./ChangedFiles";
+import { fileName } from "./ChangedFileRow";
 import type { HunkTarget } from "./HunkDialog";
 import type { Draft, Feedback, Props, RepoAction } from "./repositoryPanelModel";
 import { emptyDraft } from "./repositoryPanelModel";

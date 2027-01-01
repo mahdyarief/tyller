@@ -10,6 +10,7 @@ import type { TyllerGhosttyGpuGlyph } from "@tyller/ghostty-core/adapted";
 import type {
   GhosttyTerminalConfig,
   GhosttyTerminalEvent,
+  InlineImage,
   KeyEvent,
 } from "@tyller/ghostty-core/protocol";
 
@@ -116,6 +117,7 @@ export type GhosttyGpuFrame = {
 };
 
 export interface GhosttyTerminalModelApi extends TerminalModel {
+  inlineImages?(): readonly InlineImage[];
   isDisposed?(): boolean;
   /**
    * The cell format the model currently produces. Models start as `"soa"`.

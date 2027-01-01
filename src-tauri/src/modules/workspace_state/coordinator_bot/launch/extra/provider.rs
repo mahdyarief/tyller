@@ -1,11 +1,15 @@
 //! Read only the host's OpenClaude settings. A Space must never select the
 //! destination by planting a legacy .openclaude-profile.json in its cwd.
-use super::super::super::{registry::models, ChatModel};
+use super::super::super::{
+    engine,
+    registry::{self, models},
+    ChatModel,
+};
 use super::*;
 use serde_json::Value;
 use std::{io::Read, net::IpAddr, os::unix::fs::OpenOptionsExt};
 
-pub(super) struct Route {
+pub(in super::super) struct Route {
     base: tauri::Url,
     name: String,
     pub(super) model: String,
@@ -134,7 +138,7 @@ impl Route {
         })
     }
 
-    pub(super) fn stage(&self, root: &Path) -> io::Result<()> {
+    pub(in super::super) fn stage(&self, root: &Path) -> io::Result<()> {
         use std::io::Write;
         // Keep network authority out of the CLI environment file.
         fs::write(
@@ -225,7 +229,7 @@ fn config_dir() -> Option<PathBuf> {
 }
 
 // Every send uses a fresh route. Only the non-secret UI projection is cached.
-pub(super) fn active(home: &Path) -> Result<Option<Route>, ()> {
+pub(in super::super) fn active(home: &Path) -> Result<Option<Route>, ()> {
     load(home, config_dir())
 }
 
@@ -290,6 +294,8 @@ pub(super) fn summary(home: &Path) -> View {
     cached(home, config_dir(), &mut slot)
 }
 
+pub(in super::super::super) static ROUTE: registry::Route = registry::Route { label, model };
+
 pub(in super::super::super) fn model() -> Result<Option<ChatModel>, ()> {
     Ok(
         summary(&dirs::home_dir().ok_or(())?)?.map(|route| ChatModel {
@@ -313,6 +319,35 @@ pub(in super::super::super) fn label(full: bool) -> String {
         Err(()) => "OpenClaude · Invalid profile or unsupported protocol. Choose an OpenAI-compatible provider with /provider.",
     }
     .into()
+}
+
+pub(in super::super::super) fn start(
+    request: engine::Request,
+) -> Result<Box<dyn engine::Stream>, String> {
+    use codex::IsolatedLauncher;
+    let app = request.app.ok_or(ERROR)?;
+    if request.resume.is_some() {
+        return Err(ERROR.into());
+    }
+    let (program, dir) = Provider(ChatEngine::OpenClaude).prepare(&request.key)?;
+    if let Some(route) = active(&dirs::home_dir().ok_or(ERROR)?).map_err(|_| ERROR)? {
+        if request.model.as_ref().is_some_and(|m| m != &route.model) {
+            return Err("model_unavailable".into());
+        }
+        route.stage(dir.path()).map_err(|_| ERROR)?;
+    }
+    let bridge = request
+        .bridge
+        .map(|proof| proof.launch(&app).map(codex::launcher::Bridge))
+        .transpose()?;
+    claude::process::launch_open(
+        &program,
+        dir,
+        bridge,
+        request.model,
+        request.context,
+        request.input,
+    )
 }
 
 #[cfg(test)]

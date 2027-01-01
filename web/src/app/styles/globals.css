@@ -3,6 +3,8 @@
 @import "./fonts.css";
 @import "./code-highlight.css";
 @import "./theme.css";
+@import "./hit-area.css";
+@import "../../ui/check.css" layer(components);
 
 @custom-variant data-checked (&:where([data-state="checked"], [data-checked]:not([data-checked="false"])));
 @custom-variant data-unchecked (&:where([data-state="unchecked"], [data-unchecked]:not([data-unchecked="false"])));
@@ -11,6 +13,15 @@
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
 @custom-variant dark (&:is(.dark *));
+
+/* A phone: a narrow window, or a touch device whose short side is a phone's, so
+   it stays a phone in landscape. The size of the device does not change when a
+   keyboard opens. `NARROW_QUERY` in core/useNarrowViewport.ts is the same rule. */
+@custom-variant max-md {
+  @media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+    @slot;
+  }
+}
 
 /* Tailwind v4 only applies hover styles inside `@media (hover: hover)`. A
    touchscreen laptop can report `hover: none` even while a mouse is in use,
@@ -23,27 +34,6 @@
  * handful of repaints per second, which is all a spinner or placeholder pulse
  * needs to read as "working". Spinner: 1 turn = 12 ticks. Pulse: each of the
  * two half-cycles = 4 ticks (4 fps). */
-/* Touch: a control looks the same, its area is at least 44 px. The control
- * needs a position of its own. */
-@utility hit-area {
-  @media (pointer: coarse) {
-    &::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: max(100%, var(--hit-width, 44px));
-      height: max(100%, var(--hit-height, 44px));
-      transform: translate(-50%, -50%);
-    }
-  }
-}
-
-/* Bars whose buttons touch each other: the areas grow up and down only. */
-@utility hit-dense {
-  --hit-width: 100%;
-}
-
 @theme {
   --animate-spin: spin 1s steps(12, end) infinite;
   --animate-pulse: pulse 2s steps(4, end) infinite;
@@ -459,6 +449,11 @@ html[data-window-inactive] *::after {
   }
   .tyller-attention-pulse {
     animation: none;
+  }
+  /* Menus, popovers, cards: a state variant of animate-in outranks the
+     motion-reduce utility, so this covers them all. */
+  :is([class*="animate-in"], [class*="animate-out"]) {
+    animation: none !important;
   }
 }
 

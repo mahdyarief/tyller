@@ -1,3 +1,5 @@
+import { getRemoteContext } from "@/core/remoteWorkspace";
+import { remoteViewers } from "@/core/terminalControl";
 import { leafAt } from "@/core/terminalSurfaceTarget";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
@@ -9,6 +11,7 @@ import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
 import { toast } from "@/ui/toast";
 import { createSignal } from "solid-js";
 import { sendInput } from "../api";
+import { terminalImage } from "./terminalImage";
 
 type RemotePty = {
   ptyId: number;
@@ -170,4 +173,19 @@ export function interruptRemoteCommand(leafId: number): void {
   ).catch((error: unknown) => {
     toast.error(String(error));
   });
+}
+
+/** Bind the clipboard gesture before a permission dialog or conversion. */
+export function remotePromptTarget(leaf: number) {
+  const target = leaves.get(leaf);
+  const context = getRemoteContext();
+  if (!target?.session || remoteViewers.has(target.ptyId) || !context?.grant.input || target.session !== context.session.id ||
+      target.documentNonce !== context.documentNonce) return;
+  const { session, ptyId, documentNonce } = target;
+  const current = () => !remoteViewers.has(ptyId) && leaves.get(leaf) === target && getRemoteContext() === context &&
+    context.grant.input && context.session.id === session && context.documentNonce === documentNonce;
+  return {
+    current,
+    image: (file: Blob) => terminalImage(file, ptyId, documentNonce, session, current),
+  };
 }

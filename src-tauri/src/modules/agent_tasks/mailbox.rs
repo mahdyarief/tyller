@@ -47,6 +47,8 @@ pub(crate) struct Question {
 #[derive(Debug, Default)]
 pub(crate) struct Mailbox {
     pub pending: Option<Question>,
+    /// Text arrived since the worker last opened its inbox.
+    pub unread: bool,
     inboxes: BTreeMap<String, Vec<Message>>,
 }
 
@@ -114,6 +116,7 @@ impl Mailbox {
             inbox.remove(0);
         }
         inbox.push(message.clone());
+        self.unread = true;
         Ok(message)
     }
 

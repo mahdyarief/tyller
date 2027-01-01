@@ -10,6 +10,7 @@ pub(super) struct Position {
     pub segment: u64,
     pub offset: u64,
     pub len: usize,
+    pub room: Option<u8>,
 }
 
 pub(super) struct Disk {
@@ -294,6 +295,7 @@ impl Disk {
                 Position {
                     segment: self.segment,
                     offset: output.len() as u64,
+                    room: index.positions.get(&r.seq).and_then(|p| p.room),
                     len: line.len(),
                 },
             ));
@@ -327,12 +329,14 @@ fn merge_delta(prev: &mut ChatRecord, next: &ChatRecord) -> bool {
             text: a,
             partial: true,
             truncated: false,
+            shape: None,
         },
         ChatItem::Assistant {
             batch: right,
             text: b,
             partial: true,
             truncated: false,
+            shape: None,
         },
     ) = (&mut prev.item, &next.item)
     else {

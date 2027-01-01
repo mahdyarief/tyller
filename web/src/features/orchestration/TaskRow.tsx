@@ -35,8 +35,8 @@ export default function TaskRow(props: {
       active(),
     );
   const meta = () => {
-    const { title, tabName, provider, model, role } = item();
-    return [title?.trim() && tabName, provider && agentName(provider), model, role, time()]
+    const { title, tabName, provider, account, model, role } = item();
+    return [title?.trim() && tabName, provider && agentName(provider), account, model, role, time()]
       .filter(Boolean).join(" · ");
   };
   const disabled = () => session.busy();
@@ -64,7 +64,7 @@ export default function TaskRow(props: {
   const asks = () => item().state === "question";
   const writes = () => {
     const run = item().run;
-    return run?.canSend && !run.byHand ? run : undefined;
+    return run?.canSend && !run.settled && !run.byHand ? run : undefined;
   };
   const pasteLine = () => pasteStateLine(item().pasteState);
   const reachText = () => {
@@ -73,6 +73,15 @@ export default function TaskRow(props: {
       item().reach,
       provider ? agentName(provider) : item().tabName,
     );
+  };
+  /** What stands before the report of a run that is over. */
+  const outcome = () => {
+    const { kind, state, stoppedBy } = item();
+    if (state === "failed") return { tone: "text-destructive", text: "Failed." };
+    if (kind !== "finished") return;
+    if (state === "done") return { tone: "text-koma-accent", text: "Done." };
+    if (state === "stopped")
+      return { tone: "text-koma-dim", text: stoppedBy ? "Stopped by the coordinator." : "Stopped." };
   };
   const typingPaste = () =>
     isTypingPaste({ status: item().state, pasteState: item().pasteState });
@@ -129,7 +138,7 @@ export default function TaskRow(props: {
         </div>
       </div>
       <Show when={item().state === "question"}>
-        <p class="whitespace-pre-wrap break-words text-amber-600 dark:text-amber-400">
+        <p class="whitespace-pre-wrap break-words text-attention">
           Question: {item().report ?? "Needs your answer"}
         </p>
       </Show>
@@ -145,31 +154,15 @@ export default function TaskRow(props: {
           />
         )}
       </Show>
-      <Show when={item().state === "failed"}>
-        <p class="flex min-w-0 flex-wrap items-baseline gap-1">
-          <span class="text-destructive">Failed.</span>
-          <span class="min-w-0 break-words text-koma-dim">
-            {item().report ?? ""}
-          </span>
-        </p>
-      </Show>
-      <Show when={item().kind === "finished" && item().state === "done"}>
-        <p class="flex min-w-0 flex-wrap items-baseline gap-1">
-          <span class="text-koma-accent">Done.</span>
-          <span class="min-w-0 break-words text-koma-dim">
-            {item().report ?? ""}
-          </span>
-        </p>
-      </Show>
-      <Show when={item().kind === "finished" && item().state === "stopped"}>
-        <p class="flex min-w-0 flex-wrap items-baseline gap-1">
-          <span class="text-koma-dim">
-            {item().stoppedBy ? "Stopped by the coordinator." : "Stopped."}
-          </span>
-          <span class="min-w-0 break-words text-koma-dim">
-            {item().report ?? ""}
-          </span>
-        </p>
+      <Show when={outcome()}>
+        {(shown) => (
+          <p class="flex min-w-0 flex-wrap items-baseline gap-1">
+            <span class={shown().tone}>{shown().text}</span>
+            <span class="min-w-0 break-words text-koma-dim">
+              {item().report ?? ""}
+            </span>
+          </p>
+        )}
       </Show>
       <Show
         when={
@@ -366,4 +359,4 @@ export default function TaskRow(props: {
 export type { TaskItemRowProps } from "./TaskItemRow";
 export { TaskItemRow, taskLiveRun, taskNewestRun } from "./TaskItemRow";
 export type { TaskRowData } from "./TaskRowModel";
-export { AllowedNotice, continueRow, createMinuteClock, finishedTask, formatTaskTime, isTypingPaste, MISSING_NOTICE, PASTE_STATE_TEXT, pasteStateLine, reachNotice, runTask, TAKEN_OVER_NOTICE, TOOLS_NOTICE } from "./TaskRowModel";
+export { AllowedNotice, continueRow, createMinuteClock, finishedTask, formatTaskTime, isTypingPaste, MISSING_NOTICE, PASTE_STATE_TEXT, pasteStateLine, reachNotice, runTask, TOOLS_NOTICE } from "./TaskRowModel";

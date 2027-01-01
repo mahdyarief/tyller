@@ -1,11 +1,12 @@
 use super::*;
 use serde_json::Value;
+use tyller_control_protocol::bot;
 
 pub(in super::super) fn dispatch(
     app: &AppHandle,
     identity: &grant::VerifiedConnection,
     key: &TurnKey,
-    args: Value,
+    call: bot::Call,
 ) -> Result<Value, String> {
     let slot = SPACES
         .lock()
@@ -13,9 +14,10 @@ pub(in super::super) fn dispatch(
         .get(&key.space.id)
         .cloned()
         .ok_or(STALE)?;
-    let guard = slot.lock().map_err(|_| BLOCKED)?;
-    let writer = guard.as_ref().ok_or(STALE)?;
-    if writer.blocked
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    let writer = guard.as_mut().ok_or(STALE)?;
+    if !writer.focus(&key.turn)
+        || writer.blocked
         || writer.space != key.space
         || !writer
             .active
@@ -33,7 +35,11 @@ pub(in super::super) fn dispatch(
             if session.path != writer.workspace {
                 return Err(STALE.into());
             }
-            Ok(writer.history(args))
+            Ok(if call.name == bot::GUIDE {
+                context::guide(&call.arguments)
+            } else {
+                writer.history(call.arguments)
+            })
         },
     )?
 }
@@ -42,14 +48,16 @@ pub(in super::super) fn dispatch(
 // visible, but never expose later queued inputs or this turn's live output.
 #[derive(Default)]
 pub(super) struct Window {
+    routes: Arc<journal::chats::Routes>,
     before: u64,
     input: u64,
     continued: Option<String>,
 }
 
 impl Window {
-    pub(super) fn at(job: &Job, revision: u64) -> Self {
+    pub(super) fn at(job: &Job, revision: u64, routes: Arc<journal::chats::Routes>) -> Self {
         Self {
+            routes,
             before: revision.saturating_add(1),
             input: job.seq,
             continued: job.continuing.then(|| job.key.turn.clone()),
@@ -60,16 +68,33 @@ impl Window {
 impl Writer {
     pub(super) fn history(&self, args: Value) -> Result<Value, String> {
         let window = &self.selection.history;
-        if window.input <= self.selection.floor {
+        if window.input
+            <= self
+                .selection
+                .floor
+                .max(self.context_floor)
+                .max(self.memory.floor())
+        {
             return Err(STALE.into());
         }
+        let routes = &window.routes;
         journal::history::read(
             &self.workspace,
             &self.space,
-            self.selection.floor.max(self.memory.floor()),
+            (
+                self.selection.floor.max(self.memory.floor()),
+                self.memory.floor(),
+            ),
             window.before,
             |turn, record| {
-                !self.selection.before_clear(turn)
+                routes.turn(turn) == self.context_chat
+                    && record.seq > self.context_floor
+                    && !self.selection.before_clear(turn)
+                    && !routes.cleared.contains(turn)
+                    && !window
+                        .continued
+                        .as_ref()
+                        .is_some_and(|id| routes.cleared.contains(id))
                     && self.memory.excluded() != Some(turn)
                     && (record.seq < window.input
                         || !matches!(record.item, ChatItem::User { .. })

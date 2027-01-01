@@ -70,15 +70,17 @@ impl Origin {
 pub struct Break {
     pub turn: String,
     pub automatic: bool,
+    pub seq: u64,
+    pub reason: Option<String>,
 }
 
 #[derive(Default)]
 pub(super) struct History {
-    pub interrupted: Option<Break>,
-    pub stopping: bool,
-    claimed: bool,
+    pub interrupted: Vec<Break>,
+    pub stopping: std::collections::HashSet<String>,
+    claimed: std::collections::HashSet<String>,
     direct: HashMap<String, (String, String, bool)>,
-    last: Option<u64>,
+    last: HashMap<String, u64>,
     queued: HashMap<String, (u64, Option<String>, u64)>,
 }
 
@@ -104,27 +106,23 @@ impl History {
     ) -> bool {
         match (next, reason) {
             (TurnState::Running, Some("continuing")) => {
-                state == TurnState::Uncertain
-                    && self
-                        .interrupted
-                        .as_ref()
-                        .is_some_and(|cut| cut.turn == turn)
+                state == TurnState::Uncertain && self.interrupted.iter().any(|cut| cut.turn == turn)
             }
             (TurnState::Uncertain, Some("image_unavailable")) => {
                 state == TurnState::Uncertain
                     && self
                         .interrupted
-                        .as_ref()
-                        .is_some_and(|cut| cut.turn == turn && cut.automatic)
+                        .iter()
+                        .any(|cut| cut.turn == turn && cut.automatic)
             }
             (TurnState::Running, Some("stopping")) => state == TurnState::Running,
             _ => false,
         }
     }
-    pub(super) fn track(&mut self, r: &ChatRecord, choices: &Choices) {
+    pub(super) fn track(&mut self, r: &ChatRecord, choices: &Choices, routes: &chats::Routes) {
         use TurnState::*;
         if matches!(r.item, ChatItem::EngineChanged { .. }) {
-            self.interrupted = None;
+            self.interrupted.clear();
         }
         if let (Some(turn), ChatItem::Tool { name, summary, .. }, Some((phase, id))) = (
             &r.turn,
@@ -155,29 +153,38 @@ impl History {
                 );
             }
             Running => {
-                self.interrupted = None;
-                self.stopping = reason.as_deref() == Some("stopping");
-                if reason.as_deref() != Some("review_finished") {
-                    self.claimed = reason.as_deref() == Some("continuing");
+                self.interrupted.retain(|cut| cut.turn != *turn);
+                if reason.as_deref() == Some("stopping") {
+                    self.stopping.insert(turn.clone());
+                } else {
+                    self.stopping.remove(turn);
+                }
+                if matches!(reason.as_deref(), Some("continuing" | "handover")) {
+                    self.claimed.insert(turn.clone());
                 }
             }
             Uncertain => {
+                self.interrupted.retain(|cut| cut.turn != *turn);
                 if reason.as_deref() == Some("image_unavailable") {
-                    self.interrupted = Some(Break {
+                    self.interrupted.push(Break {
                         turn: turn.clone(),
+                        seq: r.seq,
+                        reason: reason.clone(),
                         automatic: false,
                     });
                     return;
                 }
                 let repeated = self
                     .last
-                    .replace(r.timestamp_ms)
+                    .insert(routes.turn(turn).into(), r.timestamp_ms)
                     .is_some_and(|t| r.timestamp_ms.saturating_sub(t) < 600_000);
-                self.interrupted = Some(Break {
+                self.interrupted.push(Break {
                     turn: turn.clone(),
+                    seq: r.seq,
+                    reason: reason.clone(),
                     automatic: !repeated
-                        && !self.claimed
-                        && !self.stopping
+                        && !self.claimed.contains(turn)
+                        && !self.stopping.contains(turn)
                         && !self
                             .direct
                             .values()
@@ -189,8 +196,12 @@ impl History {
                             )),
                 });
             }
-            AwaitingApproval => self.stopping = true,
+            AwaitingApproval => {
+                self.stopping.insert(turn.clone());
+            }
             _ => {
+                self.claimed.remove(turn);
+                self.stopping.remove(turn);
                 self.queued.remove(turn);
             }
         }
@@ -203,6 +214,7 @@ pub struct Saved {
     pub origin: Option<Origin>,
     pub record: ChatRecord,
     pub effects: Vec<String>,
+    pub tracking: bool,
 }
 
 impl Writer {
@@ -262,11 +274,57 @@ impl Writer {
             origin,
             record,
             effects,
+            tracking: self
+                .index
+                .effects
+                .get(turn)
+                .is_some_and(|ops| ops.iter().any(|op| op == TRACK)),
         }))
     }
 }
 
 impl Index {
+    pub(super) fn retire_previous(&mut self, r: &ChatRecord) {
+        // A turnless owner decision leaves the uncertain record and receipts
+        // intact. It only retires the ability to resume this particular turn.
+        if let Some(turn) = r.source.strip_prefix("end_reply/") {
+            if r.turn.is_none() && matches!(r.item, ChatItem::Worker { task: None, .. }) {
+                self.restart.interrupted.retain(|b| b.turn != turn);
+                self.restart.queued.remove(turn);
+                self.pending_rows.remove(turn);
+            }
+        }
+        // A stop or an approval changes the state of a live turn. Neither
+        // supersedes an unrelated decision that moved into the same chat.
+        let fresh = matches!(
+            r.item,
+            ChatItem::Turn {
+                state: TurnState::Running,
+                ..
+            }
+        ) && r.turn.as_ref().is_some_and(|turn| {
+            matches!(
+                self.states.get(turn),
+                Some(TurnState::Accepted | TurnState::Queued)
+            )
+        });
+        if matches!(r.item, ChatItem::EngineChanged { .. }) || fresh {
+            for cut in &self.restart.interrupted {
+                if r.turn.as_ref().is_none_or(|t| {
+                    t != &cut.turn && self.routes.turn(t) == self.routes.turn(&cut.turn)
+                }) {
+                    self.pending_rows.remove(&cut.turn);
+                }
+            }
+        }
+        let Some(turn) = &r.turn else { return };
+        if fresh {
+            self.restart
+                .interrupted
+                .retain(|cut| self.routes.turn(&cut.turn) != self.routes.turn(turn));
+        }
+    }
+
     pub(super) fn valid_change(&self, r: &ChatRecord) -> bool {
         if let ChatItem::Choice { pending, .. } = r.item {
             return r.turn.is_none()
@@ -292,4 +350,55 @@ impl Index {
         }
         false
     }
+}
+
+pub(in super::super) const TRACK: &str = "track_turn";
+
+// An interrupted turn cannot start another effect. Save a standalone host
+// notice readable by previous versions and expose it as the usual receipt.
+pub(in super::super) fn tracked(
+    j: &mut dyn Journal,
+    user: ChatRecord,
+    task: u32,
+) -> Result<(), String> {
+    let turn = user.turn.as_deref().ok_or(ERROR)?;
+    let notice = ChatRecord {
+        source: format!("{TRACK}/{turn}"),
+        turn: None,
+        request: None,
+        item: ChatItem::Worker {
+            run: String::new(),
+            task: Some(task.to_string()),
+            summary: format!("Tracked as #{task}"),
+        },
+        ..user
+    };
+    j.append(notice, Durability::Sync).map(|_| ())
+}
+
+pub(super) fn show_tracking(r: &mut ChatRecord) {
+    let ChatItem::Worker {
+        task: Some(task),
+        run,
+        ..
+    } = &r.item
+    else {
+        return;
+    };
+    let Some(turn) = r.source.strip_prefix("track_turn/") else {
+        return;
+    };
+    let Ok(task) = task.parse::<u32>() else {
+        return;
+    };
+    if !run.is_empty() || r.turn.is_some() || turn.is_empty() {
+        return;
+    }
+    r.turn = Some(turn.to_owned());
+    r.source = "bot".into();
+    r.item = ChatItem::EffectEnded {
+        operation: TRACK.into(),
+        success: true,
+        receipt: Some(serde_json::json!({"task":task,"auto":true}).to_string()),
+    };
 }

@@ -7,7 +7,11 @@ import { editorLanguageCatalogPlugin } from "./editorLanguageCatalogPlugin.ts";
 import { fileIconAssetsPlugin } from "./fileIconAssetsPlugin.ts";
 import { htmlEntitiesPlugin } from "./htmlEntitiesPlugin.ts";
 import { iconPathsPlugin } from "./iconPathsPlugin.ts";
+import { preload } from "./preload.ts";
 import { sharedChevrotainPlugin } from "./sharedChevrotainPlugin.ts";
+import { sharedJisonPlugin } from "./sharedJisonPlugin.ts";
+import { sharedMermaidIconPlugin } from "./sharedMermaidIconPlugin.ts";
+import { smallUnderscorePlugin } from "./smallUnderscorePlugin.ts";
 
 const root = import.meta.dirname;
 const bench = process.env.TYLLER_BENCH === "1";
@@ -31,12 +35,17 @@ export default defineConfig(async () => ({
       enforce: "pre",
       resolveId(id: string, importer?: string) {
         // The frontmatter export shares a barrel with two eager, unused renderers.
-        if (importer?.endsWith("/markmap-lib/dist/plugins.mjs") &&
-          (id === "highlight.js" || id === "@vscode/markdown-it-katex")) {
+        if (
+          importer?.endsWith("/markmap-lib/dist/plugins.mjs") &&
+          (id === "highlight.js" || id === "@vscode/markdown-it-katex")
+        ) {
           return "\0unused-dependency";
         }
         // Mammoth needs it only to write .docx files, which the app never does.
-        if (id === "xmlbuilder" && importer?.endsWith("/mammoth/lib/xml/writer.js"))
+        if (
+          id === "xmlbuilder" &&
+          importer?.endsWith("/mammoth/lib/xml/writer.js")
+        )
           return "\0unused-dependency";
       },
       load(id: string) {
@@ -45,7 +54,11 @@ export default defineConfig(async () => ({
     },
     htmlEntitiesPlugin(),
     iconPathsPlugin(),
+    preload(),
     sharedChevrotainPlugin(),
+    sharedJisonPlugin(),
+    sharedMermaidIconPlugin(),
+    smallUnderscorePlugin(),
     editorLanguageCatalogPlugin(),
     fileIconAssetsPlugin(),
     solid(),
@@ -106,7 +119,10 @@ export default defineConfig(async () => ({
             ? "remote-runtime.js"
             : "assets/[name]-[hash].js";
         },
-        chunkFileNames(chunk: { moduleIds: readonly string[] }) {
+        chunkFileNames(chunk: { name: string; moduleIds: readonly string[] }) {
+          // Avoid repeating vendor hashes and long icon names in every import.
+          if (/-[A-Z0-9]{8}$/.test(chunk.name)) return "assets/vendor-[hash].js";
+          if (chunk.name.endsWith("Icon")) return "assets/icon-[hash].js";
           return chunk.moduleIds.some((id) =>
             id.endsWith("/ghostty/ghosttySession.ts"),
           )

@@ -19,6 +19,43 @@ impl TaskLists {
         }
     }
 
+    pub(in super::super) fn reported(
+        &mut self,
+        space: &str,
+        run: &str,
+        worker: &str,
+        message: Option<(&str, &str)>,
+        now: u64,
+    ) {
+        if let Some(s) = self.spaces.get_mut(space) {
+            task_list::report(&mut s.list, run, worker, message, now);
+            s.dirty = true;
+        }
+    }
+
+    /// Keeps the newest message of this run with its task, which it returns.
+    pub(in super::super) fn told(&mut self, run_id: &str, run: &Live, now: u64) -> Option<u32> {
+        let s = self.spaces.get_mut(&run.space)?;
+        let id = s.list.run_task(run_id)?;
+        let sent = run.inbox.list(run_id).ok()?.pop()?;
+        let by = match sent.sender.as_str() {
+            "user" => SetBy::Person,
+            _ => SetBy::Agent,
+        };
+        let file = sent.result.and_then(|r| r.path);
+        let text = file.map_or(sent.text.clone(), |path| format!("{}\n{path}", sent.text));
+        let task = s.list.tasks.iter_mut().find(|t| t.id == id)?;
+        let entry = task_list::Entry {
+            run: Some(run_id.to_owned()),
+            worker: Some(run.name.clone()),
+            key: Some(sent.request_id),
+            ..task_list::Entry::new(task_list::EntryKind::Note, by, now, &text)
+        };
+        task_list::message(task, entry);
+        s.dirty = true;
+        Some(id)
+    }
+
     pub(in super::super) fn emit(
         &mut self,
         space: &str,
@@ -30,7 +67,17 @@ impl TaskLists {
         if !self.spaces.contains_key(space) {
             let _ = self.space_mut(space);
         }
+        let ended = match &event {
+            WorkerEvent::ReportedDone { run }
+            | WorkerEvent::Failed { run, .. }
+            | WorkerEvent::Stopped { run, .. }
+            | WorkerEvent::Ended { run, .. } => Some(run.clone()),
+            _ => None,
+        };
+        self.reported
+            .extend(ended.map(|run| (space.to_owned(), id, run)));
         let s = self.space_mut(space);
+        s.dirty |= task_list::flow::settle(&mut s.list, &event);
         let update = task_list::worker_event(&mut s.list, id, event, coordinator_live, now)?;
         if update.changed {
             s.dirty = true;
@@ -147,6 +194,9 @@ impl TaskLists {
             return Ok(());
         };
         let task = self.task(space, id).ok_or("not_found")?;
+        if task.status.is_closed() {
+            self.check_queue_room(space, 1)?;
+        }
         if task.status.is_closed() && task.set_by == SetBy::Person {
             if let Some(reviewed) = reviewed_closed {
                 if !reviewed.contains(&id) {
@@ -225,39 +275,67 @@ impl TaskLists {
         Ok(id)
     }
 
+    /// The host lock covers both the card and the live run. A report already
+    /// settled its own phase, so accepting it never emits another worker event.
     pub(in super::super) fn complete_run(
         &mut self,
         space: &str,
         run_id: &str,
-        live: &HashMap<String, Live>,
+        live: &mut HashMap<String, Live>,
         now: u64,
-    ) -> bool {
-        let Some(s) = self.spaces.get_mut(space) else {
-            return false;
-        };
-        let Some(id) = s.list.run_task(run_id) else {
-            return false;
-        };
-        let Some(task) = s.list.task(id).cloned() else {
-            return false;
-        };
-        if task.status.is_closed() {
-            return false;
-        }
+    ) -> Result<(), String> {
+        let s = self.spaces.get_mut(space).ok_or("not_found")?;
+        let id = s.list.run_task(run_id).ok_or("not_found")?;
+        let task = s.list.task(id).ok_or("not_found")?;
         let worker = worker_view(&s.list, id, live, space);
+        let run = live.get_mut(run_id).ok_or("not_found")?;
+        if run.space != space
+            || run.hidden
+            || run.manual
+            || run.complete
+            || run.inbox.pending.is_some()
+            || run.report_state.as_deref() != Some("done")
+            || run
+                .report
+                .as_deref()
+                .is_none_or(|text| text.trim().is_empty())
+            || !task.reported()
+            || task.reported_run.as_deref() != Some(run_id)
+        {
+            return Err("stale_context".into());
+        }
+        if task.status.is_closed() {
+            return Err("task_closed".into());
+        }
+        // A late report cannot turn a failed or lost phase into a success.
+        let jobs = s
+            .list
+            .tasks
+            .iter()
+            .filter_map(|t| t.flow.as_ref())
+            .flat_map(|f| &f.jobs);
+        if jobs
+            .filter(|job| job.run == run_id)
+            .any(|job| job.state != task_list::flow::JobState::Done)
+        {
+            return Err("phase_open: This attempt did not finish its phase. Retry the part or settle it explicitly with task_update.".into());
+        }
+        let revision = task.revision;
         let change = Change {
             status: Some(Status::Done),
             note: (task.set_by == SetBy::Tyller).then(String::new),
             ..Default::default()
         };
-        let update = task_list::agent_update(&mut s.list, id, task.revision, change, worker, now);
-        match update {
-            Ok(update) if update.changed => {
-                s.dirty = true;
-                true
-            }
-            _ => false,
+        task_list::check_success(&s.list, task, &change).map_err(error_code)?;
+        let update = task_list::agent_update(&mut s.list, id, revision, change, worker, now)
+            .map_err(error_code)?;
+        if !update.changed {
+            return Err("stale_context".into());
         }
+        s.dirty = true;
+        run.complete = true;
+        run.updated_at = now;
+        Ok(())
     }
 
     pub(in super::super) fn link_failed(
@@ -265,12 +343,14 @@ impl TaskLists {
         space: &str,
         id: u32,
         run: &str,
-        reason: Option<&str>,
+        (reason, name_taken): (&str, bool),
         coordinator_live: bool,
         now: u64,
     ) -> Result<Update, TaskError> {
         let s = self.space_mut(space);
-        let update = task_list::link_failed(&mut s.list, id, run, reason, coordinator_live, now)?;
+        let list = &mut s.list;
+        let update =
+            task_list::link_failed(list, id, run, reason, name_taken, coordinator_live, now)?;
         if update.changed {
             s.dirty = true;
         }
@@ -359,7 +439,7 @@ impl Workers {
                         !file.is_absolute() || file.starts_with(path)
                     })
             })
-            && task.runs.last() == Some(&a.run_id)
+            && task.current_run() == Some(&a.run_id)
             && self.tasklists.run_task(&a.space_id, &a.run_id) == Some(a.task_id)
             && !task.runs.iter().any(|id| self.live.contains_key(id))
             && !self.live.values().any(|run| run.talk.ran_in(path)))

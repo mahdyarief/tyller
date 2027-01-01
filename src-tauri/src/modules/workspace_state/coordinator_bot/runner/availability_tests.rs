@@ -39,3 +39,39 @@ fn launch_failures_record_only_known_steps() {
         );
     }
 }
+
+#[test]
+fn full_turn_requires_terminal_input_again_after_queue_answer_and_restore() {
+    let (slot, h) = setup();
+    let mut guard = slot.lock().unwrap();
+    let w = guard.as_mut().unwrap();
+    let mut c = context();
+    c.caller = Caller::Browser(crate::modules::web_remote::access::AccessScope {
+        device_id: "device".into(),
+        grant_epoch: 1,
+        space_ids: ["space".into()].into(),
+        tab: "tab".into(),
+        session_id: "session".into(),
+        document_id: "document".into(),
+    });
+    w.apply(
+        &*h,
+        c,
+        ChatAction::SendMessage {
+            images: vec![],
+            choice_revision: None,
+            request: "queued".into(),
+            text: "check".into(),
+            generation: 0,
+        },
+    )
+    .unwrap();
+    let mut job = w.queue.pop_front().unwrap();
+    assert!(job.authorized(&*h));
+    job.policy.full = true;
+    assert!(!job.authorized(&*h));
+    job.continuing = true;
+    assert!(!job.authorized(&*h));
+    job.restored = true;
+    assert!(!job.authorized(&*h));
+}

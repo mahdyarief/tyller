@@ -139,7 +139,15 @@ export function createAppOverlays(app: AppPanes) {
       </Loading>
       <Show when={remoteSettings()} keyed>
         {(tab) => (
-          <div class="fixed inset-0 z-50 bg-background">
+          <Dialog
+            title="Settings"
+            hideHeader
+            showCloseButton={false}
+            class="inset-0 block h-dvh max-h-none max-w-none translate-none overflow-hidden rounded-none p-0 ring-0 sm:max-w-none"
+            onDismiss={() => {
+              location.hash = "";
+            }}
+          >
             <Loading>
               <RemoteSettings
                 initialTab={tab}
@@ -148,7 +156,7 @@ export function createAppOverlays(app: AppPanes) {
                 }}
               />
             </Loading>
-          </div>
+          </Dialog>
         )}
       </Show>
       <Show when={isRemoteRuntime()}>
@@ -289,6 +297,7 @@ export function createAppOverlays(app: AppPanes) {
                   }
                 >
                   <AgentLauncher
+                    titled={!!launch.anchor}
                     spaceId={s().id}
                     cwd={root()}
                     env={environment()}
@@ -299,6 +308,7 @@ export function createAppOverlays(app: AppPanes) {
                       remote
                         ? (title, request) => {
                             closeLauncher();
+                            app.uncover();
                             // Hooks first, so the agent finds them on start.
                             const hooks = request.hooks
                               ? commands
@@ -321,6 +331,7 @@ export function createAppOverlays(app: AppPanes) {
                     }}
                     onLaunched={(tabId, request, ownerId) => {
                       terminalFeature?.launch(tabId, ownerId, request);
+                      app.uncover();
                       closeLauncher();
                     }}
                     onManageAgents={() => {

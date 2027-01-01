@@ -3,6 +3,8 @@ use super::*;
 fn sample() -> Team {
     Team {
         revision: 3,
+        sub_worker_levels: Some(2),
+        plan_first: false,
         instructions: "team base".into(),
         skills: vec![
             Skill {

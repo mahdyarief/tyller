@@ -7,7 +7,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 // Claude
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(bytes);
@@ -18,9 +18,14 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The folder of the account, or the one this computer names.
+fn own_folder(deps: &Deps) -> Option<&PathBuf> {
+    deps.folder.as_ref().or(deps.config_dir.as_ref())
+}
+
 fn claude_config_dir(deps: &Deps) -> Option<PathBuf> {
-    deps.config_dir
-        .clone()
+    own_folder(deps)
+        .cloned()
         .or_else(|| deps.home.as_ref().map(|home| home.join(".claude")))
 }
 
@@ -81,7 +86,7 @@ fn claude_credential(deps: &Deps) -> Option<Credentials> {
     if let Some(dir) = claude_config_dir(deps) {
         let scoped = keychain_service(&dir);
         push_candidate(&mut candidates, read_keychain_item(deps, &scoped));
-        if deps.config_dir.is_none() && scoped != "Claude Code-credentials" {
+        if own_folder(deps).is_none() && scoped != "Claude Code-credentials" {
             push_candidate(
                 &mut candidates,
                 read_keychain_item(deps, "Claude Code-credentials"),
@@ -114,7 +119,7 @@ fn claude_credential(deps: &Deps) -> Option<Credentials> {
     })
 }
 
-pub(super) fn claude_cred_stamp(deps: &Deps) -> Option<String> {
+pub(in crate::modules::agent_usage) fn claude_cred_stamp(deps: &Deps) -> Option<String> {
     claude_credential(deps).map(|creds| creds.stamp)
 }
 
@@ -134,7 +139,7 @@ fn parse_claude_credentials(raw: &str) -> Option<(String, Option<u64>)> {
     Some((token.to_string(), expires_at))
 }
 
-enum Http {
+pub(super) enum Http {
     Body(Vec<u8>),
     Status(u16, Option<String>),
     Garbage,
@@ -155,10 +160,10 @@ pub(super) fn claude_request(
         .build()
 }
 
-fn http_get_claude(deps: &Deps, token: &str) -> Http {
-    let endpoint = deps.claude_endpoint.clone();
-    let timeout = deps.claude_timeout;
-    let token = token.to_string();
+pub(super) fn http_get(
+    timeout: Duration,
+    request: impl FnOnce(&reqwest::Client) -> Result<reqwest::Request, reqwest::Error>,
+) -> Http {
     let future = async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = match reqwest::Client::builder()
@@ -169,7 +174,7 @@ fn http_get_claude(deps: &Deps, token: &str) -> Http {
             Ok(client) => client,
             Err(_) => return Http::Network,
         };
-        let request = match claude_request(&client, &endpoint, &token) {
+        let request = match request(&client) {
             Ok(request) => request,
             Err(_) => return Http::Network,
         };
@@ -216,14 +221,54 @@ fn http_get_claude(deps: &Deps, token: &str) -> Http {
     tauri::async_runtime::block_on(future)
 }
 
-pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
+/// What `claude auth status --json` says: whether it is signed in, and the
+/// plan. Its email and organisation are never taken.
+fn claude_status(deps: &Deps) -> Option<(bool, Option<String>)> {
+    let dirs = deps.dirs();
+    let program = inventory::find_tool("claude", &dirs, deps.home.as_deref())?;
+    let text = |path: &Path| path.to_str().map(str::to_owned);
+    let home = deps.home.as_deref().and_then(text)?;
+    let config = own_folder(deps).and_then(|dir| text(dir));
+    let user = std::env::var("USER").unwrap_or_default();
+    let mut env = vec![("HOME", home.as_str()), ("USER", user.as_str())];
+    env.extend(config.as_deref().map(|dir| (CLAUDE_FOLDER, dir)));
+    let (_, stdout, _) = inventory::run_command(
+        &program,
+        &dirs,
+        &["auth", "status", "--json"],
+        CLAUDE_STATUS_TIMEOUT,
+        64 * 1024,
+        &env,
+    )
+    .ok()?;
+    let status: Value = serde_json::from_str(stdout.get(stdout.find('{')?..)?.trim()).ok()?;
+    let plan = status.get("subscriptionType").and_then(Value::as_str);
+    Some((status.get("loggedIn")?.as_bool()?, plan.and_then(plan_name)))
+}
+
+pub(in crate::modules::agent_usage) fn fetch_claude(
+    deps: &Deps,
+    now: u64,
+) -> (Stored, Option<Hold>) {
+    let (signed_in, plan) = claude_status(deps).unwrap_or((true, None));
+    if !signed_in {
+        return (failure(CLAUDE_SIGNED_OUT, now), None);
+    }
+    let (stored, hold) = fetch_claude_windows(deps, now);
+    (Stored { plan, ..stored }, hold)
+}
+
+fn fetch_claude_windows(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     let Some(creds) = claude_credential(deps) else {
         return (failure(CLAUDE_SIGNED_OUT, now), None);
     };
     if creds.expires_at.is_some_and(|expires| expires <= now) {
         return (failure(CLAUDE_EXPIRED, now), Some(Hold::Cred(creds.stamp)));
     }
-    match http_get_claude(deps, &creds.token) {
+    let reply = http_get(deps.claude_timeout, |client| {
+        claude_request(client, &deps.claude_endpoint, &creds.token)
+    });
+    match reply {
         Http::Timeout => (failure(CLAUDE_TIMEOUT_NOTE, now), None),
         Http::Network => (failure(CLAUDE_NETWORK, now), None),
         Http::Status(401, _) => (failure(CLAUDE_EXPIRED, now), Some(Hold::Cred(creds.stamp))),
@@ -253,7 +298,7 @@ pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     }
 }
 
-fn retry_hold_ms(retry_after: Option<&str>) -> u64 {
+pub(super) fn retry_hold_ms(retry_after: Option<&str>) -> u64 {
     retry_after
         .and_then(parse_retry_after_ms)
         .unwrap_or(RATE_HOLD_MS)

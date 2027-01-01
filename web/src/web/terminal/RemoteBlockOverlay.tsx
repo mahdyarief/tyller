@@ -33,13 +33,18 @@ export function RemoteBlockOverlay(props: {
             }}
           >
             <div class="flex items-baseline gap-2 px-2 text-xs text-muted-foreground">
-              <span class="truncate font-mono text-foreground/80">
+              <span
+                class="truncate font-mono text-foreground/80"
+                title={block.cwd || undefined}
+              >
                 {block.command || "shell"}
               </span>
               {block.running ? (
                 <span class="text-xs">running…</span>
               ) : (
-                <span class={block.ok ? "text-emerald-500" : "text-destructive"}>
+                <span
+                  class={block.ok ? "text-emerald-500" : "text-destructive"}
+                >
                   {block.exitCode === null ? "" : `exit ${block.exitCode}`}
                 </span>
               )}

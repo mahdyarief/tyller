@@ -1,6 +1,7 @@
 import { commands } from "@/core/commands";
 import { displayAgent } from "@/features/agents";
 import { AgentMark } from "@/features/header/AgentMark";
+import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import {
@@ -22,6 +23,12 @@ const agents = [
   "commandcode",
   "kilo",
 ] as const;
+
+const row =
+  "relative flex min-h-7 items-center gap-2 px-2 text-xs text-muted-foreground max-sm:min-h-11 pointer-coarse:min-h-11";
+// The native input occupies the last 44 px of its own row.
+const toggle =
+  "static [&>input]:inset-y-0 [&>input]:right-0 [&>input]:left-auto [&>input]:h-full [&>input]:w-11";
 
 export function AgentAlerts(props: {
   /** Unknown until the host has sent the bell. */
@@ -70,20 +77,19 @@ export function AgentAlerts(props: {
   };
 
   return (
-    <div class="border-t border-border/60 p-1">
-      <button
+    <div class="overflow-y-auto overscroll-contain border-t border-border/60 p-1">
+      <Button
         type="button"
+        variant="ghost"
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((previous) => !previous)}
-        class="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 transition-colors hover:text-foreground"
+        class="w-full justify-start px-2 text-popover-foreground max-sm:min-h-11 pointer-coarse:min-h-11"
       >
         <Icon icon={Notification03Icon} size={11} strokeWidth={2} />
         Agent alerts
-        <span class="ml-auto flex items-center gap-1.5 normal-case tracking-normal">
+        <span class="ml-auto flex items-center gap-1.5">
           <Show when={on()}>
-            <span class="text-[10px] text-muted-foreground/60">
-              {on()} on
-            </span>
+            <span>{on()} on</span>
           </Show>
           <Icon
             icon={open() ? ArrowUp01Icon : ArrowDown01Icon}
@@ -91,11 +97,12 @@ export function AgentAlerts(props: {
             strokeWidth={2}
           />
         </span>
-      </button>
+      </Button>
       <Show when={open()}>
-        <div class="flex min-h-7 items-center gap-2 px-2 py-1 text-[12px] text-muted-foreground pointer-coarse:min-h-10">
+        <div class={row}>
           <span class="flex-1">Coordinator and tasks</span>
           <Switch
+            class={toggle}
             size="sm"
             aria-label="Coordinator and task updates"
             checked={!props.workOff}
@@ -105,20 +112,20 @@ export function AgentAlerts(props: {
         </div>
         <For each={agents}>
           {(agent) => (
-            <div class="flex min-h-7 items-center gap-2 px-2 py-1 pointer-coarse:min-h-10">
+            <div class={row}>
               <AgentMark agent={agent} size={14} />
-              <span class="flex-1 truncate text-[12px] text-muted-foreground">
-                {displayAgent(agent)}
-              </span>
+              <span class="flex-1 truncate">{displayAgent(agent)}</span>
               <Show
                 when={enabled().has(agent)}
                 fallback={
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => void enable(agent)}
                     disabled={installing() !== undefined}
                     aria-label={`Enable ${displayAgent(agent)} alerts`}
-                    class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"
+                    class="px-1.5 max-sm:min-h-11 pointer-coarse:min-h-11"
                   >
                     <Show when={installing() === agent}>
                       <Icon
@@ -129,12 +136,13 @@ export function AgentAlerts(props: {
                       />
                     </Show>
                     {installing() === agent ? "Enabling" : "Enable"}
-                  </button>
+                  </Button>
                 }
               >
-                <span class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span class="flex items-center gap-2">
                   {isMuted(agent) ? "Muted" : "On"}
                   <Switch
+                    class={toggle}
                     size="sm"
                     aria-label={`${displayAgent(agent)} alerts`}
                     checked={!isMuted(agent)}

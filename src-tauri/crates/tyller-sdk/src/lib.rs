@@ -17,7 +17,10 @@ const ENV_ADDR: &str = "TYLLER_CONTROL_ADDR";
 const ENV_TOKEN: &str = "TYLLER_CONTROL_TOKEN";
 const ENV_PANE: &str = "TYLLER_PANE_ID";
 const METHOD_PUBLIC_CALL: &str = "public.call";
-use tyller_control_protocol::public::{agents::AGENT_OPS, OPS};
+use tyller_control_protocol::public::{
+    agents::{reaches_host, AGENT_OPS},
+    OPS,
+};
 fn allowed(op: &str) -> bool {
     OPS.contains(&op) || AGENT_OPS.contains(&op)
 }
@@ -109,7 +112,7 @@ impl Client {
     }
 
     pub fn call(&self, op: &str, params: Value) -> Result<Value, Error> {
-        if !allowed(op) || !self.operations.iter().any(|available| available == op) {
+        if !allowed(op) || !reaches_host(op, &self.operations) {
             return Err(Error::new(
                 "unsupported",
                 format!("operation `{op}` is not available"),

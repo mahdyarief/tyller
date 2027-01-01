@@ -261,12 +261,14 @@ fn page(path: &str, title: &str, what: &str, asked: Option<&str>, next: &str) ->
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <title>{title}</title><style>\
 :root{{color-scheme:light dark}}\
-body{{margin:0;padding:15vh 24px 24px;font:15px/1.6 system-ui,sans-serif;\
+body{{margin:0;padding:15vh 24px 24px;font:15px/1.6 'JetBrains Mono',ui-monospace,monospace;\
 background:light-dark(#fff,{APP_BACKGROUND});color:light-dark(#222,#ddd)}}\
 main{{max-width:480px;margin:0 auto}}\
 h1{{margin:0 0 12px;font-size:20px;line-height:1.3;font-weight:600}}\
 p,ul{{margin:0 0 12px}}ul{{padding-left:20px}}li{{margin-bottom:8px}}\
-a{{color:inherit}}code{{font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}}\
+a{{display:inline-flex;align-items:center;min-height:44px;color:light-dark(#147442,#8bdba1)}}\
+:focus-visible{{outline:2px solid;outline-offset:2px}}\
+code{{font:inherit;font-size:13px;overflow-wrap:anywhere}}\
 </style></head><body><main><h1>{title}</h1><p>{}</p>{asked}{next}\
 <p><a href=\"/{again}\">Try again</a></p></main></body></html>",
         escape(what)
@@ -446,6 +448,30 @@ pub fn cache_control(path: &str) -> &'static str {
     } else {
         "no-store"
     }
+}
+
+pub fn is_compressible(content_type: &str) -> bool {
+    content_type.starts_with("text/")
+        || content_type.starts_with("application/json")
+        || matches!(
+            content_type,
+            "application/wasm" | "image/svg+xml" | "font/ttf"
+        )
+}
+
+/// `gzip` in `Accept-Encoding`, unless it is refused with `q=0`.
+pub fn accepts_gzip(headers: &hyper::HeaderMap) -> bool {
+    headers
+        .get_all(hyper::header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|item| {
+            let (name, parameters) = item.split_once(';').unwrap_or((item, ""));
+            let quality = parameters.trim().strip_prefix("q=").unwrap_or("1");
+            name.trim().eq_ignore_ascii_case("gzip")
+                && quality.trim().parse::<f32>().is_ok_and(|q| q > 0.0)
+        })
 }
 
 pub fn content_type(key: &str) -> &'static str {

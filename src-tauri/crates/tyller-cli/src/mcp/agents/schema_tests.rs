@@ -24,11 +24,13 @@ pub(super) fn optional(op: &str) -> Value {
             "name": text(64), "title": title(), "brief": text(8192), "doneMeans": note(), "note": note()
         }),
         "task_update" => json!({
-            "status": task_status(), "doneMeans": note(), "note": note(), "title": title()
+            "status": task_status(), "doneMeans": note(), "note": note(), "title": title(),
+            "links": links()
         }),
+        "task_list" => json!({ "after": after() }),
         "task_send" => json!({"questionRevision":revision()}),
         "task_report" => {
-            json!({ "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} })
+            json!({ "artifact": text(1024), "reviewResult":{"type":"string","enum":["passed","failed","unchecked"]},"passed":{"type":"integer","minimum":0,"maximum":4294967295u64},"total":{"type":"integer","minimum":0,"maximum":4294967295u64},"verified": text(1024), "unchecked": text(1024), "files": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} })
         }
         _ => json!({}),
     }

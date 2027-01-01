@@ -62,10 +62,16 @@ pub(super) struct Owner {
     pub(super) worker: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) worker_name: Option<String>,
+    /// Kept only until the session's log is read to its end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) folder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) host: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) pane: Option<String>,
+    /// The added account it runs with: the log's quotas are that account's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) account: Option<String>,
 }
 
 /// Cumulative baselines are keyed by provider + session, matching how the
@@ -114,6 +120,9 @@ pub(super) struct Row {
     )]
     pub(super) cache_write_1h: Option<u64>,
     pub(super) cost_micros: Option<u64>,
+    /// A whole reply, which can hold several requests.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) whole_reply: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -159,8 +168,10 @@ impl Ledger {
                 row.map(|r| Owner {
                     worker: r.worker.clone(),
                     worker_name: r.worker_name.clone(),
+                    folder: None,
                     host: r.host.clone(),
                     pane: r.pane.clone(),
+                    account: None,
                 })
             };
             let all = ledger

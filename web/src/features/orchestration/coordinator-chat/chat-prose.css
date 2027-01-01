@@ -1,0 +1,34 @@
+@reference "../../../app/styles/globals.css";
+
+.chat-prose a {
+  @apply underline;
+}
+
+.chat-prose blockquote {
+  @apply border-l-2 pl-2;
+}
+
+.chat-prose table {
+  @apply block overflow-x-auto;
+}
+
+.chat-prose :is(td, th) {
+  @apply border px-2;
+}
+
+.chat-prose,
+.chat-report {
+  @apply min-w-0 max-w-full;
+}
+
+.chat-prose {
+  @apply space-y-1.5 wrap-anywhere;
+}
+
+.chat-prose :is(h1, h2, h3, h4, h5, h6) {
+  @apply font-semibold;
+}
+
+.chat-report {
+  @apply relative pr-9 pointer-coarse:pr-11 text-xs;
+}

@@ -3,6 +3,10 @@
 use super::*;
 
 /// The note Tyller writes on a reported result that still has to be checked.
+pub const FAILED: &str = "The worker failed and gave no reason.";
+pub const ENDED: &str = "The worker ended without a result. Open its history, then continue with a new worker or cancel the task.";
+pub const ENDED_REVIEW: &str =
+    "The worker ended without a result. The Coordinator decides what happens next.";
 pub const REVIEW_NOTE: &str = "Reported, coordinator checks it";
 
 /// What a person sees for a task: an open approval, question, stop request
@@ -43,6 +47,15 @@ pub fn worker_event(
             changed: false,
         });
     }
+    // A worker that starts or speaks up answers what the host asked about its task.
+    let speaks = matches!(
+        event,
+        WorkerEvent::Started { .. }
+            | WorkerEvent::Progress { .. }
+            | WorkerEvent::ReportedDone { .. }
+    );
+    let settled = old.asks_host() && speaks;
+    let asked = old.pending() && !settled;
     let mut task = old.clone();
     let mut explicit_note: Option<String> = None;
     let dropped: Vec<String>;
@@ -77,7 +90,7 @@ pub fn worker_event(
             }
             dropped = record_run(&mut task, &run);
             task.reported_run = Some(run);
-            if coordinator_live {
+            if coordinator_live || old.phased() || success::open_steps(list, id).next().is_some() {
                 task.status = Status::Waiting;
                 explicit_note = Some(REVIEW_NOTE.to_owned());
             } else {
@@ -89,7 +102,7 @@ pub fn worker_event(
                 return unchanged(old);
             }
             dropped = record_run(&mut task, &run);
-            let note = clean_note_or(reason.as_deref(), "Failed");
+            let note = clean_note_or(reason.as_deref(), FAILED);
             task.status = if coordinator_live {
                 Status::Waiting
             } else {
@@ -107,7 +120,13 @@ pub fn worker_event(
             dropped = record_run(&mut task, &run);
             let note = clean_note_or(
                 reason.as_deref(),
-                "Check the worker terminal and task history before trying again.",
+                if coordinator_live && old.reported() {
+                    REVIEW_NOTE
+                } else if coordinator_live {
+                    ENDED_REVIEW
+                } else {
+                    ENDED
+                },
             );
             task.status = if coordinator_live {
                 Status::Waiting
@@ -136,7 +155,10 @@ pub fn worker_event(
             explicit_note = Some(note.to_owned());
         }
     }
-    if old.pending() {
+    if settled {
+        task.decision = None;
+    }
+    if asked {
         task.status = old.status;
         explicit_note = None;
     }
@@ -152,23 +174,26 @@ pub fn worker_event(
     task.set_by = SetBy::Tyller;
     task.revision = old.revision.saturating_add(1);
     task.updated_at = now;
+    task.offer_choices();
     if !dropped.is_empty() {
         remember_forgotten(list, &dropped);
     }
+    history::record(&old, &mut task);
     list.tasks[index] = task.clone();
-    trim_closed(list);
     Ok(Update {
         task,
         changed: true,
     })
 }
 
-/// A run that failed before it started is linked to its task and fails it.
+/// A run that failed before it started is linked to its task and fails it. A
+/// second try that only met a used name leaves the reason of the first one.
 pub fn link_failed(
     list: &mut TaskList,
     id: u32,
     run: &str,
-    reason: Option<&str>,
+    reason: &str,
+    name_taken: bool,
     coordinator_live: bool,
     now: u64,
 ) -> Result<Update, TaskError> {
@@ -188,7 +213,9 @@ pub fn link_failed(
             changed: false,
         });
     }
-    task.note = clean_note_or(reason, "Failed");
+    if !(name_taken && old.start_failed()) {
+        task.note = clean_note_or(Some(reason), "The worker could not start.");
+    }
     task.status = if coordinator_live {
         Status::Waiting
     } else {
@@ -203,34 +230,17 @@ pub fn link_failed(
     task.set_by = SetBy::Tyller;
     task.revision = old.revision.saturating_add(1);
     task.updated_at = now;
+    task.offer_choices();
     if !dropped.is_empty() {
         remember_forgotten(list, &dropped);
     }
+    history::record(&old, &mut task);
+    history::not_started(&mut task, run, reason);
     list.tasks[index] = task.clone();
-    trim_closed(list);
     Ok(Update {
         task,
         changed: true,
     })
-}
-
-/// Clears the closed tasks, keeping their run ids so import cannot bring
-/// them back. Returns the closed tasks removed.
-pub fn clear_closed(list: &mut TaskList) -> usize {
-    let mut forgotten = Vec::new();
-    let mut cleared = 0;
-    for task in &list.tasks {
-        if task.status.is_closed() {
-            cleared += 1;
-            forgotten.extend(task.runs.iter().cloned());
-        }
-    }
-    if cleared == 0 {
-        return 0;
-    }
-    list.tasks.retain(|task| !task.status.is_closed());
-    remember_forgotten(list, &forgotten);
-    cleared
 }
 
 /// The coordinator ended: its own tasks without a worker, and every
@@ -248,19 +258,21 @@ pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) ->
         let inactive = task.status == Status::InProgress
             && !task.runs.iter().any(|run| live_runs.contains(run));
         if own || inactive {
+            let old = task.clone();
             task.status = Status::Waiting;
             task.note = "Coordinator ended".to_owned();
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
             changed += 1;
         }
     }
     changed
 }
 
-/// After a restart no worker without a live run is attached, so
-/// In progress needs a person to check the terminal. Without a bound coordinator nobody waits for
+/// After a restart no worker without a live run is attached. What the chat's
+/// Coordinator did not take over by then is one question. Without a bound coordinator nobody waits for
 /// the answer to its Needs you either: that waits too, with its note, so the
 /// question stays readable. A lost proposal is left to `follow_proposals`.
 pub fn after_restart(
@@ -269,7 +281,8 @@ pub fn after_restart(
     coordinator_live: bool,
     now: u64,
 ) -> usize {
-    let mut changed = 0;
+    let mut changed = flow::lost(list, live_runs);
+    let led = parts::with_open_parent(list);
     for task in &mut list.tasks {
         if !task.pending()
             && task.status == Status::NeedsYou
@@ -277,22 +290,37 @@ pub fn after_restart(
             && !task.proposed
             && !coordinator_live
         {
+            let old = task.clone();
             task.status = Status::Waiting;
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
             changed += 1;
-        } else if task.status == Status::InProgress
-            && !(task.set_by == SetBy::Person
-                && task.decision.as_ref().is_some_and(|d| d.answer.is_some()))
-            && !task.runs.iter().any(|run| live_runs.contains(run))
+        } else if task.lost(live_runs) {
+            lost::clear_old_words(task);
+            if led.contains(&task.id) {
+                // The one question is on its parent. Whoever goes on there leads it again.
+                task.hand_over(now);
+            } else {
+                task.ask_lost(now);
+            }
+            changed += 1;
+        } else if task.status == Status::NeedsYou
+            && task.set_by == SetBy::Tyller
+            && task.decision.is_none()
         {
-            task.status = Status::NeedsYou;
-            task.note =
-                "Worker disconnected. Check the terminal before restarting the task.".to_owned();
-            task.set_by = SetBy::Tyller;
+            // An earlier version left it here without anything to decide.
+            let old = task.clone();
+            if task.accepted() {
+                task.status = Status::Waiting;
+            }
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            task.offer_choices();
+            history::record(&old, task);
+            changed += 1;
+        } else if lost::clear_old_words(task) {
             changed += 1;
         }
     }
@@ -316,11 +344,13 @@ pub fn follow_proposals(list: &mut TaskList, open: &[u32], now: u64) -> bool {
             && task.status == Status::NeedsYou
             && task.set_by == SetBy::Agent
         {
+            let old = task.clone();
             task.status = Status::Waiting;
             task.note = "Approval request expired".to_owned();
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
         }
     }
     changed
@@ -346,13 +376,10 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             "stopped" => (Status::Canceled, ""),
             "failed" => (Status::Canceled, "Failed"),
             "running" => (Status::InProgress, ""),
-            _ => (
-                Status::Canceled,
-                "Check the worker terminal and task history before trying again.",
-            ),
+            _ => (Status::Canceled, "The worker ended without a result."),
         };
         let at = if record.at == 0 { now } else { record.at };
-        list.tasks.push(Task {
+        list.tasks.push(history::born(Task {
             id,
             title,
             status,
@@ -367,13 +394,17 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             reported_run: None,
             proposed: false,
             parent_task: None,
+            by_worker: false,
             decision: None,
             checked: false,
-        });
+            links: Vec::new(),
+            branch: None,
+            history: Vec::new(),
+            prior_updates: Vec::new(),
+            snoozed: None,
+            flow: None,
+        }));
         added += 1;
-    }
-    if added > 0 {
-        trim_closed(list);
     }
     added
 }

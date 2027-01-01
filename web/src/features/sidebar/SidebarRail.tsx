@@ -78,12 +78,14 @@ export function SidebarRail(props: {
             aria-label={view.label}
             aria-pressed={view.id === props.view ? "true" : "false"}
             title={view.label}
+            // Above, it would cover the icon before this one.
+            data-title-side={props.vertical ? "right" : undefined}
             aria-description={
               badge(view.id) ? String(badge(view.id)) : undefined
             }
             onClick={() => props.onSelect(view.id)}
             class={[
-              "relative flex cursor-pointer items-center justify-center outline-none transition-colors duration-[var(--dur-base)] focus-visible:ring-2 focus-visible:ring-koma-accent/50",
+              "relative flex cursor-pointer items-center justify-center outline-none transition-colors duration-[var(--dur-base)] focus-visible:ring-2 focus-visible:ring-koma-accent",
               props.vertical ? "h-10 shrink-0" : "flex-1",
               view.id === props.view
                 ? "text-koma-accent"
@@ -119,6 +121,7 @@ export function SidebarRail(props: {
       <button
         type="button"
         title="Customize sidebar"
+        data-title-side={props.vertical ? "right" : undefined}
         aria-label="Customize sidebar"
         class="grid size-10 shrink-0 place-items-center self-center text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
         onClick={() => edit(true)}

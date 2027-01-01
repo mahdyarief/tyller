@@ -50,8 +50,9 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
 
   return (
     <>
-      <header class="hit-dense [--hit-height:36px] flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3 pb-2.5 pt-3">
-        <div class="flex min-w-0 items-center gap-1.5">
+      <header class="hit-dense [--hit-height:36px] flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border/50 px-3 pb-2.5 pt-3">
+        {/* In a narrow sidebar the names keep the line and the actions wrap. */}
+        <div class="flex min-w-0 flex-[1_1_9rem] items-center gap-1.5">
           <BranchPicker
             repo={repo()}
             env={workspace()}
@@ -63,7 +64,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
               panel().fixed ? panel().onFollowRepositoryContext : undefined
             }
             label="Switch branch"
-            triggerClass="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md bg-foreground/5 px-2 py-1 text-[11.5px] font-medium leading-none hover:bg-foreground/10"
+            triggerClass="inline-flex min-w-0 cursor-pointer items-center gap-1.5 h-6 rounded-md bg-foreground/5 px-2 text-[11.5px] font-medium leading-none hover:bg-foreground/10"
           >
             <Icon
               icon={FolderGitTwoIcon}
@@ -71,7 +72,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
               class="shrink-0 text-muted-foreground"
             />
             <span class="max-w-22 truncate">{repoLabel()}</span>
-            <span class="text-muted-foreground/60">/</span>
+            <span class="text-muted-foreground">/</span>
             <span class="max-w-24 truncate">
               {summary()?.branch || "Loading"}
             </span>
@@ -104,7 +105,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
             </span>
           </Show>
         </div>
-        <div class="flex shrink-0 items-center gap-0.5">
+        <div class="ml-auto flex shrink-0 items-center gap-0.5">
           <ScmTooltip
             label="Fetch from remote"
             side="bottom"
@@ -260,7 +261,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
                     ? `${summary()?.stagedCount} ${summary()?.stagedCount === 1 ? "file" : "files"} staged`
                     : "Nothing staged"}
                 </span>
-                <span class="ml-auto shrink-0 truncate text-muted-foreground/65">
+                <span class="ml-auto shrink-0 truncate text-muted-foreground">
                   {summary()?.upstream ?? "No upstream"}
                 </span>
               </div>

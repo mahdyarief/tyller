@@ -1,16 +1,24 @@
-import type { WorkspaceEnv } from "@/core/commands";
+import type { Settings_Serialize, WorkspaceEnv } from "@/core/commands";
 import type { RemoteContext } from "@/core/remoteWorkspace";
+import type { PaneCapabilities } from "@/features/panes";
 import {
   EndedTerminal,
   type WorkerEnd,
 } from "@/features/terminal/EndedTerminal";
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
+import {
+  createTerminalActivity,
+  createTerminalVisualSettings,
+  TerminalAccessibleOutput,
+  TerminalActivity,
+} from "@/features/terminal/remote";
 import type { RemoteTab } from "@/web/tabs";
 import {
   createEffect,
   createMemo,
   createSignal,
   Loading,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -24,6 +32,7 @@ import {
   showPane,
   type WarmPane,
 } from "./hiddenPanes";
+import type { RemoteOutput } from "./output";
 import { RemoteTerminal } from "./RemoteTerminalPane";
 import { registerRemotePty } from "./remoteFileDrop";
 
@@ -40,6 +49,7 @@ type ScopedTabs = ReturnType<RemoteTabsApi["createTabsSnapshot"]>;
  * input/resize follow the grant matrix.
  */
 export function RemoteTerminalView(props: {
+  registerCapabilities?: (value: PaneCapabilities["terminal"]) => () => void;
   tabId: number;
   leafId: number;
   visible: boolean;
@@ -50,6 +60,7 @@ export function RemoteTerminalView(props: {
   context: RemoteContext | null;
   grant: RemoteContext["grant"];
   typingBar?: boolean;
+  preferences?: () => Settings_Serialize | undefined;
   cursorStyle?: "block" | "underline" | "bar";
   cursorBlink?: boolean;
   smartCopyPaste?: boolean;
@@ -68,6 +79,24 @@ export function RemoteTerminalView(props: {
   /** Where the shown Space's files are; without it links are not opened. */
   env?: () => WorkspaceEnv | undefined;
 }) {
+  const visuals = props.preferences
+    ? createTerminalVisualSettings(false, props.preferences)
+    : undefined;
+  const activity = createTerminalActivity();
+  const [output, setOutput] = createSignal<RemoteOutput | null>(null);
+  const current = () => (props.focused && props.visible ? output() : null);
+  onSettled(() =>
+    props.registerCapabilities?.({
+      get search() {
+        return current()?.target;
+      },
+      get navigateBlocks() {
+        return current()?.navigateBlocks;
+      },
+      scrollToBottom: () => current()?.model.scrollToBottom(),
+      focus: () => current()?.target.focus(),
+    }),
+  );
   // The PTY this pane last showed; it stays open while the pane is hidden.
   const [kept, setKept] = createSignal<number | null>(null);
   const ptyOf = (tab: RemoteTab | undefined) =>
@@ -111,8 +140,17 @@ export function RemoteTerminalView(props: {
     const cwd = liveTab()?.cwd ?? null;
     void import("@/features/terminal/openTerminalLink").then(
       ({ openTerminalLink }) =>
-        openTerminalLink(hit, { cwd, focus: () => {}, isCurrent }, spaceId, env),
+        openTerminalLink(
+          hit,
+          { cwd, focus: () => {}, isCurrent },
+          spaceId,
+          env,
+        ),
     );
+  };
+  const agentActive = () => {
+    const agent = liveTab()?.agent;
+    return !!agent && (agent.pane === undefined || agent.pane === props.leafId);
   };
   const [exited, setExited] = createSignal<number | null>(null);
   const over = () =>
@@ -208,38 +246,27 @@ export function RemoteTerminalView(props: {
   );
   // A memo, so another pane's switch does not count as hiding this one again.
   const hiddenPty = createMemo(() => (props.visible ? null : ptyId()));
-  createEffect(
-    hiddenPty,
-    (id) => {
-      if (id === null) return;
-      return keepHidden(() => setKept(null), warmed);
-    },
-  );
+  createEffect(hiddenPty, (id) => {
+    if (id === null) return;
+    return keepHidden(() => setKept(null), warmed);
+  });
   // A split moves the pane: the same terminal must not register again, because
   // letting go of it drops its model and with it "ready for text".
   const registered = createMemo(
     () => [props.visible ? ptyId() : null, props.leafId] as const,
     { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
   );
-  createEffect(
-    registered,
-    ([id, leaf]) => {
-      const ctx = props.context;
-      if (id == null || leaf == null) return;
-      return registerRemotePty(leaf, {
-        ptyId: id,
-        documentNonce: ctx?.documentNonce ?? "",
-        session: ctx?.session.id,
-      });
-    },
-  );
+  createEffect(registered, ([id, leaf]) => {
+    const ctx = props.context;
+    if (id == null || leaf == null) return;
+    return registerRemotePty(leaf, {
+      ptyId: id,
+      documentNonce: ctx?.documentNonce ?? "",
+      session: ctx?.session.id,
+    });
+  });
   return (
-    <Show
-      when={liveTab()}
-      fallback={
-        props.visible && <Connecting />
-      }
-    >
+    <Show when={liveTab()} fallback={props.visible && <Connecting />}>
       <Show
         when={ptyId() !== null}
         fallback={
@@ -261,10 +288,26 @@ export function RemoteTerminalView(props: {
         <Show when={ptyId()} keyed>
           {(id) => (
             <div class="flex h-full min-h-0 flex-col">
-              <div class="min-h-0 flex-1">
+              <div class="relative min-h-0 flex-1">
+                <Show when={current() && !over()}>
+                  <TerminalActivity activity={activity} focused />
+                </Show>
+                <Show when={current()} keyed>
+                  {(view) => (
+                    <TerminalAccessibleOutput
+                      model={view.model}
+                      visible
+                      focused
+                      onExit={view.target.focus}
+                    />
+                  )}
+                </Show>
                 <Loading>
                   <RemoteTerminal
                     ptyId={id}
+                    onOutput={setOutput}
+                    activity={activity}
+                    agentActive={agentActive()}
                     leafId={props.leafId}
                     allowInput={props.allowInput}
                     focused={props.focused}
@@ -285,6 +328,8 @@ export function RemoteTerminalView(props: {
                     documentNonce={props.context?.documentNonce ?? ""}
                     session={props.context?.session.id}
                     app
+                    font={props.preferences?.() ? visuals?.font() : undefined}
+                    scrollback={props.preferences?.()?.terminalScrollback}
                     cursorStyle={props.cursorStyle}
                     cursorBlink={props.cursorBlink}
                     smartCopyPaste={props.smartCopyPaste}

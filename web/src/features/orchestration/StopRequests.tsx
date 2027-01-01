@@ -7,6 +7,7 @@ export type StopRequest = {
   runId: string;
   tabName: string;
   provider: string;
+  why?: string;
 };
 
 type Props = {
@@ -24,6 +25,7 @@ export default function StopRequests(props: Props) {
             <div class="flex items-center justify-between gap-3 rounded border p-2">
               <span>
                 {request().tabName} ({agentName(request().provider)}) · stop requested
+                <Show when={request().why}>{(why) => <span class="block text-koma-dim">{why()}</span>}</Show>
               </span>
               <div class="flex gap-1">
                 <Button

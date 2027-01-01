@@ -31,7 +31,8 @@ p=json.loads(input())
 assert option('--input-format')=='stream-json' and p['type']=='user' and p['message']['role']=='user'
 text,*images=p['message']['content']
 assert text['type']=='text' and 'YWJj' not in str(args)
-p=json.loads(text['text'])
+assert option('--append-system-prompt-file')=='/etc/tyller/rules.txt'
+p=dict(user=text['text'],context=open('rules/rules.txt').read())
 if p['user']=='image':
  assert images==[dict(type='image',source=dict(type='base64',media_type='image/png',data='YWJj'))]
 else: assert not images
@@ -338,6 +339,7 @@ fn openclaude_proposal_does_not_wait_for_approval_or_replace_result() {
             stream.next(timeout),
             Ok(Some(Event::Tool("agent_spawn")))
         ));
+        assert!(matches!(stream.next(timeout), Ok(Some(Event::Step { .. }))));
         assert!(matches!(
             stream.next(timeout),
             Ok(Some(Event::Tool("agent_spawn")))

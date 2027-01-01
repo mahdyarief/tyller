@@ -28,12 +28,14 @@ impl Writer {
         if let Some(value) = &effort {
             registry::models::validate_effort(c, engine, model.as_deref(), value)?;
         }
-        if handover && !pending {
+        if (handover && !pending)
+            || (!handover && self.selection.needs_review(c, self.address())?)
+        {
             let preview = self.preview(host, c, engine, model)?;
             self.selection.review.as_mut().ok_or(STALE)?.effort = effort;
             return Ok((preview, false));
         }
-        let selected = policy(host, c, engine, model.clone())?;
+        policy(host, c, engine, model.clone())?;
         let action = ChatAction::SetChoice {
             choice_revision: None,
             effort: effort.clone(),
@@ -77,10 +79,6 @@ impl Writer {
                 model_id: model,
             });
         } else {
-            if let Some((frozen, ..)) = &mut s.frozen {
-                // Preserve the confirmed context, without relaxing the policy checks.
-                frozen.model = selected.model;
-            }
             s.effort = effort.clone();
             s.next_effort = effort;
             s.model = model.clone();

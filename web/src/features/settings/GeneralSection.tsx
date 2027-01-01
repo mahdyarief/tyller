@@ -79,7 +79,7 @@ export function GeneralSection() {
                   type="button"
                   aria-pressed={prefs().theme === mode ? "true" : "false"}
                   onClick={() => void update({ theme: mode }).catch(() => {})}
-                  class="hit-area relative flex h-6 items-center gap-1.5 rounded-[5px] px-2.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm dark:aria-pressed:bg-input"
+                  class="hit-area relative flex h-6 items-center gap-1.5 rounded-[5px] px-2.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm dark:aria-pressed:bg-input"
                 >
                   <Icon icon={icon} size={13} strokeWidth={1.75} />
                   {label}
@@ -377,7 +377,7 @@ export function GeneralSection() {
       <SettingGroup title="Agents">
         <ToggleRow
           label="Auto-approve worker requests"
-          description="Start coordinator requests in clean local worktrees automatically, but ask for shared folders, Freebuff or placement warnings."
+          description="Start coordinator requests in clean local worktrees automatically, but ask for shared folders or placement warnings."
           field="autoApproveWorkerRequests"
         />
         <ToggleRow

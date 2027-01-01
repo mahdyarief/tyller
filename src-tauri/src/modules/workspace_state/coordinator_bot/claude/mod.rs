@@ -8,6 +8,8 @@ pub(super) mod process;
 #[cfg(unix)]
 mod protocol;
 #[cfg(all(test, unix))]
+mod steps_tests;
+#[cfg(all(test, unix))]
 mod tests;
 
 // Verification is provider-specific. A verified Codex supervisor cannot attest Claude.

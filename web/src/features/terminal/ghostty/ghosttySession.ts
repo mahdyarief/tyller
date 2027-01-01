@@ -2,8 +2,7 @@ import { selectedTerminalCore } from "@/features/terminal/backend/selection";
 import { disposeGhosttyBlocks, ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { initializeSessionGeneration as startSessionInitialization } from "@/features/terminal/ghostty/sessionInitialization";
 import { forgetLeafPresentation, setLeafPresentation } from "@/features/terminal/lib/ptyPresentation";
-import type { PasteSnapshot } from "../lib/terminalClipboard";
-import { focusSessionSurface } from "./ghosttySessionInput";
+import { focusSessionSurface, readSessionPaste } from "./ghosttySessionInput";
 import {
   applyThemeToSession,
   attachGhosttySurface,
@@ -123,6 +122,7 @@ function updatePresentation(
   focused: boolean,
 ) {
   const { leafId } = session;
+  if (session.focused && (!visible || !focused)) session.input?.cancelPendingPastes();
   session.visible = visible;
   session.focused = focused;
   if (!visible || !focused) session.cancelFocusRetry?.();
@@ -251,12 +251,9 @@ export function clearGhosttySession(leafId: number): boolean {
   return true;
 }
 
-export function queuePromptPaste(
-  leafId: number,
-  text: PasteSnapshot,
-  insert: (text: string) => void,
-): boolean {
-  return sessions.get(leafId)?.input?.deferPaste(text, insert) ?? false;
+export function promptImage(leafId: number, file: Blob) {
+  const session = sessions.get(leafId);
+  return session && readSessionPaste(session, Promise.resolve(""), file);
 }
 
 export function ghosttyReadyForText(leafId: number): boolean {

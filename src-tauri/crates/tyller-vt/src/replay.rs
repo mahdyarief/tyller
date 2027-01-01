@@ -63,7 +63,8 @@ impl Frozen {
         let all = sys::GHOSTTY_FORMATTER_EXTRAS_ALL & !sys::GHOSTTY_FORMATTER_EXTRA_PALETTE;
         let mut out;
         if screen == sys::GHOSTTY_TERMINAL_SCREEN_ALTERNATE {
-            let program = copy.format(all, false)?;
+            let mut program = copy.format(all, false)?;
+            crate::render::append_replay_images(copy.0, &mut program);
             // The formatter only knows the screen in use: leave the program's
             // on the copy, as the program will do.
             let mode = [1049u16, 1047, 47]
@@ -75,11 +76,13 @@ impl Frozen {
                 | sys::GHOSTTY_FORMATTER_EXTRA_SCROLLING_REGION
                 | sys::GHOSTTY_FORMATTER_EXTRA_KEYBOARD);
             out = copy.format(all & shell, true)?;
+            crate::render::append_replay_images(copy.0, &mut out);
             // Entered here, before the program's own modes, with a plain pen.
             out.extend_from_slice(format!("\x1b[?{mode}h\x1b[0m").as_bytes());
             out.extend_from_slice(&program);
         } else {
             out = copy.format(all, true)?;
+            crate::render::append_replay_images(copy.0, &mut out);
         }
         out.extend_from_slice(&self.pending);
         Ok(out)

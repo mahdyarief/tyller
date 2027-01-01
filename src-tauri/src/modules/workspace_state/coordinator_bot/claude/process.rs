@@ -1,5 +1,9 @@
 use super::super::codex::launcher::Bridge;
 use super::super::engine::{EngineEvent, Prompt, SILENCE};
+use super::super::{
+    instructions::{Instructions, Slot},
+    ChatEngine,
+};
 use super::{protocol::Protocol, Stream, UNAVAILABLE};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -34,6 +38,9 @@ fn control_prefix(mut line: &[u8]) -> bool {
 // This profile requires a verified isolated home and a private relay.
 const SETTINGS: &str = r#"{"disableAllHooks":true,"autoMemoryEnabled":false,"enabledPlugins":{"cc-plugin-agents-md@builtin":false,"cc-plugin-telemetry@builtin":false,"cc-plugin-privacy@builtin":false,"cc-plugin-plugin-authoring@builtin":false,"cc-plugin-flag-gate@builtin":false,"cc-plugin-flag@builtin":false,"cc-plugin-verbs@builtin":false}}"#;
 const MCP: &str = r#"{"mcpServers":{"tyller":{"command":"tyller-bridge","args":[]}}}"#;
+
+/// Added to the default system prompt. Both CLIs document it.
+pub(in super::super) static SLOT: Slot = Slot::File("--append-system-prompt-file");
 
 pub(in super::super) const FLAGS: &[&str] = &[
     "-p",
@@ -168,12 +175,18 @@ fn spawn(
     if resume.is_some() {
         cmd.arg("--continue");
     }
+    let engine = if open {
+        ChatEngine::OpenClaude
+    } else {
+        ChatEngine::Claude
+    };
+    let rules = Instructions::place(engine, context, dir.path(), None, &mut cmd)?;
     run(
         cmd,
         dir,
         bridge,
         model,
-        context,
+        rules,
         input,
         Protocol::new(resume, chat_only).openclaude(open),
     )
@@ -181,15 +194,8 @@ fn spawn(
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(in super::super) fn full(
-    mut cmd: Command,
-    dir: tempfile::TempDir,
-    bridge: Option<Bridge>,
-    model: Option<String>,
-    context: String,
-    input: Prompt,
-    open: bool,
-) -> Result<Box<dyn Stream>, String> {
+pub(in super::super) fn full(l: super::super::full::Launch) -> Result<Box<dyn Stream>, String> {
+    let (mut cmd, dir, bridge) = (l.cmd, l.dir, l.bridge);
     cmd.process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -206,9 +212,11 @@ pub(in super::super) fn full(
     if bridge.is_some() {
         cmd.arg("--mcp-config").arg(serde_json::json!({"mcpServers":{"tyller":{"command":dir.path().join("tyller-bridge"),"args":[]}}}).to_string());
     }
-    let mut protocol = Protocol::new(None, bridge.is_none()).openclaude(open);
+    let mut protocol = Protocol::new(None, bridge.is_none());
     protocol.full = true;
-    run(cmd, dir, bridge, model, context, input, protocol).map(|s| s as Box<dyn Stream>)
+    let binary = Some(l.binary.as_path());
+    let rules = Instructions::place(l.engine, l.context, dir.path(), binary, &mut cmd)?;
+    run(cmd, dir, bridge, l.model, rules, l.input, protocol).map(|s| s as Box<dyn Stream>)
 }
 
 fn run(
@@ -216,7 +224,7 @@ fn run(
     dir: tempfile::TempDir,
     bridge: Option<Bridge>,
     model: Option<String>,
-    context: String,
+    rules: Instructions,
     input: Prompt,
     protocol: Protocol,
 ) -> Result<Box<Session>, String> {
@@ -230,10 +238,10 @@ fn run(
         cmd.args(["--effort", value]);
     }
     let allowance = input.allowance();
-    let text = serde_json::json!({"context":context,"user":input.text});
+    let text = rules.message(&input.text);
     let input = {
         cmd.args(["--input-format", "stream-json"]);
-        let mut content = vec![serde_json::json!({"type":"text","text":text.to_string()})];
+        let mut content = vec![serde_json::json!({"type":"text","text":text})];
         for image in input.images {
             content.push(serde_json::json!({"type":"image","source":{"type":"base64","media_type":image.mime,"data":image.data}}));
         }
@@ -483,7 +491,15 @@ mod tests {
         let mut protocol = Protocol::new(None, true).openclaude(open);
         protocol.full = true;
         let dir = tempfile::tempdir().unwrap();
-        run(cmd, dir, None, None, String::new(), "go".into(), protocol).unwrap()
+        let rules = Instructions::place(
+            ChatEngine::Codex, // It takes no option, so the command stays as it is.
+            String::new(),
+            dir.path(),
+            None,
+            &mut cmd,
+        )
+        .unwrap();
+        run(cmd, dir, None, None, rules, "go".into(), protocol).unwrap()
     }
     const PRELUDE: &str = r#"
 import json,time

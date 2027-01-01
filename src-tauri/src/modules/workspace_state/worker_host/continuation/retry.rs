@@ -17,7 +17,6 @@ impl Workers {
             || run.manual
             || run.hidden
             || run.taken_over
-            || run.is_freebuff()
             || run.report_state.as_deref() != Some("failed")
             || !run.hands.bound
             || run.hands.idle_at == 0
@@ -142,9 +141,6 @@ mod tests {
         workers.live.get_mut(&id).unwrap().taken_over = true;
         assert!(check(&workers).is_err());
         workers.live.get_mut(&id).unwrap().taken_over = false;
-        workers.live.get_mut(&id).unwrap().seen_freebuff = true;
-        assert!(check(&workers).is_err());
-        workers.live.get_mut(&id).unwrap().seen_freebuff = false;
         assert!(check(&workers).is_ok());
         let (_, ended) = workers.vacate(&view, &id, |_| Ok(())).unwrap();
         assert!(!ended.wait(std::time::Duration::ZERO));

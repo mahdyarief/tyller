@@ -28,6 +28,7 @@ impl Host for Fake {
         Ok(context::Work {
             tasks: self.tasks.lock().unwrap().clone(),
             workers: json!([]),
+            ..Default::default()
         })
     }
     fn notes(&self, _: &Context) -> Result<String, String> {
@@ -260,10 +261,10 @@ fn a_scheduled_look_waits_for_the_person_and_for_holds() {
         w.wake.look.due = Some(due);
         w.look_due(&*h, due, due).unwrap()
     };
-    w.scheduled = true;
+    w.scheduled = 1;
     assert!(slot(&mut w).is_none());
     assert_eq!(last(&w), "Skipped. The Coordinator was busy");
-    w.scheduled = false;
+    w.scheduled = 0;
     w.wake.paused = Some("Login required".into());
     assert!(slot(&mut w).is_none());
     assert_eq!(last(&w), "Skipped. Login required");
@@ -380,11 +381,26 @@ fn at_most_three_offers_and_no_repeat_until_the_task_changes() {
             .collect()
     };
     assert_eq!(shown(&w), [2, 3, 4]);
-    // Tasks 2 and 3 closed and task 1 changed, so it may come back.
+    // Tasks 2 and 3 closed and task 1 changed, so it may come back with another idea.
     tasks(&h, &[(1, 2), (4, 1)]);
     let t = edit(&mut w, &h, &c, LookEdit::Now {}).unwrap().unwrap();
+    assert!(t.data.contains(r#""dismissed":["Finish 1"]"#));
+    let mut w = finish(w, &h, &t, &json!([offer(1)]).to_string());
+    assert_eq!(shown(&w), [4]);
+    let other = json!([{"task":1,"title":"Split it","why":"x","request":"Split task 1"}]);
+    let t = edit(&mut w, &h, &c, LookEdit::Now {}).unwrap().unwrap();
+    let mut w = finish(w, &h, &t, &other.to_string());
+    assert_eq!(shown(&w), [4, 1]);
+    // A month later the first idea may return, and nothing ever started by itself.
+    tasks(&h, &[(1, 3), (4, 1)]);
+    for o in &mut w.wake.look.offers {
+        o.dismissed_at = o.dismissed_at.saturating_sub(DISMISSED_SECS);
+    }
+    let t = edit(&mut w, &h, &c, LookEdit::Now {}).unwrap().unwrap();
+    assert!(!t.data.contains("dismissed"));
     let w = finish(w, &h, &t, &json!([offer(1)]).to_string());
     assert_eq!(shown(&w), [4, 1]);
+    assert!(w.queue.is_empty() && h.starts.load(SeqCst) == 0);
 }
 
 #[test]
@@ -505,3 +521,6 @@ fn the_chat_action_needs_an_enabled_space_and_a_manager() {
     let extra = json!({"kind":"look","edit":{"kind":"now","command":"ls"}});
     assert!(serde_json::from_value::<ChatAction>(extra).is_err());
 }
+
+#[path = "tidy.rs"]
+mod tidy;

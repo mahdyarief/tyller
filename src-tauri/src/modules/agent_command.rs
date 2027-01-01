@@ -70,14 +70,9 @@ pub fn resolve(settings: &Settings, id: &str, scope: &str) -> Result<ResolvedAge
     let program = words.remove(0);
     let (permission, extra) = settings.agent_preferences(id, true);
     let mut command = agent.command;
-    let permission = if starts_freebuff(id, &command) {
-        AgentPermission::Ask
-    } else {
-        let extra = argument_words(extra, windows).ok_or(ResolveError::UnsupportedCommand)?;
-        append_words(&mut command, &extra, windows);
-        words.extend(extra);
-        permission
-    };
+    let extra = argument_words(extra, windows).ok_or(ResolveError::UnsupportedCommand)?;
+    append_words(&mut command, &extra, windows);
+    words.extend(extra);
     Ok(ResolvedAgent {
         command,
         permission: effective_mode(&program, permission, scope),
@@ -250,7 +245,7 @@ fn effective_mode(program: &str, mode: AgentPermission, scope: &str) -> AgentPer
 #[tauri::command]
 #[specta::specta]
 pub fn agent_launch_preview(
-    id: String,
+    _id: String,
     command: String,
     extra_args: String,
     scope: String,
@@ -258,9 +253,6 @@ pub fn agent_launch_preview(
     workers: AgentPermission,
 ) -> Result<(String, String, bool), String> {
     use super::agent_adapters::permission_args;
-    if starts_freebuff(&id, &command) {
-        return Ok((command.clone(), command, false));
-    }
     let windows = cfg!(windows) && scope == "local";
     let extra = argument_words(&extra_args, windows)
         .ok_or("Quote special characters and close all quotes.")?;

@@ -1,10 +1,16 @@
-//! Memory uses the same writer and turn lifetime as the chat. Nothing here is
-//! passed to worker_host or to a terminal's public tool registry.
+//! Memory uses the same writer and turn lifetime as the chat.
 use super::*;
 use memory::{Document, CONFLICT, INVALID, IO};
 #[cfg(any(unix, test))]
 use serde_json::{json, Value};
 use std::path::Path;
+
+#[cfg(unix)]
+mod call;
+mod forget;
+mod tidy;
+#[cfg(unix)]
+pub(in super::super) use call::dispatch;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Seen {
@@ -17,8 +23,20 @@ struct Seen {
     handover_without_memory: Option<u64>,
     #[serde(default)]
     editor_digest: Option<String>,
+    /// Marks of forgotten notes, without their words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    forgotten: Vec<String>,
     #[serde(default)]
     authors: HashMap<String, (String, MemoryAuthor)>,
+}
+/// Who changes a document, and why.
+#[derive(Clone, Copy)]
+enum By<'a> {
+    You,
+    Undo,
+    #[cfg(any(unix, test))]
+    Bot,
+    Tidy(&'a memory::review::Run),
 }
 struct Undo {
     token: String,
@@ -29,16 +47,13 @@ struct Undo {
 #[derive(Default)]
 pub(super) struct State {
     seen: Seen,
+    recall: memory::Recall,
     undo: Option<Undo>,
-    expected: String,
-    pub(super) include: bool,
-    pub(super) changed: bool,
-    automatic: bool,
-    owner_text: String,
-    allowed: bool,
-    removed: std::collections::HashSet<String>,
+    session: Session,
 }
 
+mod session;
+pub(super) use session::Session;
 impl Job {
     // Tools can change documents. Apply the same manage gate as editor saves,
     // even when a paired browser can send messages or inspect memory.
@@ -69,6 +84,7 @@ impl State {
             None => Seen::default(),
         };
         Ok(Self {
+            recall: memory::Recall::load(&dir)?,
             seen,
             ..Default::default()
         })
@@ -101,9 +117,10 @@ impl State {
         if let Some(turn) = &self.seen.excluded_turn {
             page.records.retain(|r| r.turn.as_ref() != Some(turn))
         }
+        self.sanitize_page(page);
     }
     pub(super) fn snapshot(
-        &self,
+        &mut self,
         c: &Context,
         host: &dyn Host,
     ) -> Result<(String, String), String> {
@@ -113,6 +130,7 @@ impl State {
         } else {
             String::new()
         };
+        self.recall = memory::Recall::load(&dir)?;
         let mut notes = host.notes(c)?;
         if !digest.is_empty() && digest != memory::digest(&dir)? {
             return Err(CONFLICT.into());
@@ -123,20 +141,7 @@ impl State {
                 "Memory changed outside this chat since you last saw it. Use only the current notes.\n",
             );
         }
-        Ok((digest, notes))
-    }
-    pub(super) fn begin(&mut self, job: &Job, host: &dyn Host, digest: String, include: bool) {
-        self.removed.clear();
-        self.include = include;
-        self.allowed = include && host.current(&job.context, &job.memory_permission());
-        self.automatic = job.automatic;
-        self.owner_text = if job.automatic || job.continuing {
-            String::new()
-        } else {
-            job.input.clone()
-        };
-        self.changed = false;
-        self.expected = digest;
+        Ok((digest, self.redact(&notes)))
     }
     pub(super) fn delivered(&mut self, c: &Context) -> Result<(), String> {
         let dir = memory::dir(c)?;
@@ -148,6 +153,10 @@ impl State {
             return Ok(());
         }
         if self.expected.is_empty() || self.seen.digest == self.expected {
+            return Ok(());
+        }
+        if memory::digest(&dir)? != self.expected {
+            self.changed = true;
             return Ok(());
         }
         let external = !self.seen.digest.is_empty();
@@ -182,7 +191,7 @@ impl Writer {
         action: ChatAction,
     ) -> Result<ChatReply, String> {
         let dir = memory::dir(c)?;
-        let (doc, text, undo) = match action {
+        let (doc, text, by) = match action {
             ChatAction::MemoryRead { document, .. } => {
                 return self.memory.reply(&dir, Document::load(&dir, &document)?)
             }
@@ -196,7 +205,11 @@ impl Writer {
                 if doc.revision != revision {
                     return Err(CONFLICT.into());
                 }
-                (doc, text, false)
+                (doc, text, By::You)
+            }
+            ChatAction::MemoryUndo { undo, .. } if undo.starts_with(tidy::TOKEN) => {
+                let saved = self.undo_tidy(&dir, &undo)?;
+                return self.memory.reply(&dir, saved);
             }
             ChatAction::MemoryUndo { undo, .. } => {
                 let u = self
@@ -209,11 +222,11 @@ impl Writer {
                 if doc.revision != u.revision {
                     return Err(CONFLICT.into());
                 }
-                (doc, u.previous.text.clone(), true)
+                (doc, u.previous.text.clone(), By::Undo)
             }
             _ => return Err(INVALID.into()),
         };
-        let saved = self.save_document(&dir, doc, &text, false, undo)?;
+        let saved = self.save_document(&dir, doc, &text, by)?;
         self.memory.reply(&dir, saved)
     }
 
@@ -222,12 +235,24 @@ impl Writer {
         dir: &Path,
         old: Document,
         text: &str,
-        bot: bool,
-        undo: bool,
+        by: By,
     ) -> Result<Document, String> {
+        let (undo, tidied) = (matches!(by, By::Undo), matches!(by, By::Tidy(_)));
+        #[cfg(any(unix, test))]
+        let bot = matches!(by, By::Bot);
+        #[cfg(not(any(unix, test)))]
+        let bot = false;
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| IO)?;
+        let gone = forget::gone(&old, text, by)?;
+        let forgotten = !gone.is_empty();
+        if forgotten {
+            self.forget(dir, gone)?;
+        }
         let new = old.save(dir, text)?;
+        if new.name == "index" && !undo && !tidied {
+            self.wanted(dir, &old.text, &new.text)?;
+        }
         if old.revision == new.revision {
             return Ok(new);
         }
@@ -237,13 +262,15 @@ impl Writer {
         let after = new.text.lines().collect::<std::collections::HashSet<_>>();
         let added = new.text.lines().find(|line| !before.contains(line));
         let removed = !before.is_subset(&after);
-        let author = if bot {
+        let author = if bot || tidied {
             MemoryAuthor::Bot
         } else {
             MemoryAuthor::You
         };
         let change = if undo {
             MemoryChange::Undone
+        } else if tidied {
+            MemoryChange::Tidied
         } else if removed && added.is_none() {
             MemoryChange::Forgotten
         } else if removed || (!index && !old.text.is_empty()) {
@@ -259,10 +286,16 @@ impl Writer {
             .seen
             .authors
             .insert(new.name.clone(), (new.revision.clone(), author));
-        let turn = self.active.as_ref().map(|a| a.key.turn.clone());
+        let routes = self.journal.routes()?;
+        let turn = self
+            .active
+            .as_ref()
+            .filter(|a| bot || routes.turn(&a.key.turn) == self.address())
+            .map(|a| a.key.turn.clone());
         let first = index && !new.text.is_empty() && !self.memory.seen.first_saved;
         self.memory.seen.first_saved |= first;
-        if removed {
+        // A newer note still says what a tidied one said, so the chat keeps its past.
+        if removed && !tidied {
             if bot && index {
                 self.memory.removed.extend(
                     before
@@ -284,12 +317,14 @@ impl Writer {
         }
         self.memory.persist(dir)?;
 
-        let token = if undo || old.legacy {
-            String::new()
-        } else {
-            format!("{:032x}", u128::from_be_bytes(bytes))
+        let token = match by {
+            _ if undo || forgotten || old.legacy => String::new(),
+            By::Tidy(run) => run.id.clone(),
+            _ => format!("{:032x}", u128::from_be_bytes(bytes)),
         };
-        let fact = if undo {
+        let fact = if let By::Tidy(run) = by {
+            tidy::told(run)
+        } else if undo {
             "Change undone".into()
         } else if index {
             added
@@ -298,7 +333,7 @@ impl Writer {
         } else {
             new.name.clone()
         };
-        self.memory.undo = (!token.is_empty()).then(|| Undo {
+        self.memory.undo = (!token.is_empty() && !tidied).then(|| Undo {
             previous: old,
             token: token.clone(),
             revision: new.revision.clone(),
@@ -365,7 +400,7 @@ impl Writer {
             return Err(INVALID.into());
         }
         if op == "memory_list" {
-            return Ok(json!({"topics":memory::topics(&dir)?}));
+            return self.memory.visible_topics(&dir);
         }
         let name = if matches!(op, "memory_read" | "memory_write") {
             get("document")?
@@ -377,7 +412,7 @@ impl Writer {
             return Err("memory_review_required".into());
         }
         if op == "memory_read" {
-            return Ok(json!({"notes":doc.text}));
+            return Ok(json!({"notes":self.memory.redact(&doc.text)}));
         }
         if self.memory.automatic {
             // Automatic work can only carry an owner's recorded decision verbatim.
@@ -389,7 +424,7 @@ impl Writer {
                 r.seq > self.memory.floor()
                     && matches!(r.source.as_str(), "desktop" | "browser")
                     && matches!(&r.item, ChatItem::User { text, .. }
-                        if text.lines().any(|s| s.trim() == value))
+                        if own_words(text).lines().any(|s| s.trim() == value))
             });
             if !from_owner {
                 return Err(INVALID.into());
@@ -434,6 +469,10 @@ impl Writer {
                 "memory_remember" => None,
                 _ => return Err(INVALID.into()),
             };
+            if op == "memory_forget" && !lines.iter().any(|l| memory::fact(l) == value) {
+                self.forget_copy(&dir, value)?;
+                return Ok(json!({"saved":true}));
+            }
             if let Some(prev) = previous {
                 let n = lines.len();
                 lines.retain(|l| memory::fact(l) != prev);
@@ -446,47 +485,8 @@ impl Writer {
             }
             lines.join("\n")
         };
-        self.save_document(&dir, doc, &text, true, false)?;
+        self.stays_forgotten(&doc.text, &text)?;
+        self.save_document(&dir, doc, &text, By::Bot)?;
         Ok(json!({"saved":true}))
     }
-}
-
-#[cfg(unix)]
-pub(in super::super) fn dispatch(
-    app: &AppHandle,
-    identity: &grant::VerifiedConnection,
-    key: &TurnKey,
-    call: tyller_control_protocol::bot::Call,
-) -> Result<Value, String> {
-    // Match the runner's writer -> session -> grant order. Validation errors
-    // inside an authorized call must not revoke the entire connection.
-    let slot = SPACES
-        .lock()
-        .map_err(|_| BLOCKED)?
-        .get(&key.space.id)
-        .cloned()
-        .ok_or(STALE)?;
-    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
-    let writer = guard.as_mut().ok_or(STALE)?;
-    if writer.blocked
-        || !writer
-            .active
-            .as_ref()
-            .is_some_and(|a| !a.stopped && a.key == *key)
-    {
-        return Err(STALE.into());
-    }
-    let mutated = !matches!(call.name.as_str(), "memory_read" | "memory_list");
-    let result = grant::authorized(app, identity, Some(grant::ReadTool::Memory), |s, _| {
-        if s.path != writer.workspace {
-            return Err(STALE.into());
-        }
-        Ok(writer.tool(call))
-    })?;
-    let change = writer.change.clone();
-    drop(guard);
-    if result.is_ok() && mutated {
-        app.notify(&key.space, &change);
-    }
-    result
 }

@@ -2,8 +2,10 @@ use super::*;
 use context::Policy;
 
 mod conversation;
+mod handover;
 mod prepare;
 pub(super) use conversation::is_clear;
+use handover::Frozen;
 
 pub(super) struct Job {
     pub(super) continuing: bool,
@@ -11,6 +13,8 @@ pub(super) struct Job {
     pub(super) effort: Option<String>,
     pub(super) choice_revision: u64,
     pub(super) review: Option<(u32, String)>,
+    /// The task that the owner's message names.
+    pub(super) about: Option<u32>,
     pub(super) include_memory: bool,
     pub(super) automatic: bool,
     pub(super) resume: Option<String>,
@@ -31,17 +35,21 @@ impl Job {
         if self.automatic && !host.current(&self.context, &wake::manage(true)) {
             return false;
         }
-        host.current(
-            &self.context,
-            &ChatAction::SendMessage {
-                images: vec![],
-                choice_revision: None,
-                generation: self.key.generation,
-                request: String::new(),
-                text: String::new(),
-            },
-        )
+        can_send(host, &self.context, self.key.generation)
     }
+}
+
+fn can_send(host: &dyn Host, c: &Context, generation: u64) -> bool {
+    host.current(
+        c,
+        &ChatAction::SendMessage {
+            images: vec![],
+            choice_revision: None,
+            generation,
+            request: String::new(),
+            text: String::new(),
+        },
+    )
 }
 
 struct Checkpoint {
@@ -68,11 +76,14 @@ impl Checkpoint {
 }
 
 struct Review {
+    chat: String,
     effort: Option<String>,
     id: String,
     caller: String,
     engine: ChatEngine,
     cursor: u64,
+    floor: u64,
+    delivered: u64,
     policy: Policy,
     full: String,
     without_notes: String,
@@ -96,7 +107,7 @@ pub(super) struct Selection {
     conversation: journal::Conversation,
     delivered: u64,
     review: Option<Review>,
-    frozen: Option<(Policy, String, String, bool)>,
+    frozen: Option<Frozen>,
 }
 
 impl Selection {
@@ -120,7 +131,7 @@ impl Selection {
             conversation: saved.conversation,
             delivered: 0,
             review: None,
-            frozen: None,
+            frozen: Frozen::recover(saved.handover, &*journal.routes()?, saved.floor)?,
         };
         selection.delivered = snapshot
             .page
@@ -152,8 +163,7 @@ impl Selection {
         self.checkpoint = None;
     }
     pub fn clear(&mut self) {
-        self.checkpoint = None;
-        self.review = None;
+        self.discard_review();
         self.frozen = None;
     }
 }
@@ -171,15 +181,29 @@ impl Writer {
         Ok(s)
     }
 
-    fn goal(&self, floor: u64) -> Result<String, String> {
+    fn goal(&self, floor: u64, chat: &str) -> Result<String, String> {
+        let routes = self.journal.routes()?;
         Ok(self
             .journal
             .read(floor + 1)?
+            .filter(|r| routes.destination(r) == chat)
             .and_then(|r| match r.item {
                 ChatItem::User { text, .. } => Some(text),
                 _ => None,
             })
             .unwrap_or_default())
+    }
+
+    fn review_access(&self, host: &dyn Host, c: &Context, policy: &Policy) -> Result<(), String> {
+        if self.selection.needs_review(c, self.address())? {
+            if !can_send(host, c, self.change.generation) {
+                return Err(STALE.into());
+            }
+            if policy.full && !host.terminal(c) {
+                return Err("terminal_input_required".into());
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn preview(
@@ -189,38 +213,38 @@ impl Writer {
         engine: ChatEngine,
         model: Option<String>,
     ) -> Result<ChatReply, String> {
-        let mut snapshot = self.idle_snapshot(c)?;
+        let snapshot = self.idle_snapshot(c)?;
+        if self.cut_for_owner()?.is_some() {
+            return Err("continue_required".into());
+        }
         let policy = policy(host, c, engine, model)?;
-        let work = host.work(c)?;
+        self.review_access(host, c, &policy)?;
+        let routes = self.journal.routes()?;
+        let chat = self.address().to_owned();
         let (digest, notes) = self.memory.snapshot(c, host)?;
         let floor = if self.memory.external(&digest) {
             snapshot.change.revision
         } else {
-            self.memory.floor().max(self.selection.floor)
+            self.memory
+                .floor()
+                .max(self.selection.floor)
+                .max(routes.floor(&chat))
         };
-        self.memory.filter(&mut snapshot.page);
-        self.selection.filter_conversation(&mut snapshot.page);
-        let goal = self.goal(floor)?;
+        let cursor = snapshot.change.revision;
+        let delivered = routes.delivered(&chat, self.selection.delivered);
+        let (page, work, goal) = self.review_window(host, c, &chat, cursor, floor)?;
         let empty = context::empty(&policy, &notes);
         let empty_without_memory = context::empty(&policy, "");
-        let make = |n| {
-            context::build(
-                &policy,
-                n,
-                &goal,
-                &snapshot.page,
-                &work,
-                floor,
-                self.selection.delivered,
-            )
-        };
+        let make = |n| context::build(&policy, n, &goal, &page, &work, floor, delivered);
         let full = make(&notes);
         let without_notes = make("");
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
         let review = format!("{:032x}", u128::from_be_bytes(bytes));
-        let cursor = snapshot.change.revision;
         self.selection.review = Some(Review {
+            chat,
+            floor,
+            delivered,
             effort: None,
             id: review.clone(),
             caller: context::principal(c)?,
@@ -253,8 +277,12 @@ impl Writer {
         sharing: Sharing,
     ) -> Result<(), String> {
         let snapshot = self.idle_snapshot(c)?;
+        if self.cut_for_owner()?.is_some() {
+            return Err("continue_required".into());
+        }
         let review = self.selection.review.as_ref().ok_or(STALE)?;
-        if review.digest != self.memory.snapshot(c, host)?.0
+        if review.chat != self.address()
+            || review.digest != self.memory.snapshot(c, host)?.0
             || review.id != id
             || review.engine != engine
             || review.caller != context::principal(c)?
@@ -263,6 +291,7 @@ impl Writer {
         {
             return Err(STALE.into());
         }
+        self.review_access(host, c, &review.policy)?;
         // Only turnless reports may cross the frozen boundary. No preview changes in place.
         if snapshot.change.revision > review.cursor
             && (snapshot
@@ -279,12 +308,12 @@ impl Writer {
             return Err(STALE.into());
         }
         let generation = self.change.generation.checked_add(1).ok_or(BLOCKED)?;
-        let review = self.selection.review.take().ok_or(STALE)?;
+        let mut review = self.selection.review.take().ok_or(STALE)?;
         let text = match sharing {
-            Sharing::Full => review.full,
-            Sharing::WithoutNotes => review.without_notes,
-            Sharing::Empty => review.empty,
-            Sharing::EmptyWithoutMemory => review.empty_without_memory,
+            Sharing::Full => std::mem::take(&mut review.full),
+            Sharing::WithoutNotes => std::mem::take(&mut review.without_notes),
+            Sharing::Empty => std::mem::take(&mut review.empty),
+            Sharing::EmptyWithoutMemory => std::mem::take(&mut review.empty_without_memory),
         };
         let handover = Some(context::handover(
             &text,
@@ -298,12 +327,7 @@ impl Writer {
         self.selection.next_effort = review.effort.clone();
         self.selection.model = review.policy.model.clone();
         self.selection.delivered = review.cursor;
-        self.selection.frozen = Some((
-            review.policy,
-            text,
-            review.digest,
-            matches!(sharing, Sharing::Full | Sharing::Empty),
-        ));
+        self.selection.frozen = Some(Frozen::new(c, &review, text, sharing)?);
         self.append(
             None,
             ChatItem::EngineChanged {
@@ -315,7 +339,9 @@ impl Writer {
         )?;
         self.selection.floor = self.journal.page(None)?.records.last().ok_or(BLOCKED)?.seq;
         self.selection.revision = self.selection.floor;
-        if matches!(sharing, Sharing::WithoutNotes | Sharing::EmptyWithoutMemory) {
+        if !self.journal.routes()?.many()
+            && matches!(sharing, Sharing::WithoutNotes | Sharing::EmptyWithoutMemory)
+        {
             self.memory.omit_once(c, self.selection.floor)?;
         }
         self.selection
@@ -344,6 +370,10 @@ impl Selection {
         self.remembered.insert(engine, model);
         self.pending = None;
     }
+    /// The owner is looking at, or approved, what the next agent gets.
+    pub(super) fn handing_over(&self) -> bool {
+        self.review.is_some() || self.frozen.is_some()
+    }
 }
 
 impl Writer {
@@ -363,7 +393,15 @@ impl Writer {
             } => Some(*engine),
             ChatAction::SendMessage { text, .. } if is_clear(text) => None,
             ChatAction::SendMessage { images, .. } if !images.is_empty() => Some(s.engine),
-            ChatAction::SendMessage { .. } | ChatAction::AnswerTask { close: false, .. } => {
+            ChatAction::AnswerTask(TaskAnswer { images, .. })
+            | ChatAction::CommentTask(TaskComment { images, .. })
+                if !images.is_empty() =>
+            {
+                Some(s.engine)
+            }
+            ChatAction::SendMessage { .. }
+            | ChatAction::CommentTask(_)
+            | ChatAction::AnswerTask(TaskAnswer { close: false, .. }) => {
                 if let Some(p) = &s.pending {
                     return (p.agent_id == s.engine && p.model_id.is_some()).then_some(s.engine);
                 }

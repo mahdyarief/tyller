@@ -45,7 +45,7 @@ export function createToolStatus() {
 export function ToolStatus(props: { warning: string }) {
   return (
     <Show when={props.warning}>
-      <span class="text-amber-600 dark:text-amber-400" title={props.warning}>
+      <span class="text-attention" title={props.warning}>
         not found
         <span class="sr-only">{props.warning}</span>
       </span>

@@ -1,8 +1,11 @@
 use super::*;
 
-#[derive(Clone, Debug, Serialize, Type)]
+#[derive(Clone, Debug, Default, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatChanged {
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<super::super::TurnContext>,
@@ -12,6 +15,10 @@ pub struct ChatChanged {
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity_at: Option<u64>,
+    /// When a request to a worker changed, for a change that writes no record.
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asks: Option<u64>,
     pub activation_epoch: u64,
     pub generation: u64,
     pub revision: u64,
@@ -30,6 +37,9 @@ pub enum ImageSupport {
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSnapshot {
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chats: Option<SpaceChats>,
     #[specta(optional)]
     pub image_support: Option<ImageSupport>,
     pub change: ChatChanged,
@@ -84,4 +94,11 @@ pub struct ChatAgent {
     pub available: bool,
     pub reason: Option<ChatReason>,
     pub models: Vec<ChatModel>,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatDelta {
+    pub base: String,
+    pub keep: Vec<u64>,
+    pub prefix: Option<(u64, u64)>,
 }

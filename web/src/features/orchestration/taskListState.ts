@@ -1,9 +1,9 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createOlderTasks } from "./olderTasks";
 import { continueRow, createMinuteClock, DONE_STATES, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { awaitingReview, waitingLabel } from "./waitingLabel";
-import { quietWorker } from "./workerStatus";
+import { awaitingReview, byHost, needsYou } from "./waitingLabel";
 
 export function taskNextAction(
   task: TaskItem,
@@ -11,14 +11,13 @@ export function taskNextAction(
   finished: TaskRowData | undefined,
 ) {
   const status = task.stored ?? task.status;
-  const automatic = task.setBy === "tyller" || task.setBy === "terax";
   const id = task.runs?.at(-1);
   if (status === "done" || status === "canceled")
-    return status === "done" && automatic && id
+    return status === "done" && byHost(task) && id
       ? { text: "Worker reported done" }
       : undefined;
 
-  if (task.reason === "approval" || task.reason === "stop") return;
+  if (task.snoozedUntil || task.reason === "approval" || task.reason === "stop") return;
   if (run?.recipient === "coordinator") return { text: "Waiting for coordinator’s answer" };
   if (task.reason === "brief" || task.reason === "question" || run?.status === "question")
     return run?.tabId != null ? { tab: run.tabId } : undefined;
@@ -44,9 +43,11 @@ export const GROUPS = ["needs_you", "in_progress", "waiting", "planned"] as cons
 
 export type Entry = {
   key: string;
-  kind: "header" | "more" | "task";
+  kind: "header" | "more" | "task" | "suggestions";
   group?: string;
-  count?: number;
+  count?: number | string;
+  /** The count is only of the tasks read so far. */
+  more?: boolean;
   remaining?: number;
   task?: TaskItem;
 };
@@ -99,7 +100,7 @@ export function createTaskListState(props: TasksPageProps) {
     return !!result && (result.canStart ?? result.canManage ?? true);
   };
   const needsOwner = (run: Run) =>
-    quietWorker(run) || run.status === "question" ||
+    run.status === "question" ||
     (run.status === "waiting_paste" && !isTypingPaste(run));
   const needs = () => session.runs().filter(needsOwner).map(runTask);
   const done = () => [
@@ -116,35 +117,44 @@ export function createTaskListState(props: TasksPageProps) {
   function continueTask(item: TaskRowData) {
     const provider =
       item.provider ?? enabledAgentProfiles(agentSettings())[0]?.id ?? "claude";
+    const retry = !!item.run?.canRetry && item.task != null;
+    const reuse = retry ? undefined : liveTasks().find((task) => task.id === item.task)?.reuse;
     session.openContinue(continueRow(item), {
-      provider,
-      model: item.model,
-      role: item.role ?? undefined,
+      provider: reuse?.provider ?? provider,
+      model: reuse ? reuse.model ?? undefined : item.model,
+      role: (reuse ?? item).role ?? undefined,
       title: item.title,
-      origin: item.id,
-      ...(item.run?.canRetry && item.task != null ? { retryOf: item.id } : {}),
+      origin: reuse?.runId ?? item.id,
+      ...(retry ? { retryOf: item.id } : {}),
+      ...(reuse?.placement ? { placement: reuse.placement } : {}),
       task: item.task,
-      tabName: item.tabName || "worker-1",
+      tabName: reuse?.name ?? (item.tabName || "worker-1"),
       brief: "",
     });
   }
 
-  const liveTasks = () => tasks() ?? [];
-  const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
-  const taskGroup = (task: TaskItem) => {
-    const id = task.runs?.at(-1);
-    const run = id ? byRun().get(id) : undefined;
-    if (waitingLabel(task, run) || quietWorker(run, task)) return "needs_you";
-    return task.status;
-  };
+  const olderTasks = createOlderTasks({
+    list: () => session.catalog(),
+    read: (before) => session.send({ ...session.scope, kind: "closedTasks", before }),
+  });
+  /** The list and the older closed tasks read so far; the list counts. */
+  const liveTasks = createMemo(() => {
+    const listed = tasks() ?? [];
+    const older = olderTasks.older();
+    if (!older.length) return listed;
+    const ids = new Set(listed.map((task) => task.id));
+    return [...listed, ...older.filter((task) => !ids.has(task.id))];
+  });
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
       (task) =>
-        taskGroup(task) === status &&
+        (needsYou(task) ? "needs_you" : task.status) === status &&
         task.status !== "done" &&
         task.status !== "canceled",
     );
-    return list.sort((a, b) => a.id - b.id);
+    // A decision holds up more than a failure.
+    const failed = (task: TaskItem) => Number(task.attention === "failed");
+    return list.sort((a, b) => failed(a) - failed(b) || a.id - b.id);
   };
   const closedTasks = () =>
     liveTasks()
@@ -175,6 +185,7 @@ export function createTaskListState(props: TasksPageProps) {
       keys.push("h:closed");
       for (const task of closed)
         if (closedOpen() || holdsBox(task.id)) keys.push(`t:${task.id}`);
+      if (closedOpen() && olderTasks.hasOlder()) keys.push("m:closed");
     }
     return keys;
   };
@@ -201,6 +212,7 @@ export function createTaskListState(props: TasksPageProps) {
     setClosedOpen,
     setOpened,
     closedTasks,
+    ...olderTasks,
     openGroup,
     setMenuIds,
     hasTaskList,

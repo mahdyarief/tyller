@@ -3,6 +3,7 @@
 use super::{
     codex::{launcher::Bridge, process::Transport, IsolatedLauncher},
     engine::{EngineEvent as Event, Outcome, Request, Stream},
+    instructions::Instructions,
     launch, registry, ChatEngine, ChatModel,
 };
 use serde_json::{json, Value};
@@ -12,21 +13,37 @@ use std::{
 };
 
 mod activity;
+use activity::update;
+pub(super) mod antigravity;
 mod client;
-mod commandcode;
+pub(super) mod commandcode;
 mod effort;
+pub(super) mod kilo;
+pub(super) mod opencode;
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
 const STALE: &str = "model_unavailable";
-const ENGINE: ChatEngine = ChatEngine::OpenCode;
 
-pub(super) fn available() -> bool {
-    launch::acp(ENGINE).available()
+/// What an ACP engine does differently from the rest.
+pub(super) struct Traits {
+    /// After `acp`, in Full.
+    pub full_args: &'static [&'static str],
+    pub gateway: Option<Gateway>,
+}
+/// Models from a public gateway without a login.
+pub(super) struct Gateway {
+    pub default_model: &'static str,
+    /// The Limited supervisor lists the only models it allows in this file.
+    pub free: &'static str,
+}
+pub(super) const PLAIN: Traits = Traits {
+    full_args: &[],
+    gateway: None,
+};
+fn traits(engine: ChatEngine) -> &'static Traits {
+    engine.entry().and_then(|e| e.acp).unwrap_or(&PLAIN)
 }
 
-pub(super) fn start(request: Request) -> Result<Box<dyn Stream>, String> {
-    start_for(ENGINE, request)
-}
 pub(super) fn start_for(engine: ChatEngine, request: Request) -> Result<Box<dyn Stream>, String> {
     let app = request.app.ok_or("engine_unavailable")?;
     if request.resume.is_some() {
@@ -59,55 +76,21 @@ pub(super) fn open_prompt(
 ) -> Result<Box<dyn Stream>, String> {
     let mut cmd = Command::new(program);
     cmd.current_dir(dir.path().join("work"));
-    let text = json!({"context":context,"user":input.text}).to_string();
-    Ok(Box::new(Session::open(
-        engine,
-        cmd,
-        bridge,
-        Some(dir),
-        model,
-        Some(super::engine::Prompt {
-            effort: input.effort,
-            text,
-            images: input.images,
-        }),
-    )?))
+    let rules = Instructions::place(engine, context, dir.path(), None, &mut cmd)?;
+    let mut session = Session::open(engine, cmd, bridge, Some(dir), model, Some(input))?;
+    session.rules = Some(rules);
+    Ok(Box::new(session))
 }
 
-pub(super) fn full(
-    engine: ChatEngine,
-    cmd: Command,
-    dir: tempfile::TempDir,
-    bridge: Option<Bridge>,
-    model: Option<String>,
-    context: String,
-    mut input: super::engine::Prompt,
-) -> Result<Box<dyn Stream>, String> {
-    input.text = json!({"context":context,"user":input.text}).to_string();
-    Ok(Box::new(Session::launch(
-        engine,
-        cmd,
-        bridge,
-        Some(dir),
-        model,
-        Some(input),
-        true,
-    )?))
+pub(super) fn full(l: super::full::Launch) -> Result<Box<dyn Stream>, String> {
+    let (engine, mut cmd) = (l.engine, l.cmd);
+    let rules = Instructions::place(engine, l.context, l.dir.path(), Some(&l.binary), &mut cmd)?;
+    let (dir, input) = (Some(l.dir), Some(l.input));
+    let mut session = Session::launch(engine, cmd, l.bridge, dir, l.model, input, true)?;
+    session.rules = Some(rules);
+    Ok(Box::new(session))
 }
 
-pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
-    discover_for(ENGINE, cmd)
-}
-pub(super) fn discover_for(engine: ChatEngine, cmd: Command) -> Result<Vec<ChatModel>, String> {
-    discover_selected(engine, cmd, None)
-}
-pub(super) fn discover_selected(
-    engine: ChatEngine,
-    cmd: Command,
-    model: Option<String>,
-) -> Result<Vec<ChatModel>, String> {
-    probe(engine, cmd, model, false)
-}
 pub(super) fn probe(
     engine: ChatEngine,
     cmd: Command,
@@ -115,9 +98,9 @@ pub(super) fn probe(
     full: bool,
 ) -> Result<Vec<ChatModel>, String> {
     let mut session = Session::launch(engine, cmd, None, None, model, None, full)?;
-    // Kilo fetches a new gateway catalogue in every disposable home.
-    // A cold session/new can exceed the local OpenCode discovery budget.
-    if engine != ChatEngine::Kilo {
+    // A gateway sends a new catalogue to every disposable home. A cold
+    // session/new can exceed the local discovery budget.
+    if traits(engine).gateway.is_none() {
         session.deadline = Instant::now() + Duration::from_secs(8);
     }
     while session.phase != Phase::Done {
@@ -156,12 +139,13 @@ struct Session {
     models: Vec<ChatModel>,
     image_capable: bool,
     prompt: Option<super::engine::Prompt>,
+    rules: Option<Instructions>,
 }
 
 mod selection;
-use selection::model_config;
 #[cfg(test)]
-use selection::{catalog, KILO_DEFAULT};
+use selection::catalog;
+use selection::model_config;
 impl Session {
     fn open(
         engine: ChatEngine,
@@ -194,8 +178,8 @@ impl Session {
             }
         }
         cmd.arg("acp");
-        if full && engine == ChatEngine::Antigravity {
-            cmd.arg("--dangerously-skip-permissions");
+        if full {
+            cmd.args(traits(engine).full_args);
         }
         let mut s = Self {
             initial: None,
@@ -220,6 +204,7 @@ impl Session {
             model,
             models: vec![],
             prompt,
+            rules: None,
         };
         s.send(
             Phase::Initialize,
@@ -227,6 +212,17 @@ impl Session {
             json!({"protocolVersion":1,"clientCapabilities":{}}),
         )?;
         Ok(s)
+    }
+
+    fn message(&self, user: &str) -> String {
+        match &self.rules {
+            Some(rules) => rules.message(user),
+            None => user.to_owned(),
+        }
+    }
+
+    fn agent(&self) -> Option<&'static str> {
+        self.rules.as_ref()?.agent(self.initial.as_ref()?)
     }
 
     fn send(&mut self, phase: Phase, method: &str, params: Value) -> Result<(), String> {
@@ -278,10 +274,15 @@ impl Session {
             if self.phase == Phase::Effort {
                 return Err(super::effort::REFUSED.into());
             }
+            // Our own agent was refused. The rules go into the message then.
+            if self.phase == Phase::Mode && self.agent().is_some() {
+                let initial = self.initial.take().ok_or(INVALID)?;
+                return self.select(&initial);
+            }
             let mut reason =
                 (self.engine.entry().expect("registered adapter").failure)(&v["error"]);
             // The anonymous gateway can return a generic ACP auth error for an unavailable route.
-            if self.engine == ChatEngine::Kilo
+            if traits(self.engine).gateway.is_some()
                 && matches!(self.phase, Phase::Select | Phase::Prompt)
                 && reason != "quota_exhausted"
             {
@@ -319,11 +320,11 @@ impl Session {
                     };
                     servers.push(json!({"name":"tyller","command":path,"args":[],"env":[]}));
                 }
-                self.send(
-                    Phase::New,
-                    "session/new",
-                    json!({"cwd":self.cwd,"mcpServers":servers}),
-                )?;
+                let mut params = json!({"cwd":self.cwd,"mcpServers":servers});
+                if let Some(meta) = self.rules.as_mut().and_then(|rules| rules.meta(r)) {
+                    params["_meta"] = meta;
+                }
+                self.send(Phase::New, "session/new", params)?;
             }
             Phase::New => {
                 self.session = r["sessionId"]
@@ -331,9 +332,17 @@ impl Session {
                     .filter(|s| !s.is_empty() && s.len() <= 256)
                     .ok_or(INVALID)?
                     .into();
+                self.initial = Some(r.clone());
+                if let Some(agent) = self.agent() {
+                    self.send(
+                        Phase::Mode,
+                        "session/set_config_option",
+                        json!({"sessionId":self.session,"configId":"mode","value":agent}),
+                    )?;
+                    return Ok(None);
+                }
                 if self.io.full && self.prompt.is_some() {
                     if let Some(mode) = client::bypass(r) {
-                        self.initial = Some(r.clone());
                         self.send(
                             Phase::Mode,
                             "session/set_mode",
@@ -346,6 +355,9 @@ impl Session {
             }
             Phase::Mode => {
                 let initial = self.initial.take().ok_or(INVALID)?;
+                if let Some(rules) = &mut self.rules {
+                    rules.selected(r);
+                }
                 return self.select(&initial);
             }
             Phase::Select | Phase::Effort => {
@@ -373,7 +385,7 @@ impl Session {
                     return Err("images_unsupported".into());
                 }
                 self.io.image_bytes = input.allowance();
-                let mut prompt = vec![json!({"type":"text","text":input.text})];
+                let mut prompt = vec![json!({"type":"text","text":self.message(&input.text)})];
                 for image in input.images {
                     prompt.push(json!({"type":"image","data":image.data,"mimeType":image.mime}));
                 }
@@ -392,6 +404,9 @@ impl Session {
                 self.meter.total(&r["usage"]);
                 self.meter.finish();
                 self.phase = Phase::Done;
+                if let Some(names) = self.rules.as_ref().and_then(Instructions::missing) {
+                    log::warn!("{} renamed prompt sections: {names}", self.engine.id());
+                }
                 return Ok(Some(Event::Ended(match r["stopReason"].as_str() {
                     Some("end_turn") => Outcome::Completed,
                     Some("cancelled") => Outcome::Interrupted,
@@ -405,24 +420,6 @@ impl Session {
         }
         Ok(None)
     }
-}
-
-fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>, String> {
-    Ok(match u["sessionUpdate"].as_str().ok_or(INVALID)? {
-        "agent_message_chunk" if u["content"]["type"] == "text" => Some(Event::Delta {
-            item: format!("answer-{paragraph}"),
-            text: u["content"]["text"].as_str().ok_or(INVALID)?.into(),
-        }),
-        "usage_update" | "plan" => Some(Event::Activity("working")),
-        "agent_thought_chunk" => Some(Event::Activity("thinking")),
-        "tool_call" if bridge => {
-            *paragraph += 1;
-            Some(Event::tool(&u["title"]))
-        }
-        "tool_call_update" if bridge => Some(Event::tool(&u["title"])),
-        "tool_call" | "tool_call_update" => return Err(DENIED.into()),
-        _ => None,
-    })
 }
 
 impl Stream for Session {
@@ -447,6 +444,9 @@ impl Stream for Session {
         loop {
             if Instant::now() >= self.deadline {
                 return Err("engine_timeout".into());
+            }
+            if let Some(step) = self.tools.1.take() {
+                return Ok(Some(step));
             }
             if let Some(v) = self.io.frame()? {
                 let event = self.handle(v)?;

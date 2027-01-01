@@ -1295,3 +1295,16 @@ it("tells that the shown folder has become a repository, once", async () => {
   flush();
   expect(onRepository).toHaveBeenCalledTimes(1);
 });
+
+it("opens a file on a double click and never starts a rename", async () => {
+  const onOpenFile = vi.fn();
+  const view = mount({ onOpenFile });
+  const row = await view.findByRole("treeitem", { name: "index.ts" });
+  const button = row.matches("button") ? row : row.querySelector("button")!;
+  fireEvent.click(button);
+  fireEvent.click(button);
+  fireEvent.dblClick(button);
+  flush();
+  expect(onOpenFile).toHaveBeenCalledWith(file);
+  expect(view.queryByRole("textbox", { name: "Rename" })).toBeNull();
+});

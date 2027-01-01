@@ -16,7 +16,7 @@ function ReconnectModal(props: { reload: () => void; previous: Element | null })
           Reconnecting to Tyller...
         </>
       }
-      titleClass="w-full text-center font-[family-name:'Inter_Variable',sans-serif] text-base font-semibold tracking-tight"
+      titleClass="w-full text-center text-base font-semibold tracking-tight"
       description={
         <span class="block text-center text-sm leading-5 text-balance">
           Your terminals keep running. This closes by itself when the connection
@@ -24,7 +24,7 @@ function ReconnectModal(props: { reload: () => void; previous: Element | null })
         </span>
       }
       overlayVariant="dimmed"
-      class="max-w-[calc(100%-2rem)] justify-items-center rounded-[max(1.25rem,calc(var(--radius)*2.6))] border border-border p-7 font-[family-name:'Inter_Variable',sans-serif] shadow-xl shadow-black/25 ring-0 duration-180 ease-out sm:max-w-[384px] sm:p-8 motion-safe:data-expanded:zoom-in-96"
+      class="max-w-[calc(100%-2rem)] justify-items-center rounded-[max(1.25rem,calc(var(--radius)*2.6))] border border-border p-7 shadow-xl shadow-black/25 ring-0 duration-180 ease-out sm:max-w-[384px] sm:p-8 motion-safe:data-expanded:zoom-in-96"
       restoreFocus={props.previous}
       onDismiss={() => undefined}
       onEscapeKeyDown={(event) => event.preventDefault()}

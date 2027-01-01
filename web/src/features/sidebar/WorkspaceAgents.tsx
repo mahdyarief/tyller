@@ -169,7 +169,7 @@ export default function WorkspaceAgents(props: {
             role="img"
             aria-label={`${waiting()} ${waiting() === 1 ? "needs" : "need"} you`}
             title={`${waiting()} ${waiting() === 1 ? "needs" : "need"} you`}
-            class="inline-flex shrink-0 items-center gap-1 tabular-nums text-amber-600 dark:text-amber-400"
+            class="inline-flex shrink-0 items-center gap-1 tabular-nums text-attention"
           >
             <StateMark state="Needs you" />
             {waiting()}
@@ -280,7 +280,7 @@ export default function WorkspaceAgents(props: {
                         class={[
                           "block truncate text-[11px]",
                           state() === "Needs you"
-                            ? "text-amber-600 dark:text-amber-400"
+                            ? "text-attention"
                             : state() === "Failed"
                               ? "text-destructive"
                               : "text-koma-dim",
@@ -301,7 +301,7 @@ export default function WorkspaceAgents(props: {
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          class="hit-dense z-10 text-koma-dim pointer-coarse:w-11"
+                          class="z-10 text-koma-dim pointer-coarse:hit-slot"
                           aria-label={`About the status of ${row().title}`}
                           title={`About the status of ${row().title}`}
                           aria-haspopup="dialog"

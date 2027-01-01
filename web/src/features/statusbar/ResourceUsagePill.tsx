@@ -56,7 +56,6 @@ function readFolderSize(path: string): Promise<FolderSize> {
 export function ResourceUsagePill(props: {
   folder?: string | null;
   environment?: WorkspaceEnv | null;
-  compact?: boolean;
 }) {
   const [usage, setUsage] = createSignal<ResourceUsage | null>(null);
   const [open, setOpen] = createSignal(false);
@@ -160,7 +159,6 @@ export function ResourceUsagePill(props: {
             folder={folder()}
             folderSize={folderSize()}
             folderNote={folderNote()}
-            compact={props.compact}
             open={open()}
             onOpenChange={setOpen}
           />

@@ -1,8 +1,8 @@
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
-import { buildKeyEvent } from "@/features/terminal/ghostty/input/keyRouting";
+import { buildKeyEvent, canonicalKittyPress, KITTY_REPORT_EVENT_TYPES, keyModifiers } from "@/features/terminal/ghostty/input/keyRouting";
 import { KEY_MAP } from "@/features/terminal/ghostty/input/keyTable";
 import { encodeTerminalPaste } from "@/features/terminal/ghostty/input/terminalInputEncoding";
-import { KeyAction } from "@tyller/ghostty-core/protocol";
+import { KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 import { applyStickyMods, type StickyMods } from "./namedKey";
 
 const encoder = new TextEncoder();
@@ -17,6 +17,7 @@ export function encodeKeydown(
   model: AdaptedGhosttyTerminalModel,
   event: KeyboardEvent,
   options: Partial<StickyMods> = {},
+  report?: (data: KeyEvent) => void,
 ): Uint8Array | null {
   const key = KEY_MAP[event.code] ?? KEY_MAP[event.key];
   const { ctrl = false, alt = false, shift = false } = options;
@@ -51,12 +52,17 @@ export function encodeKeydown(
   const data = buildKeyEvent(
     source,
     key,
-    KeyAction.PRESS,
+    event.repeat ? KeyAction.REPEAT : KeyAction.PRESS,
     flags,
     name.length === 1 ? name : undefined,
   );
   const encoded = model.encodeKey(data);
-  return encoded.byteLength > 0 ? encoded : null;
+  if (!encoded.length) return null;
+  if ((flags & KITTY_REPORT_EVENT_TYPES) && encoded[0] === 27) {
+    report?.(data);
+    if (!event.repeat) return canonicalKittyPress(encoded);
+  }
+  return encoded;
 }
 
 /** A paste as the application expects it, bracketed when it asked for that. */
@@ -67,4 +73,18 @@ export function encodePaste(
   return encoder.encode(
     encodeTerminalPaste(text, model.mode(MODE_BRACKETED_PASTE)),
   );
+}
+
+export function encodeRelease(
+  model: AdaptedGhosttyTerminalModel,
+  pressed: KeyEvent,
+  event?: KeyboardEvent,
+) {
+  const flags = model.kittyKeyboardFlags();
+  if (!(flags & KITTY_REPORT_EVENT_TYPES)) return null;
+  return model.encodeKey({
+    ...pressed,
+    action: KeyAction.RELEASE,
+    mods: event ? keyModifiers(event, flags) : pressed.mods,
+  });
 }

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { checkStandards, countLines } from "../check-code-standards.mjs";
 
 const lines = (count) => "x\n".repeat(count);
-const empty = { size: {}, tokens: {}, commands: {}, ternaries: {}, naming: [] };
+const empty = { size: {}, tokens: {}, commands: {}, ternaries: {}, brands: {}, naming: [] };
 const big = "web/src/core/big.ts";
 
 describe("file size", () => {
@@ -232,4 +232,41 @@ test("PR subjects accept documented types and release bumps", async () => {
     "wip", "style: unsupported", "feat(): empty scope", "fix:  ",
     "docs:no space", "Bump version to something", "Merge branch 'main'",
   ]) assert.equal(validSubject(subject), false, subject);
+});
+
+test("the shared Coordinator flow does not name an engine", () => {
+  const bot = "src-tauri/src/modules/workspace_state/coordinator_bot";
+  const flow = `${bot}/runner/app_host.rs`;
+  const code = "fn f(e: ChatEngine) -> bool {\n    e == ChatEngine::Nova || e.id() == \"nova\"\n}\n";
+  const files = {
+    [`${bot}/registry/mod.rs`]: 'pub const Nova: Self = Self::new("nova");\n',
+    [`${bot}/acp/nova.rs`]: code,
+    [`${bot}/runner/tests.rs`]: code,
+    "src-tauri/src/modules/other.rs": code,
+  };
+  assert.deepEqual(checkStandards(files, empty).errors, []);
+  assert.deepEqual(checkStandards({ ...files, [flow]: code }, empty).errors, [
+    `${flow}: 2 engine names in the shared flow, the limit is 0`,
+  ]);
+  const listed = { ...empty, brands: { [flow]: 1 } };
+  assert.match(checkStandards({ ...files, [flow]: code }, listed).errors[0], /grew from 1 to 2/);
+});
+
+test("workers and the Usage panel name an agent only in their lists", () => {
+  const modules = "src-tauri/src/modules";
+  const files = {
+    [`${modules}/agent_adapters/workers.rs`]:
+      '    Worker {\n        id: "nova",\n        program: "nova-cli",\n    },\n',
+    [`${modules}/agent_usage/agents.rs`]: '    Agent {\n        provider: "vega",\n    },\n',
+  };
+  assert.deepEqual(checkStandards(files, empty).errors, []);
+  for (const [path, name] of [
+    [`${modules}/agent_adapters/reach.rs`, "nova-cli"],
+    [`${modules}/agent_usage/scan.rs`, "nova"],
+    [`${modules}/workspace_state/worker_tabs.rs`, "vega"],
+  ]) {
+    assert.deepEqual(checkStandards({ ...files, [path]: `const A: &str = "${name}";\n` }, empty).errors, [
+      `${path}: 1 engine names in the shared flow, the limit is 0`,
+    ]);
+  }
 });

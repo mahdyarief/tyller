@@ -47,6 +47,12 @@ pub(crate) fn start(app: &AppHandle) {
     });
 }
 
+/// The branch can still be needed after the task was closed.
+fn awaited(a: &WorktreeAssignment) -> Option<&'static str> {
+    super::super::coordinator_bot::pull_open(&a.space_id, a.task_id)
+        .then_some("Its pull request was open when last read.")
+}
+
 fn hold(
     host: &Workers,
     a: &WorktreeAssignment,
@@ -76,7 +82,7 @@ fn hold(
     if !task.status.is_closed() {
         return Some("The task is still open.");
     }
-    if task.runs.last() != Some(&a.run_id) || host.tasklists.is_blocked(space) {
+    if task.current_run() != Some(&a.run_id) || host.tasklists.is_blocked(space) {
         return Some("The current task run could not be confirmed.");
     }
     if task.runs.iter().any(|id| host.live.contains_key(id)) {
@@ -145,7 +151,7 @@ fn inspect(app: &AppHandle, home: &Path, task: &TaskRecord) -> Option<CleanupRec
                 space,
                 super::super::task_list::tasklist_path(&s.path, space, &task.root)?,
             );
-            Ok(hold(&host, a, &task.path, &task.root, &task.branch))
+            Ok(awaited(a).or_else(|| hold(&host, a, &task.path, &task.root, &task.branch)))
         })
         .ok()?;
     if let Some(last) = a.cleanup.as_ref()?.history.last().filter(|h| h.removed) {
@@ -174,7 +180,9 @@ fn inspect(app: &AppHandle, home: &Path, task: &TaskRecord) -> Option<CleanupRec
         let slot = service.0.session.try_lock().map_err(|_| stale())?;
         let host = state.try_lock().map_err(|_| stale())?;
         if !slot.as_ref().is_some_and(|s| local(s, space, &task.root))
-            || hold(&host, a, &task.path, &task.root, &task.branch).is_some()
+            || awaited(a)
+                .or_else(|| hold(&host, a, &task.path, &task.root, &task.branch))
+                .is_some()
             || tabs.has_changed().unwrap_or(true)
             || shells.has_changed().unwrap_or(true)
         {

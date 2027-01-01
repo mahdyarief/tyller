@@ -26,6 +26,8 @@ export function MessageInput(props: {
   edit: (text: string) => void;
   submit: () => void;
   phone: () => boolean;
+  label?: string;
+  placeholder?: string;
 }) {
   let input!: HTMLTextAreaElement;
   const media = props.intake.draft;
@@ -112,7 +114,7 @@ export function MessageInput(props: {
             input = el;
             props.inputRef(el);
           }}
-          aria-label="Message coordinator"
+          aria-label={props.label ?? "Message coordinator"}
           title={
             props.phone()
               ? undefined
@@ -130,7 +132,7 @@ export function MessageInput(props: {
             )
               remove(e, e.inputType.endsWith("Backward"));
           }}
-          placeholder="Message coordinator…"
+          placeholder={props.placeholder ?? "Message coordinator…"}
           value={props.draft}
           readonly={props.readonly}
           onPaste={(e) => props.intake.paste(e, e.currentTarget, props.edit)}
@@ -198,11 +200,11 @@ export function DeliveryNotice(props: {
   discard: () => void;
 }) {
   return (
-    <>
+    <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2">
       <p role="alert">
         Delivery uncertain. Check history before retrying.
         {props.stale
-          ? " The engine changed. This message cannot be retried."
+          ? " The original context is unavailable. This message cannot be retried."
           : ""}
       </p>
       <Button
@@ -212,6 +214,6 @@ export function DeliveryNotice(props: {
       >
         Discard draft
       </Button>
-    </>
+    </div>
   );
 }

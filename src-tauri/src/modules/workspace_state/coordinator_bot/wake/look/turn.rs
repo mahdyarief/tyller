@@ -11,7 +11,7 @@ fn start(app: &AppHandle, t: &Ticket) -> Result<Box<dyn Stream>, String> {
         app: Some(app.clone()),
         key: t.key.clone(),
         model: t.model.clone(),
-        context: RULES.into(),
+        context: t.rules.into(),
         input: t.data.as_str().into(),
         resume: None,
         bridge: None,
@@ -79,10 +79,15 @@ pub(super) fn run(
     };
     let Ok(mut guard) = slot.lock() else { return };
     let Some(w) = guard.as_mut() else { return };
-    if w.look_settle(host, t, reply).is_err() {
-        log::warn!("Could not save the result of a look");
+    let saved = match &t.tidy {
+        Some(plan) => w.tidy_settle(host, t, plan, reply),
+        None => w.look_settle(host, t, reply),
+    };
+    if saved.is_err() {
+        log::warn!("Could not save the result of a {}", t.id);
     }
-    let (space, change) = (w.space.clone(), w.change.clone());
+    let change = w.refresh().unwrap_or_else(|_| w.change.clone());
+    let space = w.space.clone();
     drop(guard);
     host.notify(&space, &change);
 }
@@ -108,7 +113,7 @@ pub(in super::super::super::super) fn look(
 ) -> Result<ChatReply, String> {
     let (id, by) = (c.space.id.clone(), Principal::from(&c));
     // The usual entry opens the journal and replaces a writer of an older Space.
-    super::super::super::execute(app, c, ChatAction::Snapshot {})?;
+    super::super::super::execute(app, c, ChatAction::Snapshot {}, None)?;
     let slot = SPACES
         .lock()
         .map_err(|_| BLOCKED)?

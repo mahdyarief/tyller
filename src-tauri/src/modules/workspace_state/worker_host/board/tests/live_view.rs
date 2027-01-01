@@ -107,9 +107,9 @@ fn failed_stopped_exited_and_review_are_told_apart() {
     let reported = || WorkerEvent::ReportedDone { run: "run".into() };
     // (coordinator live, report state, asked to leave with, what it says)
     for (live_coordinator, report, leave, says) in [
-        (false, Some("failed"), None, "failed"),
+        (false, Some("failed"), None, "asked"),
         (true, Some("failed"), None, "failed"),
-        (false, None, None, "exited"),
+        (false, None, None, "asked"),
         (true, None, None, "exited"),
         (true, None, Some("stopped"), "stopped"),
         (false, None, Some(tasks::STOPPED_BY_PERSON), "stopped"),
@@ -241,7 +241,7 @@ fn a_task_that_cannot_be_saved_is_refused_and_can_be_sent_again() {
     let file = super::super::super::super::task_list::tasklist_path(
         &dir.path().join("workspace.json"),
         "a",
-        "/root",
+        ROOT,
     )
     .unwrap();
     std::fs::create_dir(&file).unwrap();
@@ -259,7 +259,7 @@ fn a_failed_write_is_told_until_it_succeeds() {
     let file = super::super::super::super::task_list::tasklist_path(
         &dir.path().join("workspace.json"),
         "a",
-        "/root",
+        ROOT,
     )
     .unwrap();
     host.tasklists.create("a", "Task", "", 1).unwrap();
@@ -418,3 +418,112 @@ fn a_device_without_view_reads_no_board_from_any_window() {
         assert!(caller.rights(&state, &meta, true).is_err());
     }
 }
+
+#[test]
+fn an_open_request_names_what_it_is_about() {
+    let evidence = |host: &Workers, permissions: Permissions| {
+        let scope = scope("a");
+        let view = HostView {
+            permissions,
+            ..host_view(&scope)
+        };
+        row(&host.board(&view, true).unwrap(), 1)["evidence"].clone()
+    };
+    let none = Permissions::none;
+    let decides = || {
+        none()
+            .allow(Permission::Assign)
+            .allow(Permission::Approve)
+            .allow(Permission::Stop)
+    };
+    let (mut host, _dir) = started();
+    assert_eq!(evidence(&host, decides()), Value::Null, "nothing is open");
+
+    let run = host.live.get_mut("run").unwrap();
+    run.report_state = Some("question".into());
+    run.ask(&json!({"choices": ["A", "B"]}), false);
+    for revision in [3, 4] {
+        host.live.get_mut("run").unwrap().task_revision = revision;
+        // The same as the panel says for this run.
+        let shown = host.snapshot(&host_view(&scope("a")))["runs"][0]["questionRevision"].clone();
+        assert_eq!(shown, revision);
+        assert_eq!(evidence(&host, none()), format!("run:{revision}"));
+    }
+
+    let mut terminal = delegation::tests::coordinator(5, true, 9);
+    let pty = terminal.pty;
+    let run = host.live.get_mut("run").unwrap();
+    run.report_state = None;
+    run.inbox.pending = None;
+    run.coordinator = Some(Owner::Terminal(pty));
+    let stop = delegation::tests::stop_for("run", run, u64::MAX);
+    terminal.stops.insert("stop-1".into(), stop);
+    host.coordinators.insert("a".into(), terminal);
+    assert_eq!(attention(&host).as_deref(), Some("stop"));
+    assert_eq!(evidence(&host, decides()), "stop-1");
+    assert_eq!(evidence(&host, none()), Value::Null);
+
+    let mut chat = delegation::Board::new(bot("a", 5), 5);
+    propose(&mut chat);
+    let id = chat.proposals.keys().next().unwrap().clone();
+    host.bots.insert("a".into(), chat);
+    assert_eq!(evidence(&host, decides()), id);
+    assert_eq!(evidence(&host, none()), Value::Null);
+}
+
+#[test]
+fn a_snoozed_task_is_quiet_until_something_asks_again() {
+    let (mut host, _dir) = two_spaces();
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    let ask = task_list::Change {
+        status: Some(task_list::Status::NeedsYou),
+        note: Some("Which?".into()),
+        ..Default::default()
+    };
+    host.tasklists.update_person("a", 1, 1, ask, 2).unwrap();
+    assert_eq!(attention(&host).as_deref(), Some("asked"));
+    assert_eq!(host.waiting("a", None), 1);
+    let before = host.tasklists.listed("a", clock());
+
+    let until = clock() + 60_000;
+    let own = scope("a");
+    let none = HostView {
+        permissions: Permissions::none(),
+        ..host_view(&own)
+    };
+    let refused = host.snooze_task(&none, (1, 2), Some(until), clock());
+    assert_eq!(refused.unwrap_err(), "permission denied");
+    host.snooze_task(&host_view(&own), (1, 2), Some(until), clock())
+        .unwrap();
+    assert_eq!(attention(&host), None);
+    assert_eq!(host.waiting("a", None), 0);
+    let shown = row(&board(&host), 1).clone();
+    assert_eq!(shown["snoozedUntil"], until);
+    assert_eq!(
+        (&shown["status"], &shown["stored"]),
+        (&json!("waiting"), &json!("needs_you"))
+    );
+    assert_ne!(host.tasklists.listed("a", clock()), before);
+    assert_eq!(host.tasklists.snooze_end("a", clock()), Some(until));
+    // It ends by itself, and the panel hears of it.
+    assert_eq!(host.tasklists.listed("a", until), before);
+
+    let mut chat = delegation::Board::new(bot("a", 5), 5);
+    propose(&mut chat);
+    host.bots.insert("a".into(), chat);
+    assert_eq!(attention(&host).as_deref(), Some("approval"));
+    assert!(row(&board(&host), 1)["snoozedUntil"].is_null());
+}
+
+#[test]
+fn an_open_panel_hears_of_a_comment() {
+    let (mut host, _dir) = two_spaces();
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    let before = host.tasklists.listed("a", 2);
+    let (mut list, _) = host.tasklists.list_and_dirty("a").unwrap();
+    task_list::comment(&mut list, 1, "k", "Use CSV", 0, 2).unwrap();
+    host.tasklists.restore("a", list, false);
+    assert_ne!(host.tasklists.listed("a", 2), before);
+}
+
+mod active_runs;

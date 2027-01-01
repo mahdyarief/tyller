@@ -61,7 +61,7 @@ export function MonitorAppSwitch(props: { grant: Grant }) {
   const [hint, setHint] = createSignal(false);
   return (
     <nav aria-label="View" class="relative flex shrink-0 items-center rounded-lg bg-muted/60 p-0.5 text-[11px]">
-      <span aria-current="page" class="rounded-md bg-background px-2 py-0.5 font-medium text-foreground shadow-xs">Monitor</span>
+      <span aria-current="page" class="flex h-6 items-center rounded-md bg-background px-2 font-medium text-foreground shadow-xs">Monitor</span>
       <Show
         when={props.grant.app}
         fallback={
@@ -71,13 +71,13 @@ export function MonitorAppSwitch(props: { grant: Grant }) {
             aria-expanded={hint() ? "true" : "false"}
             title="Ask a full-access device to turn on App for this one."
             onClick={() => setHint((open) => !open)}
-            class="rounded-md px-2 py-0.5 text-muted-foreground/60"
+            class="flex h-6 items-center rounded-md px-2 text-muted-foreground"
           >
             App
           </button>
         }
       >
-        <a href="/app/" class="rounded-md px-2 py-0.5 text-muted-foreground hover:bg-background hover:text-foreground">App</a>
+        <a href="/app/" class="flex h-6 items-center rounded-md px-2 text-muted-foreground hover:bg-background hover:text-foreground">App</a>
       </Show>
       <Show when={hint()}>
         <span role="status" class="absolute top-full right-0 z-20 mt-1 max-w-56 rounded-md border bg-card px-2 py-1 text-[10px] whitespace-normal text-muted-foreground shadow-sm">
@@ -320,7 +320,7 @@ export default function RemoteApp(props: {
           "padding-right": "max(0.75rem, env(safe-area-inset-right))",
         }}
       >
-        <button type="button" class="rounded-md px-2 py-1 text-xs hover:bg-accent md:hidden" aria-label="Show tabs" onClick={() => setDrawer(true)}>☰</button>
+        <button type="button" class="rounded-md px-2 py-1 text-xs hover:bg-accent md:hidden" aria-label="Show tabs" aria-expanded={drawer() ? "true" : "false"} onClick={() => setDrawer((open) => !open)}>☰</button>
         <span
           role="status"
           aria-label={`Connection: ${tabs.status()}`}
@@ -406,7 +406,7 @@ export default function RemoteApp(props: {
                 </button>
               </Show>
               <Show when={notifyBlocked()}>
-                <p role="status" class="px-3 py-1 text-[10px] text-amber-600">The browser blocked notifications.</p>
+                <p role="status" class="px-3 py-1 text-[10px] text-attention">The browser blocked notifications.</p>
               </Show>
               <Show when={groups().length > 0} fallback={<p class="p-3 text-xs text-muted-foreground">{tabs.status() === "live" && !unassigned() ? "No terminal tabs are open on the desktop." : "No terminal tabs yet."}</p>}>
                 {list()}

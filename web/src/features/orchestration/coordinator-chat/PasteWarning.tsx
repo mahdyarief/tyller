@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
-export function pasteWarning(text: string) {
-  const excess = new TextEncoder().encode(text).length - 32768;
+export function pasteWarning(text: string, limit = 32768) {
+  const excess = new TextEncoder().encode(text).length - limit;
   let controls = 0;
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
@@ -26,6 +26,7 @@ export function pasteWarning(text: string) {
 
 export function PasteWarning(props: {
   issue: ReturnType<typeof pasteWarning>;
+  limit?: number;
 }) {
   return (
     <Show when={props.issue}>
@@ -34,7 +35,7 @@ export function PasteWarning(props: {
           role="alert"
           class="mx-auto w-full max-w-3xl text-xs text-destructive"
         >
-          <span>{issue().limit && "Message exceeds 32 KiB."}</span>{" "}
+          <span>{issue().limit && `Message exceeds ${(props.limit ?? 32768) / 1024} KiB.`}</span>{" "}
           {issue().detail}
         </p>
       )}

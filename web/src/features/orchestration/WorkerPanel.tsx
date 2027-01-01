@@ -1,6 +1,8 @@
 import type { SpaceView_Serialize } from "@/core/commands";
 import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, Show } from "solid-js";
 import ApprovalBar from "./ApprovalBar";
 import { errorText } from "./approveGroup";
@@ -50,42 +52,41 @@ function Panel(props: WorkerPanelProps) {
   return (
     <aside
       aria-label="Tasks"
-      class="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-hidden overflow-y-auto border-l border-koma-border bg-koma-panel p-3 text-xs text-koma-fg"
+      class="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-hidden md:gap-2! overflow-y-auto border-l border-koma-border bg-koma-panel p-3 text-xs text-koma-fg"
     >
-      <header class="flex min-w-0 items-center gap-2">
+      <header class="flex min-w-0 flex-wrap items-center gap-1!">
         <strong
-          class="min-w-0 flex-1 truncate"
+          class="min-w-0 flex-[1_1_4rem] truncate"
           title={`Tasks · ${props.name}`}
         >
-          Tasks · {props.name}
+          <span class="sr-only">Tasks · </span>
+          {props.name}
         </strong>
-        <Button size="sm" variant="ghost" onClick={props.close}>
-          Close
-        </Button>
-      </header>
-      <nav aria-label="Tasks and sessions" class="flex gap-1">
-        <Button
-          size="sm"
-          variant={showSessions() ? "ghost" : "secondary"}
-          aria-pressed={showSessions() ? "false" : "true"}
-          onClick={() => setShowSessions(false)}
-        >
-          Tasks
-        </Button>
-        <Button
-          size="sm"
-          variant={showSessions() ? "secondary" : "ghost"}
-          aria-pressed={showSessions() ? "true" : "false"}
-          onClick={() => setShowSessions(true)}
-        >
-          Sessions
-        </Button>
-        <Show when={props.openBoard}>
-          <Button size="sm" variant="ghost" class="ml-auto" onClick={() => props.openBoard?.()}>
-            Board
+        <nav aria-label="Tasks and sessions" class="flex gap-1!">
+          <Button
+            size="sm"
+            variant={showSessions() ? "ghost" : "secondary"}
+            aria-pressed={showSessions() ? "false" : "true"}
+            onClick={() => setShowSessions(false)}
+          >
+            Tasks
           </Button>
-        </Show>
-      </nav>
+          <Button
+            size="sm"
+            variant={showSessions() ? "secondary" : "ghost"}
+            aria-pressed={showSessions() ? "true" : "false"}
+            onClick={() => setShowSessions(true)}
+          >
+            Sessions
+          </Button>
+          <Show when={props.openBoard}>
+            <Button size="sm" variant="ghost" onClick={() => props.openBoard?.()}>
+              Board
+            </Button>
+          </Show>
+        </nav>
+        <IconButton label="Close" icon={Cancel01Icon} onClick={props.close} />
+      </header>
       <div class={showSessions() ? "hidden" : "contents"}>
         <Show when={props.openChat} fallback={<CoordinatorPage session={session} />}>
           <OpenCoordinator {...props} />

@@ -43,6 +43,10 @@ export abstract class AdaptedTerminalReader {
     this.rowsValue = rows;
   }
 
+  inlineImages() {
+    return this.terminal.inlineImages.current;
+  }
+
   isDisposed(): boolean {
     return this.disposed;
   }

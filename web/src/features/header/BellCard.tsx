@@ -12,13 +12,15 @@ import {
   relativeNotificationTime,
 } from "@/features/agents/lib/notify";
 import { sessionStatus } from "@/features/agents/monitor/activity";
-import { workNotices } from "@/features/agents/workNotices";
+import { workKey, workNotices } from "@/features/agents/workNotices";
 import { AgentMark } from "@/features/header/AgentMark";
 import { WorkRow } from "@/features/header/WorkRow";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
+  Delete02Icon,
   Notification01Icon,
   NotificationOff01Icon,
 } from "@hugeicons/core-free-icons";
@@ -172,30 +174,22 @@ export function BellCard(props: {
         </span>
       </button>
       <Show when={item().tabId != null}>
-        <button
-          type="button"
-          class={actionClass}
-          aria-label={item().muted ? "Unmute pane" : "Mute pane"}
-          title={item().muted ? "Unmute pane" : "Mute pane"}
+        <IconButton
+          label={item().muted ? "Unmute pane" : "Mute pane"}
+          icon={item().muted ? Notification01Icon : NotificationOff01Icon}
+          class="text-muted-foreground hover:bg-popover dark:hover:bg-popover pointer-coarse:hit-slot"
           disabled={props.pending}
           onClick={() => mute(item())}
-        >
-          <Icon
-            icon={item().muted ? Notification01Icon : NotificationOff01Icon}
-            size={14}
-          />
-        </button>
+        />
       </Show>
-      <button
-        type="button"
-        class={actionClass}
-        aria-label="Dismiss notification"
-        title="Dismiss notification"
+      <IconButton
+        label="Dismiss notification"
+        icon={Cancel01Icon}
+        variant="plain"
+        class="pointer-coarse:hit-slot"
         disabled={props.pending}
         onClick={() => props.onAcknowledge({ kind: "dismiss", id: item().id })}
-      >
-        <Icon icon={Cancel01Icon} size={14} />
-      </button>
+      />
     </div>
   );
 
@@ -244,15 +238,8 @@ export function BellCard(props: {
         </Show>
         <div class="ml-auto flex items-center gap-1">
           <Show when={props.history.length || work("new").length}>
-            <button
-              type="button"
-              class={textActionClass}
-              title="Clear history"
-              disabled={props.pending}
-              onClick={() => props.onAcknowledge({ kind: "clear-history" })}
-            >
-              Clear
-            </button>
+            <IconButton label="Clear history" icon={Delete02Icon} disabled={props.pending}
+              onClick={() => props.onAcknowledge({ kind: "clear-history" })} />
           </Show>
           <Show
             when={props.undoToken}
@@ -343,7 +330,7 @@ export function BellCard(props: {
                 </div>
               )}
             </For>
-            <For each={work("needs")} keyed={(row) => row.id}>
+            <For each={work("needs")} keyed={workKey}>
               {renderWork}
             </For>
             <For each={waiting()} keyed={(entity) => entity.session?.ptyId}>
@@ -357,7 +344,7 @@ export function BellCard(props: {
         <Show when={news().length || work("new").length}>
           <section aria-label="New" class="pb-1">
             <h2 class={sectionTitle}>New</h2>
-            <For each={work("new")} keyed={(row) => row.id}>
+            <For each={work("new")} keyed={workKey}>
               {renderWork}
             </For>
             <For each={news()} keyed={(line) => line.id}>
@@ -393,8 +380,6 @@ export function BellCard(props: {
 const sectionTitle = "px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground";
 const textActionClass =
   "rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50";
-const actionClass =
-  "flex size-7 shrink-0 items-center justify-center rounded-md pointer-coarse:size-9 text-muted-foreground hover:bg-popover hover:text-foreground disabled:opacity-50";
 
 function StatusRow(props: {
   agent: string;

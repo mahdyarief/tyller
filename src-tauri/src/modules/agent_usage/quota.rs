@@ -1,15 +1,15 @@
-//! Live account quota readings for Claude, Codex and agy.
+//! Live account quota readings of the agents in `agents`.
 //!
 //! Every provider is read on its own thread so a slow one never holds up
 //! another, and no lock of a workspace or usage ledger is held while waiting.
-//! Only the numbers are cached; the Claude token stays in memory for the one
-//! request and is never logged, stored or returned.
+//! Only the numbers are cached; a token stays in memory for its own requests
+//! and is never logged, stored or returned.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,18 +17,33 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::agents::{self, Agent, CLAUDE_FOLDER};
 use super::inventory;
+use super::profiles::Profile;
 
 mod agy;
 mod claude;
 mod codex;
+mod commandcode;
+mod notes;
+mod slots;
+mod status;
 
-use agy::*;
+pub(super) use agy::{fetch_agy, is_direction_char};
 use claude::*;
-use codex::*;
+pub(super) use claude::{claude_cred_stamp, fetch_claude};
+pub(super) use codex::fetch_codex;
+pub(super) use commandcode::{cred_stamp as commandcode_cred_stamp, fetch_commandcode};
+pub(super) use notes::*;
+use slots::*;
+pub(super) use slots::{forget_account, DefaultLogin, Hold, Stored};
+pub(super) use status::AccountState;
+use status::{plan_name, state_of};
 
 const CLAUDE_ENDPOINT: &str = "https://api.anthropic.com/api/oauth/usage";
+const COMMANDCODE_ENDPOINT: &str = "https://api.commandcode.ai";
 const CLAUDE_TIMEOUT: Duration = Duration::from_secs(10);
+const CLAUDE_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 const CODEX_TIMEOUT: Duration = Duration::from_secs(10);
 const AGY_VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 const AGY_USAGE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -38,28 +53,13 @@ const MAX_CODEX_BYTES: usize = 1024 * 1024;
 const MAX_WINDOWS: usize = 8;
 const REUSE_MS: u64 = 5 * 60 * 1000;
 const REFRESH_GAP_MS: u64 = 60 * 1000;
+/// Someone may be signing in right now, and asking costs no request.
+const SIGN_IN_GAP_MS: u64 = 5 * 1000;
 const RATE_HOLD_MS: u64 = 15 * 60 * 1000;
 const MIN_RETRY_HOLD_MS: u64 = 5 * 60 * 1000;
 const MAX_RETRY_HOLD_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_RESET_MS: f64 = 8_640_000_000_000_000.0;
 const MAX_LABEL_CHARS: usize = 40;
-
-pub(super) const CLAUDE_EXPIRED: &str = "Claude's login has expired. Open Claude once to renew it.";
-pub(super) const CLAUDE_FORBIDDEN: &str = "Claude's login is not allowed to read its quota.";
-pub(super) const CLAUDE_SIGNED_OUT: &str =
-    "Claude is not signed in with a Claude account, so there is no quota to show.";
-pub(super) const CLAUDE_RATE_LIMITED: &str =
-    "Claude's quota is rate limited right now. Try again later.";
-pub(super) const CLAUDE_TIMEOUT_NOTE: &str = "Claude did not answer in time.";
-pub(super) const CLAUDE_GARBAGE: &str = "Claude's quota reply could not be read.";
-pub(super) const CLAUDE_NETWORK: &str = "Claude's quota could not be reached.";
-pub(super) const CODEX_SIGNED_OUT: &str = "Codex is not signed in. Run codex login once.";
-pub(super) const CODEX_TIMEOUT_NOTE: &str = "Codex did not answer in time.";
-pub(super) const CODEX_FAILED: &str = "Codex did not report its quota.";
-pub(super) const AGY_UPDATE: &str = "Update agy to see its quota.";
-pub(super) const AGY_CANNOT_START: &str = "agy could not start.";
-pub(super) const AGY_TIMEOUT_NOTE: &str = "agy did not answer in time.";
-pub(super) const AGY_FAILED: &str = "agy did not report its quota.";
 
 const AGY_MIN_SUBCOMMAND_VERSION: &str = "1.5.22";
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -79,7 +79,13 @@ pub(super) struct Deps {
     pub home: Option<PathBuf>,
     pub path_env: Option<OsString>,
     pub config_dir: Option<PathBuf>,
+    /// The reference of an added account; none reads the CLI's own login.
+    pub account: Option<String>,
+    /// Where that account keeps its login.
+    pub folder: Option<PathBuf>,
     pub claude_endpoint: String,
+    pub commandcode_endpoint: String,
+    pub commandcode_key: Option<String>,
     pub claude_timeout: Duration,
     pub codex_timeout: Duration,
     pub agy_version_timeout: Duration,
@@ -91,7 +97,7 @@ pub(super) struct Deps {
 
 impl Deps {
     pub(super) fn for_home(home: Option<&Path>) -> Self {
-        let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+        let config_dir = std::env::var_os(CLAUDE_FOLDER)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from);
         let proxy_env = PROXY_ENV_KEYS
@@ -108,7 +114,11 @@ impl Deps {
             home: home.map(Path::to_path_buf),
             path_env: std::env::var_os("PATH"),
             config_dir,
+            account: None,
+            folder: None,
             claude_endpoint: CLAUDE_ENDPOINT.to_string(),
+            commandcode_endpoint: COMMANDCODE_ENDPOINT.to_string(),
+            commandcode_key: std::env::var("COMMAND_CODE_API_KEY").ok(),
             claude_timeout: CLAUDE_TIMEOUT,
             codex_timeout: CODEX_TIMEOUT,
             agy_version_timeout: AGY_VERSION_TIMEOUT,
@@ -143,38 +153,39 @@ impl Deps {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Reading {
     pub quotas: Vec<Value>,
     pub note: Option<String>,
     pub pending: bool,
+    pub state: AccountState,
+    /// The plan as the provider names it.
+    pub plan: Option<String>,
+    /// When the provider was last asked, whether or not it answered.
+    pub observed_at: Option<u64>,
+    pub default_login: DefaultLogin,
 }
 
-#[derive(Clone)]
-struct Stored {
-    quotas: Vec<Value>,
-    note: Option<String>,
-    at: u64,
-}
-
-#[derive(Clone)]
-enum Hold {
-    Until(u64),
-    Cred(String),
-}
-
-#[derive(Default)]
-struct Slot {
-    reading: Option<Stored>,
-    last_attempt: Option<u64>,
-    hold: Option<Hold>,
-    in_flight: bool,
-}
-
-static STATE: OnceLock<Mutex<HashMap<String, Slot>>> = OnceLock::new();
-
-fn state() -> &'static Mutex<HashMap<String, Slot>> {
-    STATE.get_or_init(|| Mutex::new(HashMap::new()))
+impl Reading {
+    fn of(agent: &Agent, slot: &Slot, now: u64) -> Self {
+        let (pending, default_login) = (slot.in_flight, slot.default_login);
+        let Some(stored) = &slot.reading else {
+            return Self {
+                pending,
+                default_login,
+                ..Self::default()
+            };
+        };
+        Self {
+            state: state_of(agent, stored.note.as_deref(), &stored.quotas, now),
+            quotas: stored.quotas.clone(),
+            note: stored.note.clone(),
+            plan: stored.plan.clone(),
+            observed_at: Some(stored.observed_at),
+            pending,
+            default_login,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -220,87 +231,102 @@ fn age_ms(now: u64, at: u64) -> Option<u64> {
     }
 }
 
-struct Flight {
-    key: String,
-    previous: Option<Stored>,
-    done: bool,
-}
-
-impl Flight {
-    fn new(key: String, previous: Option<Stored>) -> Self {
-        Self {
-            key,
-            previous,
-            done: false,
-        }
+fn deps_for(home: Option<&Path>) -> Deps {
+    #[cfg(test)]
+    if let Some(deps) = TEST_DEPS.lock().ok().and_then(|guard| guard.clone()) {
+        return deps;
     }
-
-    fn finish(mut self, mut reading: Stored, hold: Option<Hold>) {
-        if reading.note.is_some() && reading.quotas.is_empty() {
-            if let Some(previous) = self.previous.as_ref().filter(|p| !p.quotas.is_empty()) {
-                reading.quotas = previous.quotas.clone();
-            }
-        }
-        let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&self.key) {
-            slot.reading = Some(reading);
-            slot.hold = hold;
-            slot.in_flight = false;
-        }
-        self.done = true;
-    }
-}
-
-impl Drop for Flight {
-    fn drop(&mut self) {
-        if self.done {
-            return;
-        }
-        let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&self.key) {
-            slot.in_flight = false;
-        }
-    }
+    Deps::for_home(home)
 }
 
 /// Production entry point called from the usage snapshot path.
 pub(super) fn reading(provider: &str, force: bool, home: Option<&Path>, now: u64) -> Reading {
-    #[cfg(test)]
-    if let Some(deps) = TEST_DEPS.lock().ok().and_then(|guard| guard.clone()) {
-        return reading_with(&deps, provider, force, now);
+    reading_with(&deps_for(home), provider, force, now)
+}
+
+/// A start uses the CLI's own login. What was read of another one is dropped.
+pub(super) fn default_login_used(provider: &str, home: &Path) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |now| now.as_millis() as u64);
+    default_login_used_with(&deps_for(Some(home)), provider, now);
+}
+
+fn default_login_used_with(deps: &Deps, provider: &str, now: u64) {
+    let Some(login) = agents::get(provider).and_then(|agent| default_login(agent, deps)) else {
+        return;
+    };
+    let changed = {
+        let mut slots = slots();
+        let key = slots.key(deps, provider);
+        let slot = slots.by_key.get_mut(&key);
+        slot.is_some_and(|slot| slot.changed(&login))
+    };
+    if changed {
+        reading_with(deps, provider, false, now);
     }
-    let deps = Deps::for_home(home);
-    reading_with(&deps, provider, force, now)
+}
+
+/// The same for an added account. With `ask` off it only tells what is known,
+/// so looking at the panel does not start every account's CLI.
+pub(super) fn account_reading(
+    account: &Profile,
+    folder: PathBuf,
+    (ask, force): (bool, bool),
+    home: Option<&Path>,
+    now: u64,
+) -> Reading {
+    let mut deps = deps_for(home);
+    deps.account = Some(account.reference.clone());
+    deps.folder = Some(folder);
+    let Some(agent) = agents::get(&account.provider) else {
+        return Reading::default();
+    };
+    if ask {
+        return reading_with(&deps, &account.provider, force, now);
+    }
+    let slots = slots();
+    let slot = slots.by_key.get(&slots.key(&deps, &account.provider));
+    slot.map_or_else(Reading::default, |slot| Reading::of(agent, slot, now))
 }
 
 pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -> Reading {
     let provider = provider.trim().to_ascii_lowercase();
-    let key = deps.key(&provider);
-    let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(agent) = agents::get(&provider) else {
+        return Reading::default();
+    };
+    let login = default_login(agent, deps);
+    let mut guard = slots();
+    let mut key = guard.key(deps, &provider);
+    if let Some(slot) = guard.by_key.get_mut(&key) {
+        slot.look(login.as_deref());
+    }
 
     // A credential-scoped hold lifts only once the credentials change.
     let credential_hold = matches!(
-        guard.get(&key).and_then(|s| s.hold.as_ref()),
+        guard.by_key.get(&key).and_then(|s| s.hold.as_ref()),
         Some(Hold::Cred(_))
     );
     if credential_hold {
-        let denied = match guard.get(&key).and_then(|s| s.hold.as_ref()) {
+        let denied = match guard.by_key.get(&key).and_then(|s| s.hold.as_ref()) {
             Some(Hold::Cred(stamp)) => stamp.clone(),
             _ => String::new(),
         };
         drop(guard);
-        let current = claude_cred_stamp(deps);
-        guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&key) {
+        let current = (agent.login_stamp)(deps);
+        guard = slots();
+        key = guard.key(deps, &provider);
+        if let Some(slot) = guard.by_key.get_mut(&key) {
             if current.as_deref() != Some(denied.as_str()) {
                 slot.hold = None;
             }
         }
     }
 
-    let slot = guard.entry(key.clone()).or_default();
+    let slot = guard.by_key.entry(key.clone()).or_default();
+    slot.account.clone_from(&deps.account);
+    slot.look(login.as_deref());
     if slot.in_flight {
-        return view(slot, true);
+        return Reading::of(agent, slot, now);
     }
     let held = match &slot.hold {
         Some(Hold::Until(until)) if now < *until => true,
@@ -308,32 +334,36 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         _ => false,
     };
     if held {
-        return view(slot, false);
+        return Reading::of(agent, slot, now);
     }
     if let Some(reading) = &slot.reading {
         let fresh = age_ms(now, reading.at).is_some_and(|age| age < REUSE_MS);
         if !force && fresh {
-            return view(slot, false);
+            return Reading::of(agent, slot, now);
         }
     }
+    let note = slot.reading.as_ref().and_then(|r| r.note.as_deref());
+    let gap = match state_of(agent, note, &[], now) {
+        AccountState::SignedOut => SIGN_IN_GAP_MS,
+        _ => REFRESH_GAP_MS,
+    };
     if force
         && slot
             .last_attempt
-            .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < REFRESH_GAP_MS))
+            .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < gap))
     {
-        return view(slot, false);
+        return Reading::of(agent, slot, now);
     }
 
     slot.in_flight = true;
     let previous_attempt = slot.last_attempt;
     slot.last_attempt = Some(now);
+    let started = Reading::of(agent, slot, now);
     let previous = slot.reading.clone();
-    let key_for_thread = key.clone();
-    let previous_for_thread = previous.clone();
+    let turn = (key.clone(), slot.turn);
     drop(guard);
 
     let deps_cloned = deps.clone();
-    let provider_cloned = provider;
     #[cfg(test)]
     let fail_spawn = FAIL_SPAWN.swap(false, Ordering::SeqCst);
     #[cfg(not(test))]
@@ -342,9 +372,9 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         Err(std::io::Error::other("injected spawn failure"))
     } else {
         std::thread::Builder::new().spawn(move || {
-            let flight = Flight::new(key_for_thread, previous_for_thread);
+            let flight = Flight::new(agent, turn, login, previous);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                fetch(&provider_cloned, &deps_cloned, now)
+                fetch(agent, &deps_cloned, now)
             }));
             if let Ok((reading, hold)) = outcome {
                 flight.finish(reading, hold);
@@ -352,41 +382,17 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         })
     };
     if spawned.is_err() {
-        let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&key) {
+        if let Some(slot) = slots().by_key.get_mut(&key) {
             slot.in_flight = false;
             slot.last_attempt = previous_attempt;
         }
         return Reading {
-            quotas: previous
-                .as_ref()
-                .map(|r| r.quotas.clone())
-                .unwrap_or_default(),
-            note: previous.and_then(|r| r.note),
             pending: false,
+            ..started
         };
     }
 
-    Reading {
-        quotas: previous
-            .as_ref()
-            .map(|r| r.quotas.clone())
-            .unwrap_or_default(),
-        note: previous.and_then(|r| r.note),
-        pending: true,
-    }
-}
-
-fn view(slot: &Slot, pending: bool) -> Reading {
-    Reading {
-        quotas: slot
-            .reading
-            .as_ref()
-            .map(|r| r.quotas.clone())
-            .unwrap_or_default(),
-        note: slot.reading.as_ref().and_then(|r| r.note.clone()),
-        pending,
-    }
+    started
 }
 
 #[derive(Clone, Serialize)]
@@ -413,7 +419,9 @@ fn stored_windows(windows: Vec<Window>, at: u64) -> Stored {
             None
         },
         quotas,
+        plan: None,
         at,
+        observed_at: at,
     }
 }
 
@@ -421,18 +429,20 @@ fn failure(note: &str, at: u64) -> Stored {
     Stored {
         quotas: Vec::new(),
         note: Some(note.to_string()),
+        plan: None,
         at,
+        observed_at: at,
     }
 }
 
-fn fetch(provider: &str, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
+fn fetch(agent: &Agent, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     #[cfg(test)]
     {
         let injected = PANIC_FETCH
             .lock()
             .ok()
             .and_then(|mut guard| match guard.as_deref() {
-                Some(name) if name == provider => {
+                Some(name) if name == agent.provider => {
                     *guard = None;
                     Some(())
                 }
@@ -442,15 +452,7 @@ fn fetch(provider: &str, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
             panic!("injected quota fetch panic");
         }
     }
-    match provider {
-        "claude" => fetch_claude(deps, now),
-        "codex" => (fetch_codex(deps, now), None),
-        "agy" => (fetch_agy(deps, now), None),
-        _ => (
-            failure("No quota is available for this provider.", now),
-            None,
-        ),
-    }
+    (agent.read)(deps, now)
 }
 
 #[cfg(test)]

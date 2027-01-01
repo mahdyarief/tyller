@@ -1,7 +1,6 @@
 use super::{
-    acp, claude,
-    codex::{self, launcher::Bridge},
-    engine::{Request, Stream},
+    codex::launcher::Bridge,
+    engine::{Prompt, Request, Stream},
     ChatEngine,
 };
 use crate::modules::lsp;
@@ -13,12 +12,7 @@ use std::{
 
 const ERROR: &str = "engine_unavailable";
 pub(super) fn binary(engine: ChatEngine) -> Option<PathBuf> {
-    let name = if engine == ChatEngine::Antigravity {
-        "agy"
-    } else {
-        engine.id()
-    };
-    lsp::resolve_binary_in(name, lsp::cached_path()).filter(|p| p.is_absolute())
+    lsp::resolve_binary_in(engine.entry()?.program, lsp::cached_path()).filter(|p| p.is_absolute())
 }
 
 pub(super) fn command(program: &Path, root: &Path, socket: Option<PathBuf>) -> Command {
@@ -33,6 +27,18 @@ pub(super) fn command(program: &Path, root: &Path, socket: Option<PathBuf>) -> C
         cmd.env("PATH", path);
     }
     cmd
+}
+
+/// A prepared turn. The entry's `full` adds what its engine needs and runs it.
+pub(super) struct Launch {
+    pub engine: ChatEngine,
+    pub cmd: Command,
+    pub binary: PathBuf,
+    pub dir: tempfile::TempDir,
+    pub bridge: Option<Bridge>,
+    pub model: Option<String>,
+    pub context: String,
+    pub input: Prompt,
 }
 
 pub(super) fn start(engine: ChatEngine, r: Request) -> Result<Box<dyn Stream>, String> {
@@ -55,27 +61,16 @@ pub(super) fn start(engine: ChatEngine, r: Request) -> Result<Box<dyn Stream>, S
             .map_err(|_| ERROR)?;
         b.attach(&mut cmd)?;
     }
-    match engine {
-        ChatEngine::Codex => {
-            cmd.arg("app-server");
-            let chat_only = bridge.is_none();
-            let mut io = codex::process::Transport::owned(cmd)?;
-            io.bridge = Some((bridge, dir));
-            Ok(Box::new(codex::protocol::Session::open(
-                io, chat_only, r.model, r.context, r.input,
-            )?))
-        }
-        ChatEngine::Claude | ChatEngine::OpenClaude => claude::process::full(
-            cmd,
-            dir,
-            bridge,
-            r.model,
-            r.context,
-            r.input,
-            engine == ChatEngine::OpenClaude,
-        ),
-        _ => acp::full(engine, cmd, dir, bridge, r.model, r.context, r.input),
-    }
+    (engine.entry().ok_or(ERROR)?.full)(Launch {
+        engine,
+        cmd,
+        binary,
+        dir,
+        bridge,
+        model: r.model,
+        context: r.context,
+        input: r.input,
+    })
 }
 
 pub(super) fn supervised(cmd: &Command) -> bool {
@@ -91,14 +86,7 @@ pub(super) fn probe(
 ) -> Result<Vec<super::ChatModel>, String> {
     let dir = tempfile::tempdir().map_err(|_| ERROR)?;
     let cmd = command(&binary(engine).ok_or(ERROR)?, dir.path(), None);
-    if matches!(
-        engine,
-        ChatEngine::Codex | ChatEngine::Claude | ChatEngine::OpenClaude
-    ) {
-        (engine.entry().ok_or(ERROR)?.discover)(cmd)
-    } else {
-        acp::probe(engine, cmd, model.map(str::to_string), true)
-    }
+    (engine.entry().ok_or(ERROR)?.discover)(engine, cmd, model.map(str::to_string), true)
 }
 
 #[cfg(test)]

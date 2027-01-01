@@ -109,7 +109,7 @@ function Picker(props: { spaceId: string; start?: string }) {
         <Show when={error()}>
           {(e) => (
             <div class="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
-              <span class="text-red-600 dark:text-red-400">{e()}</span>
+              <span class="text-destructive">{e()}</span>
               <Button size="sm" variant="outline" onClick={retry}>
                 Try again
               </Button>

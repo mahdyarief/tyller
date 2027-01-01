@@ -1,0 +1,194 @@
+@reference "../../../app/styles/globals.css";
+
+/* Board is a lazy dialog. Keep the palette and touch rules inside its surface. */
+.task-board {
+  --board-decision: var(--status-decision);
+  overflow-wrap: anywhere;
+}
+
+/* Allow the task's attention and failure utilities to set the leading border. */
+@layer components {
+  .task-board [data-board-card] {
+    @apply relative rounded-md border border-koma-border bg-card px-2.5 py-1.5 text-card-foreground hover:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring;
+  }
+}
+
+.task-board .board-title {
+  @apply min-w-0 text-[0.8125rem]/[1.125rem] font-semibold;
+}
+
+.task-board .board-context {
+  @apply text-xs font-normal text-koma-fg;
+}
+
+.task-board .board-review {
+  @apply justify-self-start rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground;
+}
+
+/* Keep scope and actions on the same wrapping rhythm at every width. */
+.task-board :is(.board-header, .board-scope, .board-counts, .board-actions) {
+  @apply flex min-w-0 flex-wrap items-center;
+}
+
+.task-board :is(.board-header, .board-scope) {
+  @apply gap-x-3 gap-y-1;
+}
+
+.task-board .board-header {
+  @apply shrink-0 border-b border-koma-border px-4 py-2.5 max-md:px-3 max-md:py-1;
+}
+
+.task-board .board-scope {
+  @apply flex-1 text-xs text-koma-dim max-md:order-last max-md:basis-full;
+}
+
+.task-board .board-counts {
+  @apply items-baseline gap-x-2 tabular-nums;
+}
+
+.task-board .board-actions {
+  @apply ml-auto justify-end;
+}
+
+/* A single track prevents long questions and progress from pushing out the card. */
+.task-board :is([data-board-card], [data-board-open], .board-request, .board-details) {
+  @apply grid min-w-0 grid-cols-1 gap-0.5;
+}
+
+.task-board [data-board-open] {
+  @apply static h-auto justify-items-start rounded-none border-0 p-0 text-left whitespace-normal hover:bg-transparent focus-visible:ring-0 active:translate-none;
+}
+
+/* A stretched title button leaves the card's link chips above its hit area. */
+.task-board [data-board-open]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  height: auto;
+  width: auto;
+  transform: none;
+}
+
+.task-board > :is(form, [role="alert"], [role="status"], p) {
+  margin: 0.5rem 0.75rem 0;
+}
+
+.task-board [data-slot="toggle-group-item"] {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  gap: 2px;
+  height: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.375rem 0.125rem;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.task-board [data-slot="toggle-group-item"][aria-checked="true"] {
+  background: transparent;
+  border-bottom-color: currentColor;
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .task-board [data-slot="button"]:not([data-board-open]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* What opens a list keeps its 28 px face; the margin is part of the target. */
+  .task-board :is([data-slot="select-trigger"], [data-slot="button"].board-filter) {
+    min-height: 28px;
+    margin-block: 8px;
+  }
+
+  /* An icon shows its 28 px face; the margin and the hit area are the target. */
+  .task-board [data-slot="button"][data-size^="icon"]:not([data-board-open]) {
+    min-width: 28px;
+    width: 28px;
+    min-height: 28px;
+    height: 28px;
+    margin: 8px;
+  }
+
+  .task-board [aria-label="Suggestions"] {
+    margin-top: 0.75rem;
+  }
+
+  .task-board [aria-label="Suggestions"] li {
+    flex-wrap: wrap;
+  }
+
+  .task-board [aria-label="Suggestions"] li > div {
+    flex-basis: 8rem;
+  }
+
+  .task-board [aria-label="Suggestions"] p {
+    overflow: visible;
+    white-space: normal;
+  }
+}
+
+/* The Space picker is portalled outside the dialog. */
+.board-space {
+  @apply h-auto min-h-7 w-full flex-wrap justify-start gap-x-2 gap-y-0.5 px-2.5 py-1 text-left text-xs font-normal whitespace-normal text-koma-dim [overflow-wrap:anywhere];
+}
+
+.board-space:hover {
+  @apply text-foreground;
+}
+
+.board-space[aria-pressed="true"] {
+  @apply border-ring bg-koma-hover;
+}
+
+.board-state {
+  @apply size-2 shrink-0 rounded-full;
+}
+
+.board-state[data-state="idle"] {
+  @apply border border-koma-dim;
+}
+
+.board-state[data-state="queued"] {
+  @apply bg-koma-dim;
+}
+
+.board-state[data-state="working"] {
+  @apply bg-sidebar-ring motion-safe:animate-pulse;
+}
+
+.board-state[data-state="waiting"] {
+  @apply bg-amber-500;
+}
+
+.board-state[data-state="failed"] {
+  @apply bg-red-700 dark:bg-red-500;
+}
+
+/* The whole card is interactive, including the padding around its title. */
+.task-board [data-board-card] {
+  min-height: 44px;
+}
+
+/* Match the single-column surface to the phone task list. */
+@media (width < 48rem), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  .task-board [data-slot="toggle-group"] {
+    gap: 0;
+    padding-inline: 2px;
+  }
+
+  .task-board [data-board-card] {
+    background: var(--background);
+  }
+
+  /* Touch slots already include the gutter around each icon. */
+  .task-board .board-header .board-actions.flex:has(> [data-slot="button"][data-size^="icon"]) {
+    gap: 4px;
+  }
+}

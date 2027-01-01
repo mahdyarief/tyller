@@ -8,7 +8,9 @@ export function latestActivity(
 ) {
   if (!snapshot) return;
   const saved = snapshot.change;
+  if (snapshot.chats && !snapshot.activeTurn) return saved;
   return hint?.activationEpoch === saved.activationEpoch &&
+    (!hint.turn || hint.turn === snapshot.activeTurn) &&
     hint.generation === saved.generation &&
     hint.revision === saved.revision &&
     (hint.activityAt ?? 0) >= (saved.activityAt ?? 0)
@@ -48,5 +50,33 @@ export function QueueHint(props: {
         No response for 60s
       </span>
     </Show>
+  );
+}
+
+// Passive receipts and pending worker requests may update without a journal row.
+export function watchChat(
+  epoch: number,
+  change: () => ChatChanged | undefined,
+  snapshot: () => ChatSnapshot_Serialize | undefined,
+  refresh: () => void,
+) {
+  createEffect(
+    () =>
+      [
+        change()?.activationEpoch,
+        change()?.revision,
+        change()?.generation,
+        change()?.asks,
+      ] as const,
+    ([activation, revision, generation, asks], old) => {
+      if (activation !== epoch) return;
+      const current = snapshot()?.change;
+      if (
+        revision !== current?.revision ||
+        generation !== current?.generation ||
+        (asks != null && asks !== old?.[3])
+      )
+        refresh();
+    },
   );
 }

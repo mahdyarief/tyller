@@ -14,6 +14,10 @@ import {
 } from "./rules";
 import type { WorkerSession } from "./WorkerPanel";
 
+/** A row that opens something else: quieter than the settings above it. */
+export const QUIET_ROW =
+  "menu-row h-auto min-h-7 w-full justify-start gap-3 py-1 font-normal text-koma-fg/80";
+
 /** Opens the rules file of the Space, and offers to make it when it is missing. */
 export default function RulesRow(props: {
   session: WorkerSession;
@@ -98,22 +102,21 @@ export default function RulesRow(props: {
   );
 
   return (
-    <div class="flex min-w-0 flex-col gap-2">
-      <div class="flex min-w-0 items-center gap-2">
-        <span id="agents-rules-hint" class="min-w-0 flex-1 text-koma-dim">
+    <div class="flex min-w-0 flex-col gap-2 [&>:not(button)]:mx-2.5">
+      {/* The reason it is off stays readable, so only the name fades. */}
+      <Button
+        variant="ghost"
+        class={`${QUIET_ROW} group disabled:opacity-100`}
+        aria-label="Rules"
+        aria-describedby="agents-rules-hint"
+        disabled={busy() || !!blocked()}
+        onClick={() => void press()}
+      >
+        <span class="group-disabled:opacity-50">Rules</span>
+        <span id="agents-rules-hint" class="ml-auto min-w-0 text-right text-[11px]/4 whitespace-normal text-koma-dim">
           {blocked() ?? "For every agent in this Space"}
         </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          class="order-first max-sm:min-h-11"
-          aria-describedby="agents-rules-hint"
-          disabled={busy() || !!blocked()}
-          onClick={() => void press()}
-        >
-          Rules
-        </Button>
-      </div>
+      </Button>
       <Show when={asked()}>
         <div
           role="group"

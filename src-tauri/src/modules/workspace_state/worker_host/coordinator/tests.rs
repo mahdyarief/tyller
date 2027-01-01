@@ -97,7 +97,7 @@ fn rig() -> Rig {
         "claude": {"command": command},
         "pi": {"command": command},
         "codex": {"command": command},
-        "freebuff": {"command": command}
+        "freebuff": {"command": command, "brief": {"kind": "manual"}}
     }}}});
     settings
         .apply_patch(patch.as_object().unwrap().clone())
@@ -353,7 +353,7 @@ fn start_text_has_fixed_and_editable_parts_and_names_enabled_agents() {
     let text = start_text(&team, &settings, Reach::Cli(None)).unwrap();
     assert!(text.contains("You coordinate CLI workers in this Tyller Space"));
     assert!(text.contains(
-        "`agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>]"
+        "`agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] --task <n>`"
     ));
     assert!(
         text.contains("`tyller task create"),
@@ -373,9 +373,9 @@ fn start_text_has_fixed_and_editable_parts_and_names_enabled_agents() {
         .apply_patch(patch.as_object().unwrap().clone())
         .unwrap();
     let text = start_text(&team, &named, Reach::Cli(None)).unwrap();
-    let pastes = "(the person pastes its task, no setting changes that)";
+    let pastes = "(the person pastes its task)";
     let line = format!(
-        "freebuff {pastes}, openclaude, commandcode, kilo, command-code, night-shift {pastes}."
+        "freebuff, openclaude, commandcode, kilo, command-code {pastes}, night-shift {pastes}."
     );
     assert!(text.contains(&line) && !text.contains("custom-"), "{text}");
     let custom = Team {
@@ -654,6 +654,66 @@ fn a_manual_agent_has_paste_and_an_argv_without_the_text() {
     });
     assert!(hidden.get("paste").is_none());
     assert!(shown.get("pasteState").is_none() && hidden.get("pasteState").is_none());
+}
+
+/// Shared code names no agent: everything here follows from the made-up entry
+/// in `agent_adapters/workers/fixture.rs`.
+#[cfg(unix)]
+#[test]
+fn a_made_up_agent_the_person_drives_starts_from_its_entry_alone() {
+    let mut rig = rig();
+    let id = "test-agent";
+    let command = "test-agent --pick";
+    let patch = json!({"cliAgents": {"stored": {"custom": [{
+        "id": id, "label": "Test", "command": command, "modelFlag": "--model",
+        "brief": {"kind": "manual", "auto": true}
+    }]}}});
+    rig.settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
+    let mut team = Team {
+        mcp: true,
+        ..Default::default()
+    };
+    team.coordinator = Some(CoordinatorSettings {
+        model: Some("saved-model".into()),
+        ..Default::default()
+    });
+    team_store::save(&rig.team_path, team).unwrap();
+    let launches = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let spawn = |_: &str, _, _, _: &Path, launch: &Launch| {
+        launches.lock().unwrap().push(launch.clone());
+        Ok((41, Ended::fake(false)))
+    };
+    let deps = || Deps {
+        spawn: &spawn,
+        record_target: &ok_record,
+        rollback: &noop_rollback,
+        pane_present: &|_, _| true,
+        authorized: &all_authorized,
+    };
+    let only_approve = Permissions::none().allow(Permission::Approve);
+    assert_eq!(
+        rig.run_with("r1", id, "/bin/sh", false, (true, only_approve), deps()),
+        Err("permission denied".into())
+    );
+    assert_eq!(
+        rig.run("r2", id, "/bin/sh", true, deps()),
+        Err("unsupported".into())
+    );
+    rig.run("r3", id, "/bin/sh", false, deps()).unwrap();
+    let launches = launches.lock().unwrap();
+    let program = std::path::PathBuf::from(&launches[0].argv[0]);
+    assert_eq!(launches.len(), 1);
+    assert!(program.ends_with("sh") && launches[0].argv.len() == 1);
+    assert!(launches[0].manual && !launches[0].auto);
+    let started = &rig.host.coordinators[&rig.space];
+    assert!(started.paste.is_some() && started.model.is_none());
+    let saved = rig.team().coordinator.unwrap();
+    assert_eq!(
+        (saved.provider, saved.model.as_deref()),
+        (None, Some("saved-model"))
+    );
 }
 
 #[test]

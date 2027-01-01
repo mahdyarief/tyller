@@ -9,27 +9,44 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Component;
 
+mod activity;
 mod bot;
+pub(super) use activity::{comment_ended, comment_task, task_activity};
 #[cfg(unix)]
 pub(super) use bot::refresh_proposal;
-pub(super) use bot::{answer_task, bot_read};
+pub(super) use bot::{answer_task, ask_lost, bot_read, track_request, Prepare};
+pub(super) mod next_move;
 #[cfg(unix)]
-pub(super) use delegation::{bot_write, finish_call};
+use delegation::switching::drive as drive_switches;
+#[cfg(unix)]
+pub(super) use delegation::switching::resume as resume_switches;
+#[cfg(unix)]
+pub(super) use delegation::{bot_write, check_asked_model, finish_call, flow::after_part};
+#[cfg(unix)]
+pub(super) use tasks::page;
 mod actions;
 mod approve;
 mod auto_start;
+#[cfg(unix)]
+pub(crate) use super::task_list::flow::CODES as FLOW_CODES;
+#[cfg(any(unix, test))]
+pub(crate) use auto_start::failed_code;
 mod board;
 mod caller;
 mod changes;
 pub(crate) mod cleanup;
+pub(super) mod evidence;
 mod execute;
 mod files;
+mod links;
 mod live;
 pub(crate) mod notices;
 mod questions;
 mod reach;
 mod reserve;
+pub(crate) mod retention;
 mod snapshot;
+mod start_facts;
 mod typing;
 
 use actions::*;
@@ -161,6 +178,8 @@ struct Live {
     report_state: Option<String>,
     /// The result file of the latest report, only ever passed on as a path.
     artifact: Option<mailbox::ResultRef>,
+    /// What it was given, so it can read it again.
+    brief: String,
     /// The brief of a manual agent until the person has handled it. Tyller
     /// shows it and types it into the terminal only when the agent is automatic.
     paste: Option<String>,
@@ -199,15 +218,23 @@ struct Live {
     reach_tools: bool,
     /// Contact before this time does not count (launch or takeover).
     reach_since: u64,
-    /// Freebuff was seen in its terminal, also behind another command's name.
-    seen_freebuff: bool,
 }
 /// Deletes what the data folder keeps for one Space: team, runs, tasks, usage.
 pub(super) fn remove_space_files(workspace: &std::path::Path, space: &str, root: &str) {
     let _order = tasks::lock_flush();
+    if let Ok(list) = super::task_list::tasklist_path(workspace, space, root) {
+        if let Err(e) = super::task_list::remove_archive(&list) {
+            log::warn!("could not remove the closed tasks of a deleted Space: {e}");
+        }
+    }
     for path in [
         super::team_store::path(workspace, space, root),
+        super::team_store::path(workspace, space, root)
+            .map(|path| super::team_store::plan_first_path(&path)),
         super::team_store::tasks_path(workspace, space, root),
+        super::team_store::tasks_path(workspace, space, root).map(|path| tasks::tabs_path(&path)),
+        super::team_store::tasks_path(workspace, space, root)
+            .map(|path| tasks::switches_path(&path)),
         super::task_list::tasklist_path(workspace, space, root),
         super::usage::ledger_path(workspace, space, root),
     ]
@@ -271,10 +298,16 @@ pub(crate) struct Workers {
     live: HashMap<String, Live>,
     /// Oldest first; only for follow-ups to a worker that has exited.
     exited: Vec<continuation::Past>,
+    /// Left since the last save. A later review can go on with them.
+    left: Vec<continuation::Past>,
     panels: HashMap<String, panel_topic::Panel>,
     /// When the panel topic wakes up to drop an expired decision.
     wake: Option<u64>,
     watching: bool,
+    /// When the workers that split a task are looked at again.
+    leaders_at: Option<u64>,
+    /// Admitted when the owner chose to allow everything, until they have a place.
+    held: Vec<delegation::PendingStart>,
     allow_seq: u64,
     auto_seq: u64,
     /// Last contact by pty, copied from the control server.
@@ -338,6 +371,14 @@ pub(crate) async fn dispatch(
         let result = execute(&app, &caller, &req);
         // Also after an error: part of a batch may have started.
         panel_topic::sync(&app, Some(&req.space_id));
+        let set = matches!(
+            req.action,
+            Action::SetApproval { .. } | Action::SaveSettings { .. }
+        );
+        if set && result.is_ok() {
+            // A start can wait for the end of an old process; the answer does not.
+            tauri::async_runtime::spawn_blocking(move || start_waiting(&app, &req.space_id));
+        }
         result
     })
     .await

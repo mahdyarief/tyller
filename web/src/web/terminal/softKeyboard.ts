@@ -29,6 +29,7 @@ const graphemes = new Intl.Segmenter();
 export type SoftKeyboard = {
   /** The line changed by another way: later corrections must not touch it. */
   reset(): void;
+  cancel(): void;
 };
 
 export function attachSoftKeyboard(
@@ -93,7 +94,17 @@ export function attachSoftKeyboard(
     if (backspaces || added) options.onEdit(backspaces, added);
   };
 
+  let abandoned = false;
+  const cancel = () => {
+    abandoned ||= composing;
+    composing = false;
+    reading = false;
+    deadKey = false;
+    reset();
+  };
+  field.addEventListener("blur", cancel);
   field.addEventListener("compositionstart", () => {
+    abandoned = false;
     composing = true;
     deadKey = false;
   });
@@ -103,15 +114,19 @@ export function attachSoftKeyboard(
   });
   field.addEventListener("compositionend", (event) => {
     composing = false;
+    if (abandoned) { reset(); return; }
     if (event.data) reading = READING.test(event.data);
     sync();
   });
-  field.addEventListener("input", (event) =>
-    sync((event as InputEvent).inputType),
-  );
+  field.addEventListener("input", (event) => {
+    const type = (event as InputEvent).inputType;
+    if (abandoned && /composition/i.test(type)) { reset(); return; }
+    abandoned = false;
+    sync(type);
+  });
   // A tap can move the caret into the invisible text.
-  for (const type of ["pointerdown", "click", "blur"])
+  for (const type of ["pointerdown", "click"])
     field.addEventListener(type, reset);
   reset();
-  return { reset };
+  return { reset, cancel };
 }

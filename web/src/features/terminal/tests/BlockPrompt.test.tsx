@@ -1,7 +1,6 @@
 import type { BlockMode } from "@/features/terminal/block/lib/modeMachine";
 import type { createShellEditor } from "@/features/terminal/block/lib/shellEditorCore";
 import type { GhosttyBlockSession } from "@/features/terminal/ghostty/ghosttyBlockSessions";
-import type { queuePromptPaste } from "@/features/terminal/ghostty/ghosttySession";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -73,7 +72,6 @@ const mocks = vi.hoisted(() => {
     selectedText: vi.fn(),
     submit: vi.fn().mockReturnValue(true),
     interrupt: vi.fn(),
-    queuePromptPaste: vi.fn<typeof queuePromptPaste>(),
     commands: {
       historyCommands: vi.fn().mockResolvedValue(["git"]),
       historyRecord: vi.fn().mockResolvedValue(undefined),
@@ -106,7 +104,6 @@ vi.mock("@/features/terminal/ghostty/ghosttySession", () => ({
   ghosttySelectionForLeaf: mocks.selectedText,
   submitToGhosttySession: mocks.submit,
   interruptGhosttySession: mocks.interrupt,
-  queuePromptPaste: mocks.queuePromptPaste,
 }));
 vi.mock("../terminalSettings", () => ({
   createTerminalVisualSettings: mocks.visualSettings,
@@ -193,59 +190,60 @@ it("retargets drafts and editor hooks through prompt, running, hidden and plain 
   expect(lastEditor().setValue).toHaveBeenCalledWith("saved primary");
 });
 
-it("keeps delayed clipboard text in the original editable prompt", () => {
+it("keeps delayed clipboard text in the original editable prompt", async () => {
   const leaf = mocks.leaf("prompt", "");
   mocks.states.set(3, leaf);
   settings();
   render(() => <BlockPrompt leafId={3} focused />);
   flush();
   const { view, options } = lastEditor();
-  const paste = (deferred: boolean) => {
-    mocks.queuePromptPaste.mockReturnValueOnce(deferred);
-    const event = Object.assign(
-      new Event("paste", { bubbles: true, cancelable: true }),
-      { clipboardData: { getData: () => "snapshot" } },
-    );
-    view.contentDOM.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(deferred);
-    const call = mocks.queuePromptPaste.mock.calls.at(-1);
-    if (!call) throw new Error("Missing prompt paste");
-    const [id, text, insert] = call;
-    expect([id, text]).toEqual([3, "snapshot"]);
-    return insert;
+  const paste = () => {
+    let resolve!: (value:string) => void;
+    leaf.paste?.(new Promise<string>(done => { resolve = done; }));
+    return resolve;
   };
-  paste(false);
+  const first = paste();
+  const second = paste();
+  second("later");
+  leaf.paste?.("typed", "type");
+  const enter = new KeyboardEvent("keydown", { key:"Enter", bubbles:true, cancelable:true });
+  view.contentDOM.dispatchEvent(enter);
+  expect(enter.defaultPrevented).toBe(true);
+  expect(mocks.runScopeHandlers).not.toHaveBeenCalled();
   expect(view.dispatch).not.toHaveBeenCalled();
-  paste(true)("current");
+  first("current");
+  await vi.waitFor(() => expect(mocks.runScopeHandlers).toHaveBeenCalledOnce());
+  expect(view.state.replaceSelection.mock.calls.flat()).toEqual(["current", "later", "typed"]);
   expect(view.dispatch).toHaveBeenCalledWith(
     { text: "current" },
     { userEvent: "input.paste", scrollIntoView: true },
   );
-  const interrupted = paste(true);
+  const interrupted = paste();
   options.onInterrupt();
   interrupted("interrupted");
-  const moved = paste(true);
+  const moved = paste();
   options.onPasteTargetChange?.();
   moved("moved");
-  const submitted = paste(true);
+  const submitted = paste();
   options.onSubmit("echo test");
   submitted("submitted");
-  const blurred = paste(true);
+  const blurred = paste();
   view.contentDOM.dispatchEvent(new Event("blur"));
   blurred("blurred");
-  const running = paste(true);
+  const running = paste();
   leaf.changeMode("running");
   flush();
   running("running");
   leaf.changeMode("prompt");
   flush();
-  const closed = paste(true);
+  const closed = paste();
   cleanup();
   closed("closed");
-  expect(view.dispatch).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  expect(view.dispatch).toHaveBeenCalledTimes(3);
 });
 
-it("captures the prompt selection when the terminal input receives a paste", () => {
+it("captures the prompt selection when the terminal input receives a paste", async () => {
   const leaf = mocks.leaf("prompt", "git status");
   mocks.states.set(3, leaf);
   settings();
@@ -254,21 +252,13 @@ it("captures the prompt selection when the terminal input receives a paste", () 
   const { view, options, focus } = lastEditor();
   focus.mockClear();
   const snapshot = Promise.resolve("copied");
-  mocks.queuePromptPaste.mockReturnValueOnce(true);
   leaf.paste?.(snapshot);
   expect(focus).toHaveBeenCalledOnce();
-  expect(mocks.queuePromptPaste).toHaveBeenCalledWith(
-    3,
-    snapshot,
-    expect.any(Function),
-  );
-  const insert = mocks.queuePromptPaste.mock.calls[0][2];
   options.onPasteTargetChange?.();
-  insert("copied");
+  await Promise.resolve();
   expect(view.dispatch).not.toHaveBeenCalled();
   expect(focus).toHaveBeenCalledOnce();
   leaf.paste?.("x", "type");
-  expect(mocks.queuePromptPaste).toHaveBeenCalledOnce();
   expect(view.dispatch).toHaveBeenCalledWith(
     { text: "x" },
     { userEvent: "input.type" },

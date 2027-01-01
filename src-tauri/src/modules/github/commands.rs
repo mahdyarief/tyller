@@ -53,6 +53,33 @@ fn granted_roots(app: &AppHandle, label: &str, write: bool) -> Result<Option<Vec
     Ok(Some(access.granted_space_roots(&scope)))
 }
 
+pub(super) fn pull_number(repo: &GithubRepo, link: &str) -> Option<u32> {
+    let own = format!("https://{}/{}/{}/pull/", repo.host, repo.owner, repo.name);
+    let number = match link.get(..own.len()) {
+        Some(start) if start.eq_ignore_ascii_case(&own) => &link[own.len()..],
+        _ => link.strip_prefix('#')?,
+    };
+    number.parse().ok()
+}
+
+#[test]
+fn a_link_is_read_only_in_the_repository_of_its_folder() {
+    let repo = GithubRepo {
+        host: "github.com".into(),
+        owner: "o".into(),
+        name: "r".into(),
+    };
+    for (link, number) in [
+        ("https://github.com/O/r/pull/12", Some(12)),
+        ("#7", Some(7)),
+        ("https://github.com/o/other/pull/12", None),
+        ("https://github.com/o/r/pull/12/files", None),
+        ("1234567", None),
+    ] {
+        assert_eq!(pull_number(&repo, link), number, "{link}");
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&Github) -> Result<T> + Send + 'static,
 ) -> Result<T> {

@@ -120,17 +120,16 @@ impl Journal for Memory {
         let page = self.page(None)?;
         let d = self.0.lock().unwrap();
         Ok(ChatSnapshot {
+            chats: None,
             image_support: Some(ImageSupport::Unsupported),
             cli_only: None,
             can_assign: false,
             can_stop: false,
             change: ChatChanged {
-                context: None,
-                activity: None,
-                activity_at: None,
                 activation_epoch: activation,
                 generation: d.generation,
                 revision: d.records.len() as u64,
+                ..Default::default()
             },
             engine: ChatEngine::Codex,
             available: true,
@@ -150,6 +149,7 @@ struct Fake {
     unavailable: AtomicBool,
     missing_bridge: AtomicBool,
     mcp: AtomicBool,
+    no_work: AtomicBool,
     /// Replaces the reply that the input selects.
     script: Mutex<Option<(VecDeque<Event>, Outcome)>>,
 }
@@ -180,6 +180,9 @@ fn alternatives() -> impl Iterator<Item = ChatEngine> {
         .map(|entry| entry.id)
 }
 impl Host for Fake {
+    fn track(&self, _: &Context, request: &str, _: &str, named: &[u64]) -> Result<u32, String> {
+        tracking::tests::track(request, named)
+    }
     fn bridge_available(&self) -> bool {
         !self.missing_bridge.load(SeqCst)
     }
@@ -200,11 +203,15 @@ impl Host for Fake {
         })
     }
     fn work(&self, c: &Context) -> Result<context::Work, String> {
+        if self.no_work.load(SeqCst) {
+            return Ok(Default::default());
+        }
         let owner = Owner::Bot(c.space.clone(), c.activation);
         let live = self.data.lock().unwrap().workers.contains(&owner);
         Ok(context::Work {
             workers: serde_json::json!(if live { "live tester" } else { "none" }),
             tasks: vec![serde_json::json!({"title":"open ticket"})],
+            ..Default::default()
         })
     }
     fn notes(&self, c: &Context) -> Result<String, String> {
@@ -308,7 +315,15 @@ fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
 }
 /// One turn with the given events. Every send uses the same request key.
 pub(super) fn setup_with(events: Vec<Event>, outcome: Outcome) -> (Slot, impl Fn(&str) -> String) {
+    setup_tracking(false, events, outcome)
+}
+pub(super) fn setup_tracking(
+    mcp: bool,
+    events: Vec<Event>,
+    outcome: Outcome,
+) -> (Slot, impl Fn(&str) -> String) {
     let (slot, host) = setup();
+    host.mcp.store(mcp, SeqCst);
     *host.script.lock().unwrap() = Some((events.into(), outcome));
     let own = slot.clone();
     (slot, move |text: &str| send(&own, &host, "1", text))
@@ -329,7 +344,7 @@ pub(super) fn wait_for(condition: &str, check: impl Fn() -> bool) {
 #[track_caller]
 pub(super) fn idle(slot: &Slot) {
     wait_for("runner to drain", || {
-        !slot.lock().unwrap().as_ref().unwrap().scheduled
+        slot.lock().unwrap().as_ref().unwrap().scheduled == 0
     })
 }
 fn switch() -> ChatAction {
@@ -353,7 +368,7 @@ fn reads_do_not_schedule_or_require_executable() {
     )
     .unwrap();
     assert!(h.data.lock().unwrap().calls.is_empty());
-    assert!(!s.lock().unwrap().as_ref().unwrap().scheduled);
+    assert!(s.lock().unwrap().as_ref().unwrap().scheduled == 0);
 }
 #[test]
 fn retries_and_authoritative_final_text() {
@@ -469,39 +484,3 @@ mod clear;
 mod stop;
 #[path = "switch_tests.rs"]
 mod switching;
-
-#[test]
-fn full_turn_requires_terminal_input_again_after_queue_answer_and_restore() {
-    let (slot, h) = setup();
-    let mut guard = slot.lock().unwrap();
-    let w = guard.as_mut().unwrap();
-    let mut c = context();
-    c.caller = Caller::Browser(crate::modules::web_remote::access::AccessScope {
-        device_id: "device".into(),
-        grant_epoch: 1,
-        space_ids: ["space".into()].into(),
-        tab: "tab".into(),
-        session_id: "session".into(),
-        document_id: "document".into(),
-    });
-    w.apply(
-        &*h,
-        c,
-        ChatAction::SendMessage {
-            images: vec![],
-            choice_revision: None,
-            request: "queued".into(),
-            text: "check".into(),
-            generation: 0,
-        },
-    )
-    .unwrap();
-    let mut job = w.queue.pop_front().unwrap();
-    assert!(job.authorized(&*h));
-    job.policy.full = true;
-    assert!(!job.authorized(&*h));
-    job.continuing = true;
-    assert!(!job.authorized(&*h));
-    job.restored = true;
-    assert!(!job.authorized(&*h));
-}

@@ -6,7 +6,9 @@ use hyper::header::HeaderMap;
 use hyper::{Response, StatusCode};
 
 use super::super::http_rules::{self, WEB_INDEX};
-use super::super::server::{asset_response, caller, secure, text, Body, Deps};
+use super::super::server::{
+    asset_response, caller, secure, static_response, text, Body, CacheScope, Deps,
+};
 
 // A module: the runtime shares chunks with the monitor page. Module scripts
 // run in document order, so it still runs before the app's own.
@@ -81,10 +83,10 @@ pub(crate) fn handle_app(
     let Some(bytes) = deps.assets.read(&key) else {
         return secure(text(StatusCode::NOT_FOUND, "Not found."));
     };
-    secure(asset_response(
-        StatusCode::OK,
-        http_rules::content_type(&key),
-        http_rules::cache_control(path),
+    secure(static_response(
+        headers,
+        &key,
+        CacheScope::Device,
         bytes,
         head,
     ))
@@ -117,6 +119,7 @@ mod tests {
                 }
                 "remote-runtime.js" => Some(b"window.__TYLLER_REMOTE__=true;".to_vec()),
                 "icons/icon-192.png" => Some(b"\x89PNG".to_vec()),
+                "assets/main-abc123.js" => Some(b"export const a = 1;\n".repeat(200)),
                 _ => None,
             }
         }
@@ -296,5 +299,75 @@ mod tests {
         let (status, _, body) = get(port, "/app/remote-runtime.js", Some(&token)).await;
         assert_eq!(status, 200);
         assert!(body.contains("__TYLLER_REMOTE__"), "{body}");
+    }
+
+    /// Only the build's hashed files are kept, and only by the paired device.
+    #[tokio::test]
+    async fn hashed_app_files_are_kept_and_compressed_and_pages_are_not() {
+        use super::super::super::server::{static_response, CacheScope};
+        use hyper::header::{HeaderMap, HeaderValue, ACCEPT_ENCODING};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let devices = Arc::new(DeviceStore::memory());
+        let (info, token) = devices.add("browser");
+        devices.update(
+            &info.id,
+            Grant {
+                input: false,
+                tabs: false,
+                app: true,
+            },
+        );
+        let (_stop_tx, stop_rx) = watch::channel(false);
+        tokio::spawn(accept_loop(listener, deps(port, devices), stop_rx));
+
+        let (status, head, body) = get(port, "/app/assets/main-abc123.js", Some(&token)).await;
+        let head = head.to_ascii_lowercase();
+        assert_eq!(status, 200);
+        assert!(
+            head.contains("cache-control: private, max-age=31536000, immutable"),
+            "{head}"
+        );
+        assert!(head.contains("vary: accept-encoding"), "{head}");
+        // A client that does not ask for gzip gets the plain file.
+        assert!(!head.contains("content-encoding"), "{head}");
+        assert!(body.starts_with("export const"), "{body}");
+        let (status, _, _) = get(port, "/app/assets/main-abc123.js", None).await;
+        assert_eq!(status, 403);
+        for path in ["/app/", "/app/remote-runtime.js"] {
+            let (_, head, _) = get(port, path, Some(&token)).await;
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("cache-control: no-store"),
+                "{path}: {head}"
+            );
+        }
+
+        let source = b"export const a = 1;\n".repeat(200);
+        let reply = |accept: &'static str, key: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(ACCEPT_ENCODING, HeaderValue::from_static(accept));
+            static_response(&headers, key, CacheScope::Device, source.clone(), false)
+        };
+        let packed = reply("br, gzip;q=0.8", "assets/main-abc123.js");
+        assert_eq!(packed.headers()["content-encoding"], "gzip");
+        let bytes = http_body_util::BodyExt::collect(packed.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        assert!(bytes.len() * 4 < source.len());
+        let mut plain = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&bytes[..]), &mut plain)
+            .unwrap();
+        assert_eq!(plain, source);
+        for (accept, key) in [
+            ("gzip;q=0", "assets/main-abc123.js"),
+            ("gzip", "assets/photo-abc123.png"),
+        ] {
+            assert!(!reply(accept, key)
+                .headers()
+                .contains_key("content-encoding"));
+        }
     }
 }

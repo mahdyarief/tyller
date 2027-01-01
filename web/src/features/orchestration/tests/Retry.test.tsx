@@ -130,7 +130,7 @@ it("reviews one retry and keeps the failed attempt on the same task", async () =
   await waitFor(() =>
     expect(screen.queryByRole("group", { name: "Continue" })).toBeNull(),
   );
-  expect(screen.getByText(/^Retry/)).toBeTruthy();
+  expect(screen.getByText(/ · Retry/)).toBeTruthy();
   const requests = send.mock.calls
     .map(([r]) => r)
     .filter((r) => r.kind === "approve" || r.kind === "reserve");

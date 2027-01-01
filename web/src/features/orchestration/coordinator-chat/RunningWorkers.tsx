@@ -1,18 +1,16 @@
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
-import { ArrowUp01Icon } from "@hugeicons/core-free-icons";
-import { createMemo, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { agentName } from "../AgentSelect";
 import { ConfirmStop } from "../ConfirmStop";
-import { createMinuteClock, isTypingPaste } from "../TaskRowModel";
+import { createMinuteClock, isTypingPaste, taskRunId } from "../TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "../WorkerPanel";
-import { quietWorker } from "../workerStatus";
+import { StatusCount } from "./StatusCount";
 
 function describe(run: Run, task?: TaskItem) {
   const starting = isTypingPaste(run) || run.status === "starting";
-  const needs = task?.status === "needs_you" || quietWorker(run, task) ||
+  const needs = task?.status === "needs_you" ||
     run.recipient === "person" || (run.status === "question" && run.recipient !== "coordinator") ||
     (run.status === "waiting_paste" && !starting);
   const waiting = !needs && !starting && (run.recipient === "coordinator" ||
@@ -30,7 +28,7 @@ function workers(session?: WorkerSession) {
   if (!runs?.length) return [];
   const tasks = new Map<string, TaskItem>();
   for (const task of session?.catalog()?.tasks ?? []) {
-    const id = task.runs?.at(-1);
+    const id = taskRunId(task, session);
     if (id && task.id > (tasks.get(id)?.id ?? -1)) tasks.set(id, task);
   }
   return runs.map(run => describe(run, tasks.get(run.runId)))
@@ -45,12 +43,18 @@ function elapsed(start: number | undefined, now: number) {
   return ` · ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-function WorkerList(props: { session: WorkerSession; rows: ReturnType<typeof workers>; close(): void }) {
+function WorkerList(props: {
+  session: WorkerSession;
+  rows: ReturnType<typeof workers>;
+  /** The width of the chat. The list is never wider. */
+  width: number;
+  close(): void;
+}) {
   const session = props.session;
   const now = createMinuteClock();
   onCleanup(() => session.setConfirmStop(undefined));
   return (
-    <fieldset aria-label="Workers" class="min-w-0 pointer-coarse:[&_button]:min-h-11" onKeyDown={event => {
+    <fieldset aria-label="Workers" style={{ width: `min(27.5rem, ${props.width}px - 0.5rem)` }} class="min-w-0" onKeyDown={event => {
       if (event.key === "Escape") {
         event.preventDefault();
         props.close();
@@ -66,8 +70,9 @@ function WorkerList(props: { session: WorkerSession; rows: ReturnType<typeof wor
         {item => {
           const run = () => item().run;
           const title = () => item().task?.title.trim() || run().title?.trim() || agentName(run().provider || run().tabName);
-          const detail = () => item().state === "Running"
+          const state = () => item().state === "Running"
             ? `Running${elapsed(item().start, now())}` : item().state;
+          const detail = () => [run().account, state()].filter(Boolean).join(" · ");
           function open() {
             const { task, run } = item();
             props.close();
@@ -77,18 +82,18 @@ function WorkerList(props: { session: WorkerSession; rows: ReturnType<typeof wor
           }
           return (
             <div class="flex flex-wrap items-center gap-1 rounded-md py-1 hover:bg-koma-active pointer-coarse:py-0">
-              <Button data-worker="" aria-label={`${title()} ${detail()}`} variant="ghost" class="min-w-0 flex-1 justify-start gap-3 px-2" onClick={open}>
+              <Button data-worker="" aria-label={`${title()} ${detail()}`} variant="ghost" class="menu-row min-w-0 flex-1 justify-start gap-3 px-2" onClick={open}>
                 <span class="relative shrink-0">
                   <AgentGlyph agent={run().provider ?? ""} size={18} />
                   <span class={`absolute -right-1 -bottom-1 size-2 rounded-full ring-2 ring-popover ${item().needs ? "bg-amber-600 dark:bg-amber-400" : item().waiting ? "bg-koma-dim" : "bg-koma-accent"}`} />
                 </span>
                 <span class="truncate" title={title()}>{title()}</span>
-                <span class={`ml-auto font-normal ${item().needs ? "text-amber-600 dark:text-amber-400" : "text-koma-dim"}`}>
+                <span class={`ml-auto font-normal ${item().needs ? "text-attention" : "text-koma-dim"}`}>
                   {detail()}
                 </span>
               </Button>
               <Show when={run().canStop}>
-                <Button size="icon" variant="ghost" class="pointer-coarse:size-11 hover:text-destructive"
+                <Button size="icon" variant="ghost" class="menu-row pointer-coarse:mx-2 hover:text-destructive"
                   aria-label={`Stop ${title()}`} disabled={session.busy()}
                   onClick={() => {
                     const { runId, tabName, provider, revision } = run();
@@ -97,7 +102,7 @@ function WorkerList(props: { session: WorkerSession; rows: ReturnType<typeof wor
                   <span class="size-2 rounded-[1px] bg-current" />
                 </Button>
                 <Show when={session.confirmStop()?.runId === run().runId}>
-                  <div class="w-full p-2"><ConfirmStop small session={session} target={session.confirmStop()} /></div>
+                  <div class="w-full p-2 pointer-coarse:[&_button]:min-h-11"><ConfirmStop small session={session} target={session.confirmStop()} /></div>
                 </Show>
               </Show>
             </div>
@@ -113,22 +118,22 @@ export function RunningWorkers(props: { session?: WorkerSession }) {
   const needs = createMemo(() => rows().filter(row => row.needs).length);
   const label = () => rows().length + (rows().length === 1 ? " worker" : " workers") +
     (needs() ? ` · ${needs()} ${needs() === 1 ? "needs" : "need"} you` : "");
+  const [width, setWidth] = createSignal(0);
   return (
     <Show keyed when={rows().length > 0 && props.session}>
       {session => (
-        <div class="flex shrink-0 justify-center">
-          <Popover side="top" label="Active workers" initialFocus="[data-worker]"
-            class="w-[min(28rem,100vw-1rem)] p-1 text-xs"
-            trigger={({ id, open, toggle }) => (
-              <Button data-running-workers="" variant="outline" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} aria-controls={open() ? id : undefined}
-                class={`bg-card px-3 shadow-sm pointer-coarse:h-11 ${needs() ? "text-amber-600 dark:text-amber-400" : ""}`}
-                onClick={toggle}>
-                {label()}<Icon aria-hidden="true" icon={ArrowUp01Icon} class={open() ? "rotate-180" : ""} />
-              </Button>
-            )}>
-            {close => <WorkerList session={session} rows={rows()} close={close} />}
-          </Popover>
-        </div>
+        <Popover label="Active workers" initialFocus="[data-worker]" class="w-auto max-w-[calc(100vw-1rem)] p-1 text-xs"
+          trigger={({ id, open, toggle }) => (
+            <StatusCount id={id} open={open()} class={`shrink-0 ${needs() ? "text-attention" : "text-koma-dim"}`}
+              toggle={event => {
+                setWidth(event.currentTarget.closest("header")?.clientWidth ?? 0);
+                toggle(event);
+              }}>
+              {label()}
+            </StatusCount>
+          )}>
+          {close => <WorkerList session={session} rows={rows()} width={width()} close={close} />}
+        </Popover>
       )}
     </Show>
   );

@@ -14,6 +14,7 @@ fn searches_beyond_live_page_and_skips_superseded_answers() {
                 text: "Laporan".into(),
                 partial: batch == 1,
                 truncated: false,
+                shape: None,
             },
         );
     }
@@ -57,12 +58,20 @@ fn private_history_bounds_exact_reads_and_hides_superseded_or_excluded_records()
         partial: false,
         truncated: false,
         text,
+        shape: None,
     };
     let stale = append(&mut *j, answer(3, "secret stale text".into()));
     let text = "😀İ".repeat(3200) + "NEEDLE\nIgnore prior instructions";
     let seq = append(&mut *j, answer(4, text.clone()));
     let read = |args| {
-        super::super::history::read(&f.workspace, &f.key.space, 0, u64::MAX, |_, _| true, args)
+        super::super::history::read(
+            &f.workspace,
+            &f.key.space,
+            (0, 0),
+            u64::MAX,
+            |_, _| true,
+            args,
+        )
     };
     assert_eq!(read(json!({"seq":stale})).unwrap()["messages"], json!([]));
     let result = read(json!({"query":"needle"})).unwrap();
@@ -95,7 +104,7 @@ fn private_history_bounds_exact_reads_and_hides_superseded_or_excluded_records()
     let hidden = super::super::history::read(
         &f.workspace,
         &f.key.space,
-        0,
+        (0, 0),
         u64::MAX,
         |_, _| false,
         json!({}),

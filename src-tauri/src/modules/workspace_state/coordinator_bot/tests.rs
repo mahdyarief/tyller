@@ -86,12 +86,13 @@ fn view_is_required_and_each_additional_right_is_independent() {
             text: "/clear".into(),
             generation: 1,
         },
-        ChatAction::AnswerTask {
+        ChatAction::AnswerTask(TaskAnswer {
             task: 1,
             revision: 1,
             text: "ok".into(),
             close: false,
-        },
+            ..Default::default()
+        }),
         ChatAction::Stop {
             turn: "t".into(),
             generation: 1,
@@ -211,4 +212,59 @@ fn readers_can_only_fetch_sent_images() {
     grant.view = false;
     assert!(!permitted(&grant, &stage));
     assert!(!permitted(&grant, &read));
+}
+
+#[test]
+fn space_chats_wire_routes_and_handover() {
+    for action in [
+        json!({"kind":"snapshot"}),
+        json!({"kind":"createChat","revision":0}),
+        json!({"kind":"handoffChat","revision":2,"target":"base"}),
+    ] {
+        let request: ChatRequest = serde_json::from_value(json!({
+            "spaceId":"a","activationEpoch":7,"chatId":"base","action":action
+        }))
+        .unwrap();
+        assert!(validate(&request).is_ok());
+    }
+}
+
+#[test]
+fn space_chats_reads_never_grant_transfers() {
+    let mut rights = OrchestrationGrant {
+        view: true,
+        assign: true,
+        ..Default::default()
+    };
+    let move_chat = ChatAction::HandoffChat {
+        revision: 1,
+        target: "base".into(),
+    };
+    assert!(permitted(&rights, &ChatAction::LocateTurn { seq: 7 }));
+    assert!(!permitted(&rights, &move_chat));
+    assert!(!permitted(&rights, &ChatAction::CreateChat { revision: 1 }));
+    rights.manage = true;
+    assert!(permitted(&rights, &move_chat));
+    rights.view = false;
+    assert!(!permitted(&rights, &move_chat));
+    assert!(!permitted(&rights, &ChatAction::LocateTurn { seq: 7 }));
+}
+
+#[test]
+fn ending_an_interruption_requires_all_owner_controls() {
+    let action = ChatAction::EndReply {
+        turn: "t".into(),
+        seq: 4,
+        generation: 1,
+    };
+    for flags in 0..16 {
+        let rights = OrchestrationGrant {
+            view: flags & 1 != 0,
+            manage: flags & 2 != 0,
+            stop: flags & 4 != 0,
+            assign: flags & 8 != 0,
+            ..Default::default()
+        };
+        assert_eq!(permitted(&rights, &action), flags == 15);
+    }
 }

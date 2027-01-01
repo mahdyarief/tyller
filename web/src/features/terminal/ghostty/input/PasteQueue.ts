@@ -5,6 +5,9 @@ import {
   type QueuedPaste,
 } from "./inputTypes";
 
+// A workspace upload (especially SSH) can outlive the clipboard deadline.
+export const imageReads = new WeakSet<Promise<string | null>>();
+
 /** Pastes in the order they were asked for, however long each clipboard read takes. */
 export class PasteQueue {
   private readonly entries = new Set<QueuedPaste>();
@@ -17,11 +20,22 @@ export class PasteQueue {
     if (this.entries.size === MAX_QUEUED_PASTES) {
       const oldest = this.entries.values().next().value;
       if (oldest) {
+        if ([...this.entries].some(item => item.dependent)) {
+          this.cancel();
+          entry.cancel();
+          return;
+        }
         this.entries.delete(oldest);
         oldest.cancel();
       }
     }
     this.entries.add(entry);
+  }
+
+  after(deliver: () => void, dependent = true): void {
+    if (!this.size) { deliver(); return; }
+    if (this.size >= MAX_QUEUED_PASTES) { this.cancel(); return; }
+    this.add({ deliver, dependent, cancel: () => {} });
   }
 
   /** Queues a clipboard read; `deliver` gets null when it is cancelled or times out. */
@@ -35,8 +49,11 @@ export class PasteQueue {
     });
     // A native copy may spend its first deadline reading the selection.
     // Allow a separate bounded interval for the clipboard write to finish.
-    const timer = setTimeout(
-      expire,
+    let timer = setTimeout(
+      () => {
+        if (imageReads.has(read)) timer = setTimeout(expire, 60_000);
+        else expire();
+      },
       pendingNativeWrite ? 2 * PASTE_READ_TIMEOUT_MS : PASTE_READ_TIMEOUT_MS,
     );
     const entry: QueuedPaste = {
@@ -49,11 +66,15 @@ export class PasteQueue {
     this.add(entry);
     const finish = (text: string | null) => {
       clearTimeout(timer);
-      if (this.entries.has(entry)) entry.deliver = () => deliver(text);
+      if (this.entries.has(entry)) entry.deliver = () => {
+        if (text === null && (imageReads.has(read) || [...this.entries].some(item => item.dependent)))
+          this.cancel();
+        deliver(text);
+      };
       this.drain();
     };
     void Promise.race([read, deadline])
-      .catch(() => "")
+      .catch(() => imageReads.has(read) ? null : "")
       .then(finish);
   }
 

@@ -103,13 +103,36 @@ on every call.
 | `agent_assign` | Coordinator | `name`, `brief`, `requestId`, optional `title`, `task` | Proposes a follow-up run for a worker owned by this coordinator, reusing its provider and model; requires human review. The worker goes on in the same tab under the same name. Without `task` it belongs to the worker's last task until that is done, then to a new one. Also works after its process has exited. See [Continuing a conversation](#continuing-a-conversation). |
 | `task_create` | Coordinator | `title`, `requestId`, optional `note`, or the old form `name`, `brief`, `requestId`, optional `title` | The new form creates one task and returns `{task, revision, status}`. With `name` and `brief` it is the same as `agent_assign`; a mix sending `name` or `brief` with `note` is refused. |
 | `task_update` | Coordinator | `task`, `revision`, and at least one of `status`, `note`, `title` | Updates one task at its current revision and returns `{task, revision, status}`. A stale revision answers `stale_context` with the current task as `{task, revision, status}`. `status` is `planned` (not started), `in_progress` (the coordinator is doing it), `waiting` (the coordinator must act), `needs_you` (the person must answer; a `note` is required), `done` (the coordinator checked the result) or `canceled`. |
-| `task_list` | Coordinator | none | Lists the open tasks and the 10 newest closed tasks of this Space, with `id`, `title`, `status`, `stored`, `note`, `setBy`, `revision`, `personRevision`, `runs`, `reason`, `createdAt` and `updatedAt`. |
+| `task_list` | Coordinator | optional `after` | Lists the open tasks and the 10 newest closed tasks of this Space, with `id`, `title`, `status`, `stored`, `note`, `setBy`, `revision`, `personRevision`, `runs`, `reason`, `createdAt` and `updatedAt`. |
 | `agent_stop` | Coordinator | `name`, `requestId` | Requests confirmation to stop a worker. |
 | `task_send` | Coordinator | `id`, `requestId`, `message` | Leaves a message for one worker; `id` is its `runId` from `agent_list`. Nothing is typed into its terminal. |
 | `task_artifact` | Coordinator | `id`, `requestId`, `message`, `artifact` | Same, with an existing file in the Space root, by its relative or absolute path. The file is not copied. |
 | `task_inbox` | Worker | none | Reads the messages for its own run: `requestId`, `message`, `artifact`. The newest 32 are kept. Messages from before a person took the worker over are no longer delivered. |
-| `task_report` | Worker | `message`, optional `artifact`, `state` (`progress`, default; `question`, `done` or `failed`) | Records the worker's progress report, with a result file in the Space root, by its relative or absolute path. `question` asks the person something and raises the waiting count; `done` says the work is finished and the coordinator must check it; `failed` says the worker cannot go on. A later progress report clears `question` and `failed`. `agent_list` and `agent_status` give its path as `artifact`, never its content. The next report replaces both. |
+| `task_report` | Worker | `message`, optional `artifact`, `state` (`progress`, default; `question`, `done` or `failed`), `verified`, `files`, `unchecked` | Records the worker's progress report, with a result file in the Space root, by its relative or absolute path. `question` asks the person something and raises the waiting count; `done` says the work is finished and the coordinator must check it; it needs `verified` (how it was checked) and `files` (the changed files, or `none`), else nothing is recorded and the answer is `incomplete_report` with `missing` and `advice`. These parts and `unchecked` stand under the message in the report; `failed` says the worker cannot go on. A later progress report clears `question` and `failed`. `agent_list` and `agent_status` give its path as `artifact`, never its content. The next report replaces both. |
 | `task_complete` | Coordinator | `name`, `revision` | Marks a worker complete only after a report and at the matching revision. |
+
+### Parts of a worker's task
+
+A worker may split its own task. The Space setting "Sub-worker levels" says how
+many levels of workers may stand below the coordinator's own ones: Off, 1, 2 or
+3 (default 3). Only a person changes it.
+
+- The worker calls `agent_spawn` or `agent_assign` as a coordinator does, with a
+  complete brief. Tyller sets the task of the worker as `parentTask` and marks
+  the new task `byWorker`. The worker approval mode, the limit of four workers
+  and the reuse of a free worker are the same. A `task` must be one of its own
+  parts.
+- `agent_list` and `task_list` show it its own parts only (`part: true`). What a
+  part reports or asks arrives in the inbox of the worker, and the coordinator
+  sees it in its lists with `reportsTo`. A question with recipient `person`
+  goes to the person.
+- `task_report` with state `done` is refused with `parts_open` while a part is
+  open. It closes a part with `task_complete`, or with `task_update`, status
+  `done` or `canceled` and a note.
+- When the worker fails, exits or is taken over, its parts go on and report to
+  the coordinator, or to the next worker of the same task. When it is stopped,
+  its parts are stopped and canceled; a result that was already reported stays
+  to be checked.
 
 A settings file from an older version can still hold roles, skills and shared
 texts. No tool lists them and no panel edits them. They stay in the file, its
@@ -120,8 +143,9 @@ that had a role keeps that role.
 
 Freebuff has no hooks, so Tyller knows only three things about it: that its
 process runs, whether its terminal prints, and what the program signals to the
-terminal (OSC 9, 99 or 777, shown as `waiting`). Tyller only looks; it writes
-nothing into that terminal.
+terminal (OSC 9, 99 or 777, shown as `waiting`). After the brief Tyller only
+looks; it writes nothing more into that terminal. Its report comes through the
+`tyller` command that its brief names.
 
 - `running`: it runs, and printed something in the last minute.
 - `quiet`: it runs, and printed nothing for a minute. This can mean that it is
@@ -178,8 +202,10 @@ For `agent_spawn`:
 - `model` is 1 to 64 bytes of `A-Z a-z 0-9 . _ : / [ ] -` and must not start
   with `-`. Without it the worker uses the CLI default.
 - When the stored settings of the Space list allowed models, a model outside the list returns
-  `model_not_allowed`. An empty list allows any valid model, and leaving
-  `model` out is always allowed.
+  `model_not_allowed`. Without such a list, a model that the agent does not report
+  itself returns `model_not_allowed` too. The message names the valid models. An
+  agent whose models Tyller cannot read takes any valid model, and leaving `model`
+  out is always allowed.
 - Naming a model for an agent that has no model flag in Settings returns
   `model_unsupported`.
 - Callers name only an agent and a model, never a command, flag or
@@ -190,10 +216,26 @@ For `agent_spawn`:
   Quotes and leading `NAME=value` entries work. A leading `PATH=` also decides
   where the program is looked up; its relative entries are ignored.
 - For an agent set to manual briefs, approval opens the agent and the panel
-  shows the brief with a "Copy & open tab" button. The person pastes it; Tyller
+  shows a "Copy prompt" button, and the brief when the card is opened. The person pastes it; Tyller
   never types into the terminal. The wait ends when the person presses Enter
   there after a text about as long as the brief, or with the worker's first
   call.
+
+### What a worker is told
+
+`brief` is the whole task: the worker sees nothing of the coordinator's
+conversation. `agent_spawn` and `agent_assign` without a `brief`, or without
+`doneMeans` on the call or on the task, start nothing and answer
+`incomplete_brief` with `missing` and `advice`. Tyller puts in front of the
+task that this is a worker under the Coordinator of the Space, its task number,
+title and name, the other workers that run at that moment, how to report done,
+progress, a question or a failure, and what to do after that. It also names the
+folder, the branch and its first commit, which run of the task this is with the
+last report, and whether the worker goes on in its earlier conversation.
+
+A worker that lost its context calls `task_list`: it gets only its own task,
+with the whole brief. A worker cannot start workers. It asks the coordinator
+with a question that names the parts.
 
 ### Proposal flow and human review
 
@@ -221,10 +263,12 @@ The new `task_create` form (`title`, optional `note`, `requestId`, without
 `task_update` returns the same shape with the new revision and status, so the
 next update needs no list. The same `requestId` returns the same task for
 `task_create`; an update that changes nothing writes nothing. The task list
-holds at most 60 open tasks (`queue_full`: close tasks first) and 50 closed
-ones, and a pane may make 30 creates and updates a minute (`rate_limited`).
+holds at most 200 open tasks (`queue_full`: close tasks first) and keeps closed
+ones until a person clears them. A pane may make 30 creates and updates a minute
+(`rate_limited`).
 `task_list` returns `{ "tasks": [ ... ] }` with the open tasks and the 10 newest
-closed tasks.
+closed tasks. A list that does not fit one answer comes in pages in the order of
+the task numbers: while an answer has `nextAfter`, call again with it as `after`.
 
 - Proposals live for 24 hours, or 10 minutes once a person has opened the review,
   and end with their coordinator. The queue holds at most 16 entries; a
@@ -250,9 +294,20 @@ closed tasks.
   tab, also when it runs the same agent. Opening a worker brings nothing to the
   front, and `name` names the sub tab. The main tab goes with its last tab; the
   next worker of that agent then gets a new one at the end of the strip.
+- The tab of a worker that a coordinator started closes by itself once its task
+  is done or canceled, two quiet minutes later, on every device. The report, its
+  files and the messages stay with the task. The tab stays while another task of
+  that worker, a part of its task or the task it is a part of is open, while
+  more work for it waits, when a person opened it, took it over, split it or
+  typed there after the last report, when the worker never reported and still
+  runs, when the tasks could not be saved, and when it is the last tab of the
+  Space. A worker that only reported, failed or was stopped by the coordinator
+  keeps its tab while its task is open. When a person stops a worker that has
+  reported, its tab closes at once. After a restart of Tyller the same rule
+  goes on, with two new quiet minutes; typing in the tab still keeps it.
 - `agent_assign`/`task_create` target an existing worker and create a follow-up
-  run in that worker's tab, under its name; they require human review before
-  launch. The run takes the old one's place, so it also works with 4 workers
+  run in that worker's tab, under its name; with "Ask first" they require human
+  review before launch. The run takes the old one's place, so it also works with 4 workers
   open. Their result has `delivery`, `name`, `sameTab` and `conversation`, and
   `conversationReason` when a new conversation is started. See
   [Continuing a conversation](#continuing-a-conversation) for when it gets a tab
@@ -281,9 +336,22 @@ task is made, and the answer names it (the one used last, if several):
 Give it the work with `agent_assign`. When a second worker is really wanted,
 because parts must run at the same time or need a clean start, repeat the call
 with `newWorker: true` (`--new-worker`). A worker that already has a next task
-waiting does not count. In the approval mode "Always" only a worker Tyller
-started itself counts, because a next task for any other one waits for a person.
+waiting does not count. It does not matter who started the worker before.
 After a restart of Tyller there is no free worker.
+
+### Replacing the worker of a task
+
+Only the Coordinator of the Space chat can do this, when the owner asks for it
+there. It is not part of the public operations: `switch` is refused on a call
+from a terminal. The host saves the request beside the runs of the Space, ends
+the old worker at a safe point, and starts the new one with `newWorker` on the
+same task only once the old process group is gone.
+
+A safe point is a final report, the end of a turn that the hooks of the agent
+report, a prompt that nobody has pasted yet, or the end of the process. Silence
+is none: after two quiet minutes the Coordinator is told to ask the owner. A
+process that ignores the stop blocks every other start on that task. With Ask
+first nothing is stopped, because the owner approves each worker.
 
 ### Continuing a conversation
 
@@ -328,8 +396,26 @@ follow-up is a new conversation. A worker can get one task after the other this
 way, but one session is continued by one follow-up only. The session id is never
 shown to a caller.
 
-Freebuff is never ended or typed into. The next task of a free Freebuff worker
-is offered for pasting, like the first one, and its terminal goes on.
+Freebuff is started like any other agent: Tyller opens it and types the whole
+brief in once, as its first prompt. It has no session to continue, so its next
+task ends the old process and starts a new one with a new brief.
+
+A worker whose prompt the person pastes (its agent is set to "By hand", or its
+start screen did not take the text) answers `agent_spawn` and `agent_assign`
+with `status: "waiting_paste"`, the whole `prompt` and `advice`. Assigning the same
+task again before the paste replaces that prompt and starts nothing. The task card
+has the prompt with a copy button, and `Mark as reported` in its More menu for a worker that never
+reports by itself.
+
+A start that failed answers `status: "failed"` with its `task` and says why in
+`advice`. The task stays open: `agent_spawn` with the same `task`, also with the same
+`requestId` and a corrected body, or `agent_assign` with the name of that worker
+starts it again. A Space that is a folder inside a Git repository needs
+`placement: "shared"`. Outside Git an automatic start uses the Space folder by itself.
+
+`agent_spawn` with the name of an open worker starts no second one. A free worker of
+the same agent takes the work in its own tab, also with `newWorker`. Any other answers
+`name_in_use` with the reason, and no task fails.
 
 After a worker's process has exited, its coordinator can still name it in
 `agent_assign` and `task_create`, but in no other operation. The host keeps the
@@ -383,7 +469,7 @@ tyller agent stop --tab <name> --request-id <id>
 tyller task send --id <run-id> --message "<text>" --request-id <id>
 tyller task artifact --id <run-id> --message "<text>" --request-id <id> --artifact <file>
 tyller task inbox
-tyller task report --message "<text>" [--artifact <file>] [--state progress|question|done|failed]
+tyller task report --message "<text>" [--artifact <file>] [--state progress|question|done|failed] [--verified "<how checked>"] [--files "<changed files, or none>"] [--unchecked "<what was not checked>"]
 tyller task complete --tab <name> --revision <n>
 tyller agent wait [--since <cursor>] [--seconds 1..600]
 ```
@@ -444,11 +530,14 @@ binding commands.
 ## Limitations
 
 - **Local PTY required.** The MCP client runs inside the authorized host terminal. Browser sessions use the scoped relay for human controls. SSH and private terminals get no tools.
-- **Explicit human approvals.** Worker launch, follow-up runs, and stops always
-  wait for a human; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
-  seconds, and each queue caps at 16 per coordinator. There is no self-approval or bypass.
+- **Human approvals.** With "Always allow", worker launch, follow-up runs and stops
+  never wait for a human, whoever started the worker before, and what waits when it is
+  chosen starts then, or as soon as one of the 4 places is free. With "Ask first" they wait, except for what the owner allowed for the
+  session or for clean worktrees, and the card says why it asks; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
+  seconds, and each queue caps at 16 per coordinator. A coordinator cannot approve its own request or change this choice.
 - **Capability-filtered surface.** In addition to the workspace tools, a worker sees only
-  `task_report` and `task_inbox`; a coordinator sees the other agent and task tools.
+  `task_report`, `task_inbox` and `task_list`, and for parts of its own task the tools
+  under [Parts](#parts-of-a-workers-task); a coordinator sees the other agent and task tools.
   Missing tools are `unsupported`, not permission prompts. Duplicate worker
   names return `ambiguous_name`; unknown names `not_found`.
 - **No shell/PTY control.** The MCP surface never offers shell execution,

@@ -83,6 +83,7 @@ fn a_worker_has_ended_only_when_its_whole_process_group_is_gone() {
     let ended = Ended {
         exited: Arc::default(),
         pid: launcher.id(),
+        account: None,
     };
     let mut child = String::new();
     std::io::Read::read_to_string(launcher.stdout.as_mut().unwrap(), &mut child).unwrap();
@@ -207,6 +208,7 @@ fn watch_ended_wakes_once_at_the_end_or_at_the_limit() {
     let ended = Ended {
         exited: exited.clone(),
         pid: i32::MAX as u32,
+        account: None,
     };
     let count = wakes.clone();
     watch_ended(ended, move || {
@@ -234,6 +236,7 @@ fn watch_ended_wakes_once_at_the_end_or_at_the_limit() {
     let never = Ended {
         exited: Arc::new(AtomicBool::new(false)),
         pid: i32::MAX as u32,
+        account: None,
     };
     watch_ended_limited(never, Duration::from_millis(30), move || {
         count.fetch_add(1, Ordering::SeqCst);
@@ -366,6 +369,32 @@ fn a_worker_without_children_still_counts_as_running_until_it_ends() {
         !state.pane_has_process("main", 8),
         "nothing is left to ask about"
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_plain_shell_in_a_tab_is_no_agent_but_a_program_with_its_name_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let agent = dir.path().join("codex");
+    std::os::unix::fs::symlink("/bin/sh", &agent).unwrap();
+    let state = PtyState::default();
+    assert!(!state.pane_has_agent(8), "nothing runs there");
+    for (id, program, found) in [(31, "/bin/sh".as_ref(), false), (32, agent.as_path(), true)] {
+        let mut command = CommandBuilder::new(program);
+        command.args(["-c", "sleep 5; :"]);
+        spawn_probe(&state, id, 8, command);
+        let mut seen = state.pane_has_agent(8);
+        // The program replaces the forked host a moment after the spawn.
+        for _ in 0..50 {
+            if seen == found {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            seen = state.pane_has_agent(8);
+        }
+        assert_eq!(seen, found, "{}", program.display());
+        state.stop_leaf("main", 8);
+    }
 }
 
 #[cfg(target_os = "linux")]

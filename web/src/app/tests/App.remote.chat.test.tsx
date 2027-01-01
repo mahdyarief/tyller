@@ -126,3 +126,46 @@ it("shows a Space pause to viewers without exposing policy or wake controls", as
   expect(screen.queryByText("Allow once")).toBeNull();
   expect(api.invoke.mock.calls.every(([, args]) => args.request.action.kind === "snapshot")).toBe(true);
 });
+
+it("drops the stop as a current state once the reply runs again and when it ends", async () => {
+  const turn = (seq: number, state: "uncertain" | "running" | "completed", reason: string | null = null) => ({
+    ...record(seq, ""), item: { kind: "turn" as const, state, reason },
+  });
+  const user = {
+    ...record(1, ""), source: "web", item: { kind: "user" as const, text: "Fix it", fingerprint: "" },
+  };
+  const records = [user, turn(2, "uncertain", "restart")];
+  const show = (state: "uncertain" | "running" | "completed") => {
+    cleanup();
+    api.invoke.mockResolvedValue(reply({ canAssign: true, state, page: { records: [...records], nextBefore: null } }));
+    mount();
+  };
+  show("uncertain");
+  await screen.findByText("Tyller restarted during this reply.");
+  records.push(turn(3, "running", "continuing"));
+  show("running");
+  await screen.findByText(/Continuing after Tyller restarted\./);
+  expect(screen.queryByText(/during this reply/)).toBeNull();
+  records.push(turn(4, "completed"));
+  show("completed");
+  await screen.findByText("Continued after Tyller restarted.");
+  expect(screen.queryByText(/Continuing|during this reply/)).toBeNull();
+});
+
+it("shows the task the host made on every device, without a button to track it", async () => {
+  const records = [
+    { ...record(1, ""), source: "web", item: { kind: "user" as const, text: "Fix it", fingerprint: "" } },
+    { ...record(2, ""), item: {
+      kind: "effectEnded" as const, operation: "track_turn", receipt: '{"auto":true,"task":12}', success: true,
+    } },
+    { ...record(3, ""), item: { kind: "turn" as const, state: "completed" as const, reason: null } },
+  ];
+  api.invoke.mockResolvedValue(reply({ canAssign: true, state: "completed", page: { records, nextBefore: null } }));
+  for (let device = 0; device < 2; device++) {
+    mount();
+    expect((await screen.findByLabelText("Tracked task")).textContent).toContain("#12 Fix it");
+    expect(screen.queryByText("Track as task")).toBeNull();
+    cleanup();
+  }
+  expect(api.invoke.mock.calls.every(([, args]) => args.request.action?.kind !== "addTask")).toBe(true);
+});

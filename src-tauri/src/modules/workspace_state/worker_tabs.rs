@@ -86,7 +86,7 @@ pub(super) fn stage_at(
     cwd: &str,
 ) -> Result<StagedTab, String> {
     worker_root(original, space_id)?;
-    let mut staged = stage_local(original, space_id, title, cwd, false)?;
+    let mut staged = stage_local(original, space_id, Some(title), cwd, false)?;
     staged
         .model
         .place_agent_tab(staged.tab, agent)
@@ -139,17 +139,53 @@ pub(super) fn admit_continued(
             return Err("Session access has changed.".into());
         }
     }
-    let title = match identity.agent.as_str() {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        _ => return Err("Unsupported agent.".into()),
-    };
+    let title = crate::modules::agent_adapters::worker(identity.agent.as_str())
+        .past_title
+        .ok_or("Unsupported agent.")?;
     let window = meta.terminal_window().to_owned();
     let private = granted_root.is_none();
-    let mut staged = stage_local(&session.model, space_id, title, &fs::to_canon(cwd), private)?;
+    let staged = stage_local(
+        &session.model,
+        space_id,
+        Some(title),
+        &fs::to_canon(cwd),
+        private,
+    )?;
+    publish(session, stream, (space_id, &window), staged, deps)
+}
+
+/// A shell in the root of a Space, in a tab like one the person opened.
+pub(super) fn admit_shell(
+    session: &mut Session,
+    stream: &StateStream,
+    space_id: &str,
+    deps: ContinueDeps<'_>,
+) -> Result<(TabId, u32), String> {
+    (deps.check_grant)()?;
+    let cwd = worker_root(&session.model, space_id)?.to_owned();
+    if !(deps.authorized)(Path::new(&cwd)) {
+        return Err("workspace root is no longer authorized".into());
+    }
+    let meta = session.model.spaces().iter().map(|space| &space.meta);
+    let window = meta
+        .filter(|meta| meta.id == space_id)
+        .map(|meta| meta.terminal_window().to_owned())
+        .next()
+        .ok_or("Space no longer exists.")?;
+    let staged = stage_local(&session.model, space_id, None, &cwd, false)?;
+    publish(session, stream, (space_id, &window), staged, deps)
+}
+
+fn publish(
+    session: &mut Session,
+    stream: &StateStream,
+    (space_id, window): (&str, &str),
+    mut staged: StagedTab,
+    deps: ContinueDeps<'_>,
+) -> Result<(TabId, u32), String> {
     // A revision that cannot grow must fail before a process starts.
     session.stamp.bumped().map_err(|e| e.to_string())?;
-    let pty = (deps.spawn)(&window, staged.tab, staged.leaf)?;
+    let pty = (deps.spawn)(window, staged.tab, staged.leaf)?;
     let bound = (deps.check_grant)().and_then(|()| {
         let target = bind(&mut staged, space_id, pty)?;
         (deps.record_target)(&target)?;
@@ -176,11 +212,12 @@ pub(super) fn admit_continued(
 fn stage_local(
     original: &Workspace,
     space_id: &str,
-    title: &str,
+    title: Option<&str>,
     cwd: &str,
     private: bool,
 ) -> Result<StagedTab, String> {
-    if title.trim().is_empty() || title.len() > 128 || title.chars().any(char::is_control) {
+    let odd = |t: &str| t.trim().is_empty() || t.len() > 128 || t.chars().any(char::is_control);
+    if title.is_some_and(odd) {
         return Err("invalid worker name".into());
     }
     let mut model = original.clone();
@@ -200,15 +237,12 @@ fn stage_local(
         )
         .map_err(|e| format!("{e:?}"))?
         .ok_or("no worker tab")?;
-    model
-        .apply(
-            WorkspaceCommand::RenameTab {
-                tab_id: tab,
-                title: title.to_owned(),
-            },
-            now(),
-        )
-        .map_err(|e| format!("{e:?}"))?;
+    if let Some(title) = title {
+        let title = title.to_owned();
+        model
+            .apply(WorkspaceCommand::RenameTab { tab_id: tab, title }, now())
+            .map_err(|e| format!("{e:?}"))?;
+    }
     let target = model
         .spaces_mut()
         .iter_mut()
@@ -293,7 +327,7 @@ fn checkout_changes_with_the_pane_but_the_space_root_stays() {
         &model,
         &space,
         "worker",
-        Some("codex"),
+        Some("test-agent"),
         &format!("{path}/first"),
     )
     .unwrap();

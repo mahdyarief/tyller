@@ -118,7 +118,12 @@ export function MenuSurface(props: MenuSurfaceProps) {
   const generatedId = createUniqueId();
   return (
     <Portal>
-      <div ref={props.layerRef} class="pointer-events-none fixed inset-0 z-50">
+      {/* The attribute keeps a menu readable over a dialog, which hides the page. */}
+      <div
+        ref={props.layerRef}
+        data-kb-top-layer=""
+        class="pointer-events-none fixed inset-0 z-50"
+      >
         <Show when={props.open}>
           <div class="pointer-events-auto absolute inset-0" />
         </Show>

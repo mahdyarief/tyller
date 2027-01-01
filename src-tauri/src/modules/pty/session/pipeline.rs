@@ -267,7 +267,6 @@ pub(super) fn run_filtered(
                 return;
             }
             let mut buf = [0u8; READ_BUF];
-            // Reused for every filtered read: no per-chunk allocation.
             let mut filtered: Vec<u8> = Vec::with_capacity(READ_BUF);
             let mut da_filter = DaFilter::with_colors(color_state);
             let link_r = link.clone();
@@ -320,7 +319,10 @@ pub(super) fn run_filtered(
                                 }
                                 signal(t);
                             }
-                            Signal::Notification(n) => notify(n.into_event(id)),
+                            Signal::Notification(_) if replay => {}
+                            Signal::Notification(n) => {
+                                notify(TerminalNotice::Attention(n.into_event(id)))
+                            }
                             Signal::UnnamedCommand(command) => {
                                 #[cfg(unix)]
                                 look_for_agent(&master_r, &link_r, command, &signal, |_| true);
@@ -330,18 +332,15 @@ pub(super) fn run_filtered(
                             Signal::Prompt if replay => {}
                             Signal::Prompt => {
                                 replies.prompt();
-                                let line = {
-                                    let mut slot = resume_r.lock().unwrap();
-                                    slot.prompted = true;
-                                    slot.line.take()
-                                };
+                                let line = resume_r.lock().unwrap().on_prompt();
                                 if let Some(resume) = line {
                                     type_resume(&input_r, resume);
                                 }
                             }
                         });
-                        // The last report of a read wins, and only a new folder
-                        // reaches the workspace.
+                        if let Some(update) = agent_detect.take_progress() {
+                            notify(TerminalNotice::Progress(update));
+                        }
                         if let Some(path) = moved {
                             let same = recorded.lock().unwrap().as_ref() == Some(&path);
                             if !same && cwd(&path) {

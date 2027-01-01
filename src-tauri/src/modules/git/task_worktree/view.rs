@@ -1,4 +1,5 @@
 //! Explicit Tasks panel requests. Inventory never grants access to other commands.
+use super::repository::{plain, repository, STALE};
 use super::*;
 use crate::modules::git::plumbing::common_dir;
 use crate::modules::pty::PtyState;
@@ -59,7 +60,7 @@ pub struct TreeRequest {
 
 fn stale() -> GitError {
     GitError::command(
-        "worktree",
+        STALE,
         "Checkout or task changed. Reload and review it again.",
     )
 }
@@ -152,11 +153,18 @@ fn joined(
     Ok(rows)
 }
 
-fn cards(app: &AppHandle, root: &str, space: &str, home: &Path) -> Result<Vec<WorktreeCard>> {
+fn cards(
+    app: &AppHandle,
+    root: &str,
+    space: &str,
+    home: &Path,
+) -> Result<Option<Vec<WorktreeCard>>> {
     let registry = app.state::<WorkspaceRegistry>();
     let workers = app.state::<Mutex<Workers>>();
     let ptys = app.state::<PtyState>();
-    let repo = open(&registry, root, &WorkspaceEnv::Local)?;
+    let Some(repo) = repository(&registry, root)? else {
+        return Ok(None);
+    };
     let common = common_dir(&repo)?;
     let mut rows = joined(&registry, root, home, |a, path| {
         workers.lock().ok()?.assignment_pty(&ptys, a, path)
@@ -261,19 +269,20 @@ fn cards(app: &AppHandle, root: &str, space: &str, home: &Path) -> Result<Vec<Wo
     if !registry.is_authorized(&repo.local_path) {
         return Err(stale());
     }
-    Ok(cards)
+    Ok(Some(cards))
 }
 
+/// `None` when the folder is not a Git repository, so nothing can be isolated.
 #[tauri::command]
 #[specta::specta]
 pub async fn task_worktree_view(
     repo_root: String,
     space_id: String,
     app: AppHandle,
-) -> std::result::Result<Vec<WorktreeCard>, String> {
+) -> std::result::Result<Option<Vec<WorktreeCard>>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = dirs::home_dir().ok_or("missing home directory")?;
-        cards(&app, &repo_root, &space_id, &home).map_err(String::from)
+        cards(&app, &repo_root, &space_id, &home).map_err(plain)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -1,3 +1,4 @@
+use super::super::Reply;
 use super::*;
 
 impl Ledger {
@@ -134,8 +135,35 @@ impl Ledger {
                 cache_write,
                 cache_write_1h: sample.cache_write_1h,
                 cost_micros: cost,
+                whole_reply: false,
             });
         }
+    }
+
+    /// Returns whether the reply is new and falls in the recorded time.
+    pub(in super::super) fn ingest_reply(&mut self, key: String, r: &Reply, now: u64) -> bool {
+        let recorded = self.enabled_since.is_some_and(|since| r.at >= since)
+            && r.at >= now.saturating_sub(RETENTION_MS)
+            && self.pruned_before.is_none_or(|before| r.at > before);
+        if !recorded || self.seen.contains_key(&key) {
+            return false;
+        }
+        self.seen.insert(key, r.at);
+        self.rows.push(Row {
+            at: r.at,
+            provider: r.provider.clone(),
+            session: format!("coordinator:{}", r.provider),
+            worker: Some("coordinator".into()),
+            worker_name: Some("Coordinator".into()),
+            model: r.model.clone(),
+            input: r.input,
+            output: r.output,
+            cache_read: r.cache_read,
+            cache_write: r.cache_write,
+            whole_reply: true,
+            ..Row::default()
+        });
+        true
     }
 
     /// Claude writes one line per part of a message, each with the usage so

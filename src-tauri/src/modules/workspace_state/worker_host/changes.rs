@@ -69,20 +69,6 @@ impl Workers {
         }
     }
 
-    pub(in super::super) fn clear_tasks(
-        &mut self,
-        space: &str,
-        permissions: Permissions,
-    ) -> Result<(), String> {
-        if !permissions.allows(Permission::Assign) {
-            return Err("permission denied".into());
-        }
-        self.tasks.clear(space);
-        self.tasklists.clear_closed(space);
-        self.prune_finished_reach();
-        Ok(())
-    }
-
     pub(super) fn prune_finished_reach(&mut self) {
         let Workers {
             tasks,
@@ -138,6 +124,8 @@ impl Workers {
     }
 
     pub(super) fn close_task_side_effects(&mut self, space: &str, task: u32, now: u64) {
+        self.held
+            .retain(|s| s.space_id != space || s.member.task != Some(task));
         if let Some(c) = self.coordinators.get_mut(space) {
             c.proposals
                 .retain(|_, p| p.member.as_ref().and_then(|m| m.task) != Some(task));
@@ -162,6 +150,21 @@ impl Workers {
         }
     }
 
+    /// Quiets a task for its owner. Nothing about its worker changes.
+    pub(super) fn snooze_task(
+        &mut self,
+        view: &HostView,
+        task: (u32, u64),
+        until: Option<u64>,
+        now: u64,
+    ) -> Result<(), String> {
+        if !view.permissions.allows(Permission::Assign) {
+            return Err("permission denied".into());
+        }
+        let space = view.scope.space_id.as_str();
+        self.tasklists.snooze(space, task, until, now)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn set_task_status(
         &mut self,
@@ -177,6 +180,7 @@ impl Workers {
             return Err("permission denied".into());
         }
         let space = view.scope.space_id.as_str();
+        self.tasklists.recall(space, task)?;
         let current = self
             .tasklists
             .task(space, task)
@@ -193,9 +197,10 @@ impl Workers {
         let to_stop: Vec<String> = live_runs
             .into_iter()
             .filter(|id| {
+                // A free worker stays for the next task.
                 self.live
                     .get(id)
-                    .is_some_and(|run| !(run.taken_over || run.manual))
+                    .is_some_and(|run| !(run.taken_over || run.manual || run.is_free()))
             })
             .collect();
         if !to_stop.is_empty() {
@@ -236,6 +241,7 @@ impl Workers {
                 let _ = self.registry.record_exit(view, &id, &pty.to_string());
                 self.leave(&id, Some(tasks::STOPPED_BY_PERSON));
             }
+            self.stop_parts(view, task, tasks::STOPPED_BY_PERSON, &mut stop);
         }
         if update.changed && status.is_closed() {
             self.close_task_side_effects(space, task, now);
@@ -302,6 +308,33 @@ impl Workers {
             .or_else(past)
             .filter(|name| !name.is_empty())
             .cloned()
+    }
+
+    /// The added account the run was started with.
+    pub(in super::super) fn run_account(&self, run: &str) -> Option<String> {
+        let past = || self.exited.iter().find(|p| p.run == run).map(|p| &p.talk);
+        let talk = self.live.get(run).map(|r| &r.talk).or_else(past)?;
+        talk.account().map(|account| account.reference.clone())
+    }
+
+    /// What still runs with an added account: its Space and its name.
+    pub(in super::super) fn account_users(&self, account: &str) -> Vec<(String, String)> {
+        let uses = |talk: &continuation::Talk| {
+            talk.account().is_some_and(|a| a.reference == account) && !talk.ended()
+        };
+        let runs = self.live.values().filter(|run| uses(&run.talk));
+        let runs = runs.map(|run| (run.space.clone(), run.name.clone()));
+        let coordinators = self.coordinators.iter().filter(|(_, c)| uses(&c.talk));
+        runs.chain(coordinators.map(|(space, c)| (space.clone(), c.name.clone())))
+            .collect()
+    }
+
+    /// The folder the run works in, which can be its own worktree.
+    pub(in super::super) fn run_folder(&self, run: &str) -> Option<String> {
+        let past = || self.exited.iter().find(|p| p.run == run).map(|p| &p.talk);
+        let talk = self.live.get(run).map(|r| &r.talk).or_else(past)?;
+        let folder = talk.folder();
+        (!folder.is_empty()).then(|| folder.to_owned())
     }
 
     pub(super) fn take_over(

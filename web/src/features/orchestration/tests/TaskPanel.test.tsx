@@ -243,12 +243,7 @@ describe("the task list", () => {
     const headings = view
       .getAllByRole("heading", { level: 3 })
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
-    expect(headings).toEqual([
-      "Needs you",
-      "In progress",
-      "Planned",
-      "Finished",
-    ]);
+    expect(headings).toEqual(["Needs you", "In progress", "Waiting", "Planned", "Finished"]);
     expect(view.getByText("Question: keep the old format?")).toBeTruthy();
     expect(view.getByText("Reported, coordinator checks it")).toBeTruthy();
     expect(view.queryByText("Finished work")).toBeNull();
@@ -318,12 +313,7 @@ describe("the task list", () => {
     const headings = many.view
       .getAllByRole("heading", { level: 3 })
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
-    expect(headings).toEqual([
-      "Needs you",
-      "In progress",
-      "Planned",
-      "Finished",
-    ]);
+    expect(headings).toEqual(["Needs you", "In progress", "Waiting", "Planned", "Finished"]);
     expect(many.view.getByText("Plan 10")).toBeTruthy();
     expect(many.view.getByText("Plan 19")).toBeTruthy();
     expect(many.view.queryByText("Plan 20")).toBeNull();
@@ -558,6 +548,21 @@ describe("changing a status", () => {
     });
   });
 
+  it("cancels without stopping a worker that is free for the next task", async () => {
+    const { view, send } = await mount({
+      initial: {
+        ...base,
+        tasks: [task(1, "waiting", { title: "Reported", runs: ["r1"] })],
+        runs: [{ runId: "r1", tabName: "backend", status: "complete", complete: true, free: true, revision: 1,
+          canTakeover: true, canStop: true, provider: "claude" }],
+      },
+    });
+    await openStatus(view, "Reported");
+    await pickStatus("Canceled");
+    await waitFor(() => expect(kinds(send)).toContain("setTaskStatus"));
+    expect(send.mock.calls.find(([r]) => r.kind === "setTaskStatus")![0]).not.toHaveProperty("stopWorker");
+  });
+
   it("cancels without asking when no worker runs", async () => {
     const { view, send } = await mount({
       initial: {
@@ -600,8 +605,8 @@ describe("changing a status", () => {
         runs: [run],
       },
     });
-    expect(view.getAllByText(/ · Free/)).toHaveLength(1);
-    expect(view.getByText(/ · Free/).closest("article")?.textContent).toContain(
+    expect(view.getAllByText(/ · finished/)).toHaveLength(1);
+    expect(view.getByText(/ · finished/).closest("article")?.textContent).toContain(
       "Present",
     );
   });
@@ -818,9 +823,9 @@ describe("rows, menus and text", () => {
     );
   });
 
-  const expectSecondUnderNeedsYou = async (view: Mounted["view"]) => {
+  const expectSecondUnderWaiting = async (view: Mounted["view"]) => {
     await waitFor(() => {
-      const heading = view.getByRole("heading", { name: /Needs you/ });
+      const heading = view.getByRole("heading", { name: /Waiting/ });
       const second = view.getByText("Second");
       expect(
         heading.compareDocumentPosition(second) &
@@ -851,7 +856,7 @@ describe("rows, menus and text", () => {
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settle();
     await waitFor(() => expect(view.queryByText("First")).toBeNull());
-    await expectSecondUnderNeedsYou(view);
+    await expectSecondUnderWaiting(view);
   });
 
   it("drops the order lock when a row with an open cancel question leaves the list", async () => {
@@ -891,7 +896,7 @@ describe("rows, menus and text", () => {
     runs = [];
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settle();
-    await expectSecondUnderNeedsYou(view);
+    await expectSecondUnderWaiting(view);
   });
 
   it("keeps no order lock after the panel closes and opens again", async () => {
@@ -931,7 +936,7 @@ describe("rows, menus and text", () => {
     setOpen(true);
     flush();
     await settle();
-    await expectSecondUnderNeedsYou(view);
+    await expectSecondUnderWaiting(view);
   });
 
   it("keeps no order lock when the row's Space changes", async () => {
@@ -968,7 +973,7 @@ describe("rows, menus and text", () => {
     flush();
     await settle();
     await waitFor(() => expect(view.getByText("Third")).toBeTruthy());
-    await expectSecondUnderNeedsYou(view);
+    await expectSecondUnderWaiting(view);
   });
 
   it("shows titles and notes from an agent as plain text", async () => {
@@ -1192,7 +1197,7 @@ describe("rows, menus and text", () => {
     expect(onOpenFile).not.toHaveBeenCalled();
   });
 
-  it("opens a waiting brief by itself and keeps messages and copy brief in the opened row", async () => {
+  it("keeps a waiting brief to one Copy prompt until the row is opened", async () => {
     const current = task(1, "needs_you", {
       title: "Paste task",
       runs: ["rp"],
@@ -1220,6 +1225,10 @@ describe("rows, menus and text", () => {
       },
     });
     await settle();
+    expect(view.queryByText("Do the thing")).toBeNull();
+    expect(view.getByRole("button", { name: "Copy prompt and open tab" })).toBeTruthy();
+    fireEvent.click(view.getByText("Paste task").closest("button")!);
+    flush();
     expect(view.getByText("Do the thing")).toBeTruthy();
     expect(
       view.getAllByRole("button", { name: "Copy & open tab" }),
@@ -1295,7 +1304,7 @@ describe("rows, menus and text", () => {
 
   it("asks for a message only after a question or from the menu", async () => {
     const quiet = await talk({});
-    fireEvent.click(quiet.view.getByRole("button", { name: /^Talk/ }));
+    fireEvent.click(quiet.view.getByText("Talk"));
     flush();
     expect(quiet.view.queryByRole("form")).toBeNull();
     await more();
@@ -1529,23 +1538,6 @@ describe("rows, menus and text", () => {
     ).toBe(true);
   });
 
-  it("clears closed tasks and finished runs from the Closed header", async () => {
-    const { view, send } = await mount({
-      initial: {
-        ...base,
-        tasks: [task(1, "done", { title: "Closed one" })],
-      },
-      handle: (request) =>
-        request.kind === "list"
-          ? { ...base, tasks: [task(1, "done", { title: "Closed one" })] }
-          : request.kind === "clearTasks"
-            ? { runs: [], finished: [] }
-            : { runs: [] },
-    });
-    fireEvent.click(view.getByRole("button", { name: "Clear" }));
-    await waitFor(() => expect(kinds(send)).toContain("clearTasks"));
-  });
-
   it("keeps Stop worker for a completed or failed worker that still holds a slot", async () => {
     for (const state of ["complete", "failed"]) {
       const working = task(1, "in_progress", {
@@ -1625,7 +1617,7 @@ describe("rows, menus and text", () => {
     expect(row.textContent).not.toContain("nobody yet");
     expect(view.getByText("Checked the rows.")).toBeTruthy();
     expect(view.getByText("src/report.md")).toBeTruthy();
-    expect(view.getByRole("button", { name: "View result" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "View result" })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Open file" }));
     await waitFor(() =>
       expect(onOpenFile).toHaveBeenCalledWith("/space/src/report.md"),
@@ -1938,7 +1930,7 @@ describe("stillness and the focus clock", () => {
   });
 });
 
-it("places a quiet worker before running and finished tasks without changing its stored status", async () => {
+it("marks a quiet worker in its own group and asks the owner nothing", async () => {
   const { view } = await mount({
     initial: { ...base, tasks: [
       task(3, "done"),
@@ -1950,7 +1942,7 @@ it("places a quiet worker before running and finished tasks without changing its
     ] },
   });
   const list = view.getByRole("list", { name: "Task list" });
-  expect(list.textContent).toMatch(/Needs you.*Quiet.*Needs check.*In progress.*Active.*Finished/);
+  expect(list.textContent).toMatch(/In progress.*Quiet.*Needs check.*Active.*Finished/);
   expect(view.getByRole("button", {name: "Status: In progress. Change status of Quiet"})).toBeTruthy();
-  expect(view.getByRole("button", {name: "Open terminal"})).toBeTruthy();
+  expect(view.getByRole("button", {name: "Open tab"})).toBeTruthy();
 });

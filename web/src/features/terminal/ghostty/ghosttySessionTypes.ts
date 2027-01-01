@@ -22,7 +22,10 @@ export type GhosttySurface =
   | WebGpuTerminalSurface
   | WebGlTerminalSurface
   | TextTerminalSurface;
-export type GhosttySurfaceBaseOptions = Omit<WebGlTerminalSurfaceOptions, "onError">;
+export type GhosttySurfaceBaseOptions = Omit<
+  WebGlTerminalSurfaceOptions,
+  "onError"
+>;
 export type GhosttySessionFailure = {
   kind: "startup" | "renderer";
   message: string;
@@ -37,6 +40,7 @@ export type Callbacks = {
   onPty?: (id: number | undefined) => void;
   onSearchReady?: (search: TerminalSearchController) => void;
   onExit?: (code: number) => void;
+  onTitle?: (title: string) => void;
   onCwd?: (cwd: string) => void;
   /**
    * A dev server address printed by this terminal's output (row 188).
@@ -121,7 +125,10 @@ export type GhosttySessionServices = {
   showCopyFailure(): void;
   openPty: ReturnType<typeof createPtyBridge>;
   isAgentActive(ptyId: number): boolean;
-  pasteImage(): Promise<string | null>;
+  localClipboard?: boolean;
+  /** Confirmed by the PTY adapter, never inferred from activity. */
+  acceptsClipboardImage?(ptyId: number): boolean;
+  pasteImage(id: number, file?: Blob): Promise<string | null>;
   activateLink(
     link: TerminalLinkHit,
     context: {
@@ -147,7 +154,9 @@ export type Attachment = {
   services: GhosttySessionServices;
 };
 
-export function sessionFailure(session: GhosttySession): GhosttySessionFailure | null {
+export function sessionFailure(
+  session: GhosttySession,
+): GhosttySessionFailure | null {
   if (session.startupError)
     return { kind: "startup", message: session.startupError };
   if (session.rendererError)
@@ -171,7 +180,7 @@ export function toError(e: unknown): Error {
       ? m
       : typeof e === "string"
         ? e
-        : JSON.stringify(m ?? e) ?? String(m ?? e),
+        : (JSON.stringify(m ?? e) ?? String(m ?? e)),
   );
 }
 

@@ -3,6 +3,7 @@
  * Copyright (c) 2018 The xterm.js authors. MIT licensed.
  */
 
+import { WebGlImages } from "./WebGlImages";
 import {
   COLOR_FRAGMENT_SHADER,
   COLOR_VERTEX_SHADER,
@@ -103,6 +104,7 @@ export function createRendererResources(
   );
 
   return {
+    images: new WebGlImages(gl),
     colorProgram: {
       value: colorProgramValue,
       projection: colorProjection,
@@ -143,7 +145,26 @@ export function deleteRendererResources(
   gl: WebGL2RenderingContext,
   resources: RendererResources,
 ): void {
+  resources.images.dispose();
   for (const vao of resources.vaos) gl.deleteVertexArray(vao);
   for (const buffer of resources.buffers) gl.deleteBuffer(buffer);
   for (const program of resources.programs) gl.deleteProgram(program);
+}
+
+export function createTerminalContext(canvas: HTMLCanvasElement) {
+  return canvas.getContext("webgl2", {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    desynchronized: true,
+    failIfMajorPerformanceCaveat: false,
+    powerPreference: "low-power",
+    // WebKitGTK can repaint an idle pane from a cleared back buffer
+    // when compositing is disabled (for example after a split).
+    preserveDrawingBuffer:
+      /Linux/.test(navigator.userAgent) &&
+      /AppleWebKit/.test(navigator.userAgent) &&
+      !/Chrome|Chromium|Android/.test(navigator.userAgent),
+    stencil: false,
+  });
 }

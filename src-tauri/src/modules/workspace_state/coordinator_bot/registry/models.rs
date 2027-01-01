@@ -17,40 +17,43 @@ struct Cached {
 static CACHE: LazyLock<Vec<Mutex<Option<Cached>>>> =
     LazyLock::new(|| entries().map(|_| Mutex::new(None)).collect());
 
-fn safe(id: &str) -> bool {
+pub(super) fn safe(id: &str) -> bool {
     crate::modules::agent_adapters::valid_model(id)
         && id.as_bytes()[0].is_ascii_alphanumeric()
         && !id.contains("..")
         && !id.contains(['/', ':'])
 }
 
+/// Syntax only. The ACP adapter intersects these IDs with the gateway's free set.
+pub(super) fn kilo_id(id: &str) -> bool {
+    id.len() <= 64
+        && id
+            .strip_prefix("kilo/")
+            .and_then(|name| name.split_once('/'))
+            .is_some_and(|(provider, model)| {
+                safe(provider) && safe(model.strip_suffix(":free").unwrap_or(model))
+            })
+}
+pub(super) fn routed_id(id: &str) -> bool {
+    id.len() <= 64 && id.split(['/', ':']).all(safe)
+}
+/// The bundled catalogue uses both bare names and provider/model.
+pub(super) fn commandcode_id(id: &str) -> bool {
+    let name = id.strip_suffix(":free").unwrap_or(id);
+    id.len() <= 64
+        && name.split_once('/').map_or_else(
+            || safe(name),
+            |(provider, model)| safe(provider) && safe(model),
+        )
+}
+pub(super) fn opencode_id(id: &str) -> bool {
+    id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe)
+}
+
 pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
-    // Syntax only. The ACP adapter intersects these IDs with the gateway's free set.
-    if engine == ChatEngine::Kilo {
-        return id.len() <= 64
-            && id
-                .strip_prefix("kilo/")
-                .and_then(|name| name.split_once('/'))
-                .is_some_and(|(provider, model)| {
-                    safe(provider) && safe(model.strip_suffix(":free").unwrap_or(model))
-                });
-    }
-    if engine == ChatEngine::OpenClaude {
-        return id.len() <= 64 && id.split(['/', ':']).all(safe);
-    }
-    if engine == ChatEngine::CommandCode {
-        // The bundled catalogue uses both bare names and provider/model.
-        let name = id.strip_suffix(":free").unwrap_or(id);
-        return id.len() <= 64
-            && name.split_once('/').map_or_else(
-                || safe(name),
-                |(provider, model)| safe(provider) && safe(model),
-            );
-    }
-    if engine == ChatEngine::OpenCode {
-        return id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe);
-    }
-    safe(id)
+    (engine
+        .entry()
+        .map_or(safe as fn(&str) -> bool, |e| e.model_id))(id)
 }
 
 pub(super) type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
@@ -86,8 +89,8 @@ pub(in super::super) fn list(
     let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
     let (key, probe) = discover(c, engine)?;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if engine == ChatEngine::OpenClaude {
-        if let Some(rows) = active_provider(key.1 == "full", launch::extra::provider::model())? {
+    if let Some(route) = engine.entry().and_then(|e| e.route) {
+        if let Some(rows) = active_provider(key.1 == "full", (route.model)())? {
             *slot = None;
             return Ok(rows);
         }
@@ -144,8 +147,8 @@ pub(in super::super) fn image_support(
 }
 fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if engine == ChatEngine::OpenClaude {
-        match active_provider(access::full(c), launch::extra::provider::model()) {
+    if let Some(route) = engine.entry().and_then(|e| e.route) {
+        match active_provider(access::full(c), (route.model)()) {
             Ok(Some(rows)) => return filter(c, engine, rows).unwrap_or_default(),
             Err(_) => return vec![],
             Ok(None) => {}
@@ -173,6 +176,89 @@ fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel
 
 pub(in super::super) fn allowed(c: &Context, engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
     filter(c, engine, list(c, engine, false)?)
+}
+
+/// The exact model names a worker of this agent may start with: the owner's
+/// list for the Space, else what the agent reports. `None` when it reports none.
+pub(in super::super) fn worker_names(
+    c: &Context,
+    provider: &str,
+    probe: bool,
+) -> Option<Vec<String>> {
+    let path = team_store::path(&c.workspace, &c.space.id, &c.space.root).ok()?;
+    let own = team_store::load(&path).ok()?.models;
+    if !own.is_empty() {
+        let listed = own.into_iter().filter(|m| m.provider == provider);
+        return Some(listed.map(|m| m.model).collect());
+    }
+    let engine = entries().find(|e| e.id.id() == provider)?.id;
+    let rows = if probe {
+        filter(c, engine, list(c, engine, true).ok()?).ok()?
+    } else {
+        cached_rows(c, engine, true)
+    };
+    (!rows.is_empty()).then(|| rows.into_iter().map(|m| m.id).collect())
+}
+
+/// A model name is one of those the host offers, never a guess. Asks the agent
+/// when its list was not read yet, so no lock may be held here.
+pub(in crate::modules::workspace_state) fn check_worker(
+    c: &Context,
+    provider: &str,
+    model: &str,
+    inherited: bool,
+) -> Result<(), String> {
+    let Some(names) = worker_names(c, provider, true) else {
+        return Ok(());
+    };
+    if names.iter().any(|name| name == model) {
+        return Ok(());
+    }
+    let choice = if names.is_empty() {
+        String::new()
+    } else {
+        format!(", or use one of these exact names: {}", names.join(", "))
+    };
+    let next = if inherited {
+        "This worker was started with it. Call agent_spawn for the same task with another name \
+         and newWorker true, and leave model out"
+    } else {
+        "Send the request again and leave model out"
+    };
+    Err(format!(
+        "model_not_allowed:Nothing was started: {provider} has no model {model}. {next} for the \
+         default of the agent{choice}."
+    ))
+}
+
+/// Reads the lists that were never read, once per run of the app. The first
+/// message waits a moment for them; a slow agent finishes in the background.
+pub(in super::super) fn warm(c: &Context, engines: &[ChatEngine]) {
+    let team = team_store::path(&c.workspace, &c.space.id, &c.space.root)
+        .and_then(|path| team_store::load(&path));
+    if !team.is_ok_and(|t| t.mcp && t.models.is_empty()) {
+        return;
+    }
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    for (entry, slot) in entries().zip(CACHE.iter()) {
+        if !engines.contains(&entry.id) || !slot.try_lock().is_ok_and(|slot| slot.is_none()) {
+            continue;
+        }
+        let (engine, done) = (entry.id, done.clone());
+        let c = Context {
+            workspace: c.workspace.clone(),
+            space: c.space.clone(),
+            activation: c.activation,
+            // The list depends on the Space, not on who asks.
+            caller: Caller::Desktop(String::new()),
+        };
+        std::thread::spawn(move || {
+            let _ = list(&c, engine, true);
+            drop(done);
+        });
+    }
+    drop(done);
+    let _ = wait.recv_timeout(Duration::from_secs(3));
 }
 
 fn filter(
@@ -285,6 +371,57 @@ mod tests {
         }
         assert!(active_provider(true, Err(())).unwrap().unwrap().is_empty());
         assert!(active_provider(false, Err(())).is_err());
+    }
+
+    #[test]
+    fn a_worker_model_is_one_the_agent_reports_or_the_owner_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Context {
+            workspace: dir.path().join("workspace.json"),
+            space: SpaceKey {
+                id: "s".into(),
+                root: "/root".into(),
+            },
+            activation: 1,
+            caller: Caller::Desktop("main".into()),
+        };
+        let check = |provider, model| check_worker(&c, provider, model, false);
+        assert_eq!(check("test-agent", "large"), Ok(()));
+        let refused = check("test-agent", "lagre").unwrap_err();
+        assert!(refused.starts_with("model_not_allowed:"), "{refused}");
+        assert!(refused.contains("exact names: small, large."), "{refused}");
+        assert_eq!(
+            worker_names(&c, "test-agent", false).unwrap(),
+            ["small", "large"]
+        );
+        // An agent without a list that Tyller can read works as before.
+        assert_eq!(check("own-agent", "anything"), Ok(()));
+
+        let path = team_store::path(&c.workspace, "s", "/root").unwrap();
+        let mut team = team_store::load(&path).unwrap();
+        team.models = vec![
+            crate::modules::workspace_state::worker_roles::AllowedModel {
+                provider: "codex".into(),
+                model: "gpt-6.3-astra".into(),
+            },
+        ];
+        team_store::save(&path, team).unwrap();
+        assert_eq!(check("codex", "gpt-6.3-astra"), Ok(()));
+        let refused = check("codex", "gpt-astra-6.3").unwrap_err();
+        assert!(
+            refused.contains("codex has no model gpt-astra-6.3")
+                && refused.contains("gpt-6.3-astra."),
+            "{refused}"
+        );
+        assert!(
+            check("test-agent", "large").is_err(),
+            "not in the owner's list"
+        );
+        let old = check_worker(&c, "codex", "gpt-astra-6.3", true).unwrap_err();
+        assert!(
+            old.contains("agent_spawn") && old.contains("newWorker"),
+            "{old}"
+        );
     }
 
     #[test]

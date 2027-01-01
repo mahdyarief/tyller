@@ -17,11 +17,6 @@ const EXCEPTIONS: [file: string, classes: string, reason: string][] = [
   ["features/sidebar/SidebarRail.tsx", "h-10 shrink-0", "sidebar rail"],
   ["features/sidebar/SidebarRail.tsx", "size-10 shrink-0", "sidebar rail"],
   [
-    "features/source-control/ChangedFiles.tsx",
-    "h-[30px]",
-    "list row that holds buttons",
-  ],
-  [
     "features/header/BellCard.tsx",
     "gap-2.5 rounded-md px-2 py-2",
     "list row with two lines",
@@ -36,6 +31,7 @@ const EXCEPTIONS: [file: string, classes: string, reason: string][] = [
     "gap-0.5 px-3 py-2 text-left",
     "list row with two lines",
   ],
+  ["ui/option-list.tsx", "min-h-9", "answer to a question, may wrap"],
   ["ui/toggle.tsx", "h-8 min-w-8", "unused lg size; using it fails here"],
   ["web/terminal/TypingBar.tsx", "h-9", "terminal keys for a finger"],
 ];

@@ -29,10 +29,13 @@ function setup() {
 it("sends only inbox text and retains the same reply identity through a disconnect", async () => {
   const { view, send } = setup();
   send.mockRejectedValueOnce(new Error("disconnected"));
-  const choice = view.getByRole("button", { name: "JSON (suggested)" });
-  fireEvent.click(choice);
+  fireEvent.click(view.getByRole("button", { name: "JSON Recommended" }));
+  flush();
+  expect(send).not.toHaveBeenCalled();
+  const reply = view.getByRole("button", { name: "Send answer" });
+  fireEvent.click(reply);
   await view.findByRole("alert");
-  fireEvent.click(choice);
+  fireEvent.click(reply);
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[0][0]).toMatchObject({
     kind: "sendMessage", runId: "one", revision: 4, questionRevision: 8, message: "JSON",
@@ -48,6 +51,7 @@ it("drops a stale draft when a question changes and blocks a read-only session",
   flush();
   expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
   fireEvent.click(view.getByRole("button", { name: "CSV" }));
+  fireEvent.click(view.getByRole("button", { name: "Send answer" }));
   fireEvent.submit(view.getByRole("form"));
   expect(send).not.toHaveBeenCalled();
 });

@@ -13,26 +13,15 @@ pub const INDEX_TURNS: usize = 200;
 pub const MEMORY_BYTES: usize = 24 * 1024;
 pub const CONTEXT_BYTES: usize = 96 * 1024;
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct SpaceKey {
-    pub id: String,
-    pub root: String,
-}
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum Owner {
-    Terminal(u32),
-    Bot(SpaceKey, u64),
-}
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TurnKey {
-    pub space: SpaceKey,
-    pub activation: u64,
-    pub generation: u64,
-    pub turn: String,
-}
+mod chats;
+pub use chats::*;
+mod identity;
+pub use identity::*;
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChatRequest {
+    #[specta(optional)]
+    pub chat_id: Option<String>,
     pub space_id: String,
     pub activation_epoch: u64,
     pub action: ChatAction,
@@ -41,6 +30,23 @@ pub struct ChatRequest {
 #[derive(Debug, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatAction {
+    CreateChat {
+        revision: u64,
+    },
+    HandoffChat {
+        revision: u64,
+        target: String,
+    },
+    MakeHome {
+        revision: u64,
+    },
+    LocateTurn {
+        seq: u64,
+    },
+    LocateMessage {
+        turn: String,
+        seq: u64,
+    },
     MemoryRead {
         generation: u64,
         document: String,
@@ -60,6 +66,14 @@ pub enum ChatAction {
         edit: PolicyEdit,
     },
     Look(LookRequest),
+    Remind(Reminding),
+    WaitTask(WaitTask),
+    CancelWait(CancelWait),
+    ReadPull(PullAsk),
+    InstructTask(Instruction),
+    TaskActivity {
+        task: u32,
+    },
     Snapshot {},
     Updates {
         cursor: String,
@@ -73,6 +87,7 @@ pub enum ChatAction {
         enabled: bool,
         generation: u64,
     },
+    ConfigureTidy(Tidying),
     ContinueWorker {
         task: u32,
         seq: u64,
@@ -100,12 +115,8 @@ pub enum ChatAction {
         turn: String,
         id: String,
     },
-    AnswerTask {
-        task: u32,
-        revision: u64,
-        text: String,
-        close: bool,
-    },
+    AnswerTask(TaskAnswer),
+    CommentTask(TaskComment),
     SendMessage {
         #[serde(default)]
         #[specta(optional)]
@@ -115,6 +126,11 @@ pub enum ChatAction {
         choice_revision: Option<u64>,
         request: String,
         text: String,
+        generation: u64,
+    },
+    EndReply {
+        turn: String,
+        seq: u64,
         generation: u64,
     },
     ContinueReply {
@@ -161,35 +177,6 @@ pub enum ChatAction {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub enum TurnState {
-    Accepted,
-    Queued,
-    Running,
-    AwaitingApproval,
-    Completed,
-    Failed,
-    Cancelled,
-    Uncertain,
-}
-
-impl TurnState {
-    pub fn allows(self, next: Self) -> bool {
-        use TurnState::*;
-        matches!(
-            (self, next),
-            (Accepted, Queued | Running | Failed | Cancelled)
-                | (Queued, Running | Failed | Cancelled)
-                | (
-                    Running,
-                    AwaitingApproval | Completed | Failed | Cancelled | Uncertain
-                )
-                | (AwaitingApproval, Running | Failed | Cancelled | Uncertain)
-        )
-    }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
 pub enum MemoryAuthor {
     You,
     Bot,
@@ -203,6 +190,8 @@ pub enum MemoryChange {
     Corrected,
     Forgotten,
     Undone,
+    /// Older notes that newer ones cover, taken away by Tyller.
+    Tidied,
 }
 
 /// What was selected for the next message. Never copy the preview or memory into the journal.
@@ -244,6 +233,8 @@ pub enum ChatItem {
         text: String,
         partial: bool,
         truncated: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shape: Option<ReplyShape>,
     },
     Turn {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -274,6 +265,7 @@ pub enum ChatItem {
         pending: bool,
         activation: u64,
     },
+    Closed(Closure),
     NewConversation,
     EngineChanged {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -319,6 +311,8 @@ pub struct ChatPage {
 
 mod snapshot;
 pub use snapshot::*;
+mod shape;
+pub use shape::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -393,6 +387,13 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Located {
+        #[serde(rename = "chatId")]
+        chat_id: String,
+    },
+    Activity {
+        activity: TaskActivity,
+    },
     ImageAdded {
         id: String,
     },
@@ -449,7 +450,7 @@ pub enum ChatReply {
         #[specta(optional)]
         access: Option<Box<ChatAccess>>,
         #[specta(optional)]
-        wake: Option<WakeStatus>,
+        wake: Option<Box<WakeStatus>>,
         #[specta(optional)]
         policy_access: Option<bool>,
         #[specta(optional)]
@@ -467,33 +468,13 @@ pub enum ChatReply {
     },
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Sharing {
-    Full,
-    WithoutNotes,
-    Empty,
-    EmptyWithoutMemory,
-}
+mod activity;
+pub use activity::*;
 
+mod waits;
+pub use waits::*;
 mod wake;
 pub use wake::*;
 
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatHit {
-    pub seq: u64,
-    pub timestamp_ms: u64,
-    pub who: String,
-    pub snippet: String,
-}
-
-#[derive(Debug, Serialize, Type)]
-pub struct ChatDelta {
-    pub base: String,
-    pub keep: Vec<u64>,
-    pub prefix: Option<(u64, u64)>,
-}

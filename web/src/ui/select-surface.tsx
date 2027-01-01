@@ -3,6 +3,22 @@ import { Icon } from "@/ui/icon";
 import type { SelectOption } from "@/ui/select";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import * as SelectPrimitive from "@kobalte/core/select";
+import { untrack } from "solid-js";
+
+/** In a popover the list opens toward the side with more room and stays inside. */
+function within(anchor: HTMLElement) {
+  const panel = anchor.closest('[data-slot="popover-content"]');
+  if (!panel) return { placement: "bottom" as const, room: "100vw" };
+  const box = panel.getBoundingClientRect();
+  const button = anchor.getBoundingClientRect();
+  const right = box.right - button.left;
+  const left = button.right - box.left;
+  return {
+    placement:
+      right >= left ? ("bottom-start" as const) : ("bottom-end" as const),
+    room: `${Math.max(right, left) - 8}px`,
+  };
+}
 
 export function SelectSurface(props: {
   id: string;
@@ -14,6 +30,7 @@ export function SelectSurface(props: {
   onClose: () => void;
   onChange: (value: string) => void;
 }) {
+  const { placement, room } = untrack(() => within(props.anchor));
   return (
     <SelectPrimitive.Root<SelectOption<string>>
       data-slot="select"
@@ -35,7 +52,7 @@ export function SelectSurface(props: {
       allowDuplicateSelectionEvents={false}
       disallowEmptySelection
       modal
-      placement="bottom"
+      placement={placement}
       gutter={4}
       sameWidth={false}
       itemComponent={(item) => (
@@ -74,13 +91,16 @@ export function SelectSurface(props: {
       )}
     >
       <SelectPrimitive.Portal>
+        {/* 100vw also holds before the first measurement, when one long row would
+            widen the page of a phone. */}
         <SelectPrimitive.Content
           data-slot="select-content"
+          style={{ "--select-room": room }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             props.anchor.focus({ preventScroll: true });
           }}
-          class="relative z-50 min-w-36 max-w-(--kb-popper-content-available-width) origin-(--kb-select-content-transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-100 dark:ring-foreground/10 data-expanded:animate-in data-expanded:fade-in-0 data-expanded:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          class="relative z-50 min-w-36 max-w-[min(var(--select-room),100vw-1rem,var(--kb-popper-content-available-width,100vw))] origin-(--kb-select-content-transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-100 dark:ring-foreground/10 data-expanded:animate-in data-expanded:fade-in-0 data-expanded:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           <SelectPrimitive.Listbox
             id={props.id}

@@ -2,9 +2,12 @@ import { CodeEditor } from "@/features/editor/CodeEditor";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Disclosure } from "@/ui/disclosure";
+import { IconButton } from "@/ui/icon-button";
+import { Input } from "@/ui/input";
 import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { Select } from "@/ui/select";
 import { EditorView } from "@codemirror/view";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
   createSignal,
@@ -133,6 +136,8 @@ export default function MemoryEditor(props: {
   return (
     <Dialog
       wide
+      class="gap-3 p-4"
+      titleClass="leading-7"
       title={title(id())}
       description={m.space()}
       showCloseButton
@@ -167,8 +172,8 @@ export default function MemoryEditor(props: {
                     m.writable() && !editing() && current().topics.length < 16
                   }
                 >
-                  <input
-                    class="min-w-0 flex-1 rounded border border-koma-border p-2"
+                  <Input
+                    class="flex-1 basis-32"
                     placeholder="Topic name"
                     aria-label="Topic name"
                     value={topic()}
@@ -203,6 +208,24 @@ export default function MemoryEditor(props: {
                   this bot’s agents.
                 </p>
               </Show>
+              <Show when={id() === "index"}>
+                <Disclosure
+                  summary="What Forget changes"
+                  summaryClass="pointer-coarse:min-h-11"
+                >
+                  <p class="text-xs text-koma-dim">
+                    Deleting a note hides the same sequence of words from future
+                    Coordinator history and task excerpts in this Space,
+                    regardless of case or spacing. Reworded facts can still
+                    appear.
+                  </p>
+                  <p class="mt-1 text-xs text-koma-dim">
+                    Your chats and tasks stay intact. Forget cannot recall text
+                    already sent to a model. A handoff without memory skips
+                    notes once and keeps them saved.
+                  </p>
+                </Disclosure>
+              </Show>
               <Show when={compare()}>
                 <div class="max-h-32 overflow-auto">
                   <strong>Latest saved version</strong>
@@ -213,7 +236,7 @@ export default function MemoryEditor(props: {
               <Show
                 when={editing()}
                 fallback={
-                  <div class="max-h-[45dvh] min-h-28 overflow-auto">
+                  <div class="max-h-[45dvh] overflow-auto">
                     <Show
                       when={current().text}
                       fallback={
@@ -255,16 +278,19 @@ export default function MemoryEditor(props: {
                 </div>
                 <Show when={id() === "index" && draft() && m.writable()}>
                   <Disclosure summary="Delete a line">
+                    <p class="text-xs text-koma-dim">
+                      Save to forget a deleted note. You cannot undo this
+                      deletion. A correction can still be undone.
+                    </p>
                     <div class="max-h-36 overflow-auto">
                       <For each={draft().split("\n")}>
                         {(line, i) => (
                           <div class="flex items-center justify-between gap-2 [overflow-wrap:anywhere]">
                             <span>{line}</span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
+                            <IconButton
+                              label={`Delete line ${i() + 1}`}
+                              icon={Delete02Icon}
                               disabled={busy()}
-                              aria-label={`Delete line ${i() + 1}`}
                               onClick={() =>
                                 setDraft(
                                   draft()
@@ -273,9 +299,7 @@ export default function MemoryEditor(props: {
                                     .join("\n"),
                                 )
                               }
-                            >
-                              Delete
-                            </Button>
+                            />
                           </div>
                         )}
                       </For>

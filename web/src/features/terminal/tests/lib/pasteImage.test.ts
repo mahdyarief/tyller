@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { pasteClipboardImage } from "../../lib/pasteImage";
+import { imageArgument, pasteClipboardImage } from "../../lib/pasteImage";
 
 const posix = () => "posix" as const;
 
@@ -10,6 +10,13 @@ describe("pasteClipboardImage", () => {
       "'/tmp/shot.png' ",
     );
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("quotes simple paths too and refuses cmd expansion", () => {
+    expect(imageArgument("C:\\a.png", "cmd")).toBe('"C:\\a.png" ');
+    expect(imageArgument("C:\\a.png", "powershell")).toBe("'C:\\a.png' ");
+    expect(imageArgument("/mnt/c/a.png", "posix")).toBe("'/mnt/c/a.png' ");
+    expect(() => imageArgument("%TEMP%/a.png", "cmd")).toThrow();
   });
 
   it("returns null when the clipboard holds no image", async () => {

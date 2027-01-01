@@ -55,10 +55,23 @@
 .workspace-card[data-current] {
   border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
 }
+/* Match the sticky add control (2px gap, 4px gutter, 36px button).
+   scrollIntoView must see the final tab width, even on its first frame. */
+[data-cards="phone"] [data-tab-strip="card"] {
+  scroll-padding-inline-end: 42px;
+}
+[data-cards="phone"] [data-tab-id].tyller-tab-in {
+  animation: none;
+}
+[data-cards="phone"] .card-header .sticky button {
+  width: 36px;
+}
 .workspace-card[data-idle] [data-tab-pill] {
   border-top-color: var(--border);
 }
 .card-header {
+  /* Touch areas end with the row: below it is the terminal. */
+  --hit-height: calc(var(--card-bar) - 1px);
   display: flex;
   align-items: center;
   min-width: 0;
@@ -82,6 +95,7 @@
 }
 /* Always there in the card in use; the others show them on hover. */
 .card-tools {
+  --hit-room: 2px;
   display: flex;
   gap: 2px;
   margin-left: auto;

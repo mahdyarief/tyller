@@ -1,6 +1,7 @@
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { NO_TEXT_CONTRAST } from "@/features/terminal/ghostty/gpu/textContrast";
 import type { WebGlRendererProfile } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
+import { SurfaceBlink } from "@/features/terminal/remote";
 import type { PaneStream } from "./paneStream";
 import { cursorSpan, followCursorScrollLeft, gridCssSize } from "./view";
 
@@ -29,6 +30,7 @@ export function createPaint(stream: PaneStream) {
     refs.cellWidth = run.model.cols ? size.width / run.model.cols : 0;
     refs.cellHeight = run.model.rows ? size.height / run.model.rows : 0;
   };
+  let maskRevision = 0;
   const paint = () => {
     run.frame = 0;
     if (!run.renderer || !run.model || run.disposed) return;
@@ -39,15 +41,29 @@ export function createPaint(stream: PaneStream) {
     if (run.model.deferPresentation()) return;
     syncGrid();
     run.selectionController?.reconcile();
+    run.output?.search.refreshOverlay();
     run.renderer.resize(run.model.cols, run.model.rows);
+    const damage = run.model.consumeDamage();
+    const revision = run.output?.search.maskRevision ?? 0;
+    const changed = revision !== maskRevision;
+    maskRevision = revision;
+    if (blink) {
+      const cursor = run.model.cursor();
+      blink.nativeCursorVisible = cursor.visible;
+      blink.cursorBlinking = cursor.blinking;
+      if (!state.focused || !cursor.blinking) blink.cursorVisible = true;
+      blink.armCursor();
+    }
     run.renderer.render({
       model: run.model,
-      damage: run.model.consumeDamage(),
+      damage: changed ? { kind: "full" } : damage,
       // Before the first snapshot this only warms the renderer up.
-      cursorVisible: run.snapshotFeed !== undefined,
+      cursorVisible:
+        run.snapshotFeed !== undefined && (blink?.cursorVisible ?? true),
       textBlinkVisible: true,
       selection: run.selectionController?.normalizedBounds() ?? null,
-      searchMatchAt: () => 0,
+      searchMatchAt: (row, column) =>
+        run.output?.search.matchAt(row, column) ?? 0,
     });
     if (run.undrawn) {
       run.undrawn = false;
@@ -65,10 +81,27 @@ export function createPaint(stream: PaneStream) {
     setHasSelection(run.selectionController?.value != null);
     if (refs.viewport && refs.cellWidth) {
       const scale = fitScale();
+      if (changed && run.output?.search.snapshot().query) {
+        const match = run.model
+          .searchViewportMatches()
+          .find((span) => span.selected);
+        if (match) {
+          refs.viewport.scrollLeft = Math.max(
+            0,
+            match.startColumn * refs.cellWidth * scale -
+              refs.viewport.clientWidth / 2,
+          );
+          refs.viewport.scrollTop = Math.max(
+            0,
+            match.row * refs.cellHeight * scale -
+              refs.viewport.clientHeight / 2,
+          );
+        }
+      }
       const target = followCursorScrollLeft(
         cursorSpan(run.model, refs.cellWidth, scale),
         refs.viewport,
-        refs.following,
+        refs.following && !run.output?.search.snapshot().query,
       );
       if (target !== null) refs.viewport.scrollLeft = target;
     }
@@ -76,10 +109,43 @@ export function createPaint(stream: PaneStream) {
   const schedule = () => {
     if (!run.frame && !run.disposed) run.frame = requestAnimationFrame(paint);
   };
+  const state = {
+    get focused() {
+      return props.focused !== false;
+    },
+    get showing() {
+      return !refs.hidden && !run.disposed;
+    },
+    get documentSuspended() {
+      return document.hidden;
+    },
+    windowFocused: document.hasFocus(),
+  };
+  const blink = props.app
+    ? new SurfaceBlink(state, false, true, schedule)
+    : null;
+  if (blink) {
+    const sync = () =>
+      blink.handleWindowFocus(document.hasFocus() && !document.hidden);
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    document.addEventListener("visibilitychange", sync);
+    run.stopBlink = () => {
+      blink.clear();
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("blur", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }
   refs.redraw = schedule;
   const profile = (): WebGlRendererProfile | null =>
     run.m
-      ? { metrics: run.m, theme: run.theme, scale: run.m.scale, contrast: NO_TEXT_CONTRAST }
+      ? {
+          metrics: run.m,
+          theme: run.theme,
+          scale: run.m.scale,
+          contrast: NO_TEXT_CONTRAST,
+        }
       : null;
   const failed = (error: Error) => {
     if (run.disposed) return;

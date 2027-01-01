@@ -51,8 +51,7 @@ fn stage(cli: &str, snapshot: &str) -> std::io::Result<TempDir> {
     fs::write(dir.path().join(".agents/mcp.json"), config.to_string())?;
     let instructions = format!(
         "{}\nThis is a disposable coordinator directory. Wait for direct human input. \
-         Delegate project changes to workers in the connected Space. Never send input to a \
-         Freebuff terminal. Summarize results and decisions in task updates and show a short \
+         Delegate project changes to workers in the connected Space. Summarize results and decisions in task updates and show a short \
          handover for the person to save in Coordinator Memory. You cannot save memory.\n\n{snapshot}\n",
         fixed_start(Reach::Tools(cli))
     );

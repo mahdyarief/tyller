@@ -28,19 +28,28 @@ function heavyEagerHits(entry: string): string[] {
   return [...hits.entries()].map(([pkg, info]) => `${pkg} <- ${info.file}`);
 }
 
+function terminalModules() {
+  const session = traceEager(
+    "web/src/features/terminal/ghostty/ghosttySession.ts",
+  );
+  const files = new Set(session.files);
+  for (const module of ["WebGpuTerminalRuntime", "WebGpuTerminalSurface"]) {
+    const entry = `web/src/features/terminal/ghostty/gpu/${module}.ts`;
+    expect([...session.files].some((file) => file.endsWith(entry))).toBe(false);
+    for (const file of traceEager(entry).files) files.add(file);
+  }
+  return files;
+}
+
 describe("startup bundle budget", () => {
   it("keeps the WebGL fallback outside the WebGPU terminal import graph", () => {
-    const { files } = traceEager(
-      "web/src/features/terminal/ghostty/ghosttySession.ts",
-    );
+    const files = terminalModules();
     expect(
       [...files].filter((file) => /[/\\]ghostty[/\\]webgl[/\\]/.test(file)),
     ).toEqual([]);
   });
   it("loads link detection, hover, confirmation and activation only on use", () => {
-    const { files } = traceEager(
-      "web/src/features/terminal/ghostty/ghosttySession.ts",
-    );
+    const files = terminalModules();
     const lazy =
       /[/\\](?:LazyTerminalLinks|terminalLinksRuntime|ViewportLinkResolver|TerminalLinkInteraction|LinkUnderlineOverlay|terminalLinks|terminalLinkTargets)\.ts$/;
     expect([...files].filter((file) => lazy.test(file))).toEqual([]);
@@ -98,9 +107,7 @@ describe("startup bundle budget", () => {
     // on first use: procedural legacy-computing glyphs, the search engine (the
     // surfaces own a thin controller that imports it on the first find) and the
     // release diagnostics.
-    const { files } = traceEager(
-      "web/src/features/terminal/ghostty/ghosttySession.ts",
-    );
+    const files = terminalModules();
     const eager = [...files].map((file) => file.replace(/\\/g, "/"));
     for (const lazy of [
       "ghostty/gpu/builtin/legacyComputing.ts",

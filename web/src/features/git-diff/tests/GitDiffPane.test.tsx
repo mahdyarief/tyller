@@ -183,6 +183,26 @@ it("discards stale working results and renders native errors and binary fallback
   ).toBeTruthy();
 });
 
+it("shows the old and the new picture of an image", async () => {
+  const after = "data:image/png;base64,iVBORw==";
+  commands.gitDiffContent.mockResolvedValue({
+    ...textDiff,
+    isBinary: true,
+    images: { before: null, after, tooLarge: true },
+  });
+  const view = render(() => (
+    <GitDiffPane
+      tab={{ ...working, path: "a.png" }}
+      env={null}
+      editorTheme="auto"
+    />
+  ));
+  const picture = await view.findByRole("img", { name: "After: a.png" });
+  expect(picture.getAttribute("src")).toBe(after);
+  expect(view.queryByRole("img", { name: /^Before/ })).toBeNull();
+  expect(view.getByText("An image over 2 MB is not shown.")).toBeTruthy();
+});
+
 it("refreshes visible working diffs for matching repository changes and on reactivation", async () => {
   commands.gitDiffContent.mockResolvedValue({ ...textDiff, isBinary: true });
   const [active, setActive] = createSignal(true);

@@ -5,6 +5,8 @@ fn grant() -> Grant {
     Grant {
         #[cfg(unix)]
         review: None,
+        #[cfg(unix)]
+        about: None,
         key: TurnKey {
             space: SpaceKey {
                 id: "s".into(),
@@ -124,7 +126,7 @@ fn stale_identity_revision_expiry_and_tool() {
     assert!(state
         .validate(&id, &key, &revision(), Some(ReadTool::TaskList))
         .is_err());
-    state.0.get_mut("s").unwrap().grant.expires = Instant::now();
+    state.0.get_mut(&key).unwrap().grant.expires = Instant::now();
     assert!(state.validate(&id, &key, &revision(), None).is_err());
     assert!(state
         .issue(
@@ -195,6 +197,7 @@ fn every_bridge_operation_requires_current_space_and_generation() {
         let valid = |key: &TurnKey| entries.validate(&id, key, &revision(), Some(tool)).is_ok();
         assert!(valid(&id.key));
         let permit = AutoPermit {
+            request: "request".into(),
             key: id.key.clone(),
             connection: id.connection,
             tool,
@@ -223,7 +226,7 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
     use ReadTool::*;
     let mut g = grant();
     g.review = Some((7, "r".into()));
-    g.tools = vec![TaskList, TaskUpdate, TaskSend, AgentSpawn];
+    g.tools = vec![TaskList, TaskUpdate, TaskSend, AgentSpawn, AgentAssign];
     let id = connect(Arc::new(Mutex::new(Entries::default())), g, 7);
     assert!(operations(&id).contains(&"ask_owner"));
     let ask = ReadTool::parse("ask_owner").unwrap();
@@ -246,15 +249,94 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         (TaskUpdate, json!({"task":7,"status":"done"}), true),
         (TaskUpdate, json!({"task":8,"status":"done"}), false),
         (TaskUpdate, json!({"task":7,"status":"canceled"}), false),
+        (TaskUpdate, json!({"task":7,"doneMeans":"Pushed"}), true),
+        (
+            TaskUpdate,
+            json!({"task":7,"doneMeans":"Pushed","status":"done"}),
+            true,
+        ),
+        (TaskUpdate, json!({"task":8,"doneMeans":"Pushed"}), false),
+        (
+            TaskUpdate,
+            json!({"task":7,"doneMeans":"Pushed","status":"canceled"}),
+            false,
+        ),
+        (
+            TaskUpdate,
+            json!({"task":7,"doneMeans":"Pushed","title":"New"}),
+            false,
+        ),
+        (TaskUpdate, json!({"task":7,"note":"Only a note"}), false),
+        (
+            AgentAssign,
+            json!({"task":7,"name":"Oak","brief":"Push"}),
+            true,
+        ),
+        (
+            AgentAssign,
+            json!({"task":7,"name":"Elm","brief":"Push","doneMeans":"Pushed"}),
+            true,
+        ),
+        (
+            AgentAssign,
+            json!({"task":8,"name":"Oak","brief":"Push"}),
+            false,
+        ),
+        (AgentAssign, json!({"name":"Oak","brief":"Push"}), false),
+        (
+            AgentAssign,
+            json!({"task":7,"name":"Oak","brief":"Push","title":"New"}),
+            false,
+        ),
+        (TaskUpdate, json!({"task":7,"kind":"fix"}), true),
+        (TaskUpdate, json!({"task":7,"plan":{}}), true),
+        (TaskUpdate, json!({"task":8,"kind":"fix"}), false),
         (AgentSpawn, json!({"task":7,"newWorker":true}), true),
         (AgentSpawn, json!({"task":8,"newWorker":true}), false),
         (TaskSend, json!({"id":"r"}), true),
         (TaskSend, json!({"id":"other"}), false),
+        (AgentStatus, json!({"name":"Oak"}), true),
+        (
+            RequestStatus,
+            json!({"operation":"task_create","requestId":"id"}),
+            true,
+        ),
         (Direct, json!({}), false),
         (Memory, json!({}), false),
     ] {
-        assert_eq!(review::restrict(&id, tool, &args).is_ok(), allowed)
+        let mut args = args.clone();
+        let answer = review::restrict(&id, tool, &mut args, |_| None);
+        assert_eq!(answer.is_ok(), allowed);
+        assert!(answer.is_ok() || answer.is_err_and(|e| e.contains("only task #7")));
+        // Only the host names the worker of the review.
+        let host = matches!(tool, AgentAssign) && allowed;
+        assert_eq!(args["reviewedRun"] == "r", host);
     }
+}
+
+/// The review of the last part starts the next phase of the task above it.
+#[cfg(unix)]
+#[test]
+fn a_review_goes_on_with_the_task_whose_last_part_it_closed() {
+    use serde_json::json;
+    let mut g = grant();
+    g.review = Some((7, "r".into()));
+    let id = connect(Default::default(), g, 1);
+    let bound = |tool, mut args: Value, after: Option<u32>| {
+        review::restrict(&id, tool, &mut args, |_| after).map(|(review, _)| review.unwrap().0)
+    };
+    let start = |task: u32| json!({"task":task,"newWorker":true});
+    assert!(bound(ReadTool::AgentSpawn, start(3), None).is_err());
+    assert_eq!(bound(ReadTool::AgentSpawn, start(3), Some(3)), Ok(3));
+    assert!(bound(ReadTool::AgentSpawn, start(4), Some(3)).is_err());
+    assert_eq!(bound(ReadTool::TaskList, json!({}), Some(3)), Ok(3));
+    assert_eq!(bound(ReadTool::TaskSend, json!({"id":"r"}), Some(3)), Ok(7));
+}
+
+#[test]
+fn a_model_cannot_name_the_reviewed_run() {
+    let args = serde_json::json!({"task":7,"name":"Oak","brief":"x","requestId":"1","reviewedRun":"other"});
+    assert!(bot::validate_task("agent_assign", args).is_err());
 }
 
 #[test]
@@ -289,4 +371,57 @@ fn a_long_turn_keeps_its_tools_until_it_ends() {
     id.entries.lock().unwrap().revoke(&key);
     assert!(owner(&id).is_err());
     assert!(operations(&id).is_empty());
+}
+
+#[test]
+fn a_read_that_fails_leaves_the_turn_its_tools() {
+    let id = connect(Default::default(), grant(), 7);
+    let failed: Result<(), String> = settle(&id, Ok(Err("not_found".into())));
+    assert_eq!(failed, Err("not_found".into()));
+    assert!(owner(&id).is_ok(), "the next call of this turn still works");
+    let refused: Result<(), String> = settle(&id, Err(DENIED.into()));
+    assert!(refused.is_err() && owner(&id).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_reads_only_workers_of_its_task() {
+    use serde_json::json;
+    let review = (7, "r".to_string());
+    let read = |mut value: Value| review::keep(Some(&review), &mut value).map(|()| value);
+    assert!(read(json!({"name":"Oak","task":7})).is_ok());
+    assert!(read(json!({"name":"Oak","task":8})).is_err());
+    assert!(read(json!({"name":"Oak","task":null})).is_err());
+    let rows = read(json!({"tasks":[{"id":7},{"id":8}]})).unwrap();
+    assert_eq!(rows, json!({"tasks":[{"id":7}]}));
+}
+
+#[test]
+fn request_tracking_offers_a_private_read() {
+    assert!(bot::TOOLS.contains(&"request_status"));
+    assert!(ReadTool::parse("request_status").is_ok());
+    assert!(tyller_control_protocol::public::agents::validate(
+        "request_status",
+        serde_json::json!({"operation":"agent_spawn","requestId":"id"})
+    )
+    .is_err());
+}
+
+#[test]
+fn parallel_turn_proofs_keep_their_scope_and_revoke_independently() {
+    let entries = Arc::new(Mutex::new(Entries::default()));
+    let left = connect(entries.clone(), grant(), 1);
+    let mut other = grant();
+    other.key.turn = "independent".into();
+    let right = connect(entries.clone(), other, 2);
+    assert_eq!(owner(&left).unwrap(), owner(&right).unwrap());
+    assert!(entries
+        .lock()
+        .unwrap()
+        .validate(&left, &right.key, &revision(), None)
+        .is_err());
+    entries.lock().unwrap().revoke(&left.key);
+    assert!(owner(&left).is_err());
+    drop(left);
+    assert!(owner(&right).is_ok());
 }

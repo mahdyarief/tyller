@@ -280,7 +280,8 @@ it("links offline reports to the current task and worker without starting a turn
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
   await screen.findByText("Report ours");
   fireEvent.click(screen.getByText("Open task"));
-  fireEvent.click(screen.getByText("Open terminal"));
+  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Open tab" }));
   expect(open).toHaveBeenCalledWith(3);
   expect(focus).toHaveBeenCalledWith(81);
   expect(screen.getAllByText("Open task")).toHaveLength(1);
@@ -332,6 +333,28 @@ it("shows the Codex fallback and the available Claude switch", async () => {
   expect(screen.getByRole("textbox")).toBeTruthy();
 });
 
+it("changes worker approval from a dropdown like Access, by keyboard and with its note read out", async () => {
+  api.request.mockResolvedValue(coordinatorReply({ delegation: "available" }));
+  const changeApproval = vi.fn(async () => {});
+  const session = {
+    props: { spaceId: "a", activationEpoch: 0 }, changeApproval,
+    catalog: () => ({ approval: "always", canSetApproval: true, canManage: true }), busy: () => false,
+    config: () => undefined, runs: () => [],
+  } as unknown as WorkerSession;
+  render(() => <CoordinatorPage chat session={session} />);
+  fireEvent.click(await screen.findByLabelText("Chat settings"));
+  const approval = await screen.findByRole("button", { name: "Worker approval Always allow" });
+  const access = screen.getByRole("button", { name: "Access Full access" });
+  expect(approval.className).toBe(access.className);
+  expect(approval.getAttribute("aria-haspopup")).toBe("listbox");
+  const note = document.getElementById(approval.getAttribute("aria-describedby")!);
+  expect(note?.textContent).toBe("No prompt. Up to 4 workers at your cost.");
+  fireEvent.keyDown(approval, { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Ask first" }), { key: "Enter" });
+  await waitFor(() => expect(changeApproval).toHaveBeenCalledExactlyOnceWith("ask"));
+  expect(screen.getByRole("dialog", { name: "Conversation settings" })).toBeTruthy();
+});
+
 it("opens a floating menu and isolates advanced counters in a dialog", async () => {
   api.request.mockResolvedValue({
     ...reply(), policy_access: true,
@@ -372,10 +395,19 @@ it.each([
   expect(screen.queryByText("Technical details") !== null).toBe(state === "failed");
 });
 
+function acceptNextMessage() {
+  api.request.mockImplementationOnce(async ({ action }: ChatRequest) => {
+    if (action.kind !== "sendMessage") throw Error("Expected sendMessage");
+    return { kind: "accepted", turn: "queued", request: action.request };
+  });
+}
+
 it("fills a focused draft and protects IME, Shift+Enter and phone newlines", async () => {
-  api.request.mockResolvedValue(reply({ page: { records: [], nextBefore: null } }));
+  api.request.mockResolvedValue(
+    reply({ page: { records: [], nextBefore: null } }),
+  );
   mount();
-  const box = await screen.findByRole("textbox") as HTMLTextAreaElement;
+  const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
   fireEvent.click(screen.getByText("Summarize recent changes"));
   flush();
   expect(box.value).toBe("Summarize recent changes");
@@ -385,28 +417,37 @@ it("fills a focused draft and protects IME, Shift+Enter and phone newlines", asy
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   fireEvent.keyDown(box, { key: "Enter" });
   vi.unstubAllGlobals();
-  expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
+  expect(
+    api.request.mock.calls.every(([r]) => r.action.kind === "snapshot"),
+  ).toBe(true);
+  acceptNextMessage();
   fireEvent.keyDown(box, { key: "Enter" });
   expect(api.request.mock.calls.at(-1)?.[0].action.kind).toBe("sendMessage");
+  await waitFor(() => expect(box.value).toBe(""));
 });
 
 it("queues a draft separately from stopping the current reply", async () => {
   api.request.mockResolvedValue(reply({ activeTurn: "t", state: "running" }));
   mount();
-  const box = await screen.findByRole("textbox");
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox");
   expect(screen.queryByText("Send")).toBeNull();
   fireEvent.input(box, { target: { value: "Next" } });
   flush();
   expect(screen.getByText("Stop reply")).toBeTruthy();
+  acceptNextMessage();
   fireEvent.click(screen.getByText("Queue message"));
-  expect(api.request.mock.calls.at(-1)?.[0].action).toMatchObject({ kind: "sendMessage", text: "Next" });
+  expect(api.request.mock.calls.at(-1)?.[0].action).toMatchObject({
+    kind: "sendMessage",
+    text: "Next",
+  });
+  await waitFor(() => expect(box.value).toBe(""));
 });
 
 it("requires explicit Manage consent on an unconfigured Space", async () => {
   api.request.mockResolvedValue(coordinatorReply());
   render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);
   fireEvent.click(await screen.findByLabelText("Chat settings"));
-  fireEvent.click(await screen.findByText("Worker approval"));
+  fireEvent.click(await screen.findByRole("button", { name: "Set up worker approval" }));
   const allow = await screen.findByText("Allow workers");
   expect(api.workspace).not.toHaveBeenCalled();
   fireEvent.click(allow);
@@ -476,11 +517,24 @@ it("answers the current worker question with both revisions, then removes the ca
     <ApprovalBar spaceId="a" bootId="boot" activationEpoch={4} send={send} />
   </>);
   fireEvent.click(await screen.findByText("Only tests"));
+  flush();
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
   await waitFor(() => expect(screen.queryByText("Which files?")).toBeNull());
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({
     kind: "sendMessage", runId: "w", revision: 4, questionRevision: 3,
     message: "Only tests", requestId: expect.any(String),
   }));
+});
+
+it("counts what is open in the header in a fixed order, not in rows above the message box", async () => {
+  const session = { props: { name: "Atlas" }, focus: vi.fn(), setConfirmStop: vi.fn(),
+    catalog: () => ({ tasks: [{ id: 5, title: "Order", status: "waiting", revision: 1, links: ["https://github.com/o/r/pull/5"] }] }),
+    runs: () => [{ runId: "a", child: true, status: "running", tabName: "a", revision: 1 }] } as unknown as WorkerSession;
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
+  const header = (await screen.findByRole("button", { name: "1 waiting task" })).closest("header")!;
+  expect(header.textContent).toContain("Atlas");
+  expect([...header.querySelectorAll("[aria-haspopup=dialog]")].map((e) => e.textContent).slice(0, 3))
+    .toEqual(["1 waiting", "1 pull request", "1 worker"]);
 });
 
 it("holds Enter and Send until a new recipient is reviewed", async () => {
@@ -494,4 +548,88 @@ it("holds Enter and Send until a new recipient is reviewed", async () => {
   expect(screen.getByText("Send").closest("button")?.disabled).toBe(true);
   expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
   expect(box.value).toBe("Keep this draft");
+});
+
+it("leaves the focus on an opened reply while updates arrive", async () => {
+  const text = "Checking\n\nDone";
+  const shape = { version: 1, total: 1, steps: [{ label: "Read", at: 10 }], answer: { start: 10, end: 14 } };
+  const item = { kind: "assistant" as const, batch: 1, text, partial: false, truncated: false, shape };
+  api.request.mockImplementation(async () => reply({
+    change: { activationEpoch: 4, generation: 2, revision: revision() },
+    page: { records: [{ ...record(1, ""), item }], nextBefore: null },
+  }));
+  mount();
+  const summary = (await screen.findByText("1 step")).closest("summary");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox")));
+  summary?.focus();
+  const calls = api.request.mock.calls.length;
+  publish(2);
+  await waitFor(() => expect(api.request.mock.calls.length).toBeGreaterThan(calls));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(document.activeElement).toBe(summary);
+});
+
+it("marks the Coordinator frame while a phone keyboard shrinks the visual viewport", async () => {
+  const listeners = new Map<string, Set<() => void>>();
+  const viewport = {
+    height: 350,
+    offsetTop: 0,
+    scale: 1,
+    addEventListener(type: string, fn: () => void) {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener(type: string, fn: () => void) {
+      listeners.get(type)?.delete(fn);
+    },
+  };
+  const originalViewport = Object.getOwnPropertyDescriptor(
+    window,
+    "visualViewport",
+  );
+  const originalHeight = window.innerHeight;
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    value: viewport,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    value: 800,
+  });
+  const session = {
+    props: { spaceId: "a", activationEpoch: 4 },
+    catalog: () => ({ approval: "ask" }),
+    busy: () => false,
+    config: () => undefined,
+    runs: () => [],
+  } as unknown as WorkerSession;
+  try {
+    const view = render(() => <CoordinatorPage chat session={session} />);
+    await screen.findByRole("textbox");
+    const frame = view.container.querySelector<HTMLElement>(
+      ".coordinator-frame",
+    );
+    expect(frame).toBeTruthy();
+    expect(frame?.hasAttribute("data-keyboard")).toBe(true);
+    expect(frame?.style.maxHeight).toBe("350px");
+    viewport.height = 760;
+    for (const listener of listeners.get("resize") ?? []) listener();
+    expect(frame?.hasAttribute("data-keyboard")).toBe(false);
+    expect(frame?.style.maxHeight).toBe("760px");
+    view.unmount();
+  } finally {
+    if (originalViewport)
+      Object.defineProperty(window, "visualViewport", originalViewport);
+    else
+      delete (window as unknown as { visualViewport?: unknown })
+        .visualViewport;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: originalHeight,
+    });
+  }
 });

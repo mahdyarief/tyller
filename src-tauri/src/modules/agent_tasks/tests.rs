@@ -792,6 +792,21 @@ fn consumed_partial_batch_expires_reserved_members_on_deadline() {
         ),
         Err(RegistryError::Cancelled)
     );
+
+    // Refused after it was begun, before it got a terminal.
+    let request = |key| request(key, NOW + 200, &[("four", "claude")]);
+    let refused = reserve_approved(&mut registry, &late, request("partial-3"));
+    start_member(&mut registry, &late, &refused, 0);
+    assert_eq!(
+        registry.reserve_batch(&late, request("partial-4")),
+        Err(RegistryError::AmbiguousTab)
+    );
+    registry.abandon_batch(&refused.batch_id);
+    assert_eq!(registry.active_slots(&scope_a.key()), 1);
+    assert!(registry.reserve_batch(&late, request("partial-4")).is_ok());
+    // A worker that runs keeps its name.
+    registry.abandon_batch(&batch.batch_id);
+    assert!(registry.tab_name_in_use(&scope_a.key(), "one", None));
 }
 
 #[test]

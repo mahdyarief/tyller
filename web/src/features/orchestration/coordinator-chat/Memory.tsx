@@ -130,7 +130,7 @@ export function MemoryRow(props: {
             when={
               change().undo &&
               change().undo !== m.consumed() &&
-              props.record.seq === m.latest()?.seq &&
+              (change().change === "tidied" || props.record.seq === m.latest()?.seq) &&
               m.writable()
             }
           >

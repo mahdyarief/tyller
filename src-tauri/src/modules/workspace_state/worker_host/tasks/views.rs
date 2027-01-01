@@ -25,9 +25,9 @@ pub(in super::super) fn worker_view(
         if !run.complete {
             running = true;
         }
-        let reported = task.reported_run.as_deref() == Some(run_id.as_str())
-            || matches!(run.report_state.as_deref(), Some("done") | Some("failed"));
-        if !reported {
+        // A live worker may have asked another question since a saved result.
+        // Failed still permits an explicit cancellation or takeover.
+        if !run.has_reported() || run.inbox.pending.is_some() {
             reported_all = false;
         }
     }
@@ -113,22 +113,100 @@ pub(in super::super) fn task_json(
         "createdAt": task.created_at,
         "updatedAt": task.updated_at,
     });
+    if !person_revision {
+        value["activity"] = json!(task.activity());
+    }
     if let Some(d) = task.decision.as_ref().filter(|_| !person_revision) {
         value["decision"] = json!(d);
+        if let Some(flow) = task.flow.as_ref().filter(|f| f.needs_approval(false)) {
+            value["decision"]["planApproval"] = json!(flow.asks_approval(d));
+        }
     }
     if task.checked && !person_revision {
         value["checked"] = json!(true);
     }
+    if let Some(parent) = task.parent_task {
+        value["parentTask"] = json!(parent);
+    }
+    if task.by_worker {
+        value["byWorker"] = json!(true);
+    }
     if let Some(criteria) = &task.done_means {
         value["doneMeans"] = json!(criteria);
+    }
+    if let Some(flow) = &task.flow {
+        add_flow(&mut value, task, flow, person_revision);
+    }
+    if !task.links.is_empty() && !person_revision {
+        value["links"] = json!(task.links);
+    }
+    if let Some(branch) = task.branch.as_ref().filter(|_| !person_revision) {
+        value["branch"] = json!(branch);
     }
     if person_revision {
         value["personRevision"] = json!(task.person_revision);
     }
     if let Some(reason) = shown.reason {
         value["reason"] = json!(reason.as_str());
+    } else if let Some(until) = task.snoozed(clock()).filter(|_| !person_revision) {
+        // Only an open request still asks; `stored` keeps the real status.
+        value["snoozedUntil"] = json!(until);
+        if task.status == Status::NeedsYou {
+            value["status"] = json!(Status::Waiting.as_str());
+        }
     }
     value
+}
+
+/// The panel gets every phase. An agent gets the one it is in, and the plan while it is open.
+pub(in super::super) fn add_flow(
+    value: &mut Value,
+    task: &ListTask,
+    flow: &task_list::flow::Flow,
+    agent: bool,
+) {
+    let (steps, now) = flow.progress();
+    value["kind"] = json!(flow.kind);
+    if let Some(policy) = flow.test_policy {
+        value["testPolicy"] = json!(policy);
+    }
+    if let Some(outcome) = flow.summary.as_ref().and_then(|s| s.test_outcome) {
+        value["testOutcome"] = json!(outcome);
+    }
+    if let Some(data) = &flow.combined {
+        value["combined"] = json!(true);
+        if agent {
+            value["combinedParts"] = data.sources();
+        }
+    }
+    if let Some(result) = flow.review_result() {
+        value["reviewResult"] = json!(result);
+    }
+    if let Some((passed, total)) = flow.counts() {
+        value["testOutcome"] = json!(match total {
+            0 if value["testOutcome"] == "not_applicable" => "not_applicable",
+            0 => "untested",
+            n if n == passed => "passed",
+            _ => "failed",
+        });
+        value["testCounts"] = json!({"passed":passed,"total":total});
+    }
+    if agent {
+        if let Some(evidence::Delivery::Exempt(reason)) = evidence::Delivery::separate(flow) {
+            value["integrationExemption"] = json!(match reason {
+                evidence::Exemption::NonCode => "non_code",
+                evidence::Exemption::IndependentOutputs => "independent_result",
+            });
+        }
+        value["phase"] = json!(now);
+    } else {
+        let step = |(phase, done): &_| json!({"name": phase, "done": done, "now": now == Some(*phase) && !task.status.is_closed()});
+        value["phases"] = steps.iter().map(step).collect();
+        value["summary"] = json!(flow.summary);
+    }
+    if !agent || !task.status.is_closed() {
+        value["plan"] = json!(flow.plan);
+    }
 }
 
 pub(in super::super) fn agent_list_json(
@@ -166,6 +244,10 @@ pub(in super::super) fn agent_list_json(
             let mut value = task_json(task, reason, true);
             if !task.status.is_closed() && coordinator.is_some_and(|c| c.proposes(task.id, now)) {
                 value["proposed"] = json!(true);
+            }
+            let leader = super::delegation::parts::leads(live, lists.tasks(space), task);
+            if let Some(leader) = leader.and_then(|id| live.get(&id)) {
+                value["reportsTo"] = json!(leader.name);
             }
             value
         })

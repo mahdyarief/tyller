@@ -323,13 +323,13 @@ export function Watermark(props: { state: GhosttyBlockSession }) {
 function Hint(props: { label: string; keys: string }) {
   return (
     <>
-      <span class="justify-self-start text-muted-foreground/60">
+      <span class="justify-self-start text-muted-foreground">
         {props.label}
       </span>
       <span class="flex items-center gap-1 justify-self-end">
         <For each={props.keys.split(" ")}>
           {(key) => (
-            <kbd class="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-md border border-border/45 bg-muted/30 px-1.5 font-sans text-[11px] font-medium text-muted-foreground/80">
+            <kbd class="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-md border border-border/45 bg-muted/30 px-1.5 font-sans text-[11px] font-medium text-muted-foreground">
               {key}
             </kbd>
           )}

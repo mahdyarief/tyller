@@ -18,6 +18,28 @@ pub struct ReplyStats {
 }
 
 impl ReplyStats {
+    /// Input, output, cache read and cache write as the usage ledger counts them:
+    /// input is what is left without the cache. Together they are the total.
+    pub(super) fn split(&self) -> [u64; 4] {
+        let [output, input, cached] = [
+            self.output,
+            self.input.unwrap_or(0),
+            self.cached.unwrap_or(0),
+        ]
+        .map(u64::from);
+        // Codex counts the cache inside its input, Claude beside it.
+        let beside = if cached > input { cached } else { 0 };
+        let prompt = self
+            .total
+            .map_or(input + beside, |total| u64::from(total) - output);
+        let read = cached.min(prompt);
+        let fresh = match self.input {
+            Some(_) if input + read <= prompt => input,
+            _ => prompt - read,
+        };
+        [fresh, output, read, prompt - read - fresh]
+    }
+
     pub(super) fn valid(&self) -> bool {
         (1..=100_000_000).contains(&self.output)
             && self.input.is_none_or(|n| n <= 1_000_000_000)
@@ -244,6 +266,32 @@ mod native {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_split_adds_up_to_the_total_of_the_header() {
+        let stats = |output, input, cached, total| ReplyStats {
+            output,
+            input,
+            cached,
+            total,
+            model_ms: None,
+        };
+        for (stats, split) in [
+            // Codex: the cache is part of the input.
+            (
+                stats(300, Some(86_000), Some(80_000), Some(86_300)),
+                [6000, 300, 80_000, 0],
+            ),
+            // Claude: input 5, read 10 and written 3 stand beside each other.
+            (stats(12, Some(5), Some(10), Some(30)), [5, 12, 10, 3]),
+            (stats(12, None, None, Some(30)), [18, 12, 0, 0]),
+            (stats(12, Some(20), Some(5), None), [15, 12, 5, 0]),
+            (stats(12, Some(5), Some(20), None), [5, 12, 20, 0]),
+            (stats(12, None, None, None), [0, 12, 0, 0]),
+        ] {
+            assert_eq!(stats.split(), split, "{stats:?}");
+        }
+    }
 
     #[test]
     fn codex_thread_totals_replace_prior_calls_and_repeated_frames() {

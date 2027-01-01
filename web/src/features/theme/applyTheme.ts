@@ -51,6 +51,8 @@ const ANSI_VARS: readonly string[] = [
 
 const ALL_VARS: readonly string[] = [
   ...Object.values(COLOR_VAR),
+  "--status-ink",
+  "--status-failure",
   "--terminal-background",
   "--terminal-foreground",
   "--terminal-cursor",
@@ -72,6 +74,16 @@ export function applyTheme(theme: Theme, mode: ThemeMode): void {
   const terminal = variant.terminal;
   for (const v of ALL_VARS) root.style.removeProperty(v);
   if (colors) writeColors(root, colors);
+  if (!theme.variants[mode] && colors?.card) {
+    // A single-variant theme can paint a dark card in light mode or vice versa.
+    const fallback = theme.variants.dark ? "dark" : "light";
+    const ink = fallback === "dark" ? "#ffffff" : "#000000";
+    root.style.setProperty("--status-ink", ink);
+    root.style.setProperty(
+      "--status-failure",
+      `var(--status-failure-${fallback})`,
+    );
+  }
   if (terminal) writeTerminal(root, terminal);
   lastApplied = theme.id;
 }

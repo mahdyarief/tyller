@@ -72,7 +72,10 @@ it("subscribes while open, dispatches create, rename, switch and close, and disp
     />
   ));
   expect(opened).not.toHaveBeenCalled();
-  fireEvent.click(ui.getByTitle("Spaces"));
+  const trigger = ui.getByTitle("Spaces");
+  expect(trigger.classList.contains("h-7")).toBe(true);
+  expect(trigger.classList.contains("max-sm:min-w-11")).toBe(true);
+  fireEvent.click(trigger);
   flush();
   const dialog = within(await screen.findByRole("dialog", { name: "Spaces" }));
   expect(opened.mock.calls).toEqual([["space:a"], ["space:b"]]);

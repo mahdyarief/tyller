@@ -71,7 +71,7 @@ export function PasteText(props: {
             when={props.tabId !== undefined}
             fallback={<CopyButton text={props.text} />}
           >
-            <Button size="sm" onClick={() => copyAndOpen(props.tabId!)}>
+            <Button size="sm" variant="outline" onClick={() => copyAndOpen(props.tabId!)}>
               Copy & open tab
             </Button>
             <Show when={failed()}>

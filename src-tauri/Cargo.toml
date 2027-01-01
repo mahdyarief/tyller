@@ -1,6 +1,6 @@
 [package]
 name = "tyller"
-version = "1.2.0"
+version = "1.2.1"
 description = "Tyller — an open-source AI-native terminal emulator"
 authors = ["crynta"]
 license = "Apache-2.0"
@@ -24,7 +24,7 @@ default-members = [".", "crates/tyller-cli", "crates/tyller-control-protocol", "
 resolver = "2"
 
 [workspace.package]
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 license = "Apache-2.0"
 
@@ -87,6 +87,7 @@ hyper = { version = "1", features = ["server", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["server", "tokio"] }
 http-body-util = "0.1"
 tokio-tungstenite = "0.26"
+flate2 = "1"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 sysinfo = { version = "0.40.4", default-features = false, features = ["system", "disk"] }
 rfd = "0.15"

@@ -1,0 +1,30 @@
+/* Touch: a control looks the same, its area is at least 44 px. The control
+ * needs a position of its own. */
+@utility hit-area {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--hit-width, 44px));
+      height: max(100%, var(--hit-height, 44px));
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* Bars whose buttons touch each other: the areas grow up and down only. */
+@utility hit-dense {
+  --hit-width: 100%;
+}
+
+/* A small icon in a 44 px slot: only the 28 px face shows hover, focus and open.
+   Use it as `pointer-coarse:hit-slot` on a button with a hit area. */
+@utility hit-slot {
+  --hit-width: 44px;
+  --hit-height: 44px;
+  width: 28px;
+  height: 28px;
+  margin: 8px;
+}

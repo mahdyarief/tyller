@@ -104,7 +104,7 @@ export function ChoiceList(props: {
           {(item) => (
             <button
               type="button"
-              class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:opacity-60 max-sm:min-h-11"
+              class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:opacity-60 max-sm:min-h-8 pointer-coarse:min-h-8"
               aria-label={`${props.label} ${item().label}${item().reason ? ` · ${item().reason}` : ""}`}
               aria-pressed={item().value === props.value ? "true" : "false"}
               data-name={item().label}

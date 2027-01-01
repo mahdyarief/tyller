@@ -1,17 +1,22 @@
 use super::*;
+use crate::modules::workspace_state::worker_host::next_move::Open;
 use engine::{EngineEvent, Outcome};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
+mod board;
 #[derive(Default)]
 struct Fake {
     unavailable: AtomicBool,
     revoked: AtomicBool,
     manage_revoked: AtomicBool,
+    typing: Mutex<Vec<String>>,
     starts: AtomicUsize,
     started: Option<std::sync::mpsc::Sender<()>>,
     tasks: Mutex<Vec<serde_json::Value>>,
     failure: Mutex<Option<String>>,
+    board: Mutex<Option<board::Board>>,
+    turns: Mutex<Vec<(u32, u64)>>,
     #[cfg(target_os = "linux")]
     recipe: bool,
 }
@@ -30,6 +35,21 @@ impl Stream for StreamEnd {
     }
 }
 impl Host for Fake {
+    fn open_work(&self, _: &Context) -> Result<Vec<Open>, String> {
+        self.board_open()
+    }
+    fn ask_next(&self, _: &Context, task: (u32, u64), text: &str) -> Result<(), String> {
+        self.board_ask(task, text)
+    }
+    fn wait_for_turns(&self, _: &Context, turns: &[(u32, u64)]) {
+        *self.turns.lock().unwrap() = turns.to_vec();
+    }
+    fn terminal(&self, c: &Context) -> bool {
+        match &c.caller {
+            Caller::Desktop(_) => true,
+            Caller::Browser(s) => self.typing.lock().unwrap().contains(&s.device_id),
+        }
+    }
     fn available(&self, _: ChatEngine) -> bool {
         !self.unavailable.load(SeqCst)
     }
@@ -46,6 +66,7 @@ impl Host for Fake {
         Ok(context::Work {
             tasks: self.tasks.lock().unwrap().clone(),
             workers: json!([]),
+            ..Default::default()
         })
     }
     fn notes(&self, _: &Context) -> Result<String, String> {
@@ -55,7 +76,8 @@ impl Host for Fake {
         if matches!(action, ChatAction::ConfigureWake { .. }) && self.manage_revoked.load(SeqCst) {
             return false;
         }
-        !matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst)
+        !self.board_closed()
+            && (!matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst))
     }
     fn start(&self, _job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
@@ -168,7 +190,7 @@ fn flood_coalesces_and_later_reports_wait() {
         report(&mut w, "same", None)
     }
     w.reconcile(&*h, false).unwrap();
-    assert!(w.queue[0].input.contains("1 worker updates"));
+    assert!(w.queue[0].input.contains("1 worker update\n"));
     report(&mut w, "later", None);
     w.reconcile(&*h, false).unwrap();
     assert_eq!(w.queue.len(), 1);
@@ -468,3 +490,5 @@ mod follow_tests;
 
 #[cfg(target_os = "linux")]
 mod direct;
+
+mod task_waits;

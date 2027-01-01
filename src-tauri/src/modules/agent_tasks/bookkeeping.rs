@@ -137,8 +137,18 @@ impl Registry {
             .is_some_and(|approval| approval.state == ApprovalStatus::Expired)
     }
 
+    /// Gives back every name and slot of a batch that got no terminal. The
+    /// host starts a member under one lock, so one that is still starting here
+    /// was refused on the way.
     pub fn abandon_batch(&mut self, batch_id: &str) {
         self.cancel_reserved_members(batch_id);
+        if let Some(batch) = self.batches.get_mut(batch_id) {
+            for member in &mut batch.members {
+                if member.state == MemberStatus::Starting {
+                    member.state = MemberStatus::Failed;
+                }
+            }
+        }
     }
 
     pub(super) fn cancel_reserved_members(&mut self, batch_id: &str) {
