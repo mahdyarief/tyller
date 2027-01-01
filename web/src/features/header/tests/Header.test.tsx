@@ -322,8 +322,13 @@ it("reserves a title and a separate new-tab button inside the phone bar", () => 
   const phone = headerCss.split("@media (width < 40rem)")[1];
   expect(phone).toContain("height: 44px");
   expect(phone).toContain("min-width: 112px");
-  expect(paneCss).toContain("--card-bar: 29px");
-  expect(paneCss).not.toContain("--card-bar: 45px");
+  // One density for mouse and touch: only zen changes the 29 px row.
+  expect(paneCss.match(/--card-bar: [^;]+/g)).toEqual([
+    "--card-bar: 29px",
+    "--card-bar: 0px",
+  ]);
+  expect(paneCss).toContain("--hit-height: calc(var(--card-bar) - 1px)");
+  expect(headerCss).not.toContain("pointer: coarse");
   expect(paneCss).toMatch(
     /\[data-cards="phone"\] \[data-tab-strip="card"\]\s*\{\s*scroll-padding-inline-end: 42px/,
   );

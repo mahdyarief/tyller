@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { commands, type Tab_Serialize } from "@/core/commands";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { TabBar } from "@/features/tabs/TabBar";
@@ -336,6 +337,40 @@ it("can close the only tab of a card while the Space has others", () => {
   flush();
   fireEvent.click(ui.getByRole("button", { name: "Close tab" }));
   expect(onClose).toHaveBeenCalledWith({ kind: "tab", tabId: 1 });
+});
+
+it("rounds the hover of a main tab like its active pill and keeps sub tabs square", () => {
+  const tabs = [terminal(1, "One"), terminal(2, "Two")];
+  const groups = tabs.map(({ id }) => ({ id, tabs: [id], activeTabId: id })) as never;
+  for (const [strip, rounded] of [[groups, true], [undefined, false]] as const) {
+    const ui = render(() => (
+      <TabBar tabs={tabs} groups={strip} activeId={1} spaces={[]} spaceId="a" onClose={vi.fn()} />
+    ));
+    flush();
+    const pill = ui.container.querySelector("[data-tab-pill]");
+    const idle = ui.container.querySelector('[data-tab-id="2"]');
+    expect(idle?.className).toContain("hover:bg-koma-hover");
+    for (const part of [pill, idle, idle?.querySelector('[role="tab"]')])
+      expect(part?.classList.contains("rounded-md")).toBe(rounded);
+    ui.unmount();
+  }
+});
+
+it("shows the small close button on hover or keyboard focus, also in the active tab", () => {
+  const ui = render(() => (
+    <TabBar tabs={[terminal(1, "One"), terminal(2, "Two")]} activeId={1} spaces={[]} spaceId="a" onClose={vi.fn()} />
+  ));
+  flush();
+  const classes = ui.getAllByRole("button", { name: "Close tab" }).map((close) => close.className);
+  expect(classes).toHaveLength(2);
+  expect(classes[0]).toBe(classes[1]);
+  expect(classes[0]).toMatch(/(^| )opacity-0 .*group-hover:opacity-60 group-has-focus-visible:opacity-60/);
+  expect(classes[0]).not.toMatch(/bg-|hidden/);
+  const css = readFileSync(`${import.meta.dirname}/../../../app/styles/mobile.css`, "utf8");
+  // The first tap on a hidden x must not close the tab.
+  expect(css).toMatch(/@media \(any-pointer: coarse\)\s*\{\s*\[data-tab-close\]\s*\{\s*visibility: hidden;[^}]*visibility 0s 100ms/);
+  expect(css).toMatch(/@media not all and \(any-hover: hover\)[^{]*\{\s*\[data-tab-id\] > \[data-tab-close\]/);
+  expect(css).toMatch(/:not\(\[data-tab-active\]\) > \[data-tab-close\]\s*\{\s*display: none/);
 });
 
 it("keeps a short press on its original tab through unrelated pointer events", () => {

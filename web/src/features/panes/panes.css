@@ -63,49 +63,15 @@
 [data-cards="phone"] [data-tab-id].tyller-tab-in {
   animation: none;
 }
-[data-cards="phone"] .card-header [data-tab-id] > button:not([role], [data-tab-language]) {
-  position: relative;
-  padding: 6px;
-  opacity: 0.6;
-}
-[data-cards="phone"] .card-header [data-tab-id] > button:not([role], [data-tab-language])::after {
-  content: "";
-  position: absolute;
-  inset: -2px -1px -2px 0;
-}
 [data-cards="phone"] .card-header .sticky button {
   width: 36px;
-}
-/* Touch: the row is as tall as its targets, so closing a tab is never a tap
-   on the terminal below it. */
-@media (pointer: coarse) {
-  [data-cards] {
-    --card-bar: 44px;
-  }
-  .card-header [role="tablist"],
-  .card-header [data-tab-id],
-  .card-header [data-tab-pill] {
-    height: 100%;
-  }
-  .card-header [data-tab-strip],
-  .card-header [data-tab-strip] > div {
-    height: 100%;
-  }
-  [data-cards="phone"] .card-header [data-tab-strip="card"] {
-    scroll-padding-inline-end: 50px;
-  }
-  [data-cards="phone"] .card-header [data-tab-id] > button:not([role], [data-tab-language]) {
-    padding: 16px;
-  }
-  [data-cards="phone"] .card-header .sticky button {
-    width: 44px;
-    height: 43px;
-  }
 }
 .workspace-card[data-idle] [data-tab-pill] {
   border-top-color: var(--border);
 }
 .card-header {
+  /* Touch areas end with the row: below it is the terminal. */
+  --hit-height: calc(var(--card-bar) - 1px);
   display: flex;
   align-items: center;
   min-width: 0;
@@ -129,6 +95,7 @@
 }
 /* Always there in the card in use; the others show them on hover. */
 .card-tools {
+  --hit-room: 2px;
   display: flex;
   gap: 2px;
   margin-left: auto;

@@ -50,7 +50,7 @@ export function Header(props: Props) {
   const [width, setWidth] = createSignal(Infinity);
   const compact = () => width() < COMPACT_WIDTH;
   // Keep the direct tools while Spaces and a compact main tab fit.
-  // On touch each tool takes 44 px, so the room runs out sooner.
+  // On touch the phone menu keeps the targets apart.
   const coarse = useCoarsePointer();
   const groupTools = () => width() < (coarse() ? 480 : 348);
   let root!: HTMLDivElement;

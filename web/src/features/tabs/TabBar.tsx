@@ -123,6 +123,8 @@ export function TabBar(props: TabBarProps) {
     actionsFor,
     openNewTabMenu,
   } = tabMenus;
+  // Hover, focus and pill share one shape.
+  const radius = () => (props.groups ? "rounded-md" : "");
 
   return (
     <div
@@ -131,7 +133,7 @@ export function TabBar(props: TabBarProps) {
       // A double-click on the row of a card maximizes the card, not the window.
       data-tauri-drag-region={props.groups ? "" : undefined}
       class={[
-        "min-w-0 shrink scroll-pe-8 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] pointer-coarse:scroll-pe-12 [&::-webkit-scrollbar]:hidden",
+        "min-w-0 shrink scroll-pe-8 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] pointer-coarse:scroll-pe-10 [&::-webkit-scrollbar]:hidden",
         // On a phone the strip can be narrower than one name: see the tabs.
         // Preserve the Space switcher when Coordinator is visible.
         !!props.groups && "max-md:@container max-md:min-w-16 max-md:flex-1",
@@ -149,9 +151,7 @@ export function TabBar(props: TabBarProps) {
             data-tab-pill=""
             class={[
               "pointer-events-none absolute left-0 top-1/2 h-7 bg-koma-active",
-              props.groups
-                ? "rounded-md"
-                : "rounded-none border-t-2 border-koma-accent",
+              radius() || "border-t-2 border-koma-accent",
             ]}
             style={
               pill()
@@ -195,9 +195,10 @@ export function TabBar(props: TabBarProps) {
                     data-tab-id={tab().id}
                     data-tab-active={active() ? "true" : undefined}
                     class={[
-                      "group relative z-[1] flex h-7 shrink-0 items-center rounded-none text-xs transition-colors",
+                      "group relative z-[1] flex h-7 shrink-0 items-center text-xs transition-colors",
+                      radius(),
                       // Leave room for +.
-                      !!main() && "max-md:max-w-[calc(100cqw-40px)] max-md:pointer-coarse:max-w-[calc(100cqw-48px)]",
+                      !!main() && "max-md:max-w-[calc(100cqw-40px)]",
                       active()
                         ? "text-koma-fg"
                         : "text-koma-dim hover:bg-koma-hover hover:text-koma-fg",
@@ -322,7 +323,8 @@ export function TabBar(props: TabBarProps) {
                               } else focusRelative(event, tab().id);
                             }}
                             class={[
-                              "flex h-full min-w-0 items-center gap-1.5 rounded-none py-1 font-medium whitespace-nowrap outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-koma-accent",
+                              "flex h-full min-w-0 items-center gap-1.5 py-1 font-medium whitespace-nowrap outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-koma-accent",
+                              radius(),
                               !!props.groups &&
                                 "@max-[136px]:max-w-[calc(100cqw-2.5rem)]",
                               props.compact
@@ -363,12 +365,11 @@ export function TabBar(props: TabBarProps) {
                             <button
                               type="button"
                               tabindex={-1}
+                              data-tab-close=""
                               aria-label="Close tab"
                               title="Close tab"
                               class={[
-                                "mr-0.5 flex size-6 items-center justify-center rounded-md opacity-0 transition-opacity hover:bg-koma-hover hover:opacity-100 group-hover:opacity-60 group-focus-within:opacity-60 pointer-coarse:mr-0 pointer-coarse:size-11 pointer-coarse:opacity-60",
-                                // A finger scrolling the strip must not close another tab.
-                                !active() && "pointer-coarse:hidden",
+                                "mr-0.5 flex size-6 items-center justify-center opacity-0 transition-opacity group-hover:opacity-60 group-has-focus-visible:opacity-60 hover:opacity-100",
                                 // The name needs the room; its sub tab below has the same button.
                                 !!main() && "max-md:hidden",
                               ]}
@@ -384,7 +385,7 @@ export function TabBar(props: TabBarProps) {
                         </>
                       }
                     >
-                      <div class="flex h-7 items-center gap-1.5 rounded-none bg-koma-active px-2 text-koma-fg">
+                      <div class={["flex h-7 items-center gap-1.5 bg-koma-active px-2 text-koma-fg", radius()]}>
                         <TabIcon tab={tab()} agents={props.agents} />
                         <InlineRename
                           initial={tabLabel(tab())}
@@ -423,7 +424,7 @@ export function TabBar(props: TabBarProps) {
               props.spaceId === null || (!!props.groups && !props.onNewGroup)
             }
             class={[
-              "flex size-6 shrink-0 items-center justify-center rounded-md text-koma-dim transition-colors hover:bg-koma-hover hover:text-koma-fg pointer-coarse:w-11",
+              "flex size-6 shrink-0 items-center justify-center rounded-md text-koma-dim transition-colors hover:bg-koma-hover hover:text-koma-fg pointer-coarse:w-9",
               !!props.groups && "bg-koma-hover",
             ]}
             aria-expanded={

@@ -42,17 +42,47 @@
   }
 }
 
+/* A tap on the hidden x of a tab only shows it: the browser sets hover right
+   before the click, so the x takes input a moment later. */
+@media (any-pointer: coarse) {
+  [data-tab-close] {
+    visibility: hidden;
+    transition: opacity var(--dur-fast), visibility 0s 100ms;
+  }
+  [data-tab-id]:is(:hover, :has(:focus-visible)) > [data-tab-close] {
+    visibility: visible;
+  }
+}
+/* Touch without a mouse, and every phone: the active tab keeps its x, in a
+   target of its own. The other tabs have none, so a swipe never closes one.
+   Chromium also matches `any-hover: none` with a mouse beside the touch screen. */
+@media not all and (any-hover: hover), (pointer: coarse) and (device-width <= 500px), (pointer: coarse) and (device-height <= 500px) {
+  [data-tab-id] > [data-tab-close] {
+    --hit-room: 12px;
+    margin-inline: 6px;
+    opacity: 0.6;
+    visibility: visible;
+  }
+  [data-tab-id]:not([data-tab-active]) > [data-tab-close] {
+    display: none;
+  }
+}
+
 @media (width < 40rem), (pointer: coarse) {
-  .header-tabs button {
+  /* The strip clips, so it is as tall as the targets in it. */
+  .header-tabs [data-tab-strip="main"] > div {
+    height: var(--hit-height);
+  }
+  :is(.header-tabs, .card-header) button {
     position: relative;
   }
-  .header-tabs button::after {
+  :is(.header-tabs, .card-header) button::after {
     content: "";
     position: absolute;
-    /* Center the target over the full header, including its 1px divider. */
-    inset: calc(50% + 0.5px) auto auto 50%;
-    width: 100%;
-    height: max(100%, 44px);
+    /* A target ends with its bar: a taller one would let the strip scroll up and down. */
+    inset: 50% auto auto 50%;
+    width: calc(100% + var(--hit-room, 0px));
+    height: max(100%, var(--hit-height));
     transform: translate(-50%, -50%);
   }
 }
