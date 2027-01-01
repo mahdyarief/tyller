@@ -61,7 +61,7 @@ function DismissButton(props: { preset: LspPreset }) {
   return (
     <button
       type="button"
-      class="rounded-md p-0.5 hover:bg-foreground/10"
+      class="flex size-6 items-center justify-center rounded-md hover:bg-foreground/10"
       onClick={() => activate(props.preset, "dismissed")}
       title="Dismiss (you can re-enable from Settings)"
       aria-label="Dismiss language server hint"
@@ -109,7 +109,7 @@ function InstallPill(props: {
         <span class={PILL_CLASS}>
           <button
             type="button"
-            class="flex items-center gap-1"
+            class="flex h-6 items-center gap-1"
             aria-expanded={open() ? "true" : "false"}
             aria-controls={open() ? id : undefined}
             onClick={toggle}

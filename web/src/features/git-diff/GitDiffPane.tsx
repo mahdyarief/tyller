@@ -158,7 +158,7 @@ export function GitDiffPane(props: {
 
   return (
     <div class="flex h-full min-h-0 flex-col bg-background">
-      <div class="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-3">
+      <div class="@container flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-3">
         <div class="flex min-w-0 items-center gap-2">
           <Badge variant="outline" class="text-[10px] uppercase tracking-wide">
             {props.tab.kind === "git-diff"
@@ -180,7 +180,9 @@ export function GitDiffPane(props: {
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-3 text-[10.5px] tabular-nums text-muted-foreground">
-          <span class="max-w-80 truncate font-mono">{props.tab.repoRoot}</span>
+          <span class="max-w-80 truncate font-mono @max-[40rem]:hidden">
+            {props.tab.repoRoot}
+          </span>
           <Show when={fallback() && !result()?.images}>
             <span class="text-emerald-700 dark:text-emerald-400">
               +{stats().added}

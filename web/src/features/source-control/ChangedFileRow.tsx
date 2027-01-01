@@ -111,7 +111,7 @@ export function ChangedFileRow(props: {
         type="button"
         aria-label={`Open diff for ${file().path}`}
         onClick={props.onOpen}
-        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left"
       >
         <FileIcon name={name()} class="size-4 shrink-0" />
         <span class="flex min-w-0 items-baseline gap-1.5">
@@ -173,7 +173,7 @@ export function ChangedFileRow(props: {
       </div>
       <Checkbox
         checked={stageState(file())}
-        class={`size-3.5 pointer-coarse:ml-3 ${TOUCH_CHECK}`}
+        class={`ml-2 size-3.5 pointer-coarse:ml-3 ${TOUCH_CHECK}`}
         aria-label={`${stageState(file()) === true ? "Unstage" : "Stage"} ${file().path}`}
         disabled={props.busy}
         onCheckedChange={props.onStage}

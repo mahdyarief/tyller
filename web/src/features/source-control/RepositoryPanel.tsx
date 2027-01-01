@@ -64,7 +64,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
               panel().fixed ? panel().onFollowRepositoryContext : undefined
             }
             label="Switch branch"
-            triggerClass="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md bg-foreground/5 px-2 py-1 text-[11.5px] font-medium leading-none hover:bg-foreground/10"
+            triggerClass="inline-flex min-w-0 cursor-pointer items-center gap-1.5 h-6 rounded-md bg-foreground/5 px-2 text-[11.5px] font-medium leading-none hover:bg-foreground/10"
           >
             <Icon
               icon={FolderGitTwoIcon}

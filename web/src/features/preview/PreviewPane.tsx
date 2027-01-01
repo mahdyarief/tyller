@@ -115,7 +115,7 @@ export function PreviewPane(props: {
           <button
             type="button"
             onClick={() => void openUrl(props.url).catch(console.error)}
-            class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium hover:bg-sky-500/15"
+            class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-medium hover:bg-sky-500/15"
           >
             <Icon icon={LinkSquare02Icon} size={10} strokeWidth={1.75} />
             Open in browser
@@ -125,7 +125,7 @@ export function PreviewPane(props: {
             aria-label="Dismiss cookie sign-in notice"
             title="Dismiss"
             onClick={() => setDismissedCookieOrigin(cookieOrigin())}
-            class="flex size-5 shrink-0 items-center justify-center rounded-md text-sky-700/70 hover:bg-sky-500/15 hover:text-sky-800 dark:text-sky-300/70 dark:hover:text-sky-200"
+            class="flex size-6 shrink-0 items-center justify-center rounded-md text-sky-700/70 hover:bg-sky-500/15 hover:text-sky-800 dark:text-sky-300/70 dark:hover:text-sky-200"
           >
             <Icon icon={Cancel01Icon} size={10} strokeWidth={2} />
           </button>

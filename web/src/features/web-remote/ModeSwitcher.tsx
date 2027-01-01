@@ -32,7 +32,7 @@ export function ModeSwitcher(props: {
         role="radio"
         aria-checked={props.mode === "monitor" ? "true" : "false"}
         onClick={() => props.onModeChange("monitor")}
-        class={props.mode === "monitor" ? "rounded-md bg-background px-2 py-0.5 font-medium shadow-xs" : "rounded-md px-2 py-0.5 text-muted-foreground hover:bg-background hover:text-foreground"}
+        class={props.mode === "monitor" ? "h-6 rounded-md bg-background px-2 font-medium shadow-xs" : "h-6 rounded-md px-2 text-muted-foreground hover:bg-background hover:text-foreground"}
       >
         Monitor
       </button>
@@ -41,7 +41,7 @@ export function ModeSwitcher(props: {
         role="radio"
         aria-checked={props.mode === "desktop" ? "true" : "false"}
         onClick={() => props.onModeChange("desktop")}
-        class={props.mode === "desktop" ? "rounded-md bg-background px-2 py-0.5 font-medium shadow-xs" : "rounded-md px-2 py-0.5 text-muted-foreground hover:bg-background hover:text-foreground"}
+        class={props.mode === "desktop" ? "h-6 rounded-md bg-background px-2 font-medium shadow-xs" : "h-6 rounded-md px-2 text-muted-foreground hover:bg-background hover:text-foreground"}
       >
         App
       </button>

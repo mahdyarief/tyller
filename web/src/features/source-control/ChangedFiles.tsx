@@ -177,7 +177,7 @@ export function ChangedFiles(props: Props) {
 
   return (
     <VirtualList
-      class="min-h-0 flex-1 overflow-x-hidden px-2 pb-2 outline-none [scrollbar-gutter:stable] focus-visible:ring-1 focus-visible:ring-primary"
+      class="min-h-32 flex-1 overflow-x-hidden px-2 pb-2 outline-none [scrollbar-gutter:stable] focus-visible:ring-1 focus-visible:ring-primary"
       role="listbox"
       aria-label="Changed files"
       aria-activedescendant={

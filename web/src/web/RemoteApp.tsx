@@ -61,7 +61,7 @@ export function MonitorAppSwitch(props: { grant: Grant }) {
   const [hint, setHint] = createSignal(false);
   return (
     <nav aria-label="View" class="relative flex shrink-0 items-center rounded-lg bg-muted/60 p-0.5 text-[11px]">
-      <span aria-current="page" class="rounded-md bg-background px-2 py-0.5 font-medium text-foreground shadow-xs">Monitor</span>
+      <span aria-current="page" class="flex h-6 items-center rounded-md bg-background px-2 font-medium text-foreground shadow-xs">Monitor</span>
       <Show
         when={props.grant.app}
         fallback={
@@ -71,13 +71,13 @@ export function MonitorAppSwitch(props: { grant: Grant }) {
             aria-expanded={hint() ? "true" : "false"}
             title="Ask a full-access device to turn on App for this one."
             onClick={() => setHint((open) => !open)}
-            class="rounded-md px-2 py-0.5 text-muted-foreground"
+            class="flex h-6 items-center rounded-md px-2 text-muted-foreground"
           >
             App
           </button>
         }
       >
-        <a href="/app/" class="rounded-md px-2 py-0.5 text-muted-foreground hover:bg-background hover:text-foreground">App</a>
+        <a href="/app/" class="flex h-6 items-center rounded-md px-2 text-muted-foreground hover:bg-background hover:text-foreground">App</a>
       </Show>
       <Show when={hint()}>
         <span role="status" class="absolute top-full right-0 z-20 mt-1 max-w-56 rounded-md border bg-card px-2 py-1 text-[10px] whitespace-normal text-muted-foreground shadow-sm">

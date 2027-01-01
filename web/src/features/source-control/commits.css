@@ -108,6 +108,11 @@
     }
   }
 
+  /* A phone on its side has room for the changes only; Commit Graph is above. */
+  @media (max-height: 30rem) {
+    display: none;
+  }
+
   /* The subject keeps 16 letters: first the time goes, then the day.
      Both are in the commit that the row opens. */
   @container (width < 17rem) {
@@ -116,7 +121,7 @@
     }
   }
 
-  @container (width < 14rem) {
+  @container (width < 16rem) {
     & small {
       display: none;
     }
