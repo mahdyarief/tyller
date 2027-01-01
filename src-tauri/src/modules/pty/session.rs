@@ -423,6 +423,13 @@ struct ResumeSlot {
     prompted: bool,
 }
 
+impl ResumeSlot {
+    fn on_prompt(&mut self) -> Option<ResumeLine> {
+        self.prompted = true;
+        self.line.take()
+    }
+}
+
 /// Forgets the stored session only when the resume line reached the shell. A
 /// dropped write (full queue, finished session) leaves it stored so the next
 /// start tries again instead of opening a plain shell for a live conversation.
@@ -430,6 +437,11 @@ pub fn forget_after_send(sent: bool, forget: &(dyn Fn() + Send + Sync)) {
     if sent {
         forget();
     }
+}
+
+pub(super) enum TerminalNotice {
+    Attention(TerminalNotificationEvent),
+    Progress(String),
 }
 
 /// Everything a PTY needs from the host that is not the shell itself.
@@ -443,8 +455,8 @@ pub(super) struct Host {
     /// Called when an agent is seen to exit (OSC 133;D while armed), so its
     /// resumable session can be forgotten.
     pub agent_exited: Arc<dyn Fn(u32) + Send + Sync>,
-    /// Bell and OSC notifications from programs that are not known agents.
-    pub notify: Arc<dyn Fn(TerminalNotificationEvent) + Send + Sync>,
+    /// Rate-limited attention or a progress update for the owning window.
+    pub notify: Arc<dyn Fn(TerminalNotice) + Send + Sync>,
     /// The shell moved to another folder; true when the pane has it now.
     pub cwd: Arc<dyn Fn(&str) -> bool + Send + Sync>,
     /// This machine's name for a shell on it; `None` for SSH and WSL.

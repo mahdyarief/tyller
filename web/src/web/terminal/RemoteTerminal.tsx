@@ -1,7 +1,12 @@
 import type { Settings_Serialize, WorkspaceEnv } from "@/core/commands";
 import type { RemoteContext } from "@/core/remoteWorkspace";
 import type { PaneCapabilities } from "@/features/panes";
-import { createTerminalVisualSettings, TerminalAccessibleOutput } from "@/features/terminal";
+import {
+  createTerminalActivity,
+  createTerminalVisualSettings,
+  TerminalAccessibleOutput,
+  TerminalActivity,
+} from "@/features/terminal";
 import {
   EndedTerminal,
   type WorkerEnd,
@@ -74,13 +79,20 @@ export function RemoteTerminalView(props: {
   /** Where the shown Space's files are; without it links are not opened. */
   env?: () => WorkspaceEnv | undefined;
 }) {
-  const visuals = props.preferences ? createTerminalVisualSettings(false, props.preferences) : undefined;
+  const visuals = props.preferences
+    ? createTerminalVisualSettings(false, props.preferences)
+    : undefined;
+  const activity = createTerminalActivity();
   const [output, setOutput] = createSignal<RemoteOutput | null>(null);
-  const current = () => props.focused && props.visible ? output() : null;
-  onSettled(() => props.registerCapabilities?.({
-    get search() { return current()?.target; },
-    focus: () => current()?.target.focus(),
-  }));
+  const current = () => (props.focused && props.visible ? output() : null);
+  onSettled(() =>
+    props.registerCapabilities?.({
+      get search() {
+        return current()?.target;
+      },
+      focus: () => current()?.target.focus(),
+    }),
+  );
   // The PTY this pane last showed; it stays open while the pane is hidden.
   const [kept, setKept] = createSignal<number | null>(null);
   const ptyOf = (tab: RemoteTab | undefined) =>
@@ -124,7 +136,12 @@ export function RemoteTerminalView(props: {
     const cwd = liveTab()?.cwd ?? null;
     void import("@/features/terminal/openTerminalLink").then(
       ({ openTerminalLink }) =>
-        openTerminalLink(hit, { cwd, focus: () => {}, isCurrent }, spaceId, env),
+        openTerminalLink(
+          hit,
+          { cwd, focus: () => {}, isCurrent },
+          spaceId,
+          env,
+        ),
     );
   };
   const [exited, setExited] = createSignal<number | null>(null);
@@ -221,38 +238,27 @@ export function RemoteTerminalView(props: {
   );
   // A memo, so another pane's switch does not count as hiding this one again.
   const hiddenPty = createMemo(() => (props.visible ? null : ptyId()));
-  createEffect(
-    hiddenPty,
-    (id) => {
-      if (id === null) return;
-      return keepHidden(() => setKept(null), warmed);
-    },
-  );
+  createEffect(hiddenPty, (id) => {
+    if (id === null) return;
+    return keepHidden(() => setKept(null), warmed);
+  });
   // A split moves the pane: the same terminal must not register again, because
   // letting go of it drops its model and with it "ready for text".
   const registered = createMemo(
     () => [props.visible ? ptyId() : null, props.leafId] as const,
     { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
   );
-  createEffect(
-    registered,
-    ([id, leaf]) => {
-      const ctx = props.context;
-      if (id == null || leaf == null) return;
-      return registerRemotePty(leaf, {
-        ptyId: id,
-        documentNonce: ctx?.documentNonce ?? "",
-        session: ctx?.session.id,
-      });
-    },
-  );
+  createEffect(registered, ([id, leaf]) => {
+    const ctx = props.context;
+    if (id == null || leaf == null) return;
+    return registerRemotePty(leaf, {
+      ptyId: id,
+      documentNonce: ctx?.documentNonce ?? "",
+      session: ctx?.session.id,
+    });
+  });
   return (
-    <Show
-      when={liveTab()}
-      fallback={
-        props.visible && <Connecting />
-      }
-    >
+    <Show when={liveTab()} fallback={props.visible && <Connecting />}>
       <Show
         when={ptyId() !== null}
         fallback={
@@ -275,6 +281,9 @@ export function RemoteTerminalView(props: {
           {(id) => (
             <div class="flex h-full min-h-0 flex-col">
               <div class="relative min-h-0 flex-1">
+                <Show when={current() && !over()}>
+                  <TerminalActivity activity={activity} focused />
+                </Show>
                 <Show when={current()} keyed>
                   {(view) => (
                     <TerminalAccessibleOutput
@@ -289,6 +298,8 @@ export function RemoteTerminalView(props: {
                   <RemoteTerminal
                     ptyId={id}
                     onOutput={setOutput}
+                    activity={activity}
+                    agentActive={!!liveTab()?.agent}
                     leafId={props.leafId}
                     allowInput={props.allowInput}
                     focused={props.focused}

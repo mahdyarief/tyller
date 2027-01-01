@@ -75,7 +75,12 @@ export function createStream(
     settleFit,
     refs,
   } = pane;
-  const scrollKey = JSON.stringify([props.session, props.documentNonce, props.leafId, ptyId]);
+  const scrollKey = JSON.stringify([
+    props.session,
+    props.documentNonce,
+    props.leafId,
+    ptyId,
+  ]);
   const run: StreamRun = {
     snapshotFeed: undefined,
     undrawn: false,
@@ -158,6 +163,7 @@ export function createStream(
     run.unsubscribeContext?.();
     run.unsubscribeContext = null;
     cancelReconnect();
+    props.activity?.reset();
     if (run.output) {
       props.onOutput?.(null);
       run.output.search.dispose();
@@ -191,7 +197,11 @@ export function createStream(
       state.model = null;
     }
     if (run.model && run.snapshotFeed) {
-      rememberScroll(scrollKey, run.model.scrollPosition(), run.snapshotFeed.sequence);
+      rememberScroll(
+        scrollKey,
+        run.model.scrollPosition(),
+        run.snapshotFeed.sequence,
+      );
     }
     run.model?.dispose();
     run.renderer?.dispose();

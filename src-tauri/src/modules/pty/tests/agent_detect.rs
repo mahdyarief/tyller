@@ -925,3 +925,15 @@ fn worker_output_wakes_once_even_when_output_races_registration() {
     link.note_output(120_004);
     assert_eq!(*changes.borrow(), initial + 2);
 }
+
+#[test]
+fn progress_is_coalesced_across_reads_and_never_attention() {
+    let mut detector = AgentDetector::new();
+    assert!(run_all(&mut detector, b"\x1b]9;4;1;4").is_empty());
+    assert_eq!(detector.take_progress(), None);
+    assert!(run_all(&mut detector, b"2\x07\x1b]9;4;1;50\x1b\\").is_empty());
+    assert_eq!(detector.take_progress().as_deref(), Some("4;1;50"));
+    assert_eq!(detector.take_progress(), None);
+    assert!(run_all(&mut detector, &osc("9;4;2;oops")).is_empty());
+    assert_eq!(detector.take_progress(), None);
+}

@@ -147,12 +147,14 @@ export class RemoteTerminalFeed {
   }
 
   /** New output only; a reconnect resumes here without repeating anything. */
-  data(id: string | null, data: string): void {
+  data(id: string | null, data: string): Uint8Array {
     const wasReplaying = this.replaying;
     this.replaying = true;
     try {
-      this.terminal.write(decodeBase64(data));
+      const bytes = decodeBase64(data);
+      this.terminal.write(bytes);
       this.sequence = sequenceOf(id, this.sequence);
+      return bytes;
     } finally {
       this.replaying = wasReplaying;
     }

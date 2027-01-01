@@ -20,6 +20,7 @@ import { createOutput } from "./output";
 import { createPaint, type PanePaint } from "./panePaint";
 import type { PaneState } from "./paneState";
 import { createStream, type PaneStream } from "./paneStream";
+import { RemoteActivity } from "./remoteActivity";
 import { setRemotePtyModel } from "./remoteFileDrop";
 import { rememberScroll, resumeScroll } from "./scrollMemory";
 import { resizeToSend } from "./view";
@@ -65,8 +66,12 @@ function openStream(
       const core = await loadGhosttyCore();
       if (run.disposed) return;
       let controller: GhosttyBlocks | null = null;
-      run.model = createRemoteModel(core, 80, 24, (event) =>
-        controller?.handle(event, ""), props.scrollback,
+      run.model = createRemoteModel(
+        core,
+        80,
+        24,
+        (event) => controller?.handle(event, ""),
+        props.scrollback,
       );
       if (props.blocks) controller = new GhosttyBlocks(run.model);
       if (props.blocks && props.leafId != null && controller) {
@@ -88,16 +93,21 @@ function openStream(
       let fontRequest = 0;
       refs.remeasure = () => {
         const request = ++fontRequest;
-        void measureTerminalFont(props.font ?? WEB_TERMINAL_FONT).then((metrics) => {
-          if (run.disposed || request !== fontRequest) return;
-          run.m = refs.fontRef = metrics;
-          setMetrics(metrics);
-          syncGrid();
-          if (controller) setBlockSurface({ controller, cellHeight: metrics.cellHeight });
-          const next = profile();
-          if (next) run.renderer?.configure(next, schedule, failed);
-          schedule();
-        }).catch(() => { /* Keep the last working metrics. */ });
+        void measureTerminalFont(props.font ?? WEB_TERMINAL_FONT)
+          .then((metrics) => {
+            if (run.disposed || request !== fontRequest) return;
+            run.m = refs.fontRef = metrics;
+            setMetrics(metrics);
+            syncGrid();
+            if (controller)
+              setBlockSurface({ controller, cellHeight: metrics.cellHeight });
+            const next = profile();
+            if (next) run.renderer?.configure(next, schedule, failed);
+            schedule();
+          })
+          .catch(() => {
+            /* Keep the last working metrics. */
+          });
       };
       if ((props.font ?? WEB_TERMINAL_FONT) !== initialFont) refs.remeasure();
       const initial = profile();
@@ -161,6 +171,17 @@ function openStream(
         setRemotePtyModel(props.leafId, run.model);
       const feed = new RemoteTerminalFeed(run.model);
       refs.feedRef = feed;
+      const activity =
+        props.activity &&
+        new RemoteActivity(
+          props.activity,
+          () =>
+            !props.agentActive &&
+            !!props.focused &&
+            !refs.hidden &&
+            !document.hidden,
+        );
+      let seen = 0;
       // No reply sink: replayed output (and live output) sends no replies.
       run.model.setReplySink(null);
       run.connect = () => {
@@ -242,14 +263,25 @@ function openStream(
           const msg = event as MessageEvent<string>;
           // Explicit new baseline only: reset here, never on data.
           if (run.model && run.snapshotFeed) {
-            rememberScroll(scrollKey, run.model.scrollPosition(), run.snapshotFeed.sequence);
+            rememberScroll(
+              scrollKey,
+              run.model.scrollPosition(),
+              run.snapshotFeed.sequence,
+            );
           }
+          activity?.reset();
           feed.snapshot(msg.lastEventId, msg.data);
+          seen = Math.max(seen, feed.sequence);
           run.snapshotFeed = feed;
           run.replacing = false;
           run.undrawn = true;
           if (run.model) {
-            const offset = resumeScroll(scrollKey, run.model.scrollPosition().history, feed.sequence, feed.truncated);
+            const offset = resumeScroll(
+              scrollKey,
+              run.model.scrollPosition().history,
+              feed.sequence,
+              feed.truncated,
+            );
             if (offset) run.model.scrollTo(offset);
           }
           schedule();
@@ -257,7 +289,16 @@ function openStream(
         events.addEventListener("data", (event) => {
           if (run.disposed) return;
           const msg = event as MessageEvent<string>;
-          feed.data(msg.lastEventId, msg.data);
+          const bytes = feed.data(msg.lastEventId, msg.data);
+          if (
+            activity &&
+            feed.sequence > seen &&
+            run.snapshotFeed &&
+            !run.replacing
+          ) {
+            seen = feed.sequence;
+            activity.push(bytes);
+          }
           schedule();
         });
         events.addEventListener("resize", (event) => {
@@ -332,7 +373,13 @@ function openStream(
           .catch(() => undefined)
           .then(() => {
             run.sizing = false;
-            if (!run.disposed && !run.source && !run.exited && !paused() && run.reconnectTimer === null)
+            if (
+              !run.disposed &&
+              !run.source &&
+              !run.exited &&
+              !paused() &&
+              run.reconnectTimer === null
+            )
               run.connect();
           });
       };

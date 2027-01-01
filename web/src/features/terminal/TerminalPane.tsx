@@ -15,7 +15,10 @@ import {
 } from "solid-js";
 import { createTerminalSession } from "./createTerminalSession";
 import { EndedTerminal, type WorkerEnd } from "./EndedTerminal";
+import { watchDesktopActivity } from "./lib/desktopActivity";
 import { desktopViewer, viewerBounds } from "./lib/desktopViewer";
+import { createTerminalActivity } from "./lib/terminalActivity";
+import { TerminalActivity } from "./TerminalActivity";
 
 const AccessibleOutput = lazy(() => import("./TerminalAccessibleOutput"));
 const BlockOverlay = lazy(() => import("./TerminalBlockOverlay"));
@@ -94,7 +97,10 @@ export function TerminalPane(props: TerminalPaneProps) {
     };
   });
   const ended = () => lost() || (exited() && (!!props.workerEnd || stays()));
+  const activity = createTerminalActivity();
+  watchDesktopActivity(() => props.controlId, activity);
   const session = createTerminalSession({
+    onTitle: activity.reportTitle,
     leafId,
     tabId,
     blocks,
@@ -205,8 +211,16 @@ export function TerminalPane(props: TerminalPaneProps) {
           ended() ? "absolute inset-x-0 top-0 bottom-11" : "absolute inset-0"
         }
       />
+      <Show when={props.visible && !ended()}>
+        <TerminalActivity activity={activity} focused={focused()} />
+      </Show>
       <Show when={desktopViewer(props.controlId)}>
-        <span role="status" class="pointer-events-none absolute right-1 top-1 z-10 rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground">Controlled on another device</span>
+        <span
+          role="status"
+          class="pointer-events-none absolute right-1 top-1 z-10 rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground"
+        >
+          Controlled on another device
+        </span>
       </Show>
       <Show when={ended()}>
         <div class="absolute inset-x-0 bottom-0 z-10">
@@ -236,10 +250,7 @@ export function TerminalPane(props: TerminalPaneProps) {
       </Show>
       {blocks && (
         <Loading>
-          <BlockOverlay
-            leafId={leafId}
-            visible={props.visible}
-          />
+          <BlockOverlay leafId={leafId} visible={props.visible} />
         </Loading>
       )}
       <Show when={props.visible && props.dropTarget}>

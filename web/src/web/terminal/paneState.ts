@@ -1,8 +1,12 @@
+import type { TerminalActivityState } from "@/features/terminal";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { fitTerminalViewport } from "@/features/terminal/ghostty/gpu/terminalFit";
-import type { TerminalFontMetrics, TerminalFontSpec } from "@/features/terminal/ghostty/gpu/terminalVisuals";
+import type {
+  TerminalFontMetrics,
+  TerminalFontSpec,
+} from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { WheelAccumulator } from "@/features/terminal/ghostty/input/terminalWheel";
 import type { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
@@ -28,6 +32,8 @@ const FIT_MS = 400;
 type Status = "loading" | "live" | "reconnecting" | "closed" | "error";
 
 export type RemoteTerminalProps = {
+  activity?: TerminalActivityState;
+  agentActive?: boolean;
   onOutput?: (output: RemoteOutput | null) => void;
   ptyId: number;
   leafId?: number;
@@ -163,7 +169,10 @@ export function createPaneState(props: RemoteTerminalProps) {
         (el.isContentEditable || el.matches("input, textarea, select")) &&
         !el.closest("[data-terminal-drop-leaf]");
       const take = () => {
-        if (document.activeElement !== refs.input && !typing(document.activeElement))
+        if (
+          document.activeElement !== refs.input &&
+          !typing(document.activeElement)
+        )
           refs.input?.focus({ preventScroll: true });
       };
       take();
@@ -190,8 +199,14 @@ export function createPaneState(props: RemoteTerminalProps) {
   };
   let beforeFit: { ptyId: number; size: GridSize } | null = null;
 
-  createEffect(() => props.font, () => refs.remeasure?.());
-  createEffect(() => [props.focused, props.hidden], () => refs.redraw?.());
+  createEffect(
+    () => props.font,
+    () => refs.remeasure?.(),
+  );
+  createEffect(
+    () => [props.focused, props.hidden],
+    () => refs.redraw?.(),
+  );
   const cursorModel = (model: AdaptedGhosttyTerminalModel) => {
     if (props.app && props.cursorStyle)
       model.setCursorOptions(props.cursorStyle, props.cursorBlink ?? false);
@@ -261,16 +276,11 @@ export function createPaneState(props: RemoteTerminalProps) {
   // drive this, so two views cannot answer each other forever.
   createEffect(
     () =>
-      [
-        fits() && !isHidden(),
-        metrics(),
-        box(),
-        props.ptyId,
-        active(),
-      ] as const,
+      [fits() && !isHidden(), metrics(), box(), props.ptyId, active()] as const,
     ([fit, font, bounds, id]) => {
       clearTimeout(refs.fitTimer);
-      if (!fit || !font || !bounds.width || !bounds.height || !refs.sizeKnown) return;
+      if (!fit || !font || !bounds.width || !bounds.height || !refs.sizeKnown)
+        return;
       const current = () =>
         refs.feedRef && { cols: refs.feedRef.cols, rows: refs.feedRef.rows };
       const target = untrack(paneGrid);
@@ -314,7 +324,12 @@ export function createPaneState(props: RemoteTerminalProps) {
     if (isFit) return;
     const before = beforeFit;
     beforeFit = null;
-    if (untrack(control) !== "mine" || refs.hidden || before?.ptyId !== props.ptyId) return;
+    if (
+      untrack(control) !== "mine" ||
+      refs.hidden ||
+      before?.ptyId !== props.ptyId
+    )
+      return;
     void sendResize(
       props.ptyId,
       before.size,
@@ -323,22 +338,20 @@ export function createPaneState(props: RemoteTerminalProps) {
     ).catch(() => undefined);
   });
 
-  createEffect(
-    isHidden,
-    (value) => {
-      refs.hidden = value;
-      if (!refs.hidden && refs.ended) {
-        setRestarts((n) => n + 1);
-        return;
-      }
-      if (!refs.hidden && props.leafId != null) {
-        // The view drops both while the pane is hidden.
-        if (refs.modelRef) setRemotePtyModel(props.leafId, refs.modelRef);
-        if (refs.input) setRemotePtyFocus(props.leafId, () => refs.input?.focus());
-      }
-      refs.syncStream?.();
-    },
-  );
+  createEffect(isHidden, (value) => {
+    refs.hidden = value;
+    if (!refs.hidden && refs.ended) {
+      setRestarts((n) => n + 1);
+      return;
+    }
+    if (!refs.hidden && props.leafId != null) {
+      // The view drops both while the pane is hidden.
+      if (refs.modelRef) setRemotePtyModel(props.leafId, refs.modelRef);
+      if (refs.input)
+        setRemotePtyFocus(props.leafId, () => refs.input?.focus());
+    }
+    refs.syncStream?.();
+  });
 
   // The size a hidden pane was drawn at.
   let drawnBox: { width: number; height: number } | null = null;

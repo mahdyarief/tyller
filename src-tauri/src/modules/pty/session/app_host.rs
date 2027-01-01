@@ -210,6 +210,7 @@ pub(in crate::modules::pty) fn app_host(
     let link = AgentLink::new();
     let signal_link = link.clone();
     let notifier = app.clone();
+    let notice_owner = owner.clone();
     let mover = app.clone();
     let closer = app.clone();
     let closed = AtomicBool::new(false);
@@ -251,7 +252,15 @@ pub(in crate::modules::pty) fn app_host(
             }
         }),
         notify: Arc::new(move |notification| {
-            let _ = notifier.emit(NOTIFICATION_EVENT, notification);
+            let target = notice_owner.as_ref();
+            let _ = match notification {
+                TerminalNotice::Attention(note) => {
+                    notifier.emit_to(target, NOTIFICATION_EVENT, note)
+                }
+                TerminalNotice::Progress(value) => {
+                    notifier.emit_to(target, "tyller:terminal-progress", (id, value))
+                }
+            };
         }),
         cwd: Arc::new(move |cwd| {
             let service = mover.try_state::<crate::modules::workspace_state::WorkspaceService>();
