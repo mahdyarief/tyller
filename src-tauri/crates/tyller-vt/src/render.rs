@@ -1,5 +1,6 @@
 mod cells;
 mod images;
+pub(crate) use images::append_replay_images;
 mod rows;
 
 use std::collections::HashMap;

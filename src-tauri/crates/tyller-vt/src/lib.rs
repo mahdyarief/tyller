@@ -108,8 +108,9 @@ impl Terminal {
                 ptr::from_ref(&terminfo).cast(),
             )?;
         }
-        terminal.effects.get_mut().size.columns = cols;
-        terminal.effects.get_mut().size.rows = rows;
+        // Give headless sessions the same one-pixel cell fallback as Adapted
+        // until the first viewer supplies measured cell dimensions.
+        terminal.resize(cols, rows)?;
         Ok(terminal)
     }
 

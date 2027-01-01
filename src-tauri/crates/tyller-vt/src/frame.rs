@@ -52,6 +52,9 @@ impl RenderFrame<'_> {
     /// u32 id per link). A row's link map replaces the previous row's map.
     ///
     /// Bit 0 in the frame flags invalidates all rows, bit 1 resets links.
+    /// Bit 2 adds a length-prefixed image section after rows, before metadata.
+    /// Its u32 placement count is followed by 76-byte KittyPlacementAbi
+    /// records and the packed RGB(A) payloads. A zero count clears images.
     /// Cursor flags from bit 0 are visible, blinking, then wide-tail.
     /// Row flags from bit 0 are wrapped, selected, then a trailing spacer head.
     /// Frames with explicit ASCII spaces use TVT v2. Row flag bit 3 adds

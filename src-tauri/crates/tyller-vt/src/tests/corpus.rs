@@ -306,3 +306,16 @@ fn kitty_rejects_indirect_media_and_invalid_dimensions() {
     term.write(b"\x1b_Ga=T,i=2,f=24,s=4294967295,v=4294967295;/wAA\x1b\\");
     assert!(bridge.capture(&mut term).unwrap().images.is_empty());
 }
+
+#[test]
+fn headless_kitty_images_reflow_with_text_and_clear_on_reset() {
+    let mut term = Terminal::new(10, 4, 100).unwrap();
+    let mut bridge = RenderBridge::new().unwrap();
+    term.write(b"abcd\x1b_Ga=T,i=3,f=24,s=1,v=1,C=1;/wAA\x1b\\ef");
+    assert_eq!(bridge.capture(&mut term).unwrap().images[28], 4);
+    term.resize(3, 4).unwrap();
+    let frame = bridge.capture(&mut term).unwrap();
+    assert_eq!((frame.images[28], frame.images[32]), (1, 1));
+    term.write(b"\x1bc");
+    assert_eq!(bridge.capture(&mut term).unwrap().images, [0; 4]);
+}
