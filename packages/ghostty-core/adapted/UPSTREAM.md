@@ -10,11 +10,11 @@ per-terminal frame loop, or per-pane GPU lifecycle.
 - Restty source: `https://github.com/wiedymi/restty`
 - Restty commit: `7700b14a7643ba9240818209ef1e0aa90d83ad77`
 - Zig: `0.17.1`
-- Optimization: `ReleaseFast` (SIMD), `ReleaseSmall` (scalar)
-- SIMD artifact size: `1059628` bytes
-- Scalar artifact size: `728278` bytes
-- SIMD SHA-256: `aed8226c0a6ceebf7619e2b9efd9dcc57d58485e9925c122a3e4b34d1d249e70`
-- Scalar SHA-256: `8a2a61038a3d5f2e68197ec9005f6241287002f98bd54ef87450d61574bd030e`
+- Optimization: `ReleaseSmall` (SIMD), `ReleaseSmall` (scalar)
+- SIMD artifact size: `712445` bytes
+- Scalar artifact size: `709218` bytes
+- SIMD SHA-256: `6fdeb9d1e6440db66dea06a87a6573ce822af2e11112827a9cbd7b83e3e93472`
+- Scalar SHA-256: `2de8fa1510eba2cfc497ecb1cecdfb9d245375b3bf07d0678f172951277f3f51`
 
 Tyller-specific changes include:
 
@@ -195,7 +195,7 @@ from `packages/ghostty-core/adapted/wasm`. The default shadow stack is 96 KiB.
 Use the private, bounded graphics variant for both artifacts. The pinned
 source archive stays untouched. The same staging module is used by the
 native Cargo build. Static direct RGB and RGBA images use the upstream
-render-state iterator. No clock, file, shared memory or PNG hook is needed.
+render-state iterator. Only native supports zlib compression. No clock, file, shared memory or PNG hook is needed.
 The build disables animation commands and bounds pending data, decoded
 pixels and storage to 2 MiB each, with up to 256 images and placements per
 screen. JS copies visible pixels before borrowed memory can change.
@@ -208,11 +208,11 @@ Use real directories because the table generator resolves relative paths.
 root=packages/ghostty-core/adapted/wasm
 mkdir -p "$root/zig-pkg"
 cp -R "$TYLLER_GHOSTTY_DEPS"/. "$root/zig-pkg/"
-rustc --edition 2024 scripts/prepare-graphics.rs -o "$root/zig-pkg/prepare"
+rustc --edition 2024 scripts/prepare_graphics.rs -o "$root/zig-pkg/prepare"
 hash=$(awk -F'"' '/.hash =/{print $2}' "$root/build.zig.zon")
 "$root/zig-pkg/prepare" "$TYLLER_VT_TOOLS/src/libghostty-vt-1.1.0" "$root/zig-pkg/$hash"
 cd "$root"
-zig build --system zig-pkg -Dtarget=wasm32-freestanding -Doptimize=ReleaseFast
+zig build --system zig-pkg -Dtarget=wasm32-freestanding -Doptimize=ReleaseSmall
 cp zig-out/bin/tyller-ghostty-vt.wasm ../ghostty-vt.wasm
 zig build --system zig-pkg -Dtarget=wasm32-freestanding -Doptimize=ReleaseSmall -Dwasm-simd=false
 cp zig-out/bin/tyller-ghostty-vt.wasm ../ghostty-vt-scalar.wasm
