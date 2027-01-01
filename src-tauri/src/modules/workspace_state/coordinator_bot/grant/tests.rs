@@ -5,6 +5,7 @@ fn grant() -> Grant {
     Grant {
         #[cfg(unix)]
         review: None,
+        #[cfg(unix)]
         about: None,
         key: TurnKey {
             space: SpaceKey {
@@ -314,6 +315,7 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
 }
 
 /// The review of the last part starts the next phase of the task above it.
+#[cfg(unix)]
 #[test]
 fn a_review_goes_on_with_the_task_whose_last_part_it_closed() {
     use serde_json::json;
@@ -381,6 +383,7 @@ fn a_read_that_fails_leaves_the_turn_its_tools() {
     assert!(refused.is_err() && owner(&id).is_err());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_review_reads_only_workers_of_its_task() {
     use serde_json::json;

@@ -10,6 +10,7 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
 
+#[cfg(unix)]
 mod accounts;
 mod commandcode;
 #[cfg(unix)]

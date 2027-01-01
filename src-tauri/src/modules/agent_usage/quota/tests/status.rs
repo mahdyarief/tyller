@@ -1,6 +1,7 @@
 use super::*;
 
 const NOW: u64 = 1_700_000_000_000;
+#[cfg(unix)]
 const SECRETS: [&str; 4] = [
     "SECRET-token",
     "secret@example.test",
@@ -8,6 +9,7 @@ const SECRETS: [&str; 4] = [
     "/SECRET/path",
 ];
 
+#[cfg(unix)]
 fn assert_no_secret(reading: &Reading) {
     let text = format!("{reading:?}");
     for secret in SECRETS {

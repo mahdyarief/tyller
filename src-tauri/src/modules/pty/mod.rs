@@ -282,6 +282,7 @@ impl PtyState {
     }
 
     /// An agent runs in this pane now, not only a shell.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn pane_has_agent(&self, pane_id: u32) -> bool {
         let session = Self::latest_pane(&self.sessions.read().unwrap(), pane_id, None)
             .map(|(_, session)| session.clone());

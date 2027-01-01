@@ -1,6 +1,8 @@
 //! Approval evidence belongs to the host. Worker messages cannot create it.
 //! The worker admission path holds the workspace lock. Never take a writer
 //! lock here (reconciliation calls back into the workspace).
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 use super::*;
 use std::path::Path;
 

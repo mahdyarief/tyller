@@ -13,6 +13,7 @@ mod next_move;
 mod next_move_limit;
 #[path = "next_move_owner.rs"]
 mod next_move_owner;
+#[cfg(unix)]
 #[path = "stops.rs"]
 mod stops;
 #[path = "waits.rs"]

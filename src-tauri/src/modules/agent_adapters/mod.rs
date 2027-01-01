@@ -11,6 +11,7 @@ use std::path::Path;
 use tyller_state::settings::AgentPermission;
 
 use serde::Serialize;
+#[cfg(unix)]
 pub(crate) use tyller_state::settings::names_freebuff;
 pub use tyller_state::settings::valid_agent_id;
 use tyller_state::settings::AgentBrief;

@@ -5,9 +5,10 @@ mod script;
 mod switching;
 use super::super::{team_store, worker_host, worker_request::fingerprint};
 use super::*;
+#[cfg(any(unix, test))]
 pub(super) use guides::guide;
 pub(super) use history::history_hint;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(super) use history::HINT;
 pub(super) use script::REPORT_REVIEW;
 use serde_json::Value;

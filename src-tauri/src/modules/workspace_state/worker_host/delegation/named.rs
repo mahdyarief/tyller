@@ -1,5 +1,7 @@
 //! A message that names a task belongs to that task. The host holds every call
 //! of its turn to it that would make another one.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 
 use super::*;
 

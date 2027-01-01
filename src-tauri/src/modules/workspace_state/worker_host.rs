@@ -27,7 +27,9 @@ pub(super) use tasks::page;
 mod actions;
 mod approve;
 mod auto_start;
+#[cfg(unix)]
 pub(crate) use super::task_list::flow::CODES as FLOW_CODES;
+#[cfg(any(unix, test))]
 pub(crate) use auto_start::failed_code;
 mod board;
 mod caller;

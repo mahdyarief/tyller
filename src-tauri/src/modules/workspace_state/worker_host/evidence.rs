@@ -1,5 +1,7 @@
 //! Host-owned snapshots. Work on a clone outside the Workers lock, then
 //! compare revision, generation, permissions and attempts before saving it.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 
 mod close;
 mod lifecycle;

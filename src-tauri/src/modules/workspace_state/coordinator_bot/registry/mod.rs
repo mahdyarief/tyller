@@ -416,7 +416,7 @@ pub(super) fn bridge(
     entry: &Entry,
     enabled: bool,
     automatic: bool,
-    (review, about): grant::Bound,
+    #[cfg_attr(not(unix), allow(unused_variables))] (review, about): grant::Bound,
     memory: bool,
 ) -> Result<Option<grant::LaunchProof>, String> {
     if review.is_some() && !enabled {
@@ -452,6 +452,7 @@ pub(super) fn bridge(
                 .map_err(|_| "engine_tool_mismatch")?,
             #[cfg(unix)]
             review,
+            #[cfg(unix)]
             about,
             expires: std::time::Instant::now() + GRANT_LIFE,
         },

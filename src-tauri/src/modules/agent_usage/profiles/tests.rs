@@ -1,6 +1,9 @@
+#[cfg(unix)]
 use super::login::login_in;
 use super::*;
+#[cfg(unix)]
 use portable_pty::CommandBuilder;
+#[cfg(unix)]
 use std::ffi::OsString;
 
 fn add(dir: &Path, provider: &str, label: &str) -> Result<String, String> {

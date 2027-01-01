@@ -301,6 +301,7 @@ fn a_note_that_only_a_record_still_holds_can_be_forgotten() {
     assert!(!memory_bytes(p).contains("as csv"));
 }
 
+#[cfg(unix)]
 #[test]
 fn recall_copy_is_filtered_before_matching_and_offsets_after_restart() {
     let d = tempfile::tempdir().unwrap();

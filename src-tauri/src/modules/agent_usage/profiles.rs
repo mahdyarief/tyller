@@ -19,7 +19,7 @@ mod own_folder;
 mod tests;
 
 pub(crate) use login::{login, next_login, Login};
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) use login::{login_in, next_login_in};
 pub(super) use own_folder::{data, default_login, path as folder, ready};
 

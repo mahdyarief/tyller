@@ -1,4 +1,6 @@
 //! How the Coordinator's calls meet the phases of a task.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 
 use super::super::super::task_list::{flow, Change, Status, Task, TaskError};
 use super::*;

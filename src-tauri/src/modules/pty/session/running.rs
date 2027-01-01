@@ -19,6 +19,7 @@ impl Session {
     }
 
     /// An agent runs here now. A shell at its prompt or with another program is none.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(in super::super) fn has_agent(&self) -> bool {
         if self.runs_as_agent() || self.link.is_armed() {
             return true;

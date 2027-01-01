@@ -1,5 +1,7 @@
 //! Read-only evidence from a local Space and its authorized worktrees.
 //! A failed or incomplete observation cannot certify a checkout.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 
 use super::{
     cleanup, inventory, open, placement, to_canon, ResolvedGitDirectory, WorkspaceEnv,

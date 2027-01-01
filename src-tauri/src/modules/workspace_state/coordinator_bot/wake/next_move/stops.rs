@@ -1,5 +1,7 @@
 //! What stopped the checks of a task. The next check is told, and only the same
 //! reason twice, or three checks in all, is something for the owner.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 use super::*;
 use std::sync::{LazyLock, Mutex};
 

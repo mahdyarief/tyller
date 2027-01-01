@@ -117,7 +117,7 @@ pub(crate) struct Batch {
     late: Vec<(u64, ChatItem)>,
 }
 impl Batch {
-    #[cfg(all(test, target_os = "linux"))]
+    #[cfg(test)]
     pub(crate) fn test_items(&self) -> &[ChatItem] {
         &self.items
     }

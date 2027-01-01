@@ -1,5 +1,20 @@
 use super::*;
 impl Writer {
+    /// Host-only export of the whole chat.
+    pub(super) fn archive(&self, c: &Context) -> Result<(ChatReply, bool), String> {
+        if !matches!(c.caller, Caller::Desktop(_)) {
+            return Err(STALE.into());
+        }
+        let parent = self.workspace.parent().ok_or(BLOCKED)?;
+        let path = journal::archive(&self.workspace, &self.space, parent)?;
+        Ok((
+            ChatReply::Archived {
+                path: path.to_string_lossy().into_owned(),
+            },
+            false,
+        ))
+    }
+
     pub(super) fn append(
         &mut self,
         turn: Option<&str>,

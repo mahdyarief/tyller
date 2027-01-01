@@ -11,6 +11,7 @@ pub(super) struct Found {
     /// A worker that waited for a place has one.
     held: bool,
     /// The worker of a task is being replaced.
+    #[cfg_attr(not(unix), allow(dead_code))]
     switches: bool,
 }
 

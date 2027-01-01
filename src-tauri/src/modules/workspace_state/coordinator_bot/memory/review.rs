@@ -1,6 +1,8 @@
 //! Which old notes may go because a newer one says it, and a record of every
 //! time some did. No note is ever written or reworded here, only taken away or
 //! put back.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};

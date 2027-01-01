@@ -1,4 +1,6 @@
 //! Details the Coordinator reads on demand, one topic at a time.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 
 /// Details for one topic, read by `coordinator_guide` only when needed.
 pub(in super::super) fn guide(args: &serde_json::Value) -> Result<serde_json::Value, String> {

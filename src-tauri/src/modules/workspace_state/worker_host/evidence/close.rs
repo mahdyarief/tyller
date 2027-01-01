@@ -1,7 +1,9 @@
 //! Only a fresh probe followed by a matching admission can mint this permit.
 use super::super::*;
 use super::Frame;
-use crate::modules::workspace_state::{task_list, team_store, usage};
+use crate::modules::workspace_state::task_list;
+#[cfg(unix)]
+use crate::modules::workspace_state::{team_store, usage};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Verified(u32, u64);

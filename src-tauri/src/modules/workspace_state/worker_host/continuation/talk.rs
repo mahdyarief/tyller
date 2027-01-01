@@ -97,6 +97,7 @@ pub(in super::super) struct Talk {
 }
 
 impl Talk {
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(in super::super) fn pid(&self) -> u32 {
         self.ended.pid()
     }

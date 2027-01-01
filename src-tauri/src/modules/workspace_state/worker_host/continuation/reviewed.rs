@@ -1,5 +1,7 @@
 //! The one worker a review may continue, also after its process, its place in
 //! the short list or the whole app has ended.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 use super::super::super::coordinator_bot::delegation::{self as book, Claim, Kept};
 use super::*;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,7 @@
 //! A forgotten note goes from memory: the index, the topics and every record of
 //! a tidy run. The chat is the owner's own record and stays as it is.
+// Only Unix serves the Coordinator's tools.
+#![cfg_attr(not(unix), allow(dead_code))]
 use super::*;
 use memory::{fact, normalize, review};
 use std::collections::BTreeSet;
