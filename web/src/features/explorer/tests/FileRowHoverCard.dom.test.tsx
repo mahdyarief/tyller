@@ -83,6 +83,22 @@ describe("FileRowHoverCard DOM", () => {
     expect(immediateStopped).toBe(false);
   });
 
+  it("stays closed when a tap focuses the row", () => {
+    vi.useFakeTimers();
+    render(() => (
+      <FileRowHoverCard path="/workspace/a.ts" name="a.ts" onOpenFile={() => {}}>
+        {(triggerProps: any) => <button type="button" {...triggerProps}>a.ts</button>}
+      </FileRowHoverCard>
+    ));
+    const row = screen.getByText("a.ts");
+    vi.spyOn(row, "matches").mockReturnValue(false);
+    row.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "touch" }));
+    row.focus();
+    vi.advanceTimersByTime(1000);
+    expect(document.body.textContent).not.toContain("/workspace/a.ts");
+    vi.useRealTimers();
+  });
+
   describe("resting the pointer on a row", () => {
     const pointer = (type: string, target: Element) =>
       target.dispatchEvent(

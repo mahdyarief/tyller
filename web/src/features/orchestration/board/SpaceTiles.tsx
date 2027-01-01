@@ -31,12 +31,12 @@ function Tile(props: {
         {count().running} running ·{" "}
         <span
           class={
-            count().needsYou
+            count().needsYou || count().failed
               ? "font-medium text-amber-800 dark:text-amber-300"
               : ""
           }
         >
-          {needsYouLabel(count().needsYou)}
+          {needsYouLabel(count())}
         </span>
         {props.boards.length === 1 &&
           props.boards[0].space.window &&

@@ -4,8 +4,8 @@ import { createEffect, createSignal } from "solid-js";
 import type { AppPanes } from "./AppPanes";
 import { reportError } from "./close";
 
-export function createCoordinatorTab(app: AppPanes, panelCovers: () => boolean) {
-  const { agentsContext, space, closePanel, setDrawer, focusTab } = app;
+export function createCoordinatorTab(app: AppPanes) {
+  const { agentsContext, space, uncover, focusTab } = app;
   const opening = new Map<string, number | undefined>();
   // The command can resolve before the Space topic publishes its new tabs.
   createEffect(() => {
@@ -20,8 +20,7 @@ export function createCoordinatorTab(app: AppPanes, panelCovers: () => boolean) 
     const context = agentsContext();
     const view = space();
     if (!context || !view) return;
-    if (panelCovers()) closePanel(false);
-    setDrawer(false);
+    uncover();
     const existing = view.tabs.find(isCoordinator);
     if (existing) {
       if (existing.id !== view.activeTabId) focusTab(existing.id);

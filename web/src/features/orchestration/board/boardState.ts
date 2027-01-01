@@ -1,6 +1,6 @@
 import { statusLabel } from "../TaskStatus";
 import { attentionOf, rankSuggestions } from "../taskSuggestions";
-import { ATTENTION_LABEL } from "../waitingLabel";
+import { ATTENTION_LABEL, countNeeds } from "../waitingLabel";
 import type {
   Attention,
   BoardCoordinator,
@@ -126,22 +126,26 @@ export function coordinatorText(
   return `working${since ? ` ${formatElapsed(since, now)}` : ""}${queued ? `, ${queued} queued` : ""}`;
 }
 
-export const needsYouLabel = (count: number) =>
-  `${count} ${count === 1 ? "needs" : "need"} you`;
+/** `4 need you`, with failures named apart. */
+export const needsYouLabel = ({ needsYou, failed }: Omit<SpaceCount, "running">) => {
+  const you = `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`;
+  if (!failed) return you;
+  return needsYou ? `${you} · ${failed} failed` : `${failed} failed`;
+};
 
-export type SpaceCount = { running: number; needsYou: number };
+export type SpaceCount = { running: number; needsYou: number; failed: number };
 
 /** A worker that asks still runs, so a task can count twice. */
 export const countTasks = (boards: readonly Shown[]): SpaceCount => {
   let running = 0;
-  let needsYou = 0;
+  const needs: BoardTask[] = [];
   for (const { reply } of boards) {
     for (const task of reply?.tasks ?? []) {
       running += activeRuns(task);
-      if (columnOf(task) === "needs_you") needsYou++;
+      if (columnOf(task) === "needs_you") needs.push(task);
     }
   }
-  return { running, needsYou };
+  return { running, ...countNeeds(needs) };
 };
 
 export type Shown = Pick<SpaceBoard, "space" | "reply" | "problem" | "readAt">;

@@ -1162,7 +1162,7 @@ it("puts a failure after the decisions in Needs you, and suggestions after the o
       )
       .filter((name) => name !== "Finished"),
   ).toEqual([
-    "Needs you2", "2", "1", "Waiting1", "3", "Suggestions", "Planned1", "4",
+    "Needs you1 · 1 failed", "2", "1", "Waiting1", "3", "Suggestions", "Planned1", "4",
   ]);
   const failed = view.container.querySelector("[data-task-id='1']");
   expect(failed?.querySelector(".task-pill")?.textContent).toBe("Failed");

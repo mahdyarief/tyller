@@ -13,7 +13,7 @@ import {
 
 type RemoteScm =
   | { state: "loading" }
-  | { state: "unavailable"; message: string }
+  | { state: "unavailable"; message?: string }
   | { state: "error"; message: string }
   | { state: "open"; repoId: string; summaryTopic: string; filesTopic: string };
 
@@ -55,7 +55,7 @@ export function useRemoteScm(spaceId: Accessor<string | undefined>) {
         if (stale) return;
         setRemoteScmOpen(
           result === null
-            ? { state: "unavailable", message: "The active workspace is not inside a Git repository." }
+            ? { state: "unavailable" }
             : "unavailable" in result
               ? { state: "unavailable", message: result.unavailable }
               : { state: "open", ...result },

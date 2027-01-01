@@ -1,6 +1,6 @@
 import { createEffect, createSignal } from "solid-js";
 import type { createTaskListState, Entry } from "./taskListState";
-import { needsYou } from "./waitingLabel";
+import { needsText, needsYou } from "./waitingLabel";
 
 export function createTaskEntries(taskState: ReturnType<typeof createTaskListState>) {
   const { liveTasks, order, closedOpen, holdsBox, closedTasks, hasOlder, openGroup, plannedLimit, setMenuIds, setOpened, session } = taskState;
@@ -48,8 +48,9 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
       }
       if (key.startsWith("h:")) {
         const group = key.slice(2);
-        const count = openGroup(group).length;
-        if (!count) continue;
+        const tasks = openGroup(group);
+        if (!tasks.length) continue;
+        const count = group === "needs_you" ? needsText(tasks) : tasks.length;
         result.push({ key, kind: "header", group, count });
       }
     }

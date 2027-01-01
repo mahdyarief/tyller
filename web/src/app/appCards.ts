@@ -89,12 +89,14 @@ export function createAppCards(app: AppWorkers) {
     const top = meta()?.root;
     return top ? explorerViewRoot(folder, top) : null;
   };
-  const openMainTab = () =>
+  const openMainTab = () => {
+    app.uncover();
     cardCommand({
       kind: "openWorkspace",
       spaceId: meta()?.id ?? "",
       cwd: openable(later.root()),
     });
+  };
   /** Opens a terminal in a card of its own beside the card that shows `tabId`,
    * in the same folder. */
   const openBeside = async (tabId: number, edge: "right" | "down") => {

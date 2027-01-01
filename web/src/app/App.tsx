@@ -194,7 +194,7 @@ export function App(props: AppProps) {
       </Portal>
     </Show>
   );
-  const { openChat, focusRequest } = createCoordinatorTab(app, panelCovers);
+  const { openChat, focusRequest } = createCoordinatorTab(app);
   const workerView = (
     current: NonNullable<ReturnType<typeof panelContext>>,
     chat = false,

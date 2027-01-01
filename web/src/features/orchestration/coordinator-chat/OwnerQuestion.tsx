@@ -20,7 +20,7 @@ import { chatRequest } from "./chatRequest";
 import { DecisionBlock } from "./DecisionBlock";
 import type { HistoryEntry } from "./history";
 import { DecisionHead, QuestionGroup } from "./QuestionGroup";
-import { questionsLeft, tasksForChat } from "./questionRows";
+import { tasksForChat } from "./questionRows";
 import TaskComposer, { type TaskMessage } from "./TaskComposer";
 import { delivery } from "./taskDelivery";
 
@@ -357,7 +357,8 @@ export function ownerQuestions(
   };
   function Jump() {
     const label = () =>
-      `Needs you · ${open().reduce((n, t) => n + (questionsLeft(t).length || 1), 0)}`;
+      // One decision per task, as in Tasks, on the Board and in the bell.
+      `Needs you · ${open().length}`;
     const tone = "text-amber-800 dark:text-amber-300 max-sm:min-h-11";
     return (
       <Show when={open().length}>

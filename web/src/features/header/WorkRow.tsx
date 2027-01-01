@@ -55,7 +55,7 @@ export function WorkRow(props: {
   };
   return (
     <div data-work={row().id}>
-      <div class="flex items-center rounded-md hover:bg-accent">
+      <div class="flex items-start rounded-md hover:bg-accent">
         <button
           type="button"
           class="flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 text-left"
@@ -77,7 +77,7 @@ export function WorkRow(props: {
           </span>
           <span class="min-w-0 flex-1">
             <span class="flex min-w-0 items-baseline gap-2 text-xs text-foreground">
-              <span class="min-w-0 flex-1 truncate">{row().title}</span>
+              <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{row().title}</span>
               <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground">
                 {relativeNotificationTime(row().at)}
               </span>
@@ -95,15 +95,6 @@ export function WorkRow(props: {
             </span>
           </span>
         </button>
-        <Show when={inline()}>
-          <Button
-            size="sm"
-            aria-expanded={answering() ? "true" : "false"}
-            onClick={() => setAnswering((open) => !open)}
-          >
-            {answering() ? "Close" : "Review decision"}
-          </Button>
-        </Show>
         <button
           type="button"
           class="flex size-7 shrink-0 items-center justify-center rounded-md pointer-coarse:size-11 text-muted-foreground hover:bg-popover hover:text-foreground disabled:opacity-50"
@@ -143,6 +134,18 @@ export function WorkRow(props: {
           <Icon icon={Cancel01Icon} size={14} />
         </button>
       </div>
+      {/* On its own line, so the title says which decision it is. */}
+      <Show when={inline()}>
+        <div class="pb-2 pl-8.5">
+          <Button
+            size="sm"
+            aria-expanded={answering() ? "true" : "false"}
+            onClick={() => setAnswering((open) => !open)}
+          >
+            {answering() ? "Close" : "Review decision"}
+          </Button>
+        </div>
+      </Show>
       <Show when={answering() && inline()}>
         {(question) => (
           <div class="px-2 pb-2 pl-8.5">

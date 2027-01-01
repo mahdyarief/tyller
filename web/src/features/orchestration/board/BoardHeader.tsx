@@ -73,9 +73,9 @@ export default function BoardHeader(props: {
               <span>
                 {`${count().running} active run${count().running === 1 ? "" : "s"}`}
               </span>
-              <Show when={count().needsYou}>
+              <Show when={count().needsYou || count().failed}>
                 <span class="font-semibold text-(--board-decision) max-md:sr-only">
-                  {needsYouLabel(count().needsYou)}
+                  {needsYouLabel(count())}
                 </span>
               </Show>
               <Show when={updated()}>

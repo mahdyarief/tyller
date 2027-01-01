@@ -47,14 +47,21 @@ export function NotificationBell(props: {
             session.pendingPermissions.length > 0),
       ) ?? [],
   );
+  const failed = () =>
+    [
+      ...(props.summary?.work ?? []),
+      ...(props.summary?.history.filter((line) => !line.read) ?? []),
+    ].filter((line) => line.group === "needs" && line.kind === "error").length;
   const needs = () =>
-    (props.summary?.needs ?? 0) + (props.webDecisions?.length ?? 0);
+    Math.max(0, (props.summary?.needs ?? 0) - failed()) +
+    (props.webDecisions?.length ?? 0);
   const finished = () =>
     (props.summary?.badge ?? 0) - (props.summary?.needs ?? 0);
   const title = () =>
     [
       label,
       needs() && `${needs()} need you`,
+      failed() && `${failed()} failed`,
       finished() && `${finished()} finished`,
     ]
       .filter(Boolean)
@@ -125,10 +132,10 @@ export function NotificationBell(props: {
               class="-top-0.5 bg-primary text-primary-foreground"
             />
           </Show>
-          <Show when={finished() > 0}>
+          <Show when={failed() > 0 || finished() > 0}>
             <span
               aria-hidden="true"
-              class={`absolute right-1 size-1.5 rounded-full bg-primary ${needs() > 0 ? "bottom-1" : "top-1"}`}
+              class={`absolute right-1 size-1.5 rounded-full ${failed() > 0 ? "bg-destructive" : "bg-primary"} ${needs() > 0 ? "bottom-1" : "top-1"}`}
             />
           </Show>
         </Button>

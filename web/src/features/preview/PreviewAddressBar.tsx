@@ -13,7 +13,7 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { PORT_PRESETS } from "./lib/portPresets";
-import { isAllowedPreviewUrl } from "./previewUrl";
+import { isAllowedPreviewUrl, previewUnreachable } from "./previewUrl";
 
 export function PreviewAddressBar(props: {
   url: string;
@@ -54,10 +54,10 @@ export function PreviewAddressBar(props: {
     setNotice(null);
     setCheckingPort(port);
     const url = `http://localhost:${port}`;
-    const ok = await probeUrl(url);
+    const missing = await previewUnreachable(url);
     if (generation !== request) return;
     setCheckingPort(null);
-    if (!ok) {
+    if (missing) {
       setNotice(`No server listening on :${port}.`);
       return;
     }
@@ -162,20 +162,6 @@ export function PreviewAddressBar(props: {
       </Show>
     </div>
   );
-}
-
-async function probeUrl(url: string): Promise<boolean> {
-  try {
-    await fetch(url, {
-      method: "GET",
-      mode: "no-cors",
-      cache: "no-store",
-      signal: AbortSignal.timeout(900),
-    });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function normalizeUrl(raw: string): string | null {

@@ -210,7 +210,7 @@ it("keeps an earlier row available for copy only, scoped to the task and activat
   expect(send).not.toHaveBeenCalled();
 });
 
-it("filters pending groups by chat ownership and counts the rows on a single card", () => {
+it("filters pending groups by chat ownership and counts one decision per task", () => {
   const tasks = [item(), { ...item(), id: 2, title: "Other task" }];
   const openChatTask = vi.fn();
   const session = {
@@ -236,7 +236,7 @@ it("filters pending groups by chat ownership and counts the rows on a single car
   expect(view.container.querySelectorAll("[data-owner-question]")).toHaveLength(
     1,
   );
-  fireEvent.click(view.getByRole("button", { name: "Needs you · 2" }));
+  fireEvent.click(view.getByRole("button", { name: "Needs you · 1" }));
   expect(openChatTask).toHaveBeenCalledExactlyOnceWith(1);
 });
 

@@ -45,7 +45,7 @@ export type Entry = {
   key: string;
   kind: "header" | "more" | "task" | "suggestions";
   group?: string;
-  count?: number;
+  count?: number | string;
   /** The count is only of the tasks read so far. */
   more?: boolean;
   remaining?: number;

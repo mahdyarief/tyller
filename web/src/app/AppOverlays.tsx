@@ -297,6 +297,7 @@ export function createAppOverlays(app: AppPanes) {
                   }
                 >
                   <AgentLauncher
+                    titled={!!launch.anchor}
                     spaceId={s().id}
                     cwd={root()}
                     env={environment()}
@@ -307,6 +308,7 @@ export function createAppOverlays(app: AppPanes) {
                       remote
                         ? (title, request) => {
                             closeLauncher();
+                            app.uncover();
                             // Hooks first, so the agent finds them on start.
                             const hooks = request.hooks
                               ? commands
@@ -329,6 +331,7 @@ export function createAppOverlays(app: AppPanes) {
                     }}
                     onLaunched={(tabId, request, ownerId) => {
                       terminalFeature?.launch(tabId, ownerId, request);
+                      app.uncover();
                       closeLauncher();
                     }}
                     onManageAgents={() => {

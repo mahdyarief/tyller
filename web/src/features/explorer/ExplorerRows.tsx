@@ -11,7 +11,7 @@ import { InlineName } from "./InlineName";
 import { isLoading, type Row } from "./tree";
 
 export function createExplorerRows(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, lifecycle: ReturnType<typeof createExplorerLifecycle>) {
-  const { root, explorer, names, isDirectory, expanded, edit, selected, node, shownMeta, rowId, held, focusTree, selectWithModifiers, expand, setEdit, finishEdit } = state;
+  const { root, explorer, names, isDirectory, expanded, edit, selected, node, shownMeta, rowId, held, focusTree, selectWithModifiers, expand, finishEdit } = state;
   const { slow, drag } = lifecycle;
 
   function renderRow(row: Row) {
@@ -114,10 +114,6 @@ export function createExplorerRows(props: ExplorerProps, state: ReturnType<typeo
               if (event.shiftKey || isPrimaryModifierPressed(event)) return;
               if (directory()) expand(row.path, !open());
               else props.onOpenFile(row.path);
-            }}
-            onDblClick={() => {
-              if (!held() && !directory() && selected().size === 1)
-                setEdit({ path: row.path, kind: "rename" });
             }}
             class={[
               "group flex h-6 w-full min-w-0 cursor-pointer items-center gap-1.5 px-1.5 text-left text-xs transition-colors hover:bg-koma-hover",

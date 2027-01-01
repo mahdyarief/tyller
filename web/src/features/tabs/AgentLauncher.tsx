@@ -55,6 +55,8 @@ export function AgentLauncher(props: {
   cwd?: string | null;
   env?: WorkspaceEnv;
   commands?: AgentLaunchCommands;
+  /** Shown in a popover, which has no title bar of its own. */
+  titled?: boolean;
   onBack(): void;
   onLaunched(tabId: number, request: AgentLaunchRequest, spaceId: string): void;
   /** /app/: the host opens the group and starts the agents itself. */
@@ -231,9 +233,12 @@ export function AgentLauncher(props: {
           <Icon icon={ArrowLeft01Icon} size={14} strokeWidth={1.75} />
         </Button>
         <div class="min-w-0">
-          <div class="text-[13px] font-medium text-foreground">
-            Launch terminal agent
-          </div>
+          {/* A dialog says it in its own title. */}
+          <Show when={props.titled}>
+            <div class="text-[13px] font-medium text-foreground">
+              Launch terminal agent
+            </div>
+          </Show>
           <div class="text-[10px] text-muted-foreground">
             One workspace, up to four panes
           </div>

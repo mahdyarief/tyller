@@ -13,7 +13,7 @@ export function EmptyRepositoryHeader(props: {
 }) {
   return (
     <>
-      <header class="hit-dense [--hit-height:36px] flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3 pb-2.5 pt-3">
+      <header class="hit-dense [--hit-height:36px] flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border/50 px-3 pb-2.5 pt-3">
         <span class="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-foreground/5 px-2 py-1 text-[11.5px] font-medium leading-none">
           <Icon
             icon={FolderGitTwoIcon}
@@ -22,7 +22,7 @@ export function EmptyRepositoryHeader(props: {
           />
           <span class="truncate">Source Control</span>
         </span>
-        <div class="flex shrink-0 items-center gap-0.5">
+        <div class="ml-auto flex shrink-0 items-center gap-0.5">
           <Button
             size="icon-xs"
             variant="ghost"

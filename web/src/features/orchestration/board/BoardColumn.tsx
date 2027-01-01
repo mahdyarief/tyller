@@ -1,5 +1,6 @@
 import { cn } from "@/core/utils";
 import { observeRows } from "@/features/orchestration/visibleRows";
+import { needsText } from "@/features/orchestration/waitingLabel";
 import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import {
@@ -117,7 +118,9 @@ export default function BoardColumn(props: {
       >
         <span>{props.column.label}</span>
         <span class="font-normal tabular-nums">
-          {props.cards.length}
+          {attention()
+            ? needsText(props.cards.map((card) => card.task))
+            : props.cards.length}
           {props.older ? "+" : ""}
         </span>
       </h3>

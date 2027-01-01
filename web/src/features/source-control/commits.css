@@ -1,4 +1,5 @@
 .commits {
+  container-type: inline-size;
   display: flex;
   position: relative;
   /* As tall as the person made it, or less in a window without the room. */
@@ -100,6 +101,25 @@
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     color: var(--muted-foreground);
+
+    & b {
+      font-weight: inherit;
+      white-space: pre;
+    }
+  }
+
+  /* The subject keeps 16 letters: first the time goes, then the day.
+     Both are in the commit that the row opens. */
+  @container (width < 17rem) {
+    & small b + b {
+      display: none;
+    }
+  }
+
+  @container (width < 14rem) {
+    & small {
+      display: none;
+    }
   }
 }
 

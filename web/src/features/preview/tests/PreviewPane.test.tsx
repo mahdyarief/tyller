@@ -141,5 +141,41 @@ it("probes only the selected preset and leaves the URL alone if the port is unav
   await vi.waitFor(() =>
     expect(ui.frame()?.src).toBe("http://localhost:4321/"),
   );
-  expect(probe).toHaveBeenCalledTimes(2);
+  // Two tries of the preset, and the check of the page itself.
+  expect(probe.mock.calls.map(([url]) => new URL(url).port)).toEqual([
+    "4321",
+    "4321",
+    "4321",
+  ]);
+});
+
+it("says that a dead local server cannot be reached, and retries", async () => {
+  const fetcher = vi.fn().mockRejectedValue(new TypeError("refused"));
+  vi.stubGlobal("fetch", fetcher);
+  const ui = pane("http://localhost:9");
+  expect((await ui.findByRole("alert")).textContent).toContain(
+    "Cannot reach localhost:9",
+  );
+  expect(ui.frame()).toBeNull();
+  fetcher.mockResolvedValue(new Response());
+  fireEvent.click(ui.getByRole("button", { name: "Retry" }));
+  flush();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(ui.queryByRole("alert")).toBeNull();
+  expect(ui.frame()?.src).toBe("http://localhost:9/");
+});
+
+it("leaves a slow server and a public site to their frame", async () => {
+  const fetcher = vi
+    .fn()
+    .mockRejectedValue(new DOMException("late", "TimeoutError"));
+  vi.stubGlobal("fetch", fetcher);
+  const ui = pane("http://localhost:4000");
+  await Promise.resolve();
+  flush();
+  expect(ui.frame()).toBeTruthy();
+  ui.setUrl("https://example.com");
+  flush();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(ui.frame()?.src).toBe("https://example.com/");
 });

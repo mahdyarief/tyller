@@ -1,5 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 import { For } from "solid-js";
+import { needsText } from "../waitingLabel";
 import { COLUMNS, type ColumnId, type projectBoard } from "./boardState";
 
 export default function BoardTabs(props: {
@@ -30,7 +31,9 @@ export default function BoardTabs(props: {
                   : "tabular-nums"
               }
             >
-              {props.columns[item.id].length}
+              {item.id === "needs_you"
+                ? needsText(props.columns.needs_you.map((card) => card.task))
+                : props.columns[item.id].length}
               {item.id === "done" && props.older ? "+" : ""}
             </span>
           </ToggleGroupItem>

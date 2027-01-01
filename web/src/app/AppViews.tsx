@@ -173,13 +173,9 @@ export function createAppViews(app: AppFiles) {
                         }
                   }
                   activeFilePath={explorerActiveFile()}
-                  onOpenFile={(path) => {
-                    openFile(path);
-                    setDrawer(false);
-                  }}
+                  onOpenFile={(path) => openFile(path)}
                   onOpenFileToSide={(path) => {
                     void openFileToSide(path).catch(reportError);
-                    setDrawer(false);
                   }}
                   onPickFolder={
                     !remote

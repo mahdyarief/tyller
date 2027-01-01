@@ -215,7 +215,7 @@ it("words the elapsed time and the state of the Coordinator", () => {
   );
 });
 
-it("counts a quiet worker as running and a question or a failure as needing the person", () => {
+it("counts a quiet worker as running, and a question and a failure apart", () => {
   const run = { active: true, startedAt: 1 };
   expect(
     countTasks([
@@ -230,7 +230,7 @@ it("counts a quiet worker as running and a question or a failure as needing the 
         task(4, "d", { status: "in_progress", run, attention: "question" }),
       ]),
     ]),
-  ).toEqual({ running: 3, needsYou: 2 });
+  ).toEqual({ running: 3, needsYou: 1, failed: 1 });
 });
 
 it("says what is covered, without names on a paired device", () => {

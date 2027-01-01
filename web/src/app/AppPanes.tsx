@@ -37,6 +37,7 @@ export function createAppPanes(app: AppAgentActions) {
     meta,
     environment,
     setDrawer,
+    uncover,
     openFile,
     space,
     entities,
@@ -283,6 +284,7 @@ export function createAppPanes(app: AppAgentActions) {
       onSelectTab={(id) => {
         const tab = view.groups ? frontOf(id) : id;
         const inView = !!cards.rect(tab);
+        uncover();
         focusTab(tab);
         if (inView) paneRuntime.focusTab(tab);
       }}
@@ -291,10 +293,13 @@ export function createAppPanes(app: AppAgentActions) {
       agents={entities?.value}
       compact={view.compact()}
       onClose={requestClose}
-      onNewTab={(mode) => remoteTabs?.newTab(mode)}
+      onNewTab={(mode) => {
+        uncover();
+        remoteTabs?.newTab(mode);
+      }}
       onFocusTab={(tabId) => {
         remoteTabs?.focusTab(tabId);
-        setDrawer(false);
+        uncover();
       }}
       terminalCwd={openable(root())}
       shortcut={(id) => shortcut(id).split(" ").join(KEY_SEP)}
@@ -311,7 +316,10 @@ export function createAppPanes(app: AppAgentActions) {
       spaceEnv={meta()?.env}
       onPickShell={
         remote
-          ? (shell) => remoteTabs?.newTab("terminal", shell)
+          ? (shell) => {
+              uncover();
+              remoteTabs?.newTab("terminal", shell);
+            }
           : (shell) =>
               open({
                 kind: "terminal",

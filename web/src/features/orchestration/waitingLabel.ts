@@ -26,6 +26,19 @@ export function needsYou(task: Pick<TaskItem, "status" | "attention">) {
   return task.attention === "failed" || task.status === "needs_you";
 }
 
+/** One count for Tasks, the Board and the bell: a decision and a failure are two numbers. */
+export function countNeeds(tasks: readonly Pick<TaskItem, "attention">[]) {
+  const failed = tasks.filter((task) => task.attention === "failed").length;
+  return { needsYou: tasks.length - failed, failed };
+}
+
+/** `4`, `4 · 1 failed` or `1 failed`. */
+export const needsText = (tasks: readonly Pick<TaskItem, "attention">[]) => {
+  const { needsYou, failed } = countNeeds(tasks);
+  if (!failed) return `${needsYou}`;
+  return needsYou ? `${needsYou} · ${failed} failed` : `${failed} failed`;
+};
+
 /** Tyller itself changed the task last, also under its earlier name. */
 export function byHost(task: TaskItem) {
   return task.setBy === "tyller" || task.setBy === "terax";

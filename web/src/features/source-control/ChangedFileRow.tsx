@@ -125,7 +125,7 @@ export function ChangedFileRow(props: {
           </Show>
         </span>
       </button>
-      <div class="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+      <div class="flex shrink-0 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
         <Button
           type="button"
           size="icon-xs"

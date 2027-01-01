@@ -32,7 +32,7 @@ function usePanelColumn(): Accessor<boolean> {
 
 /** The Agents and Usage panel, and the workers of the shown Space. */
 export function createAppWorkers(app: AppBase) {
-  const { drawerMode, remoteContext, meta, workspace } = app;
+  const { drawerMode, setDrawer, remoteContext, meta, workspace } = app;
   const [panelKind, setPanelKind] = createSignal<"agents" | "usage">();
   const [openRun, setOpenRun] = createSignal<
     { runId: string } | { taskId: number; key: string }
@@ -110,6 +110,11 @@ export function createAppWorkers(app: AppBase) {
       : panelKind() === "usage" && !!panelContext();
   /** The open panel lies over the terminal and what is below it. */
   const panelCovers = () => panelOpen() && (drawerMode() || !panelColumn());
+  /** Closes what would hide a tab that is about to open or come forward. */
+  function uncover() {
+    if (panelCovers()) closePanel(false);
+    setDrawer(false);
+  }
   createEffect(agentsContext, (context) => {
     if (!context && panelKind() === "agents") closePanel();
   });
@@ -253,6 +258,7 @@ export function createAppWorkers(app: AppBase) {
     panelColumn,
     panelOpen,
     panelCovers,
+    uncover,
     toggleUsagePanel,
     closePanel,
     openRun,

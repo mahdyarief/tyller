@@ -232,7 +232,7 @@ it("keeps the panel inside a 360 px phone", async () => {
   await open({ work: [row({ title: "A long title ".repeat(20) })] });
   const panel = screen.getByRole("dialog");
   expect(panel.className).toContain("w-[min(22rem,calc(100vw-16px))]");
-  expect(screen.getByText(/A long title/).className).toContain("truncate");
+  expect(screen.getByText(/A long title/).className).toContain("line-clamp-2");
 });
 
 it("answers matching task numbers in two Spaces without navigating", async () => {
@@ -343,4 +343,24 @@ it("retires the old dismiss button if a new result takes its slot mid-press", as
       version: expect.objectContaining({ revision: 26, chatId: "side" }),
     }),
   );
+});
+
+it("counts decisions and failures apart, as Tasks and the Board do", () => {
+  const view = render(() => (
+    <NotificationBell
+      summary={summary({
+        badge: 3,
+        needs: 3,
+        work: [
+          row(),
+          row({ id: "task:a:2", task: 2 }),
+          row({ id: "task:a:3", task: 3, kind: "error", label: "Failed" }),
+        ],
+      })}
+      onActivate={vi.fn()}
+    />
+  ));
+  const bell = view.getByRole("button", { name: "Agent notifications" });
+  expect(bell.title).toBe("Agent notifications · 2 need you · 1 failed");
+  expect(bell.textContent).toBe("2");
 });

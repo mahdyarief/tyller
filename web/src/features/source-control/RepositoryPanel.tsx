@@ -50,8 +50,9 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
 
   return (
     <>
-      <header class="hit-dense [--hit-height:36px] flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3 pb-2.5 pt-3">
-        <div class="flex min-w-0 items-center gap-1.5">
+      <header class="hit-dense [--hit-height:36px] flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border/50 px-3 pb-2.5 pt-3">
+        {/* In a narrow sidebar the names keep the line and the actions wrap. */}
+        <div class="flex min-w-0 flex-[1_1_9rem] items-center gap-1.5">
           <BranchPicker
             repo={repo()}
             env={workspace()}
@@ -104,7 +105,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
             </span>
           </Show>
         </div>
-        <div class="flex shrink-0 items-center gap-0.5">
+        <div class="ml-auto flex shrink-0 items-center gap-0.5">
           <ScmTooltip
             label="Fetch from remote"
             side="bottom"

@@ -1,4 +1,5 @@
 import { loopbackPreviewOrigin } from "@/features/preview/lib/previewUrl";
+import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import {
   Alert02Icon,
@@ -18,7 +19,7 @@ import {
   untrack,
 } from "solid-js";
 import { PreviewAddressBar } from "./PreviewAddressBar";
-import { isAllowedPreviewUrl, remoteProxyUrl } from "./previewUrl";
+import { isAllowedPreviewUrl, previewUnreachable, remoteProxyUrl } from "./previewUrl";
 
 export function PreviewPane(props: {
   url: string;
@@ -37,6 +38,18 @@ export function PreviewPane(props: {
   const frame = createMemo(() => {
     const url = props.url;
     return url && allowed() && loaded() ? { url, revision: nonce() } : null;
+  });
+  const [unreachable, setUnreachable] = createSignal(false);
+  createEffect(frame, (entry) => {
+    setUnreachable(false);
+    if (!entry) return;
+    let current = true;
+    void previewUnreachable(entry.url).then((missing) => {
+      if (current) setUnreachable(missing);
+    });
+    return () => {
+      current = false;
+    };
   });
   const reload = () => {
     setLoaded(true);
@@ -134,6 +147,9 @@ export function PreviewPane(props: {
           <Match when={props.url && !loaded()}>
             <SuspendedState onReload={reload} />
           </Match>
+          <Match when={unreachable()}>
+            <UnreachableState url={props.url} onRetry={reload} />
+          </Match>
           <Match when={frame()} keyed>
             {(entry) => (
               <iframe
@@ -148,6 +164,27 @@ export function PreviewPane(props: {
           </Match>
         </Switch>
       </div>
+    </div>
+  );
+}
+
+function UnreachableState(props: { url: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      class="flex h-full w-full flex-col items-center justify-center gap-3 bg-background px-6 text-center"
+    >
+      <div class="space-y-1">
+        <p class="text-sm font-medium wrap-anywhere text-foreground">
+          Cannot reach {props.url.replace(/^https?:\/\//, "")}
+        </p>
+        <p class="max-w-xs text-xs text-muted-foreground">
+          No server answers there. Start it in a terminal in Tyller, then retry.
+        </p>
+      </div>
+      <Button size="sm" onClick={() => props.onRetry()}>
+        Retry
+      </Button>
     </div>
   );
 }

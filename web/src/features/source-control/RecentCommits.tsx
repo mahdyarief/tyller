@@ -343,7 +343,11 @@ export function RecentCommits(props: {
                     <Show when={index() < local()}>
                       <span class="sr-only">, not pushed yet</span>
                     </Show>
-                    <small>{compactDate(commit().timestampSecs)}</small>
+                    <small>
+                      <For each={compactDate(commit().timestampSecs).split("  ")}>
+                        {(part) => <b>{part} </b>}
+                      </For>
+                    </small>
                   </button>
                 </li>
               )}

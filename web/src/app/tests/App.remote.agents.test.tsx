@@ -771,6 +771,11 @@ it("shows the panel full width in drawer mode below 1100 px", async () => {
     return found!;
   });
   expect(frame.className).toContain("w-full");
+  // A new tab would open behind it.
+  fireEvent.click(view.getByRole("button", { name: "New main tab" }));
+  await vi.waitFor(() =>
+    expect(view.container.querySelector("[data-panel-frame]")).toBeNull(),
+  );
 });
 
 const barMember = {

@@ -71,6 +71,7 @@ it("distinguishes tabs across two cards, keeps other groups out and edits only t
     cards: { many: () => true, rect: () => undefined, layout: () => undefined },
     drawerMode: () => false,
     setDrawer: vi.fn(),
+    uncover: vi.fn(),
     focusTab,
     shells: () => [],
     openable: () => undefined,
