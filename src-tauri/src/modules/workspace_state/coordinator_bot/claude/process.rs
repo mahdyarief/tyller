@@ -480,8 +480,10 @@ impl Drop for Session {
 mod tests {
     use super::super::super::engine::Outcome;
     use super::*;
+    use std::sync::LazyLock;
 
     fn session(open: bool, script: &str) -> Box<Session> {
+        LazyLock::force(&super::super::tests::CLEAN_ENV);
         let mut cmd = Command::new("/usr/bin/python3");
         cmd.process_group(0)
             .stdin(Stdio::piped())
