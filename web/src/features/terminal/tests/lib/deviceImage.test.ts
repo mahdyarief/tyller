@@ -22,3 +22,19 @@ it.each(["image/png", "image/svg+xml"])(
     expect(getType).toHaveBeenLastCalledWith(type);
   },
 );
+
+it("respects an explicit denial even if a paste gesture would allow read", async () => {
+  const read = vi.fn(async () => []);
+  const query = vi.fn(async () => ({ state: "denied" }));
+  vi.stubGlobal("navigator", { permissions: { query }, clipboard: { read } });
+  await expect(deviceClipboard()).rejects.toThrow("Clipboard access denied");
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("uses the browser's own permission gate when the descriptor is unsupported", async () => {
+  const read = vi.fn(async () => []);
+  const query = vi.fn(async () => { throw new TypeError(); });
+  vi.stubGlobal("navigator", { permissions: { query }, clipboard: { read } });
+  expect(await deviceClipboard()).toBe("");
+  expect(read).toHaveBeenCalledOnce();
+});

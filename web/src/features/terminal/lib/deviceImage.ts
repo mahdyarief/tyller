@@ -1,4 +1,9 @@
 export async function deviceClipboard(imageOnly = false): Promise<string | Blob> {
+  // A trusted paste can temporarily enable read() even after explicit denial.
+  const permission = await navigator.permissions
+    ?.query({ name: "clipboard-read" as PermissionName })
+    .catch(() => undefined);
+  if (permission?.state === "denied") throw Error("Clipboard access denied");
   const clipboard = navigator.clipboard;
   if (!clipboard?.read) {
     if (imageOnly) throw Error("Clipboard image access is unavailable");
