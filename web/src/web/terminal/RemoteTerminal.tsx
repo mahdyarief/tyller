@@ -1,7 +1,7 @@
-import type { WorkspaceEnv } from "@/core/commands";
+import type { Settings_Serialize, WorkspaceEnv } from "@/core/commands";
 import type { RemoteContext } from "@/core/remoteWorkspace";
 import type { PaneCapabilities } from "@/features/panes";
-import { TerminalAccessibleOutput } from "@/features/terminal";
+import { createTerminalVisualSettings, TerminalAccessibleOutput } from "@/features/terminal";
 import {
   EndedTerminal,
   type WorkerEnd,
@@ -55,6 +55,7 @@ export function RemoteTerminalView(props: {
   context: RemoteContext | null;
   grant: RemoteContext["grant"];
   typingBar?: boolean;
+  preferences?: () => Settings_Serialize | undefined;
   cursorStyle?: "block" | "underline" | "bar";
   cursorBlink?: boolean;
   smartCopyPaste?: boolean;
@@ -73,6 +74,7 @@ export function RemoteTerminalView(props: {
   /** Where the shown Space's files are; without it links are not opened. */
   env?: () => WorkspaceEnv | undefined;
 }) {
+  const visuals = props.preferences ? createTerminalVisualSettings(false, props.preferences) : undefined;
   const [output, setOutput] = createSignal<RemoteOutput | null>(null);
   const current = () => props.focused && props.visible ? output() : null;
   onSettled(() => props.registerCapabilities?.({
@@ -307,6 +309,8 @@ export function RemoteTerminalView(props: {
                     documentNonce={props.context?.documentNonce ?? ""}
                     session={props.context?.session.id}
                     app
+                    font={props.preferences?.() ? visuals?.font() : undefined}
+                    scrollback={props.preferences?.()?.terminalScrollback}
                     cursorStyle={props.cursorStyle}
                     cursorBlink={props.cursorBlink}
                     smartCopyPaste={props.smartCopyPaste}

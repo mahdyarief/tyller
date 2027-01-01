@@ -68,7 +68,10 @@ export function createTerminalSettings() {
   return createMemo(() => terminalPreferences(topic?.value));
 }
 
-export function createTerminalVisualSettings(scaleWithZoom = true) {
+export function createTerminalVisualSettings(
+  scaleWithZoom = true,
+  remote?: () => Settings_Serialize | undefined,
+) {
   const topic = isTauri()
     ? (useTopic("settings") as { value?: Settings_Serialize })
     : undefined;
@@ -92,7 +95,7 @@ export function createTerminalVisualSettings(scaleWithZoom = true) {
     () => {
       const [activeTheme, mode] = themeRevision();
       return terminalFont(
-        topic?.value,
+        remote?.() ?? topic?.value,
         activeTheme,
         mode,
         symbols(),

@@ -17,7 +17,7 @@ export class SurfaceBlink {
 
   /** `showHiddenText`: text that stops blinking because the surface is hidden shows again. */
   constructor(
-    private readonly state: SurfaceState,
+    private readonly state: Pick<SurfaceState, "focused" | "windowFocused" | "documentSuspended" | "showing">,
     public cursorBlinking: boolean,
     private readonly showHiddenText: boolean,
     private readonly schedule: () => void,

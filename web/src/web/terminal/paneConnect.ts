@@ -66,7 +66,7 @@ function openStream(
       if (run.disposed) return;
       let controller: GhosttyBlocks | null = null;
       run.model = createRemoteModel(core, 80, 24, (event) =>
-        controller?.handle(event, ""),
+        controller?.handle(event, ""), props.scrollback,
       );
       if (props.blocks) controller = new GhosttyBlocks(run.model);
       if (props.blocks && props.leafId != null && controller) {
@@ -76,7 +76,8 @@ function openStream(
       }
       colorModel();
       cursorModel(run.model);
-      run.m = await measureTerminalFont(WEB_TERMINAL_FONT);
+      const initialFont = props.font ?? WEB_TERMINAL_FONT;
+      run.m = await measureTerminalFont(initialFont);
       if (run.disposed) return;
       refs.fontRef = run.m;
       setMetrics(run.m);
@@ -84,6 +85,21 @@ function openStream(
       if (controller) {
         setBlockSurface({ controller, cellHeight: run.m.cellHeight });
       }
+      let fontRequest = 0;
+      refs.remeasure = () => {
+        const request = ++fontRequest;
+        void measureTerminalFont(props.font ?? WEB_TERMINAL_FONT).then((metrics) => {
+          if (run.disposed || request !== fontRequest) return;
+          run.m = refs.fontRef = metrics;
+          setMetrics(metrics);
+          syncGrid();
+          if (controller) setBlockSurface({ controller, cellHeight: metrics.cellHeight });
+          const next = profile();
+          if (next) run.renderer?.configure(next, schedule, failed);
+          schedule();
+        }).catch(() => { /* Keep the last working metrics. */ });
+      };
+      if ((props.font ?? WEB_TERMINAL_FONT) !== initialFont) refs.remeasure();
       const initial = profile();
       if (!initial) return;
       refs.modelRef = run.model;
@@ -169,10 +185,7 @@ function openStream(
             : feed.theme
               ? gpuThemeFromRemote(feed.theme, run.theme)
               : run.theme;
-          const changed =
-            next.background.join() !== run.theme.background.join() ||
-            next.foreground.join() !== run.theme.foreground.join() ||
-            next.cursor.join() !== run.theme.cursor.join();
+          const changed = JSON.stringify(next) !== JSON.stringify(run.theme);
           run.theme = next;
           if (props.app) setBackground(`rgb(${next.background.join(" ")})`);
           if (changed) {

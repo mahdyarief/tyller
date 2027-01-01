@@ -33,12 +33,14 @@ export function createRemoteModel(
   cols: number,
   rows: number,
   onEvent?: (event: GhosttyTerminalEvent) => void,
+  scrollback?: number,
 ): AdaptedGhosttyTerminalModel {
   return new AdaptedGhosttyTerminalModel(ghostty, {
     backend: "ghostty-webgl",
     cols,
     rows,
     onEvent,
+    config: { scrollbackLimit: scrollback },
   });
 }
 

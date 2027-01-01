@@ -17,6 +17,7 @@ import { rememberScroll } from "./scrollMemory";
 /** What the parts of one stream share and write to. */
 interface StreamRun {
   output?: RemoteOutput;
+  stopBlink?: () => void;
   snapshotFeed: RemoteTerminalFeed | undefined;
   // A snapshot of the present stream is not on the canvas yet.
   undrawn: boolean;
@@ -169,6 +170,8 @@ export function createStream(
       document.removeEventListener("visibilitychange", run.onVisibility);
     if (run.frame) cancelAnimationFrame(run.frame);
     clearTimeout(refs.fitTimer);
+    refs.remeasure = undefined;
+    run.stopBlink?.();
     refs.redraw = null;
     refs.feedRef = null;
     run.unsubDamage?.();

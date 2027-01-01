@@ -1,3 +1,4 @@
+import { SurfaceBlink } from "@/features/terminal";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { NO_TEXT_CONTRAST } from "@/features/terminal/ghostty/gpu/textContrast";
 import type { WebGlRendererProfile } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
@@ -46,11 +47,18 @@ export function createPaint(stream: PaneStream) {
     const revision = run.output?.search.maskRevision ?? 0;
     const changed = revision !== maskRevision;
     maskRevision = revision;
+    if (blink) {
+      const cursor = run.model.cursor();
+      blink.nativeCursorVisible = cursor.visible;
+      blink.cursorBlinking = cursor.blinking;
+      if (!state.focused || !cursor.blinking) blink.cursorVisible = true;
+      blink.armCursor();
+    }
     run.renderer.render({
       model: run.model,
       damage: changed ? { kind: "full" } : damage,
       // Before the first snapshot this only warms the renderer up.
-      cursorVisible: run.snapshotFeed !== undefined,
+      cursorVisible: run.snapshotFeed !== undefined && (blink?.cursorVisible ?? true),
       textBlinkVisible: true,
       selection: run.selectionController?.normalizedBounds() ?? null,
       searchMatchAt: (row, column) => run.output?.search.matchAt(row, column) ?? 0,
@@ -89,6 +97,25 @@ export function createPaint(stream: PaneStream) {
   const schedule = () => {
     if (!run.frame && !run.disposed) run.frame = requestAnimationFrame(paint);
   };
+  const state = {
+    get focused() { return props.focused !== false; },
+    get showing() { return !refs.hidden && !run.disposed; },
+    get documentSuspended() { return document.hidden; },
+    windowFocused: document.hasFocus(),
+  };
+  const blink = props.app ? new SurfaceBlink(state, false, true, schedule) : null;
+  if (blink) {
+    const sync = () => blink.handleWindowFocus(document.hasFocus() && !document.hidden);
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    document.addEventListener("visibilitychange", sync);
+    run.stopBlink = () => {
+      blink.clear();
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("blur", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }
   refs.redraw = schedule;
   const profile = (): WebGlRendererProfile | null =>
     run.m

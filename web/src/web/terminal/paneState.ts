@@ -2,7 +2,7 @@ import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/Ad
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { fitTerminalViewport } from "@/features/terminal/ghostty/gpu/terminalFit";
-import type { TerminalFontMetrics } from "@/features/terminal/ghostty/gpu/terminalVisuals";
+import type { TerminalFontMetrics, TerminalFontSpec } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { WheelAccumulator } from "@/features/terminal/ghostty/input/terminalWheel";
 import type { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
@@ -58,6 +58,8 @@ export type RemoteTerminalProps = {
   /** The pane changed its size while it was hidden: its picture is old. */
   onStale?: () => void;
   /** /app/: the desktop's cursor setting, as React's browser app used. */
+  font?: TerminalFontSpec;
+  scrollback?: number;
   cursorStyle?: "block" | "underline" | "bar";
   cursorBlink?: boolean;
   /** The desktop's setting: Ctrl+C copies a selection. Defaults true. */
@@ -89,6 +91,7 @@ interface PaneRefs {
   arrived: boolean;
   fitTimer: ReturnType<typeof setTimeout> | undefined;
   feedRef: RemoteTerminalFeed | null;
+  remeasure?: () => void;
   redraw: (() => void) | null;
   // `metrics` at once: a signal shows a new value only after the task.
   fontRef: TerminalFontMetrics | null;
@@ -187,6 +190,8 @@ export function createPaneState(props: RemoteTerminalProps) {
   };
   let beforeFit: { ptyId: number; size: GridSize } | null = null;
 
+  createEffect(() => props.font, () => refs.remeasure?.());
+  createEffect(() => [props.focused, props.hidden], () => refs.redraw?.());
   const cursorModel = (model: AdaptedGhosttyTerminalModel) => {
     if (props.app && props.cursorStyle)
       model.setCursorOptions(props.cursorStyle, props.cursorBlink ?? false);
