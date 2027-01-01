@@ -319,3 +319,25 @@ fn headless_kitty_images_reflow_with_text_and_clear_on_reset() {
     term.write(b"\x1bc");
     assert_eq!(bridge.capture(&mut term).unwrap().images, [0; 4]);
 }
+
+#[test]
+fn kitty_direct_png_and_zlib_decode_only_bounded_static_pixels() {
+    for payload in [
+        "f=100;iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4z8DwHwgbABB5A359Y87XAAAAAElFTkSuQmCC",
+        "f=100,o=z;eJzrDPBz5+WS4mJgYOD19HAJAtJMQMzIwQYkvyjVdwEpfk8Xx5CKOck/zh/4IM8hzSBQyVxXm3zuOlCKwdPVz2WdU0ITAA+UEfA=",
+        "f=32,o=z,s=2,v=1;eJz7z8DwHwgbABB4A34=",
+    ] {
+        let mut term = Terminal::new(20, 4, 100).unwrap();
+        term.set_pixel_size(160, 64).unwrap();
+        let mut bridge = RenderBridge::new().unwrap();
+        term.write(b"\x1b_Ga=T,i=2,f=100;iVBORw0KGgoAAAANSUhEUgAACAAAAAEBCAYAAADsY0VGAAAAD0lEQVR4nGP4z8DwHwgbABB5A359Y87XAAAAAElFTkSuQmCC\x1b\\");
+        assert!(bridge.capture(&mut term).unwrap().images.len() <= 4);
+        term.write(format!("\x1b_Ga=T,i=7,{payload}\x1b\\").as_bytes());
+        let frame = bridge.capture(&mut term).unwrap();
+        assert!(
+            frame.images.ends_with(&[255, 0, 0, 255, 0, 255, 0, 128]),
+            "{:?}",
+            term.take_replies()
+        );
+    }
+}

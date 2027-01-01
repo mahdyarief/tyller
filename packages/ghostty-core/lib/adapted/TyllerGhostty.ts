@@ -146,6 +146,7 @@ export class TyllerGhostty {
       throw new Error("Adapted Ghostty WASM does not export its memory");
     }
     holder.current = exports.memory;
+    holder.allocate = exports.restty_alloc;
     const instance = new TyllerGhosttyInstance(this, exports, holder);
     this.live.add(instance);
     this.created += 1;
@@ -286,7 +287,7 @@ export class TyllerGhosttyInstance {
     this.liveExports = null;
     for (const terminal of [...this.terminals]) terminal.invalidate();
     this.terminals.clear();
-    if (this.holder) this.holder.current = null;
+    if (this.holder) { this.holder.current = null; this.holder.allocate = undefined; }
     this.holder = null;
     detachMemoryViews(exports.memory);
     this.owner?.releaseInstance(this, bytes);

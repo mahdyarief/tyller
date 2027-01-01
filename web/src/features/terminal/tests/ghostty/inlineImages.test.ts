@@ -45,6 +45,28 @@ describe.each(["ghostty-vt", "ghostty-vt-scalar"])(
         },
       };
     }
+    it.each([
+      "f=100;iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4z8DwHwgbABB5A359Y87XAAAAAElFTkSuQmCC",
+      "f=100,o=z;eJzrDPBz5+WS4mJgYOD19HAJAtJMQMzIwQYkvyjVdwEpfk8Xx5CKOck/zh/4IM8hzSBQyVxXm3zuOlCKwdPVz2WdU0ITAA+UEfA=",
+      "f=32,o=z,s=2,v=1;eJz7z8DwHwgbABB4A34=",
+    ])("decodes bounded static pixels %s", (payload) => {
+      const { model, write, frame } = create();
+      try {
+        write(
+          apc(
+            "a=T,i=2,f=100;iVBORw0KGgoAAAANSUhEUgAACAAAAAEBCAYAAADsY0VGAAAAD0lEQVR4nGP4z8DwHwgbABB5A359Y87XAAAAAElFTkSuQmCC",
+          ),
+        );
+        write(apc("a=T,i=3,f=32,o=z,s=2,v=1;eJz7z8DwHwgbABB4A30="));
+        expect(frame()).toHaveLength(0);
+        write(apc(`a=T,i=7,${payload}`));
+        expect([...(frame()[0]?.bitmap.rgba ?? [])]).toEqual([
+          255, 0, 0, 255, 0, 255, 0, 128,
+        ]);
+      } finally {
+        model.dispose();
+      }
+    });
     it.each([false, true])(
       "tracks scroll, resize, replacement and deletion (gpu %s)",
       (gpu) => {

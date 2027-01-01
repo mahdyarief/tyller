@@ -88,3 +88,14 @@ The official wrapper uses Ghostty's bulk raw-row RenderState API and one
 shared typed WASM callback dispatcher for PTY replies. Keeping both cores
 available behind tests lets Tyller track upstream ABI progress without coupling
 the renderer or product architecture to an incomplete integration path.
+
+### Static inline images
+
+Both cores render direct Kitty RGB, RGBA, and PNG transfers, including zlib.
+The Adapted bridge decodes non-interlaced 8-bit RGB/RGBA PNGs with no
+transparency key. Native uses the Rust PNG decoder. Neither reads files,
+shared memory or the clipboard for this protocol. Animated PNGs are rejected.
+Each screen stores up to 2 MiB, 256 images and 256 placements. A transfer and
+its decoded pixels must each fit 2 MiB. Source sides cannot exceed 8192.
+A truncated host replay can restore completed images starting in the visible
+viewport at cell precision. It cannot restore partial transmissions.

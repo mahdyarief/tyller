@@ -278,7 +278,11 @@ importers:
         specifier: 4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(jsdom@31.0.1)(vite@8.3.1(@types/node@25.9.3)(jiti@2.7.0)(yaml@2.9.1))
 
-  packages/ghostty-core: {}
+  packages/ghostty-core:
+    dependencies:
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
 
 packages:
 

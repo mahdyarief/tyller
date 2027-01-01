@@ -1,5 +1,6 @@
 mod controls;
 mod effects;
+mod image_png;
 pub mod frame;
 pub mod render;
 mod replay;
@@ -60,6 +61,7 @@ impl Drop for Terminal {
 
 impl Terminal {
     pub fn new(cols: u16, rows: u16, scrollback_lines: usize) -> Result<Self, Error> {
+        image_png::install()?;
         let mut raw = ptr::null_mut();
         unsafe { check(sys::ghostty_terminal_new(ptr::null(), &mut raw, cols, rows))? };
         let mut terminal = Self {

@@ -1,3 +1,4 @@
+import { imageDecoder } from "./imageDecoder";
 import type { TyllerGhosttyLoadOptions } from "./types";
 import { textDecoder, validateRange } from "./wasmDecoders";
 
@@ -6,10 +7,10 @@ export const ADAPTED_GHOSTTY_COMMIT =
 export const ADAPTED_RESTTY_COMMIT =
   "7700b14a7643ba9240818209ef1e0aa90d83ad77";
 export const ADAPTED_GHOSTTY_WASM_SHA256 =
-  "6fdeb9d1e6440db66dea06a87a6573ce822af2e11112827a9cbd7b83e3e93472";
+  "0838c77e4e1a7a445f06c2c9d659e3128b9adcd4c02bda9a34addae4e1808f64";
 
 export const ADAPTED_GHOSTTY_SCALAR_WASM_SHA256 =
-  "2de8fa1510eba2cfc497ecb1cecdfb9d245375b3bf07d0678f172951277f3f51";
+  "471747b01388ebbe0e3d8e93041930bdb312902f373a065c7f5a13b6946bcd98";
 
 let wasmSimdAvailable: boolean | undefined;
 
@@ -144,7 +145,7 @@ export const requiredExports = [
   "restty_line_cells_release",
 ] as const;
 
-export type MemoryHolder = { current: WebAssembly.Memory | null };
+export type MemoryHolder = { current: WebAssembly.Memory | null; allocate?: (len: number) => number };
 
 /**
  * A page that drops a large WebAssembly memory may not collect it for a long
@@ -199,6 +200,7 @@ export function createImports(
 ): WebAssembly.Imports {
   return {
     env: {
+      decode_image: imageDecoder(holder),
       log: (pointer: number, length: number) => {
         const memory = holder.current;
         if (!memory || pointer <= 0 || length <= 0) return;

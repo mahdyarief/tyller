@@ -5756,6 +5756,7 @@ dependencies = [
  "base64 0.22.1",
  "libc",
  "memchr",
+ "png 0.17.16",
  "serde_json",
  "tyller-vt-sys",
 ]
