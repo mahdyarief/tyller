@@ -17,6 +17,7 @@ import {
   createMemo,
   createSignal,
   Match,
+  onCleanup,
   onSettled,
   Show,
   Switch,
@@ -27,6 +28,9 @@ import { normalizeError } from "./GitHistoryPresentation";
 
 const PAGE_SIZE = 30;
 const ROW_HEIGHT = 32;
+const NARROW_ROW_HEIGHT = 44;
+/** Below this the fixed columns leave the subject no room. */
+const NARROW_PX = 760;
 const NEAR_BOTTOM_PX = 240;
 const FILES_CACHE_LIMIT = 16;
 const GRID_TEMPLATE =
@@ -69,7 +73,12 @@ export function GitHistoryPane(props: {
   const [fileStates, setFileStates] = createSignal(
     new Map<string, CommitFilesState>(),
   );
-  const scope = createMemo(() => [props.repoRoot, props.workspace] as const);
+  // A workspace snapshot brings a new tab object for the same repository.
+  const scope = createMemo(() => [props.repoRoot, props.workspace] as const, {
+    equals: (a, b) => a[0] === b[0] && a[1] === b[1],
+  });
+  const [narrow, setNarrow] = createSignal(false);
+  const rowHeight = () => (narrow() ? NARROW_ROW_HEIGHT : ROW_HEIGHT);
   const search = createMemo(() => (query().length >= 2 ? query() : ""));
   const filtered = createMemo(() => {
     const needle = search().toLowerCase();
@@ -87,6 +96,7 @@ export function GitHistoryPane(props: {
       : commits;
   });
   let viewport: HTMLDivElement | undefined;
+  let pane!: HTMLDivElement;
   let cursor: GitHistoryCursor | null = null;
   let generation = 0;
   let requestPending = false;
@@ -143,7 +153,7 @@ export function GitHistoryPane(props: {
   function loadNearBottom() {
     if (!props.active || search() || error() || !cursor || !viewport) return;
     const remaining =
-      rows().length * ROW_HEIGHT - viewport.scrollTop - viewport.clientHeight;
+      rows().length * rowHeight() - viewport.scrollTop - viewport.clientHeight;
     if (viewport.clientHeight > 0 && remaining < NEAR_BOTTOM_PX)
       void loadPage(true);
   }
@@ -160,7 +170,7 @@ export function GitHistoryPane(props: {
     );
   }
 
-  createEffect(scope, () => {
+  function reset() {
     setRows([]);
     setHasMore(false);
     setRemote(null);
@@ -169,18 +179,17 @@ export function GitHistoryPane(props: {
     requestedFiles.clear();
     setFileStates(new Map());
     filesGeneration++;
-    return () => {
-      generation++;
-      filesGeneration++;
-      remoteGeneration++;
-      requestPending = false;
-    };
-  });
+  }
+  onCleanup(() => void filesGeneration++);
 
+  let shown: ReturnType<typeof scope> | undefined;
   createEffect(
     () => ({ scope: scope(), active: props.active }),
     ({ scope: repository, active }) => {
       const [repo, workspace] = repository;
+      // In this effect, so that its own request is never the one dropped.
+      if (shown !== repository) reset();
+      shown = repository;
       if (!active) {
         setSelection(undefined);
         return;
@@ -244,6 +253,14 @@ export function GitHistoryPane(props: {
       return () => cancelAnimationFrame(frame);
     },
   );
+
+  onSettled(() => {
+    const observer = new ResizeObserver(([entry]) =>
+      setNarrow(entry.contentRect.width < NARROW_PX),
+    );
+    observer.observe(pane);
+    return () => observer.disconnect();
+  });
 
   onSettled(() =>
     props.registerCapabilities?.({
@@ -313,7 +330,12 @@ export function GitHistoryPane(props: {
   }
 
   return (
-    <div class="flex h-full min-h-0 flex-col bg-background [contain:layout_style]">
+    <div
+      ref={(element) => {
+        pane = element;
+      }}
+      class="flex h-full min-h-0 flex-col bg-background [contain:layout_style]"
+    >
       <Show
         when={rows().length > 0}
         fallback={
@@ -350,7 +372,8 @@ export function GitHistoryPane(props: {
         }
       >
         <div
-          class="grid h-6 shrink-0 items-center gap-3 border-b border-border/40 bg-card/55 pr-3 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70"
+          hidden={narrow()}
+          class="grid h-6 shrink-0 items-center gap-3 border-b border-border/40 bg-card/55 pr-3 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
           style={{ "grid-template-columns": GRID_TEMPLATE }}
         >
           <div />
@@ -364,7 +387,7 @@ export function GitHistoryPane(props: {
         <VirtualList
           aria-label="Git commits"
           class="min-h-0 flex-1 overflow-x-hidden [scrollbar-gutter:stable]"
-          rowHeight={ROW_HEIGHT}
+          rowHeight={rowHeight()}
           items={items()}
           getKey={(item) => item?.commit.sha ?? "footer"}
           elementRef={(element) => {
@@ -381,7 +404,7 @@ export function GitHistoryPane(props: {
               fallback={
                 <Switch
                   fallback={
-                    <div class="py-2 text-center text-[10.5px] text-muted-foreground/65">
+                    <div class="py-2 text-center text-[10.5px] text-muted-foreground">
                       End of history
                     </div>
                   }
@@ -412,9 +435,10 @@ export function GitHistoryPane(props: {
                   commit={row().commit}
                   graphRow={row().graph}
                   railWidth={railWidth()}
+                  rowHeight={rowHeight()}
                   query={search()}
                   active={selection()?.commit.sha === row().commit.sha}
-                  gridTemplate={GRID_TEMPLATE}
+                  gridTemplate={narrow() ? undefined : GRID_TEMPLATE}
                   onClick={(_sha, event) => select(row().commit, event)}
                 />
               )}

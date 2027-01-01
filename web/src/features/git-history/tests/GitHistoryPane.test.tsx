@@ -250,3 +250,83 @@ it("ignores an earlier repository response and refreshes watched HEAD changes", 
     null,
   );
 });
+
+it("keeps its commits when the workspace sends the same tab again", async () => {
+  commands.gitHistoryPage.mockResolvedValue(page([commit(1)]));
+  const [tab, setTab] = createSignal({ repoRoot: "/repo" });
+  const [active, setActive] = createSignal(true);
+  const view = render(() => (
+    <GitHistoryPane
+      repoRoot={tab().repoRoot}
+      workspace={null}
+      active={active()}
+      onOpenFile={vi.fn()}
+    />
+  ));
+  await view.findByText("Commit subject 1");
+  for (let turn = 0; turn < 5; turn++) {
+    setTab({ repoRoot: "/repo" });
+    flush();
+    expect(view.getByText("Commit subject 1")).toBeTruthy();
+    setActive(false);
+    flush();
+    setTab({ repoRoot: "/repo" });
+    setActive(true);
+    flush();
+    expect(view.getByText("Commit subject 1")).toBeTruthy();
+  }
+  await new Promise((done) => setTimeout(done));
+  expect(view.queryByText("Loading commits…")).toBeNull();
+});
+
+it("loads another repository after the first one was shown", async () => {
+  commands.gitHistoryPage
+    .mockResolvedValueOnce(page([commit(1)]))
+    .mockResolvedValueOnce(page([commit(2)]));
+  const [repo, setRepo] = createSignal("/one");
+  const view = render(() => (
+    <GitHistoryPane
+      repoRoot={repo()}
+      workspace={null}
+      active
+      onOpenFile={vi.fn()}
+    />
+  ));
+  await view.findByText("Commit subject 1");
+  setRepo("/two");
+  flush();
+  expect(view.queryByText("Commit subject 1")).toBeNull();
+  expect(await view.findByText("Commit subject 2")).toBeTruthy();
+});
+
+it("gives the subject its own line when the pane is narrow", async () => {
+  let resize!: (entries: { contentRect: { width: number } }[]) => void;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: typeof resize) {
+        resize ??= callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  commands.gitHistoryPage.mockResolvedValue(page([commit(1)]));
+  const view = render(() => (
+    <GitHistoryPane
+      repoRoot="/repo"
+      workspace={null}
+      active
+      onOpenFile={vi.fn()}
+    />
+  ));
+  const row = () => view.getByText("Commit subject 1").closest("button");
+  await view.findByText("Commit subject 1");
+  expect(row()?.style.gridTemplateColumns).not.toBe("");
+  resize([{ contentRect: { width: 360 } }]);
+  flush();
+  expect(row()?.style.gridTemplateColumns).toBe("");
+  expect(row()?.textContent).toContain("hash1");
+  expect(row()?.textContent).toMatch(/2023|Nov/);
+});
