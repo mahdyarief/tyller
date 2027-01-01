@@ -170,7 +170,9 @@ export function baseTheme(fontFamily: string, fontSize: number, fontWeight: stri
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: caret },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
       { backgroundColor: c.selectionBackground ?? "rgba(255,255,255,0.15)" },
-    ".cm-placeholder": { color: "rgba(128,128,128,0.5)" },
+    ".cm-placeholder": {
+      color: `color-mix(in srgb, ${c.foreground ?? "currentColor"} 65%, transparent)`,
+    },
     ".cm-ghost": { opacity: "0.4" },
     ".cm-tooltip": {
       backgroundColor: "var(--popover)",

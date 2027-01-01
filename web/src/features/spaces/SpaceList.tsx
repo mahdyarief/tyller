@@ -232,11 +232,13 @@ export default function SpaceList(props: SpaceListProps) {
                           <Show
                             when={isEditing()}
                             fallback={
-                              <div class="min-w-0 flex-1">
+                              <div class="relative flex min-w-0 flex-1 flex-col justify-center self-stretch">
+                                {/* The path below the name opens the Space too. */}
                                 <button
                                   type="button"
                                   aria-current={isActive() ? "true" : undefined}
-                                  class="min-w-0 w-full cursor-pointer truncate rounded-md text-left text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                  title={space().root ?? undefined}
+                                  class="min-w-0 w-full cursor-pointer truncate rounded-md text-left text-xs font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-primary"
                                   onPointerDown={(event) =>
                                     start(event, { kind: "space", id })
                                   }
@@ -253,10 +255,7 @@ export default function SpaceList(props: SpaceListProps) {
                                   {space().name}
                                 </button>
                                 <Show when={space().root}>
-                                  <div
-                                    class="truncate text-[10px] text-muted-foreground"
-                                    title={space().root ?? undefined}
-                                  >
+                                  <div class="truncate text-[10px] text-muted-foreground">
                                     {space().root}
                                   </div>
                                 </Show>
