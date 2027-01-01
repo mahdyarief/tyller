@@ -21,7 +21,7 @@ export function DiagnosticsBadge(props: {
         onClick={() => props.onOpen?.()}
         data-leaves-status=""
         aria-label="Open problems panel"
-        class="tyller-pill-in flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-[11px] font-medium tabular-nums outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary/40"
+        class="tyller-pill-in flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-[11px] font-medium tabular-nums outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary"
       >
         <Show when={(counts()?.errors ?? 0) > 0}>
           <span class="flex items-center gap-0.5 text-destructive">

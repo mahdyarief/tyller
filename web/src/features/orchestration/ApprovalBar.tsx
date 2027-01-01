@@ -224,7 +224,7 @@ function Bar(props: ApprovalBarProps) {
             class="flex min-w-0 flex-col gap-2 border-b border-koma-border pb-2"
           >
             <Show when={session.group()?.changed}>
-              <p class="break-words text-amber-600 dark:text-amber-400">
+              <p class="break-words text-attention">
                 Changed since you saw it. Review again before approving.
               </p>
             </Show>
@@ -281,7 +281,7 @@ function Bar(props: ApprovalBarProps) {
                   Allow for this session: {agentNames(shown().map((member) => member.provider))} with these
                   commands, {ALLOW_AT_ONCE} at once, {ALLOW_TOTAL} in total,{" "}
                   {spaceLabel()}. Ends with this coordinator.
-                  <span class="block text-amber-600 dark:text-amber-400">
+                  <span class="block text-attention">
                     They then start without asking you, with any task text, at
                     your cost.
                   </span>

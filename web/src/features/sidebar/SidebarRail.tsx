@@ -83,7 +83,7 @@ export function SidebarRail(props: {
             }
             onClick={() => props.onSelect(view.id)}
             class={[
-              "relative flex cursor-pointer items-center justify-center outline-none transition-colors duration-[var(--dur-base)] focus-visible:ring-2 focus-visible:ring-koma-accent/50",
+              "relative flex cursor-pointer items-center justify-center outline-none transition-colors duration-[var(--dur-base)] focus-visible:ring-2 focus-visible:ring-koma-accent",
               props.vertical ? "h-10 shrink-0" : "flex-1",
               view.id === props.view
                 ? "text-koma-accent"

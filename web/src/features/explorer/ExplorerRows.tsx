@@ -126,7 +126,7 @@ export function createExplorerRows(props: ExplorerProps, state: ReturnType<typeo
                 : shownMeta()?.preferences.gitDecorations &&
                     row.kind === "entry" &&
                     row.gitignored
-                  ? "text-muted-foreground/70"
+                  ? "text-muted-foreground"
                   : "text-foreground/85",
               drag.destination() === row.path &&
                 "bg-primary/10 ring-1 ring-inset ring-primary/60",

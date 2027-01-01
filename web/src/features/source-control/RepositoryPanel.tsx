@@ -71,7 +71,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
               class="shrink-0 text-muted-foreground"
             />
             <span class="max-w-22 truncate">{repoLabel()}</span>
-            <span class="text-muted-foreground/60">/</span>
+            <span class="text-muted-foreground">/</span>
             <span class="max-w-24 truncate">
               {summary()?.branch || "Loading"}
             </span>
@@ -260,7 +260,7 @@ export function RepositoryPanel(props: RepositoryPanelProps) {
                     ? `${summary()?.stagedCount} ${summary()?.stagedCount === 1 ? "file" : "files"} staged`
                     : "Nothing staged"}
                 </span>
-                <span class="ml-auto shrink-0 truncate text-muted-foreground/65">
+                <span class="ml-auto shrink-0 truncate text-muted-foreground">
                   {summary()?.upstream ?? "No upstream"}
                 </span>
               </div>

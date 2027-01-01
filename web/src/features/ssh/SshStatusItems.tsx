@@ -40,7 +40,7 @@ export function SshStatusLabel(props: { host: string; state: RemoteState }) {
     >
       <span class={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[shown().tone])} />
       <span class="max-w-28 truncate">SSH: {props.host}</span>
-      <span class={shown().tone === "error" ? "text-red-600 dark:text-red-400" : undefined}>
+      <span class={shown().tone === "error" ? "text-destructive" : undefined}>
         {shown().label}
       </span>
     </span>

@@ -143,7 +143,7 @@ export default function DiagramCanvas(props: Props) {
             type="button"
             aria-label="Zoom out"
             onClick={() => zoomBy(0.9)}
-            class="h-6 w-6 rounded-md border border-koma-border text-xs outline-none hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary/50"
+            class="h-6 w-6 rounded-md border border-koma-border text-xs outline-none hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary"
           >
             -
           </button>
@@ -154,7 +154,7 @@ export default function DiagramCanvas(props: Props) {
             type="button"
             aria-label="Zoom in"
             onClick={() => zoomBy(1.1)}
-            class="h-6 w-6 rounded-md border border-koma-border text-xs outline-none hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary/50"
+            class="h-6 w-6 rounded-md border border-koma-border text-xs outline-none hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-primary"
           >
             +
           </button>

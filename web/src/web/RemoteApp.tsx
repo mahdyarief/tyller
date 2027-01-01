@@ -71,7 +71,7 @@ export function MonitorAppSwitch(props: { grant: Grant }) {
             aria-expanded={hint() ? "true" : "false"}
             title="Ask a full-access device to turn on App for this one."
             onClick={() => setHint((open) => !open)}
-            class="rounded-md px-2 py-0.5 text-muted-foreground/60"
+            class="rounded-md px-2 py-0.5 text-muted-foreground"
           >
             App
           </button>
@@ -406,7 +406,7 @@ export default function RemoteApp(props: {
                 </button>
               </Show>
               <Show when={notifyBlocked()}>
-                <p role="status" class="px-3 py-1 text-[10px] text-amber-600">The browser blocked notifications.</p>
+                <p role="status" class="px-3 py-1 text-[10px] text-attention">The browser blocked notifications.</p>
               </Show>
               <Show when={groups().length > 0} fallback={<p class="p-3 text-xs text-muted-foreground">{tabs.status() === "live" && !unassigned() ? "No terminal tabs are open on the desktop." : "No terminal tabs yet."}</p>}>
                 {list()}

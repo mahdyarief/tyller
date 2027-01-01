@@ -88,7 +88,7 @@ function WorkerList(props: {
                   <span class={`absolute -right-1 -bottom-1 size-2 rounded-full ring-2 ring-popover ${item().needs ? "bg-amber-600 dark:bg-amber-400" : item().waiting ? "bg-koma-dim" : "bg-koma-accent"}`} />
                 </span>
                 <span class="truncate" title={title()}>{title()}</span>
-                <span class={`ml-auto font-normal ${item().needs ? "text-amber-600 dark:text-amber-400" : "text-koma-dim"}`}>
+                <span class={`ml-auto font-normal ${item().needs ? "text-attention" : "text-koma-dim"}`}>
                   {detail()}
                 </span>
               </Button>
@@ -124,7 +124,7 @@ export function RunningWorkers(props: { session?: WorkerSession }) {
       {session => (
         <Popover label="Active workers" initialFocus="[data-worker]" class="w-auto max-w-[calc(100vw-1rem)] p-1 text-xs"
           trigger={({ id, open, toggle }) => (
-            <StatusCount id={id} open={open()} class={`shrink-0 ${needs() ? "text-amber-600 dark:text-amber-400" : "text-koma-dim"}`}
+            <StatusCount id={id} open={open()} class={`shrink-0 ${needs() ? "text-attention" : "text-koma-dim"}`}
               toggle={event => {
                 setWidth(event.currentTarget.closest("header")?.clientWidth ?? 0);
                 toggle(event);

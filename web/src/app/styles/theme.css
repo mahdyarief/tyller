@@ -25,7 +25,9 @@
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
-    --color-destructive: var(--destructive);
+    /* Text and tints use the readable mix; the theme's own red is often too weak. */
+    --color-destructive: var(--status-failure);
+    --color-attention: var(--status-decision);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -136,6 +138,10 @@
   html {
     @apply font-sans;
     }
+  ::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+    }
 }
 
 :root {
@@ -192,8 +198,8 @@
   --status-context: color-mix(in srgb, var(--muted-foreground) 54%, var(--status-ink));
   --status-phase: color-mix(in srgb, var(--terminal-ansi-blue) 62%, var(--status-ink));
   --status-decision: color-mix(in srgb, var(--terminal-ansi-yellow) 49%, var(--status-ink));
-  --status-failure-light: color-mix(in srgb, var(--destructive) 70%, var(--status-ink));
-  --status-failure-dark: color-mix(in srgb, var(--destructive) 46%, var(--status-ink));
+  --status-failure-light: color-mix(in srgb, var(--destructive) 66%, var(--status-ink));
+  --status-failure-dark: color-mix(in srgb, var(--destructive) 40%, var(--status-ink));
   --status-failure: var(--status-failure-light);
   --status-emerald: color-mix(in srgb, var(--terminal-ansi-green) 56%, var(--status-ink));
   --status-focus: color-mix(in srgb, var(--sidebar-ring) 60%, var(--status-ink));

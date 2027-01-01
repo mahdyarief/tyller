@@ -116,7 +116,7 @@ export function TabRow(props: {
       <TabIcon tab={props.tab} agents={props.agents} />
       <button
         type="button"
-        class="flex min-w-0 flex-1 cursor-pointer flex-col rounded-md text-left pointer-coarse:min-h-11 pointer-coarse:justify-center outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        class="flex min-w-0 flex-1 cursor-pointer flex-col rounded-md text-left pointer-coarse:min-h-11 pointer-coarse:justify-center outline-none focus-visible:ring-2 focus-visible:ring-primary"
         onPointerDown={props.onStart}
         onPointerMove={props.onMove}
         onPointerUp={(event) => props.onEnd(event, props.onJump)}
@@ -209,7 +209,7 @@ export function SpaceMenu(props: {
           aria-haspopup="menu"
           aria-expanded={trigger.open() ? "true" : "false"}
           aria-controls={trigger.open() ? trigger.id : undefined}
-          class="grid size-7 shrink-0 pointer-coarse:size-11 place-items-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          class="grid size-7 shrink-0 pointer-coarse:size-11 place-items-center rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onClick={trigger.toggle}
           onKeyDown={trigger.onKeyDown}
         >

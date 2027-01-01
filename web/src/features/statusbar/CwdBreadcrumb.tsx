@@ -49,7 +49,7 @@ export function CwdBreadcrumb(props: {
     <Show
       when={directory()}
       fallback={
-        <span class="truncate text-xs text-muted-foreground/70">no directory</span>
+        <span class="truncate text-xs text-muted-foreground">no directory</span>
       }
     >
       <Breadcrumb>

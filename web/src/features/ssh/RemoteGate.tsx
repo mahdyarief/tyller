@@ -66,7 +66,7 @@ export function RemoteGate(props: {
             {ready() ? "Opening folder…" : shown().label}
           </div>
           <Show when={reason()}>
-            <div class="max-w-full select-text break-words text-red-600 dark:text-red-400">
+            <div class="max-w-full select-text break-words text-destructive">
               {reason()}
             </div>
           </Show>

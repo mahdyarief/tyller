@@ -100,7 +100,7 @@ export function MarkdownFindBar(props: {
         placeholder="Find in document"
         aria-label="Find in document"
         spellcheck={false}
-        class="h-6 w-44 rounded bg-transparent px-1.5 outline-none placeholder:text-muted-foreground/60"
+        class="h-6 w-44 rounded bg-transparent px-1.5 outline-none placeholder:text-muted-foreground"
       />
       <span aria-live="polite" class="min-w-[3.25rem] text-center tabular-nums text-muted-foreground">
         {query() ? `${total() === 0 ? 0 : current() + 1}/${total()}` : ""}

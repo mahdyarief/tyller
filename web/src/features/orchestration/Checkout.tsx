@@ -55,7 +55,7 @@ export default function Checkout(props: {
             </p>
           </Show>
           <Show when={value().lowDisk && value().state === "review"}>
-            <span role="alert" class="text-amber-600 dark:text-amber-400">
+            <span role="alert" class="text-attention">
               Less than 1 GiB free on the worktree drive.
             </span>
           </Show>
@@ -90,7 +90,7 @@ export default function Checkout(props: {
             )}
           </Show>
           <Show when={value().dirty}>
-            <span class="text-amber-600 dark:text-amber-400">
+            <span class="text-attention">
               Uncommitted changes stay in the Space folder.
             </span>
           </Show>

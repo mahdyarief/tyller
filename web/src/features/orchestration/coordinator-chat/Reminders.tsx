@@ -40,7 +40,7 @@ export function Reminders(props: {
             <div class="flex min-w-0 items-center gap-2 rounded-md border border-koma-border px-2 py-1">
               <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 Task #{item().task} · {item().reason}{" "}
-                <span class={item().told ? "text-amber-600 dark:text-amber-400" : "text-koma-dim"}>
+                <span class={item().told ? "text-attention" : "text-koma-dim"}>
                   {item().told ? "Due now" : `Reminds you ${reminderTime(item().due)}`}
                 </span>
               </span>

@@ -112,6 +112,14 @@ for (const id of [
       );
       check("failure", "panel hover", mix(text, card, 0.07));
       check("failure", "failed pill", mix(color("status-failure"), card, 0.08));
+      // A destructive button is tinted with its own color, more on hover.
+      const tint = mode === "dark" ? 0.12 : 0.15;
+      for (const surface of ["background", "popover", "card"])
+        check(
+          "failure",
+          `destructive button on ${surface}`,
+          mix(color("status-failure"), color(surface), tint),
+        );
       // OptionList tints a pressed row, then tints its number again.
       const pressed = mix(text, card, 0.15);
       check("text", "choice number", mix(text, pressed, 0.08));

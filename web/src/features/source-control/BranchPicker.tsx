@@ -372,7 +372,7 @@ export function BranchPicker(props: {
                               role={why() ? "status" : undefined}
                               class={
                                 why()
-                                  ? "text-[11px] text-amber-600 dark:text-amber-400"
+                                  ? "text-[11px] text-attention"
                                   : "truncate text-[11px] text-muted-foreground"
                               }
                             >

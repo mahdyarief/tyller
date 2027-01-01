@@ -357,7 +357,7 @@ export function AgentLauncher(props: {
             !validation().ok
               ? "text-destructive"
               : found() === false
-                ? "text-amber-600 dark:text-amber-400"
+                ? "text-attention"
                 : "text-muted-foreground",
           ]}
         >

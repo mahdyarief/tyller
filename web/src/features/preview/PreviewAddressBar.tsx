@@ -124,7 +124,7 @@ export function PreviewAddressBar(props: {
             placeholder="http://localhost:3000"
             spellcheck={false}
             autocomplete="off"
-            class="bg-muted/60 placeholder:text-muted-foreground/70 focus-visible:ring-0"
+            class="bg-muted/60 placeholder:text-muted-foreground focus-visible:ring-0"
             onInput={(e) => setDraft(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.isComposing || e.keyCode === 229) return;
@@ -155,7 +155,7 @@ export function PreviewAddressBar(props: {
         </Button>
       </div>
       <Show when={notice()}>
-        <div class="flex items-center gap-1.5 bg-amber-500/8 px-3 py-1 text-[11px] text-amber-600 dark:text-amber-400">
+        <div class="flex items-center gap-1.5 bg-amber-500/8 px-3 py-1 text-[11px] text-attention">
           <span class="truncate">{notice()}</span>
           <IconButton label="Dismiss" icon={Cancel01Icon} size="icon-xs" class="ml-auto" onClick={() => setNotice(null)} />
         </div>

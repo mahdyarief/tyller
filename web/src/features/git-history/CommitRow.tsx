@@ -148,7 +148,7 @@ function Author(props: { commit: GitLogEntry; query: string }) {
       title={key()}
     >
       <span
-        class="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold uppercase tabular-nums text-background"
+        class="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] font-mono text-[8.5px] font-bold uppercase tabular-nums text-black"
         style={{ "background-color": authorTint(key()) }}
       >
         {authorInitials(props.commit.author)}

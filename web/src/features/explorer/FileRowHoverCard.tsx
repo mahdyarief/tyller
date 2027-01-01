@@ -206,7 +206,7 @@ export function FileRowHoverCard(props: FileRowHoverCardProps) {
                 </span>
               </Show>
               <Show when={props.gitignored}>
-                <span class="text-muted-foreground/70">Ignored</span>
+                <span class="text-muted-foreground">Ignored</span>
               </Show>
               <button
                 type="button"

@@ -77,11 +77,11 @@ export function compactDate(secs: number): string {
 export function statusTone(code: string): string {
   switch (code.toUpperCase()) {
     case "A":
-      return "text-emerald-600 dark:text-emerald-400";
+      return "text-emerald-700 dark:text-emerald-400";
     case "M":
-      return "text-amber-600 dark:text-amber-300";
+      return "text-attention";
     case "D":
-      return "text-rose-600 dark:text-rose-400";
+      return "text-rose-700 dark:text-rose-400";
     case "R":
     case "C":
       return "text-sky-600 dark:text-sky-300";

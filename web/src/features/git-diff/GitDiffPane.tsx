@@ -180,10 +180,10 @@ export function GitDiffPane(props: {
         <div class="flex shrink-0 items-center gap-3 text-[10.5px] tabular-nums text-muted-foreground">
           <span class="max-w-80 truncate font-mono">{props.tab.repoRoot}</span>
           <Show when={fallback()}>
-            <span class="text-emerald-600 dark:text-emerald-400">
+            <span class="text-emerald-700 dark:text-emerald-400">
               +{stats().added}
             </span>
-            <span class="text-rose-600 dark:text-rose-400">
+            <span class="text-rose-700 dark:text-rose-400">
               −{stats().removed}
             </span>
           </Show>

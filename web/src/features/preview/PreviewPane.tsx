@@ -69,7 +69,7 @@ export function PreviewPane(props: {
         onReload={reload}
       />
       <Show when={props.url && !cookieOrigin()}>
-        <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 bg-amber-500/8 px-3 text-[11px] text-amber-600 dark:text-amber-400">
+        <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 bg-amber-500/8 px-3 text-[11px] text-attention">
           <Icon
             icon={Alert02Icon}
             size={12}

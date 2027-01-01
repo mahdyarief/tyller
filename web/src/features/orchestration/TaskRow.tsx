@@ -138,7 +138,7 @@ export default function TaskRow(props: {
         </div>
       </div>
       <Show when={item().state === "question"}>
-        <p class="whitespace-pre-wrap break-words text-amber-600 dark:text-amber-400">
+        <p class="whitespace-pre-wrap break-words text-attention">
           Question: {item().report ?? "Needs your answer"}
         </p>
       </Show>

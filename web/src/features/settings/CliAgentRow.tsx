@@ -101,7 +101,7 @@ export function AgentRow(props: {
           </Show>
           <Show when={found() === false}>
             <span
-              class="shrink-0 text-amber-600 dark:text-amber-400"
+              class="shrink-0 text-attention"
               title="Not on PATH on this computer. An alias, or a command used only in WSL or over SSH, still works."
             >
               not found

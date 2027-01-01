@@ -90,12 +90,12 @@ export function CommitDetail(props: {
         <div class="mt-2 flex min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
           <span class="truncate">{props.commit.author || "Unknown"}</span>
           <Show when={props.commit.authorEmail}>
-            <span class="text-muted-foreground/45">·</span>
-            <span class="truncate text-muted-foreground/85">
+            <span class="text-muted-foreground">·</span>
+            <span class="truncate text-muted-foreground">
               {props.commit.authorEmail}
             </span>
           </Show>
-          <span class="text-muted-foreground/45">·</span>
+          <span class="text-muted-foreground">·</span>
           <span class="shrink-0 tabular-nums">
             {absoluteTime(props.commit.timestampSecs)}
           </span>
@@ -160,9 +160,9 @@ export function CommitDetail(props: {
           </div>
         </Match>
         <Match when={files().length > 0}>
-          <div class="flex shrink-0 items-center justify-between px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/85">
+          <div class="flex shrink-0 items-center justify-between px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             <span>Files</span>
-            <span class="rounded-sm bg-muted/55 px-1 py-px text-[9.5px] tabular-nums text-muted-foreground/85 normal-case tracking-normal">
+            <span class="rounded-sm bg-muted/55 px-1 py-px text-[9.5px] tabular-nums text-muted-foreground normal-case tracking-normal">
               {files().length}
             </span>
           </div>
@@ -201,23 +201,23 @@ function FileRow(props: { file: FileChange; onOpen: () => void }) {
           {fileName()}
         </span>
         {dir() ? (
-          <span class="min-w-0 flex-1 truncate text-[10px] leading-tight text-muted-foreground/80">
+          <span class="min-w-0 flex-1 truncate text-[10px] leading-tight text-muted-foreground">
             {dir()}
           </span>
         ) : null}
       </div>
       <div class="flex shrink-0 items-center gap-1 text-[10px] tabular-nums">
         {props.file.isBinary ? (
-          <span class="text-muted-foreground/70">binary</span>
+          <span class="text-muted-foreground">binary</span>
         ) : (
           <>
             {props.file.added > 0 ? (
-              <span class="text-emerald-600 dark:text-emerald-400">
+              <span class="text-emerald-700 dark:text-emerald-400">
                 +{props.file.added}
               </span>
             ) : null}
             {props.file.removed > 0 ? (
-              <span class="text-rose-600 dark:text-rose-400">
+              <span class="text-rose-700 dark:text-rose-400">
                 −{props.file.removed}
               </span>
             ) : null}

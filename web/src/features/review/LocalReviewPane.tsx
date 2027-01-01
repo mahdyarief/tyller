@@ -58,7 +58,7 @@ export function LocalReviewPane(props: ReviewPaneProps) {
                     : title
                 }
                 disabled={kind === "turn" && !turns()?.turns.length}
-                class="hit-area relative flex h-6 items-center rounded-[5px] px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm dark:aria-pressed:bg-input"
+                class="hit-area relative flex h-6 items-center rounded-[5px] px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm dark:aria-pressed:bg-input"
                 onClick={() =>
                   show({ kind: kind === "turn" ? "latest" : kind })
                 }
@@ -276,7 +276,7 @@ export function LocalReviewPane(props: ReviewPaneProps) {
                 }}
               >
                 <VirtualList
-                  class="min-h-0 flex-1 overflow-x-hidden px-1.5 py-1 outline-none focus-visible:ring-1 focus-visible:ring-primary/30"
+                  class="min-h-0 flex-1 overflow-x-hidden px-1.5 py-1 outline-none focus-visible:ring-1 focus-visible:ring-primary"
                   role="listbox"
                   aria-label="Changed files"
                   aria-activedescendant={rowId(fileIndex())}

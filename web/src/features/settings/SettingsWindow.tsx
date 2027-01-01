@@ -219,7 +219,7 @@ export function SettingsWindow(
                     tabindex={active() === tab ? 0 : -1}
                     onKeyDown={(event) => navigate(event, tab)}
                     onClick={() => setActive(tab)}
-                    class="hit-area relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset aria-selected:bg-muted aria-selected:text-foreground"
+                    class="hit-area relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-muted aria-selected:text-foreground"
                   >
                     <Icon icon={tab.icon} size={14} strokeWidth={1.75} />
                     <span>{tab.label}</span>

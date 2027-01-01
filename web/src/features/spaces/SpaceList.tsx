@@ -236,7 +236,7 @@ export default function SpaceList(props: SpaceListProps) {
                                 <button
                                   type="button"
                                   aria-current={isActive() ? "true" : undefined}
-                                  class="min-w-0 w-full cursor-pointer truncate rounded-md text-left text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                                  class="min-w-0 w-full cursor-pointer truncate rounded-md text-left text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                   onPointerDown={(event) =>
                                     start(event, { kind: "space", id })
                                   }

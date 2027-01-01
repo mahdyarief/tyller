@@ -147,7 +147,7 @@ function SplitButton(props: {
       type="button"
       aria-label={props.name}
       title={props.name}
-      class="card-split grid size-6 shrink-0 place-items-center rounded-md text-koma-dim outline-none transition-colors hover:bg-koma-hover hover:text-koma-fg focus-visible:ring-2 focus-visible:ring-koma-accent/60"
+      class="card-split grid size-6 shrink-0 place-items-center rounded-md text-koma-dim outline-none transition-colors hover:bg-koma-hover hover:text-koma-fg focus-visible:ring-2 focus-visible:ring-koma-accent"
       onClick={() => props.onClick()}
     >
       <Icon icon={props.icon} size={13} strokeWidth={1.75} />
