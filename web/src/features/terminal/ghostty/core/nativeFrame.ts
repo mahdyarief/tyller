@@ -1,4 +1,3 @@
-import { readInlineImages, type InlineImage } from "@tyller/ghostty-core/adapted";
 /// <reference lib="es2021.weakref" />
 
 import type { TerminalCursor } from "@/features/terminal/backend/contracts";
@@ -9,6 +8,10 @@ import type {
   TerminalBufferSelection,
 } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { GhosttyTerminalEvent } from "@tyller/ghostty-core/protocol";
+import {
+  type InlineImage,
+  readInlineImages,
+} from "@tyller/ghostty-core/protocol";
 
 const HEADER_BYTES = 42;
 export const ROW_SPACE_BOUNDS = 1 << 3;
@@ -250,7 +253,9 @@ export function decodeNativeFrame(bytes: Uint8Array): NativeFrame {
   if (flags & 4) {
     const size = u32();
     const start = skip(size);
-    images = readInlineImages(new DataView(bytes.buffer, bytes.byteOffset + start, size));
+    images = readInlineImages(
+      new DataView(bytes.buffer, bytes.byteOffset + start, size),
+    );
   }
   let metadata: NativeFrameMetadata | null = null;
   if (at < bytes.length) {

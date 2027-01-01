@@ -4,6 +4,7 @@
  */
 
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
+import { NO_IMAGES } from "@tyller/ghostty-core/protocol";
 import {
   CanvasBackingStore,
   type GestureGrowth,
@@ -24,6 +25,7 @@ import {
 } from "./webGlRendererModel";
 import {
   createRendererResources,
+  createTerminalContext,
   deleteRendererResources,
 } from "./webGlResources";
 import type { RendererResources } from "./webGlShaders";
@@ -79,21 +81,7 @@ export class WebGlCellRenderer {
   constructor() {
     this.canvas.className = "block";
     this.canvas.setAttribute("aria-hidden", "true");
-    const context = this.canvas.getContext("webgl2", {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      desynchronized: true,
-      failIfMajorPerformanceCaveat: false,
-      powerPreference: "low-power",
-      // WebKitGTK can repaint an idle pane from a cleared back buffer
-      // when compositing is disabled (for example after a split).
-      preserveDrawingBuffer:
-        /Linux/.test(navigator.userAgent) &&
-        /AppleWebKit/.test(navigator.userAgent) &&
-        !/Chrome|Chromium|Android/.test(navigator.userAgent),
-      stencil: false,
-    });
+    const context = createTerminalContext(this.canvas);
     this.context = context;
     this.fallback = context
       ? null
@@ -141,6 +129,7 @@ export class WebGlCellRenderer {
   }
 
   detach(): void {
+    this.resources?.images.clear();
     this.canvas.remove();
     this.onContextRestored = null;
     this.onContextFailure = null;
@@ -247,7 +236,11 @@ export class WebGlCellRenderer {
     const blinkChanged =
       this.hasBlinkingCells &&
       this.lastTextBlinkVisible !== frame.textBlinkVisible;
+    const imagesChanged = this.resources.images.update(
+      frame.model.inlineImages?.() ?? NO_IMAGES,
+    );
     if (
+      !imagesChanged &&
       damage.kind === "none" &&
       !cursorChanged &&
       !blinkChanged &&
@@ -277,6 +270,7 @@ export class WebGlCellRenderer {
   }
 
   resetModel(): void {
+    this.resources?.images.clear();
     if (this.fallback) return;
     this.rectangles.forgetCursor();
     this.forceFullRedraw = true;

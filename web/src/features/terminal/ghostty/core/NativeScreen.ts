@@ -1,10 +1,10 @@
-import { NO_IMAGES } from "@tyller/ghostty-core/adapted";
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
 import type {
   GhosttyGpuFrame,
   GhosttyGpuGlyph,
   TerminalBufferSelection,
 } from "@/features/terminal/ghostty/ghosttyTerminalModel";
+import { NO_IMAGES } from "@tyller/ghostty-core/protocol";
 import { NativeDamage } from "./NativeDamage";
 import { NativeCellView } from "./nativeCells";
 import type { NativeFrame } from "./nativeFrame";

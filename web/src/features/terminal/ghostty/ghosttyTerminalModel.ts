@@ -1,4 +1,3 @@
-import type { InlineImage } from "@tyller/ghostty-core/adapted";
 import type {
   TerminalBackendKind,
   TerminalDamage,
@@ -11,6 +10,7 @@ import type { TyllerGhosttyGpuGlyph } from "@tyller/ghostty-core/adapted";
 import type {
   GhosttyTerminalConfig,
   GhosttyTerminalEvent,
+  InlineImage,
   KeyEvent,
 } from "@tyller/ghostty-core/protocol";
 
