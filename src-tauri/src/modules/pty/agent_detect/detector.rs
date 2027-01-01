@@ -3,6 +3,9 @@ use super::*;
 pub struct AgentDetector {
     state: State,
     osc: Vec<u8>,
+    progress: Option<String>,
+    last_progress: Option<Instant>,
+    showing_progress: bool,
     pub(super) link: Arc<AgentLink>,
     status: Status,
     /// When generic attention was last emitted; consulted only while armed.
@@ -30,6 +33,9 @@ impl AgentDetector {
         Self {
             state: State::Ground,
             osc: Vec::new(),
+            progress: None,
+            last_progress: None,
+            showing_progress: false,
             link,
             status: Status::Working,
             last_attention: None,
@@ -39,6 +45,26 @@ impl AgentDetector {
             in_command: false,
             local_host: None,
         }
+    }
+
+    /// One update per read, including when a program repaints continuously.
+    pub fn take_progress(&mut self) -> Option<String> {
+        let value = self.progress.take()?;
+        let clear = value == "4;0" || value.starts_with("4;0;");
+        if clear && !self.showing_progress {
+            return None;
+        }
+        let now = (self.clock)();
+        if self
+            .last_progress
+            .is_some_and(|last| now.saturating_duration_since(last) < Duration::from_millis(80))
+            && !clear
+        {
+            return None;
+        }
+        self.showing_progress = !clear;
+        self.last_progress = Some(now);
+        Some(value)
     }
 
     pub fn with_local_host(mut self, host: Option<String>) -> Self {
@@ -155,7 +181,19 @@ impl AgentDetector {
                     emit(Signal::Cwd(cwd));
                 }
             }
-            b"133" => self.handle_osc133(pt, emit),
+            b"133" => {
+                if matches!(pt.first(), Some(b'A' | b'D'))
+                    && (self.progress.is_some() || self.showing_progress)
+                {
+                    self.progress = Some("4;0".into());
+                }
+                self.handle_osc133(pt, emit);
+            }
+            b"9" if pt.starts_with(b"4;") && pt.len() <= 12 => {
+                if pt.iter().all(|b| b.is_ascii_digit() || *b == b';') {
+                    self.progress = String::from_utf8(pt.to_vec()).ok();
+                }
+            }
             // OSC 9;4 is taskbar progress and 9;<n>; are ConEmu commands.
             b"9" if !is_conemu_command(pt) => {
                 let notification = notification(NotificationKind::Osc9, None, pt);

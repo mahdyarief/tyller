@@ -10,6 +10,12 @@
 if [ -z "${__TYLLER_HOOKS_LOADED-}" ]; then
   __TYLLER_HOOKS_LOADED=1
 
+  # Opt in only on the shell host that actually has the requested entry.
+  if [ "${TYLLER_TERMINFO-}" = xterm-ghostty ] && [ "${TERM-}" = xterm-256color ] &&
+     command infocmp xterm-ghostty >/dev/null 2>&1; then
+    export TERM=xterm-ghostty
+  fi
+
   [ -f /etc/profile ] && source /etc/profile
   [ -f /etc/bashrc ] && source /etc/bashrc
   if [ -f "$HOME/.bash_profile" ]; then

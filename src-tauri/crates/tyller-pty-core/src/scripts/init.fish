@@ -14,6 +14,12 @@ if set -q __TYLLER_HOOKS_LOADED
 end
 set -g __TYLLER_HOOKS_LOADED 1
 
+if test "$TYLLER_TERMINFO" = xterm-ghostty; and test "$TERM" = xterm-256color
+    if command -q infocmp; and command infocmp xterm-ghostty >/dev/null 2>&1
+        set -gx TERM xterm-ghostty
+    end
+end
+
 if set -q TYLLER_CLI; and test -x "$TYLLER_CLI"
     function tyller
         command "$TYLLER_CLI" $argv

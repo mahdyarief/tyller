@@ -10,11 +10,15 @@ import type { TerminalSelectionController } from "@/features/terminal/ghostty/se
 import type { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import type { RemoteTerminalFeed } from "./feed";
 import { fallbackTheme } from "./model";
+import type { RemoteOutput } from "./output";
 import type { PaneState } from "./paneState";
 import { rememberScroll } from "./scrollMemory";
 
 /** What the parts of one stream share and write to. */
 interface StreamRun {
+  cleanupEffects?: () => void;
+  output?: RemoteOutput;
+  stopBlink?: () => void;
   snapshotFeed: RemoteTerminalFeed | undefined;
   // A snapshot of the present stream is not on the canvas yet.
   undrawn: boolean;
@@ -72,7 +76,12 @@ export function createStream(
     settleFit,
     refs,
   } = pane;
-  const scrollKey = JSON.stringify([props.session, props.documentNonce, props.leafId, ptyId]);
+  const scrollKey = JSON.stringify([
+    props.session,
+    props.documentNonce,
+    props.leafId,
+    ptyId,
+  ]);
   const run: StreamRun = {
     snapshotFeed: undefined,
     undrawn: false,
@@ -112,7 +121,13 @@ export function createStream(
   // Programs that ask for the terminal's colours must hear the ones drawn
   // here; the host's own window can have another theme.
   const tellColors = () => {
-    if (!props.app) return;
+    if (
+      !props.app ||
+      props.canResize === false ||
+      refs.hidden ||
+      pane.control() === "other"
+    )
+      return;
     const { foreground, background, cursor, palette } = run.theme;
     void commands
       .ptySetColors(ptyId, {
@@ -155,6 +170,12 @@ export function createStream(
     run.unsubscribeContext?.();
     run.unsubscribeContext = null;
     cancelReconnect();
+    props.activity?.reset();
+    if (run.output) {
+      props.onOutput?.(null);
+      run.output.search.dispose();
+      run.output = undefined;
+    }
     refs.modelRef = null;
     run.source?.close();
     run.source = null;
@@ -162,6 +183,8 @@ export function createStream(
       document.removeEventListener("visibilitychange", run.onVisibility);
     if (run.frame) cancelAnimationFrame(run.frame);
     clearTimeout(refs.fitTimer);
+    refs.remeasure = undefined;
+    run.stopBlink?.();
     refs.redraw = null;
     refs.feedRef = null;
     run.unsubDamage?.();
@@ -181,8 +204,14 @@ export function createStream(
       state.model = null;
     }
     if (run.model && run.snapshotFeed) {
-      rememberScroll(scrollKey, run.model.scrollPosition(), run.snapshotFeed.sequence);
+      rememberScroll(
+        scrollKey,
+        run.model.scrollPosition(),
+        run.snapshotFeed.sequence,
+      );
     }
+    run.cleanupEffects?.();
+    run.cleanupEffects = undefined;
     run.model?.dispose();
     run.renderer?.dispose();
   }

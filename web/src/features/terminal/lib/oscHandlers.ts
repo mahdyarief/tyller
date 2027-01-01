@@ -30,16 +30,20 @@ export {parseOsc52Clipboard} from "@/core/oscClipboard";
  * example winget, PowerShell 7.5 or systemd tools. `percent` is null when the
  * program reports no number (indeterminate, or error/pause without one).
  *
- * Parser only for now: `@tyller/ghostty-core` has no progress event, so no
- * router case can deliver this live yet (integration request: a core
- * progress event, then wire it through the session like OSC 52).
+ * Delivered independently of model frames by the PTY reader or web feed.
  */
 export type TerminalProgress = {
   readonly state: "normal" | "error" | "indeterminate" | "paused";
   readonly percent: number | null;
 };
 
-const PROGRESS_STATES = [null, "normal", "error", "indeterminate", "paused"] as const;
+const PROGRESS_STATES = [
+  null,
+  "normal",
+  "error",
+  "indeterminate",
+  "paused",
+] as const;
 
 /**
  * State 0 removes the progress, 1 to 4 are normal, error, indeterminate and

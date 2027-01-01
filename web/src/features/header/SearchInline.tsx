@@ -2,9 +2,12 @@ import type { SearchTarget } from "@/core/searchTarget";
 import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import { Input } from "@/ui/input";
 import { Popover } from "@/ui/popover";
 import {
+  ArrowDown01Icon,
+  ArrowUp01Icon,
   Cancel01Icon,
   MoreHorizontalIcon,
   Search01Icon,
@@ -50,6 +53,7 @@ export function SearchInline(props: {
   createEffect(
     () => props.target,
     (target) => {
+      if (target?.kind === "terminal") setQuery("");
       return () => target?.clearQuery();
     },
   );
@@ -121,6 +125,30 @@ export function SearchInline(props: {
     </div>
   );
 
+  const navigation = () => (
+    <Show when={query() && props.target?.kind === "terminal"}>
+      <div
+        class={[
+          "flex items-center justify-end",
+          !props.tools &&
+            "absolute right-0 top-full z-20 rounded-md bg-popover max-sm:mt-11",
+        ]}
+      >
+        <IconButton
+          class="size-11"
+          label="Previous match"
+          icon={ArrowUp01Icon}
+          onClick={() => props.target?.findPrevious?.(query())}
+        />
+        <IconButton
+          class="size-11"
+          label="Next match"
+          icon={ArrowDown01Icon}
+          onClick={() => props.target?.findNext?.(query())}
+        />
+      </div>
+    </Show>
+  );
   return (
     <Show
       when={props.tools}
@@ -142,6 +170,7 @@ export function SearchInline(props: {
             }
           >
             {field()}
+            <Show when={coarse()}>{navigation()}</Show>
           </Show>
         </div>
       }
@@ -171,6 +200,7 @@ export function SearchInline(props: {
         {(close) => (
           <>
             {field()}
+            {navigation()}
             {props.tools?.(close)}
           </>
         )}

@@ -99,8 +99,9 @@ export function createAppViews(app: AppFiles) {
     );
     return other < 0 ? undefined : other + 2;
   };
-  const RemoteTerminalSurface = (pane: PaneContentData<"terminal">) => (
+  const RemoteTerminalSurface: NonNullable<PaneContentRegistry["terminal"]> = (pane) => (
     <RemoteTerminalView
+      registerCapabilities={pane.registerCapabilities}
       tabId={pane.tab.id}
       leafId={pane.leaf.id}
       focused={pane.focused && pane.tab.id === active()?.id}
@@ -131,6 +132,7 @@ export function createAppViews(app: AppFiles) {
           ? () => void requestClose({ kind: "tab", tabId: pane.tab.id })
           : undefined
       }
+      preferences={() => remotePrefs?.value}
       cursorStyle={remotePrefs?.value?.terminalCursorStyle}
       cursorBlink={remotePrefs?.value?.terminalCursorBlink}
       smartCopyPaste={remotePrefs?.value?.smartCopyPaste}

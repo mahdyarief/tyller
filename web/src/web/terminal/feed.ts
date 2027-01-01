@@ -71,6 +71,8 @@ export class RemoteTerminalFeed {
    * output never sends a reply the live PTY would misread.
    */
   replaying = false;
+  live = false;
+  private seen = -1;
 
   /**
    * The grid this view asked the host for. Until the answer the terminal has
@@ -141,21 +143,33 @@ export class RemoteTerminalFeed {
       this.terminal.resize(cols, rows);
       this.terminal.write(bytes.subarray(from));
       this.sequence = sequenceOf(id, this.sequence);
+      this.seen = Math.max(this.seen, this.sequence);
     } finally {
       this.replaying = false;
     }
   }
 
   /** New output only; a reconnect resumes here without repeating anything. */
-  data(id: string | null, data: string, live?: (bytes: Uint8Array) => void): void {
+  data(
+    id: string | null,
+    data: string,
+    live?: (bytes: Uint8Array) => void,
+  ): void {
+    const next = sequenceOf(id, this.sequence);
+    if (id && next <= this.sequence) return;
     const wasReplaying = this.replaying;
+    this.live = this.seen >= 0 && next > this.seen && !!id;
     this.replaying = true;
     try {
       const bytes = decodeBase64(data);
       this.terminal.write(bytes);
-      live?.(bytes);
-      this.sequence = sequenceOf(id, this.sequence);
+      this.sequence = next;
+      if (this.live) {
+        this.seen = next;
+        live?.(bytes);
+      }
     } finally {
+      this.live = false;
       this.replaying = wasReplaying;
     }
   }

@@ -15,6 +15,9 @@ const modelMock = vi.hoisted(() => {
   let mouseTracking = false;
   const model = {
     setColors() {},
+    viewportOriginLine: () => 0,
+    readTextRange: () => "synthetic output",
+    clearSearch: vi.fn(),
     cols: 80,
     rows: 24,
     deferPresentation: vi.fn(() => true),
@@ -168,6 +171,8 @@ vi.mock("@/features/terminal/ghostty/webgl/WebGlCellRenderer", () => ({
 
 vi.mock("@/features/terminal/ghostty/GhosttyBlocks", () => ({
   GhosttyBlocks: class {
+    clear() {}
+    dispose() {}
     handle() {}
   },
 }));
@@ -294,6 +299,16 @@ describe("RemoteTerminal stream lifecycle", () => {
     app.unmount();
   });
 
+  it("keeps the page palette local on a read-only app grant", async () => {
+    stubDom();
+    setColors.mockClear();
+    const view = render(() => <RemoteTerminal ptyId={9} app canResize={false} />);
+    await vi.waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    FakeEventSource.instances[0]!.emit("open");
+    expect(setColors).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it("cancels pending resize when a tab disappears before the debounce", async () => {
     stubDom();
     apiMock.sendResize.mockClear();
@@ -386,6 +401,17 @@ describe("RemoteTerminal stream lifecycle", () => {
     };
     return { view, terminal, streams, visit, setOpen, show };
   }
+  it("exposes only the focused output when another terminal stays warm", async () => {
+    stubDom();
+    const { view, visit, show } = panes([1, 2]);
+    await vi.waitFor(() => expect(view.getByRole("document").textContent).toBe("synthetic output"));
+    await visit(2);
+    await vi.waitFor(() => expect(view.getAllByRole("document")).toHaveLength(1));
+    show(0);
+    await vi.waitFor(() => expect(view.queryByRole("document")).toBeNull());
+    view.unmount();
+  });
+
   const openStreams = () => FakeEventSource.instances.filter((s) => !s.closed);
 
   it("keeps a hidden terminal and returns to it without a label", async () => {

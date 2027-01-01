@@ -35,7 +35,12 @@ import {
   toError,
 } from "./ghosttySessionTypes";
 import type { GhosttyTerminalModelOptions } from "./ghosttyTerminalModel";
-import { fontSpecKey, measureTerminalFont, readTerminalGpuTheme, rgbToInt } from "./gpu/terminalVisuals";
+import {
+  fontSpecKey,
+  measureTerminalFont,
+  readTerminalGpuTheme,
+  rgbToInt,
+} from "./gpu/terminalVisuals";
 import { getWebGpuTerminalRuntime } from "./gpu/WebGpuTerminalRuntime";
 import { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";
 import { NativeTerminalInitializationError } from "./initializeTerminalCore";
@@ -110,6 +115,7 @@ export async function initializeSessionGeneration(
   blockModule?.ensureGhosttyBlocks(session.leafId).setVisible(session.visible);
 
   const semanticEvents = new GhosttySemanticEventRouter({
+    onTitle: (title) => session.callbacks.onTitle?.(title),
     onCwd: (cwd) => {
       if (session.lastCwd === cwd) return;
       session.lastCwd = cwd;
