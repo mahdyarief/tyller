@@ -3,6 +3,7 @@ import {
   type Settings_Serialize,
   type WorkspaceEnv,
 } from "@/core/commands";
+import { OrderedInput } from "@/core/OrderedInput";
 import { IS_MAC, IS_WINDOWS } from "@/core/platform";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
@@ -21,7 +22,6 @@ import {
   ghosttySelectionForLeaf,
   interruptGhosttySession,
   promptImage,
-  queuePromptPaste,
   submitToGhosttySession,
 } from "@/features/terminal/ghostty/ghosttySession";
 import {
@@ -37,7 +37,7 @@ import {
 import { toast } from "@/ui/toast";
 import {
   interruptRemoteCommand,
-  remotePromptImage,
+  remotePromptTarget,
   submitRemoteCommand,
 } from "@/web/terminal/remoteFileDrop";
 import { runScopeHandlers } from "@codemirror/view";
@@ -48,6 +48,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
+import { deviceClipboard } from "./lib/deviceImage";
 import { eventImage } from "./lib/eventImage";
 import { createTerminalVisualSettings } from "./terminalSettings";
 
@@ -73,6 +74,11 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
     const state = ensureGhosttyBlocks(leaf);
     let available = true;
     let pasteRevision = 0;
+    const pending = new OrderedInput(() => toast.error("Pending paste and input cancelled"));
+    const cancel = () => {
+      pending.cancel();
+      pasteRevision++;
+    };
     let names: string[] = [];
     void commands
       .historyCommands("", COMMAND_LIMIT)
@@ -89,6 +95,7 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
       state.inputActive = !!value.length;
       state.changed();
     };
+    const unsubscribe = state.subscribeMode(cancel);
     const handle = createShellEditor({
       parent,
       fontFamily: font().family,
@@ -118,7 +125,7 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
       historyList: (query, limit = 200) =>
         commands.historyList(query, limit).catch(() => []),
       onPasteTargetChange: () => {
-        pasteRevision++;
+        cancel();
       },
       onChange: activity,
       onSubmit(text) {
@@ -127,14 +134,14 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
           : submitToGhosttySession(leaf, text);
         if (!accepted) return false;
         void commands.historyRecord(text).catch(() => {});
-        pasteRevision++;
+        cancel();
         const first = text.trim().split(/\s+/)[0];
         if (first && !names.includes(first))
           names = [first, ...names.slice(0, COMMAND_LIMIT - 1)];
         return true;
       },
       onInterrupt: () => {
-        pasteRevision++;
+        cancel();
         if (isRemoteWorkspace()) interruptRemoteCommand(leaf);
         else interruptGhosttySession(leaf);
       },
@@ -189,13 +196,27 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
         copyText(ghosttySelectionForLeaf(leaf), copied);
       return true;
     };
-    state.keyDown = (event) => {
+    let plainPaste = false;
+    const shortcut = (event: KeyboardEvent) => {
+      plainPaste = event.isTrusted && event.ctrlKey && event.shiftKey &&
+        !event.altKey && !event.metaKey && event.key.toLowerCase() === "v";
       if (copyShortcut(event)) return true;
+      if (!pending.pending || event.isComposing || event.key !== "Enter") return false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      pending.after(() => available && prompt() && props.focused && view.hasFocus &&
+        runScopeHandlers(view, event, "editor"));
+      return true;
+    };
+    state.keyDown = (event) => {
+      if (shortcut(event)) return true;
       handle.focus();
       return runScopeHandlers(handle.view, event, "editor");
     };
     const { view } = handle;
     const deferPaste = (snapshot: PasteSnapshot) => {
+      const remote = isRemoteWorkspace();
+      const target = remote && remotePromptTarget(leaf);
       const revision = pasteRevision;
       const { copiedLines } = handle;
       const insert = (text: string) => {
@@ -204,24 +225,28 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
           prompt() &&
           props.focused &&
           view.hasFocus &&
-          revision === pasteRevision
-        )
+          revision === pasteRevision &&
+          (!remote || (target && target.current()))
+        ) {
           view.dispatch(shellPasteChange(view.state, text, copiedLines), {
             userEvent: "input.paste",
             scrollIntoView: true,
           });
+          return true;
+        }
+        return false;
       };
-      if (isRemoteWorkspace() && typeof snapshot !== "string") {
-        void snapshot.then(text => { if (text) insert(text); });
-        return true;
-      }
-      return queuePromptPaste(leaf, snapshot, insert);
+      if (typeof snapshot === "string") {
+        if (!pending.pending) return false;
+        pending.after(() => insert(snapshot));
+      } else pending.read(() => snapshot, insert);
+      return true;
     };
     // The terminal input can own focus after a context click. Transfer it
     // when the user asks to paste, never when a delayed clipboard read ends.
     state.paste = (text, source) => {
       handle.focus();
-      if (source !== "type" && deferPaste(text)) return;
+      if ((pending.pending || source !== "type") && deferPaste(text)) return;
       if (typeof text === "string")
         view.dispatch(
           source === "type"
@@ -256,33 +281,61 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
       const snapshot = terminalPasteSnapshot(
         event.clipboardData?.getData("text/plain"),
       );
-      const file = eventImage(event.clipboardData);
-      if (file && typeof snapshot === "string") {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const read = isRemoteWorkspace() ? remotePromptImage(leaf, file) : promptImage(leaf, file);
-        if (read) deferPaste(read);
-        return;
+      const fallback = plainPaste && event.isTrusted;
+      plainPaste = false;
+      if (snapshot) {
+        if (!deferPaste(snapshot)) return;
+      } else {
+        const file = eventImage(event.clipboardData);
+        const remote = isRemoteWorkspace();
+        if (!file && !(remote && fallback)) return;
+        const target = remote && remotePromptTarget(leaf);
+        const read = async () => {
+          if (!target) return null;
+          try {
+            const content = file ?? await deviceClipboard();
+            if (!target.current()) return null;
+            return typeof content === "string" ? content : target.image(content);
+          } catch {
+            toast.info("Use Ctrl+V to paste the clipboard image");
+            return null;
+          }
+        };
+        const result = !remote && file ? promptImage(leaf, file) : read();
+        if (result) deferPaste(result);
       }
-      if (snapshot && deferPaste(snapshot)) event.preventDefault();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const beforeInput = (event: InputEvent) => {
+      if (!pending.pending || !event.cancelable || event.isComposing ||
+        event.inputType !== "insertText" || !event.data) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      deferPaste(event.data);
     };
     const blur = () => {
-      pasteRevision++;
+      plainPaste = false;
+      cancel();
     };
+    view.contentDOM.addEventListener("beforeinput", beforeInput, true);
     view.contentDOM.addEventListener("paste", paste, true);
     view.contentDOM.addEventListener("blur", blur);
     root.addEventListener("copy", copy, true);
     // Otherwise CodeMirror cuts the entire draft line for an empty selection.
     root.addEventListener("cut", copy, true);
-    root.addEventListener("keydown", copyShortcut, true);
+    root.addEventListener("keydown", shortcut, true);
     root.addEventListener("copy", preserveCopy);
     root.addEventListener("cut", preserveCopy);
     setEditor(handle);
     return () => {
+      unsubscribe();
       available = false;
+      cancel();
+      view.contentDOM.removeEventListener("beforeinput", beforeInput, true);
       root.removeEventListener("cut", preserveCopy);
       root.removeEventListener("copy", preserveCopy);
-      root.removeEventListener("keydown", copyShortcut, true);
+      root.removeEventListener("keydown", shortcut, true);
       root.removeEventListener("cut", copy, true);
       root.removeEventListener("copy", copy, true);
       view.contentDOM.removeEventListener("paste", paste, true);

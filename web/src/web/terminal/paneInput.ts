@@ -1,3 +1,4 @@
+import { OrderedInput } from "@/core/OrderedInput";
 import { writeClipboardText } from "@/core/textClipboard";
 import {
   clipboardShortcut,
@@ -65,14 +66,21 @@ export function createPaneInput(pane: PaneState) {
     setAwayFromBottom,
     refs,
   } = pane;
-  const post = (bytes: Uint8Array, paste = false) => {
-    if (refs.hidden || !props.typing || props.allowInput?.(bytes, paste) === false) return;
+  const queue = new OrderedInput(() => toast.error("Pending paste and input cancelled"));
+  const deliver = (bytes: Uint8Array, paste = false) => {
+    if (refs.hidden || !props.typing || refs.ended || props.allowInput?.(bytes, paste) === false) return false;
     void sendInput(
       props.ptyId,
       bytes,
       props.documentNonce ?? "",
       props.session,
     ).catch(() => undefined);
+    return true;
+  };
+  const post = (bytes: Uint8Array, paste = false) => {
+    if (!paste && bytes.length === 1 && bytes[0] === 3) queue.cancel();
+    const model = refs.modelRef;
+    return queue.after(() => model === refs.modelRef && deliver(bytes, paste));
   };
 
   /** Anything but the soft keyboard's own text, which mirrors its field. */
@@ -163,15 +171,18 @@ export function createPaneInput(pane: PaneState) {
     });
   };
 
-  const pasteDevice = createDevicePaste(pane, sendBytes);
+  const pasteDevice = createDevicePaste(pane, (bytes, paste) => {
+    refs.softKeyboard?.reset();
+    return deliver(bytes, paste);
+  }, queue);
 
   const handlePaste = (event: ClipboardEvent) => {
     const model = refs.modelRef;
     const text = event.clipboardData?.getData("text") ?? "";
     const key = pasteKey;
     pasteKey = null;
-    if (!props.typing || !model) return;
-    const image = eventImage(event.clipboardData);
+    if (event.defaultPrevented || !props.typing || !model) return;
+    const image = !text && eventImage(event.clipboardData);
     if (image) {
       event.preventDefault();
       void pasteDevice(image);

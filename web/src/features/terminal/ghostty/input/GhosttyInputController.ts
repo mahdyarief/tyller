@@ -277,6 +277,16 @@ export class GhosttyInputController {
         );
         return;
       case "key": {
+        if (this.pastes.size && !event.ctrlKey) {
+          consume(event);
+          const { key, utf8 } = route;
+          this.pastes.after(() => {
+            if (this.keys.sendNativeKeyDown(event, key, utf8)) return;
+            const bytes = this.keys.encodeKeyDown(event, key, utf8);
+            if (bytes.length) this.options.onData(bytes);
+          });
+          return;
+        }
         if (this.keys.sendNativeKeyDown(event, route.key, route.utf8)) {
           consume(event);
           return;
@@ -304,6 +314,7 @@ export class GhosttyInputController {
     if (event.key === this.lastData) this.lastData = "";
     this.pasteKey.released(event);
     this.keys.handleKeyUp(event);
+    if (this.pastes.size) this.pastes.after(() => this.keys.handleKeyUp(event));
   };
 
   private readonly handleTextInput = (event: InputEvent): void => {
@@ -352,7 +363,7 @@ export class GhosttyInputController {
         : (event.data ?? event.dataTransfer?.getData("text/plain")),
     );
     const file = eventImage("clipboardData" in event ? event.clipboardData : event.dataTransfer);
-    if (file && typeof text === "string" && this.options.onPasteImage) {
+    if (file && text === "" && this.options.onPasteImage) {
       consume(event);
       this.paste(this.options.onPasteImage(Promise.resolve(""), file));
       return;
@@ -372,6 +383,7 @@ export class GhosttyInputController {
 
   private readonly handleBlur = (): void => {
     this.lastData = "";
+    if (this.options.onPasteImage) this.cancelPendingPastes();
     this.pasteKey.releaseAll();
     this.keys.releaseAll();
     this.mouse?.releaseButtons();
@@ -431,6 +443,15 @@ export class GhosttyInputController {
     this.lastSource = source;
     this.lastDataAt = now;
     if (editableText && this.options.onText?.(data)) return;
+    if (source !== "paste" && this.pastes.size && (editableText || source === "keydown")) {
+      this.pastes.after(() => this.sendText(data, source, scrollToBottom, keyed));
+      return;
+    }
+    this.sendText(data, source, scrollToBottom, keyed);
+  }
+
+  private sendText(data: string, source: InputSource, scrollToBottom: boolean,
+    keyed?: {event: KeyboardEvent; key: Key}) {
     if (
       keyed &&
       this.keys.sendNativeKeyDown(keyed.event, keyed.key, undefined, data)

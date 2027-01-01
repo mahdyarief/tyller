@@ -2,12 +2,16 @@ export async function deviceClipboard(): Promise<string | Blob> {
   const clipboard = navigator.clipboard;
   if (!clipboard?.read) return clipboard.readText();
   const items = await clipboard.read();
+  const text = items.find((item) => item.types.includes("text/plain"));
+  if (text) {
+    const value = await (await text.getType("text/plain")).text();
+    if (value) return value;
+  }
   for (const item of items) {
     const type = item.types.find((type) => type.startsWith("image/"));
     if (type) return item.getType(type);
   }
-  const text = items.find((item) => item.types.includes("text/plain"));
-  return text ? (await text.getType("text/plain")).text() : "";
+  return "";
 }
 
 const limit = 20 * 1024 * 1024;

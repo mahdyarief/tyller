@@ -81,6 +81,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
 
   return (
     <div
+      data-terminal-input-area=""
       data-control-pty={props.hidden ? undefined : props.ptyId}
       data-terminal-drop-leaf={props.leafId}
       class="relative flex h-full min-h-0 w-full flex-col"

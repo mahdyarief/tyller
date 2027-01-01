@@ -1253,6 +1253,47 @@ describe("RemoteTerminal text selection", () => {
     view.unmount();
   });
 
+  it.each(["ordered", "interrupt", "search", "failed"])(
+    "orders input from the image gesture through Enter (%s)", async scenario => {
+      setup();
+      stubBrowser();
+      const view = render(() => <RemoteTerminal ptyId={7} app typing focused session="s" documentNonce="d" />);
+      const input = await ready(view);
+      input.focus();
+      let finish = () => {};
+      const upload = apiMock.uploadTerminalImage.mockClear();
+      upload.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finish = () => scenario === "failed" ? reject(Error("upload")) :
+          resolve({path:"/tmp/a b.png", shell:"bash"});
+      }));
+      const paste = (text: string, type = "image/png") => {
+        const file = new File(["bytes"], "test", {type});
+        input.dispatchEvent(Object.assign(new Event("paste", {bubbles:true, cancelable:true}),
+          {clipboardData: {getData: () => text, files:[file]}}));
+      };
+      paste("");
+      await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
+      paste("after-image");
+      paste("mixed-text", "image/svg+xml");
+      modelMock.model.encodeKey.mockReturnValueOnce(Uint8Array.of(13));
+      input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", code:"Enter", bubbles:true}));
+      expect(apiMock.sendInput).not.toHaveBeenCalled();
+      if (scenario === "interrupt") press(input, "c");
+      if (scenario === "search") {
+        const search = document.body.appendChild(document.createElement("input"));
+        search.focus();
+        input.focus();
+        search.remove();
+      }
+      finish();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(upload).toHaveBeenCalledOnce();
+      const actual = apiMock.sendInput.mock.calls.map((_, i) => sent(i));
+      if (scenario === "ordered") expect(actual).toEqual(["'/tmp/a b.png' ", "after-image", "mixed-text", "\r"]);
+      else expect(actual).toEqual(scenario === "interrupt" ? ["\x03"] : []);
+      view.unmount();
+    });
+
   it("sends the Ctrl+V key when the clipboard has no text", async () => {
     setup();
     stubBrowser();

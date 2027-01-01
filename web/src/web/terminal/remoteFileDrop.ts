@@ -174,11 +174,17 @@ export function interruptRemoteCommand(leafId: number): void {
   });
 }
 
-export function remotePromptImage(leaf: number, file: Blob) {
+/** Bind the clipboard gesture before a permission dialog or conversion. */
+export function remotePromptTarget(leaf: number) {
   const target = leaves.get(leaf);
   const context = getRemoteContext();
   if (!target?.session || !context?.grant.input || target.session !== context.session.id ||
       target.documentNonce !== context.documentNonce) return;
-  return terminalImage(file, target.ptyId, target.documentNonce, target.session,
-    () => leaves.get(leaf) === target && getRemoteContext() === context);
+  const { session, ptyId, documentNonce } = target;
+  const current = () => leaves.get(leaf) === target && getRemoteContext() === context &&
+    context.grant.input && context.session.id === session && context.documentNonce === documentNonce;
+  return {
+    current,
+    image: (file: Blob) => terminalImage(file, ptyId, documentNonce, session, current),
+  };
 }

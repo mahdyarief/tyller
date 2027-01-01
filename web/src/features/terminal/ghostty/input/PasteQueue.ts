@@ -27,6 +27,12 @@ export class PasteQueue {
     this.entries.add(entry);
   }
 
+  after(deliver: () => void): void {
+    if (!this.size) { deliver(); return; }
+    if (this.size >= MAX_QUEUED_PASTES) { this.cancel(); return; }
+    this.add({ deliver, cancel: () => {} });
+  }
+
   /** Queues a clipboard read; `deliver` gets null when it is cancelled or times out. */
   read(
     deliver: (text: string | null) => void,
@@ -55,7 +61,10 @@ export class PasteQueue {
     this.add(entry);
     const finish = (text: string | null) => {
       clearTimeout(timer);
-      if (this.entries.has(entry)) entry.deliver = () => deliver(text);
+      if (this.entries.has(entry)) entry.deliver = () => {
+        if (text === null && imageReads.has(read)) this.cancel();
+        deliver(text);
+      };
       this.drain();
     };
     void Promise.race([read, deadline])

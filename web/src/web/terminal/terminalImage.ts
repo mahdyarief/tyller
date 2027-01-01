@@ -1,3 +1,4 @@
+import type { OrderedInput } from "@/core/OrderedInput";
 import { shellDialect } from "@/core/shellQuote";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import {
@@ -43,12 +44,25 @@ export async function terminalImage(
 
 export function createDevicePaste(
   pane: PaneState,
-  sendBytes: (bytes: Uint8Array, paste: boolean) => void,
+  sendBytes: (bytes: Uint8Array, paste: boolean) => boolean,
+  queue: OrderedInput,
 ) {
   const { props, refs } = pane;
   let revision = 0;
-  onCleanup(() => {
+  const reset = () => {
     revision++;
+    queue.cancel();
+  };
+  const outside = (event: FocusEvent) => {
+    const area = refs.input?.closest("[data-terminal-input-area]");
+    if (area && !area.contains(event.target as Node)) reset();
+  };
+  document.addEventListener("focusin", outside, true);
+  window.addEventListener("blur", reset);
+  onCleanup(() => {
+    reset();
+    document.removeEventListener("focusin", outside, true);
+    window.removeEventListener("blur", reset);
   });
   createEffect(
     () => [
@@ -59,13 +73,12 @@ export function createDevicePaste(
       props.session,
       props.documentNonce,
       pane.restarts(),
+      pane.control() === "other",
     ],
-    () => {
-      revision++;
-    },
+    reset,
   );
 
-  return async (file?: Blob) => {
+  return (file?: Blob) => {
     const { ptyId, session, documentNonce, app } = props;
     const model = refs.modelRef;
     const start = revision;
@@ -110,7 +123,6 @@ export function createDevicePaste(
       editor(read());
       return;
     }
-    const text = await read();
-    if (text && current()) sendBytes(encodePaste(model, text), true);
+    queue.read(read, text => current() && sendBytes(encodePaste(model, text), true));
   };
 }
