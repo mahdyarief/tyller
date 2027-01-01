@@ -20,6 +20,11 @@ export class PasteQueue {
     if (this.entries.size === MAX_QUEUED_PASTES) {
       const oldest = this.entries.values().next().value;
       if (oldest) {
+        if ([...this.entries].some(item => item.dependent)) {
+          this.cancel();
+          entry.cancel();
+          return;
+        }
         this.entries.delete(oldest);
         oldest.cancel();
       }
@@ -27,10 +32,10 @@ export class PasteQueue {
     this.entries.add(entry);
   }
 
-  after(deliver: () => void): void {
+  after(deliver: () => void, dependent = true): void {
     if (!this.size) { deliver(); return; }
     if (this.size >= MAX_QUEUED_PASTES) { this.cancel(); return; }
-    this.add({ deliver, cancel: () => {} });
+    this.add({ deliver, dependent, cancel: () => {} });
   }
 
   /** Queues a clipboard read; `deliver` gets null when it is cancelled or times out. */
@@ -62,13 +67,14 @@ export class PasteQueue {
     const finish = (text: string | null) => {
       clearTimeout(timer);
       if (this.entries.has(entry)) entry.deliver = () => {
-        if (text === null && imageReads.has(read)) this.cancel();
+        if (text === null && (imageReads.has(read) || [...this.entries].some(item => item.dependent)))
+          this.cancel();
         deliver(text);
       };
       this.drain();
     };
     void Promise.race([read, deadline])
-      .catch(() => "")
+      .catch(() => imageReads.has(read) ? null : "")
       .then(finish);
   }
 

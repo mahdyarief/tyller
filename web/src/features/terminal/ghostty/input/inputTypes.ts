@@ -14,6 +14,7 @@ export type InputSource =
   | "paste";
 
 export type QueuedPaste = {
+  readonly dependent?: boolean;
   readonly cancel: () => void;
   deliver?: () => void | Promise<void>;
 };
@@ -48,7 +49,7 @@ export type GhosttyInputControllerOptions = {
   /** Tyller: save a clipboard image where the terminal's programs can read it. */
   readonly onPasteImage?: (text: Promise<string | null>, file?: Blob) => Promise<string | null>;
   /** The active application shares this desktop clipboard. */
-  readonly agentActive?: () => boolean;
+  readonly acceptsClipboardImage?: () => boolean;
 };
 
 /** What an editing command that reaches the input element means to the PTY. */

@@ -38,7 +38,7 @@ export class ClipboardPasteKey {
     if (event.repeat && this.waiting.has(code)) return;
     const textRead = readTerminalClipboard();
     // Only plain Ctrl+V can be forwarded to a local clipboard consumer.
-    const native = route.forwardKeyWhenEmpty && this.options.agentActive?.();
+    const native = route.forwardKeyWhenEmpty && this.options.acceptsClipboardImage?.();
     const read =
       !native && this.options.onPasteImage
         ? this.options.onPasteImage(textRead)

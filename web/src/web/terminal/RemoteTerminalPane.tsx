@@ -70,6 +70,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
     pasteDevice,
     copyWithFeedback,
     sendKey,
+    interrupt,
     sendChar,
     sendBytes,
   } = createPaneInput(pane);
@@ -286,13 +287,16 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
             if (model) sendBytes(encodePaste(model, text), true);
           }}
           onInterrupt={() => {
-            sendBytes(Uint8Array.of(3));
+            interrupt();
             setMods(NO_MODS);
           }}
           mods={mods()}
           onMods={setMods}
           keysOnly={props.app}
-          onPaste={() => void pasteDevice()}
+          onPaste={() => {
+            pasteDevice(undefined, mods().shift);
+            setMods(NO_MODS);
+          }}
           onCopy={() => void copyWithFeedback()}
         />
       </Show>

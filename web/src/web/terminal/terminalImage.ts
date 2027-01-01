@@ -48,9 +48,7 @@ export function createDevicePaste(
   queue: OrderedInput,
 ) {
   const { props, refs } = pane;
-  let revision = 0;
   const reset = () => {
-    revision++;
     queue.cancel();
   };
   const outside = (event: FocusEvent) => {
@@ -78,17 +76,17 @@ export function createDevicePaste(
     reset,
   );
 
-  return (file?: Blob) => {
+  return (file?: Blob, imageOnly = false) => {
     const { ptyId, session, documentNonce, app } = props;
     const model = refs.modelRef;
-    const start = revision;
+    const start = queue.generation;
     const blocks = () =>
       props.leafId == null ? undefined : ghosttyBlocks(props.leafId);
     const prompt = () =>
       blocks()?.getMode() === "prompt" ? blocks()?.paste : null;
     const editor = prompt();
     const current = () =>
-      start === revision &&
+      (editor != null || start === queue.generation) &&
       prompt() === editor &&
       model === refs.modelRef &&
       props.ptyId === ptyId &&
@@ -103,7 +101,7 @@ export function createDevicePaste(
     const read = async () => {
       let content: string | Blob;
       try {
-        content = file ?? (await deviceClipboard());
+        content = file ?? (await deviceClipboard(imageOnly));
       } catch {
         toast.info("Use the keyboard or a long press to paste");
         return null;
@@ -125,4 +123,22 @@ export function createDevicePaste(
     }
     queue.read(read, text => current() && sendBytes(encodePaste(model, text), true));
   };
+}
+
+
+export function promptKey(pane: PaneState, key: string, mods: {ctrl: boolean; shift:boolean; alt:boolean}) {
+  const leaf = pane.props.leafId;
+  if (leaf == null || !pane.props.typing || pane.refs.hidden || pane.props.focused === false) return false;
+  const blocks = ghosttyBlocks(leaf);
+  if (blocks?.getMode() !== "prompt") return false;
+  if (key === "Space" && !mods.ctrl && !mods.alt) {
+    blocks.paste?.(" ", "type");
+    return true;
+  }
+  const event = new KeyboardEvent("keydown", {
+    key, code:key === "c" ? "KeyC" : key, ctrlKey:mods.ctrl, shiftKey:mods.shift, altKey:mods.alt,
+    cancelable:true,
+  });
+  blocks.keyDown?.(event);
+  return true;
 }

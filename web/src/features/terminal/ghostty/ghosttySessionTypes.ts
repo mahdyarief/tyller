@@ -122,6 +122,8 @@ export type GhosttySessionServices = {
   openPty: ReturnType<typeof createPtyBridge>;
   isAgentActive(ptyId: number): boolean;
   localClipboard?: boolean;
+  /** Confirmed by the PTY adapter, never inferred from activity. */
+  acceptsClipboardImage?(ptyId: number): boolean;
   pasteImage(id: number, file?: Blob): Promise<string | null>;
   activateLink(
     link: TerminalLinkHit,

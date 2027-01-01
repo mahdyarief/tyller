@@ -30,7 +30,7 @@ function harness(
   onPaste?: () => boolean,
   selection = "selected text",
   isWindows = true,
-  image?: {agentActive: () => boolean; onPasteImage: () => Promise<string | null>},
+  image?: {acceptsClipboardImage: () => boolean; onPasteImage: () => Promise<string | null>},
 ) {
   const input = new FakeTextArea();
   const onData = vi.fn<(bytes: Uint8Array) => void>();
@@ -147,7 +147,7 @@ describe("Ctrl+V forwarded as a key when the clipboard has no text", () => {
 
   it.each([true, false])("forwards Ctrl+V only to a local clipboard consumer (%s)", async native => {
     const onPasteImage = vi.fn(async () => "'/tmp/image.png' ");
-    const { controller, pressPaste, sent } = harness(0, undefined, undefined, "", true, {agentActive: () => native, onPasteImage});
+    const { controller, pressPaste, sent } = harness(0, undefined, undefined, "", true, {acceptsClipboardImage: () => native, onPasteImage});
     pressPaste().resolve("");
     await settle();
     expect(sent()).toEqual([native ? "\x16" : "'/tmp/image.png' "]);

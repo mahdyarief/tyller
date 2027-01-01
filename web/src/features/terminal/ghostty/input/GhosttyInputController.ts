@@ -277,7 +277,7 @@ export class GhosttyInputController {
         );
         return;
       case "key": {
-        if (this.pastes.size && !event.ctrlKey) {
+        if (this.pastes.size && (!event.ctrlKey || event.key === "Enter")) {
           consume(event);
           const { key, utf8 } = route;
           this.pastes.after(() => {
@@ -314,7 +314,8 @@ export class GhosttyInputController {
     if (event.key === this.lastData) this.lastData = "";
     this.pasteKey.released(event);
     this.keys.handleKeyUp(event);
-    if (this.pastes.size) this.pastes.after(() => this.keys.handleKeyUp(event));
+    if (this.pastes.size && this.keyContext.kittyFlags())
+      this.pastes.after(() => this.keys.handleKeyUp(event), false);
   };
 
   private readonly handleTextInput = (event: InputEvent): void => {
@@ -443,7 +444,7 @@ export class GhosttyInputController {
     this.lastSource = source;
     this.lastDataAt = now;
     if (editableText && this.options.onText?.(data)) return;
-    if (source !== "paste" && this.pastes.size && (editableText || source === "keydown")) {
+    if (source !== "paste" && this.pastes.size) {
       this.pastes.after(() => this.sendText(data, source, scrollToBottom, keyed));
       return;
     }

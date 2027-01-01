@@ -1,9 +1,12 @@
-export async function deviceClipboard(): Promise<string | Blob> {
+export async function deviceClipboard(imageOnly = false): Promise<string | Blob> {
   const clipboard = navigator.clipboard;
-  if (!clipboard?.read) return clipboard.readText();
+  if (!clipboard?.read) {
+    if (imageOnly) throw Error("Clipboard image access is unavailable");
+    return clipboard.readText();
+  }
   const items = await clipboard.read();
   const text = items.find((item) => item.types.includes("text/plain"));
-  if (text) {
+  if (!imageOnly && text) {
     const value = await (await text.getType("text/plain")).text();
     if (value) return value;
   }

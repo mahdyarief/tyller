@@ -53,8 +53,8 @@ export function createGhosttyInput(
     nativePaste: () =>
       isRemoteWorkspace() &&
       session.services.getPreferences().terminalPasteWithoutPrompt,
-    agentActive: () => Boolean(session.services.localClipboard && session.pty &&
-      session.services.isAgentActive(session.pty.id)),
+    acceptsClipboardImage: () => Boolean(session.services.localClipboard && session.pty &&
+      session.services.acceptsClipboardImage?.(session.pty.id)),
     onPasteImage: (text, file) => readSessionPaste(session, text, file),
     getSelection: () => surface.getSelection(),
     onCopy: (clear) => {

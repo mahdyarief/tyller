@@ -8,8 +8,8 @@ import {
 } from "@/features/terminal/ghostty/input/keyRouting";
 import {
   type MousePoint,
-  tapReports,
   TerminalMouse,
+  tapReports,
   wheelReports,
 } from "@/features/terminal/ghostty/input/TerminalMouse";
 import {
@@ -36,7 +36,7 @@ import {
 } from "./namedKey";
 import type { PaneState } from "./paneState";
 import { attachSoftKeyboard } from "./softKeyboard";
-import { createDevicePaste } from "./terminalImage";
+import { createDevicePaste, promptKey } from "./terminalImage";
 import { isAwayFromBottom } from "./view";
 
 /** The key events an input method owns are the same as on the desktop. */
@@ -103,8 +103,8 @@ export function createPaneInput(pane: PaneState) {
     const bytes = encodeKeydown(model, event, mods(), data => { key = data; });
     if (!bytes) return;
     event.preventDefault();
-    if (event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey &&
-        event.key.toLowerCase() === "c") queue.cancel();
+    if ((bytes.length === 1 && bytes[0] === 3) || (event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey &&
+        event.key.toLowerCase() === "c")) queue.cancel();
     setMods(NO_MODS);
     refs.softKeyboard?.reset();
     queue.after(() => {
@@ -123,7 +123,7 @@ export function createPaneInput(pane: PaneState) {
   const handleKeyUp = (event: KeyboardEvent) => {
     if (pasteKey?.code === event.code) pasteKey = null;
     if (pressed.has(event.code)) release(event.code, event);
-    if (queue.pending) queue.after(() => {
+    if (queue.pending && refs.modelRef?.kittyKeyboardFlags()) queue.after(() => {
       release(event.code, event);
       return true;
     });
@@ -200,7 +200,7 @@ export function createPaneInput(pane: PaneState) {
 
   const sendKey = (code: RowKeyCode) => {
     const model = refs.modelRef;
-    if (model) sendBytes(encodeRowKey(model, code, mods()));
+    if (model && !promptKey(pane,code,mods())) sendBytes(encodeRowKey(model, code, mods()));
     setMods(NO_MODS);
   };
   const sendChar = (char: string) => {
@@ -236,7 +236,7 @@ export function createPaneInput(pane: PaneState) {
     }, true);
     el.addEventListener("pointermove", event => {
       if (event.pointerId !== pointer && event.buttons) return;
-      if (!pointer && !refs.modelRef?.mode(1003)) return;
+      if (pointer === undefined && !refs.modelRef?.mode(1003)) return;
       tracked(event)?.move(event);
     }, true);
     el.addEventListener("pointerup", event => {
@@ -436,6 +436,9 @@ export function createPaneInput(pane: PaneState) {
     pasteDevice,
     copyWithFeedback,
     sendKey,
+    interrupt: () => {
+      if (!promptKey(pane,"c",{...NO_MODS,ctrl:true})) sendBytes(Uint8Array.of(3));
+    },
     sendChar,
     sendBytes,
   };

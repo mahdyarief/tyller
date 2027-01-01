@@ -1,4 +1,5 @@
 import { getRemoteContext } from "@/core/remoteWorkspace";
+import { remoteViewers } from "@/core/terminalControl";
 import { leafAt } from "@/core/terminalSurfaceTarget";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
@@ -178,10 +179,10 @@ export function interruptRemoteCommand(leafId: number): void {
 export function remotePromptTarget(leaf: number) {
   const target = leaves.get(leaf);
   const context = getRemoteContext();
-  if (!target?.session || !context?.grant.input || target.session !== context.session.id ||
+  if (!target?.session || remoteViewers.has(target.ptyId) || !context?.grant.input || target.session !== context.session.id ||
       target.documentNonce !== context.documentNonce) return;
   const { session, ptyId, documentNonce } = target;
-  const current = () => leaves.get(leaf) === target && getRemoteContext() === context &&
+  const current = () => !remoteViewers.has(ptyId) && leaves.get(leaf) === target && getRemoteContext() === context &&
     context.grant.input && context.session.id === session && context.documentNonce === documentNonce;
   return {
     current,

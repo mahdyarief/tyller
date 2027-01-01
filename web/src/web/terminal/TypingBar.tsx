@@ -101,13 +101,13 @@ export function TypingBar(props: {
           {/* Ctrl+V in a shell is a literal-next key, not paste. */}
           <button
             type="button"
-            title="Paste (Ctrl+V)"
+            title={props.mods.shift ? "Paste image" : "Paste (Ctrl+V)"}
             class={keyClass(false)}
             onPointerDown={(event) => event.preventDefault()}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => props.onPaste?.()}
           >
-            Paste
+            {props.mods.shift ? "Paste image" : "Paste"}
           </button>
           {/* A phone has no Ctrl+C, and a long press only selects a word. */}
           <button

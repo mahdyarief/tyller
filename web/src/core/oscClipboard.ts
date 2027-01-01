@@ -26,11 +26,12 @@ export function parseOsc52Clipboard(data: string): string | null {
  * standard text transfer, committed by the final empty wdata. Never
  * answer queries or claim success on behalf of the native PTY host. */
 export class KittyClipboard {
-  private state: "ground" | "esc" | "osc" | "end" | "skip" | "skipEnd" = "ground";
+  private state: "ground" | "esc" | "osc" | "end" | "skip" | "skipEnd" =
+    "ground";
   private command = "";
   private chunks: string[] | null = null;
   private size = 0;
-  private readonly decoder = new TextDecoder("utf-8", {fatal:true});
+  private readonly decoder = new TextDecoder("utf-8", { fatal: true });
 
   reset() {
     this.state = "ground";
@@ -53,7 +54,8 @@ export class KittyClipboard {
           break;
         case "esc":
           if (byte === 93) this.state = "osc";
-          else if (byte === 80 || byte === 95 || byte === 94 || byte === 88) this.state = "skip";
+          else if (byte === 80 || byte === 95 || byte === 94 || byte === 88)
+            this.state = "skip";
           else if (byte !== 27) this.reset();
           break;
         case "skip":
@@ -69,7 +71,8 @@ export class KittyClipboard {
         case "osc":
           if (byte === 27) this.state = "end";
           else if (byte === 7) this.finish(write);
-          else if (this.command.length < 65536) this.command += String.fromCharCode(byte);
+          else if (this.command.length < 65536)
+            this.command += String.fromCharCode(byte);
           else {
             this.reset();
             this.state = "skip";
@@ -96,14 +99,19 @@ export class KittyClipboard {
       if (!binary) return;
       let text: string;
       try {
-        text = this.decoder.decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
+        text = this.decoder.decode(
+          Uint8Array.from(binary, (c) => c.charCodeAt(0)),
+        );
       } catch {
         return;
       }
       if (text) write(text);
       return;
     }
-    const data = /^5522;type=wdata:mime=(?:dGV4dC9wbGFpbg==|dGV4dC9wbGFpbjtjaGFyc2V0PXV0Zi04);([a-zA-Z0-9+/]+={0,2})$/.exec(command);
+    const data =
+      /^5522;type=wdata:mime=(?:dGV4dC9wbGFpbg==|dGV4dC9wbGFpbjtjaGFyc2V0PXV0Zi04);([a-zA-Z0-9+/]+={0,2})$/.exec(
+        command,
+      );
     if (!data || this.chunks.length >= 4096) {
       this.reset();
       return;

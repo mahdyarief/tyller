@@ -216,7 +216,7 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
     const { view } = handle;
     const deferPaste = (snapshot: PasteSnapshot) => {
       const remote = isRemoteWorkspace();
-      const target = remote && remotePromptTarget(leaf);
+      const target = remote ? remotePromptTarget(leaf) : undefined;
       const revision = pasteRevision;
       const { copiedLines } = handle;
       const insert = (text: string) => {
@@ -226,7 +226,7 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
           props.focused &&
           view.hasFocus &&
           revision === pasteRevision &&
-          (!remote || (target && target.current()))
+          (!remote || target?.current())
         ) {
           view.dispatch(shellPasteChange(view.state, text, copiedLines), {
             userEvent: "input.paste",
@@ -289,7 +289,7 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
         const file = eventImage(event.clipboardData);
         const remote = isRemoteWorkspace();
         if (!file && !(remote && fallback)) return;
-        const target = remote && remotePromptTarget(leaf);
+        const target = remote ? remotePromptTarget(leaf) : undefined;
         const read = async () => {
           if (!target) return null;
           try {
