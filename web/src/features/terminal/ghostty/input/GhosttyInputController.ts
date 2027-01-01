@@ -7,6 +7,7 @@ import {
   terminalPasteSnapshot,
 } from "@/features/terminal/lib/terminalClipboard";
 import type { Key } from "@tyller/ghostty-core/protocol";
+import { eventImage } from "../../lib/eventImage";
 import { ClipboardPasteKey } from "./ClipboardPasteKey";
 import {
   BEFORE_INPUT_BYTES,
@@ -67,7 +68,6 @@ export class GhosttyInputController {
       this.pastes,
       this.keys,
       this.deliverPaste,
-      (text) => this.paste(text),
     );
     this.wheel = new WheelInput(
       options,
@@ -351,6 +351,12 @@ export class GhosttyInputController {
         ? event.clipboardData?.getData("text/plain")
         : (event.data ?? event.dataTransfer?.getData("text/plain")),
     );
+    const file = eventImage("clipboardData" in event ? event.clipboardData : event.dataTransfer);
+    if (file && typeof text === "string" && this.options.onPasteImage) {
+      consume(event);
+      this.paste(this.options.onPasteImage(Promise.resolve(""), file));
+      return;
+    }
     if (!text) return;
     consume(event);
     this.paste(text);

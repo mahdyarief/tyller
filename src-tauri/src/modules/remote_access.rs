@@ -226,6 +226,19 @@ impl AccessProvider for SolidAccess {
         Ok(self.cached_snapshot(scope)?.0)
     }
 
+    fn image_target(&self, scope: &AccessScope, id: u32) -> Option<(WorkspaceEnv, String)> {
+        let snapshot = self.snapshot(scope).ok()?;
+        let tab = snapshot
+            .tabs
+            .iter()
+            .find(|entry| entry.tab.panes.iter().any(|pane| pane.pty_id == Some(id)))?;
+        let (_, env) = self
+            .workspace_service()
+            .space_root_env(tab.tab.space_id.as_deref()?)?;
+        let session = self.app.state::<PtyState>().session_handle(id)?;
+        Some((env, session.shell_program.clone()))
+    }
+
     fn authorize_pty(&self, scope: &AccessScope, pty_id: u32) -> Result<(), AccessError> {
         let snapshot = self.snapshot(scope)?;
         let listed_leaf = snapshot

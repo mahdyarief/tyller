@@ -1,7 +1,4 @@
-import {
-  type PasteSnapshot,
-  readTerminalClipboard,
-} from "@/features/terminal/lib/terminalClipboard";
+import { readTerminalClipboard } from "@/features/terminal/lib/terminalClipboard";
 import { Key, KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 import type { GhosttyInputControllerOptions } from "./inputTypes";
 import type { KeyReporter } from "./KeyReporter";
@@ -30,7 +27,6 @@ export class ClipboardPasteKey {
     private readonly pastes: PasteQueue,
     private readonly keys: KeyReporter,
     private readonly deliver: (text: string) => void,
-    private readonly paste: (text: PasteSnapshot) => void,
   ) {}
 
   press(
@@ -40,7 +36,13 @@ export class ClipboardPasteKey {
     const { code } = event;
     // A repeat must not replace the pending press that the next keyup releases.
     if (event.repeat && this.waiting.has(code)) return;
-    const read = readTerminalClipboard();
+    const textRead = readTerminalClipboard();
+    // Only plain Ctrl+V can be forwarded to a local clipboard consumer.
+    const native = route.forwardKeyWhenEmpty && this.options.agentActive?.();
+    const read =
+      !native && this.options.onPasteImage
+        ? this.options.onPasteImage(textRead)
+        : textRead;
     if (this.options.onPaste?.(read)) return;
     const { model } = this.options;
     const flags = this.kittyFlags();
@@ -57,7 +59,6 @@ export class ClipboardPasteKey {
         this.deliver(text);
         return;
       }
-      if (this.pasteImage(event)) return;
       if (data && model.nativeInput) this.sendNative(code, data, waiting);
       else if (data && encoded && encoded.byteLength > 0)
         this.sendEncoded(code, data, encoded, flags, waiting);
@@ -79,28 +80,6 @@ export class ClipboardPasteKey {
   dispose(): void {
     this.disposed = true;
     this.waiting.clear();
-  }
-
-  /** Tyller image paste: save a clipboard image unless an agent reads it itself. */
-  private pasteImage(event: KeyboardEvent): boolean {
-    if (
-      this.options.agentActive?.() ||
-      !this.options.onPasteImage ||
-      !("clipboardData" in event) ||
-      ![...((event as ClipboardEvent).clipboardData?.items ?? [])].some(
-        (item) => item.type.startsWith("image/"),
-      )
-    )
-      return false;
-    const image = this.options.onPasteImage();
-    if (!image) return false;
-    void image.then(
-      (pasted) => {
-        if (pasted && !this.disposed) this.paste(pasted);
-      },
-      () => {},
-    );
-    return true;
   }
 
   private sendNative(

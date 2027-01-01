@@ -46,8 +46,8 @@ export type GhosttyInputControllerOptions = {
   /** Browser remote mode: let the browser's own paste event deliver the text. */
   readonly nativePaste?: () => boolean;
   /** Tyller: save a clipboard image where the terminal's programs can read it. */
-  readonly onPasteImage?: () => Promise<string | null>;
-  /** Tyller: an AI agent runs in this terminal and reads the clipboard image itself. */
+  readonly onPasteImage?: (text: Promise<string | null>, file?: Blob) => Promise<string | null>;
+  /** The active application shares this desktop clipboard. */
   readonly agentActive?: () => boolean;
 };
 

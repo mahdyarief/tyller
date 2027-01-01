@@ -372,6 +372,7 @@ async fn post(deps: &Deps, request: Request<ReqBody>, path: &str) -> Response<Bo
         "/api/app/session" => super::app::invoke::handle_session(deps, request).await,
         "/api/app/invoke" => super::app::invoke::handle_invoke(deps, request).await,
         _ => match pty_route(path) {
+            Some((id, "image")) => pty_image(deps, request, id).await,
             Some((id, "input")) => pty_input(deps, request, id).await,
             Some((id, "resize")) => pty_resize(deps, request, id).await,
             _ => secure(text(StatusCode::NOT_FOUND, "Not found.")),

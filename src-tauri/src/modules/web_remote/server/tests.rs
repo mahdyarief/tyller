@@ -1318,6 +1318,19 @@ fn input_needs_the_grant_and_arrives_in_order() {
     assert!(deps.documents.bind(&doc, &info.id, epoch0));
     let doc_hdr = ("x-tyller-document", doc.as_str());
 
+    let upload = post(
+        port,
+        &host,
+        "/api/pty/7/image",
+        &[
+            ("Cookie", &format!("tyller_remote={token}")),
+            ("x-tyller-session", "page"),
+            doc_hdr,
+        ],
+        "image",
+    );
+    assert!(upload.starts_with("HTTP/1.1 403"), "{upload}");
+
     let refused = post(
         port,
         &host,

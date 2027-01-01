@@ -1,7 +1,7 @@
 //! An image on the clipboard pasted into a terminal: saved as a PNG where the
 //! terminal's programs can read it, and its path is what gets pasted.
 //!
-//! - this machine: `%TEMP%\tyller-image` (`$TMPDIR/tyller-image`);
+//! - this machine: the user's cache directory under `tyller-image`;
 //! - WSL: the same file, by its `/mnt/<drive>/...` path;
 //! - a server: uploaded to `~/.cache/tyller-image` there.
 //!
@@ -45,7 +45,11 @@ fn clipboard_png(app: &AppHandle) -> Result<Option<Vec<u8>>, String> {
 }
 
 pub(crate) fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
-    let expected = width as usize * height as usize * 4;
+    let pixels = width
+        .checked_mul(height)
+        .filter(|&n| n <= 16_777_216)
+        .ok_or("Paste an image up to 16 megapixels.")?;
+    let expected = pixels as usize * 4;
     if width == 0 || height == 0 || rgba.len() != expected {
         return Err("The clipboard's image could not be read.".into());
     }
@@ -164,7 +168,42 @@ pub(crate) fn save_on_server(
     save(&*backend_for(workspace), &dir, '/', png, now).map_err(|e| e.to_string())
 }
 
+/// Decode and re-encode device data. Never persist metadata or trailing bytes.
+pub(crate) fn save_device_png(workspace: &WorkspaceEnv, bytes: &[u8]) -> Result<String, String> {
+    let png = clean_png(bytes).ok_or("Use a valid static PNG up to 20 MiB and 16 megapixels.")?;
+    save_for(workspace, &png).map_err(|_| "Could not save the image in this workspace.".into())
+}
+
+fn clean_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() > MAX_PNG_BYTES {
+        return None;
+    }
+    let mut decoder = png::Decoder::new(bytes);
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let info = reader.info();
+    if info.animation_control.is_some() || info.width.checked_mul(info.height)? > 16_777_216 {
+        return None;
+    }
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut pixels).ok()?;
+    reader.finish().ok()?;
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, frame.width, frame.height);
+    encoder.set_color(frame.color_type);
+    encoder.set_depth(frame.bit_depth);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().ok()?;
+    writer
+        .write_image_data(&pixels[..frame.buffer_size()])
+        .ok()?;
+    writer.finish().ok()?;
+    (out.len() <= MAX_PNG_BYTES).then_some(out)
+}
+
 fn save_for(workspace: &WorkspaceEnv, png: &[u8]) -> Result<String, String> {
+    static SAVES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = SAVES.lock().map_err(|_| "Image storage unavailable.")?;
     let now = now_ms();
     match workspace {
         WorkspaceEnv::Ssh { host } => {
@@ -175,7 +214,21 @@ fn save_for(workspace: &WorkspaceEnv, png: &[u8]) -> Result<String, String> {
             save_on_server(workspace, &home, png, now)
         }
         _ => {
-            let dir = std::env::temp_dir().join(FOLDER);
+            let dir = dirs::cache_dir()
+                .ok_or("No user cache directory.")?
+                .join(FOLDER);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(&dir)
+                    .map_err(|e| e.to_string())?;
+            }
+            if dir.is_symlink() {
+                return Err("Invalid image folder.".into());
+            }
             let dir = dir.to_string_lossy().into_owned();
             let sep = std::path::MAIN_SEPARATOR;
             let path = save(&*backend_for(&WorkspaceEnv::Local), &dir, sep, png, now)
@@ -186,6 +239,27 @@ fn save_for(workspace: &WorkspaceEnv, png: &[u8]) -> Result<String, String> {
             Ok(path)
         }
     }
+}
+
+/// Native paste events already own immutable bytes. Do not re-read a
+/// potentially different clipboard when the menu closes.
+#[tauri::command]
+pub async fn pty_save_image(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    use crate::modules::ipc_body::{bytes_of, JSON_FALLBACK_MAX_BYTES};
+    let frame = bytes_of(
+        request.body(),
+        MAX_PNG_BYTES + 1024,
+        JSON_FALLBACK_MAX_BYTES,
+    )?;
+    let end = frame
+        .iter()
+        .take(1024)
+        .position(|&b| b == b'\n')
+        .ok_or("Missing image destination.")?;
+    let env: WorkspaceEnv =
+        serde_json::from_slice(&frame[..end]).map_err(|_| "Invalid image destination.")?;
+    let bytes = frame[end + 1..].to_vec();
+    crate::modules::fs::blocking(move || save_device_png(&env, &bytes)).await
 }
 
 /// The path to paste for the clipboard's image, saved where the terminal's
@@ -211,6 +285,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn device_images_are_decoded_and_bounded() {
+        let png = encode_png(&[1, 2, 3, 255], 1, 1).unwrap();
+        assert_eq!(clean_png(&png).unwrap(), png);
+        assert!(clean_png(&png[..png.len() / 2]).is_none());
+        assert!(clean_png(b"not an image").is_none());
+        assert!(clean_png(&vec![0; MAX_PNG_BYTES + 1]).is_none());
+    }
+
+    #[test]
     fn names_sort_by_time_and_say_when() {
         // 2026-11-24 15:30:12.042 UTC
         assert_eq!(
@@ -227,6 +310,7 @@ mod tests {
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert!(encode_png(&[0; 7], 2, 1).is_err());
         assert!(encode_png(&[], 0, 0).is_err());
+        assert!(encode_png(&[], u32::MAX, u32::MAX).is_err());
     }
 
     #[test]

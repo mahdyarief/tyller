@@ -60,6 +60,8 @@ impl RelayHost for MockHost {
 
 #[test]
 fn every_web_command_is_relayed_or_excepted() {
+    assert!(!RELAY_ALLOWLIST.contains(&"pty_paste_image"));
+    assert_eq!(policy::class("pty_paste_image"), Some(CommandClass::Native));
     fn next_invoke(s: &str) -> Option<usize> {
         let a = s.find("invoke");
         let b = s.find("INVOKE");
@@ -179,6 +181,9 @@ fn every_web_command_is_relayed_or_excepted() {
         "remote_relay_push",
         // Binary-only framing decoded into the scoped coordinator_chat action.
         "coordinator_add_image",
+        // Only the desktop reads the host clipboard.
+        "pty_paste_image",
+        "pty_save_image",
         "pty_write",
         "bench_config",
         "bench_exit",

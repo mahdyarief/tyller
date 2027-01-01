@@ -20,6 +20,7 @@ import {
   ghosttyCwdForLeaf,
   ghosttySelectionForLeaf,
   interruptGhosttySession,
+  promptImage,
   queuePromptPaste,
   submitToGhosttySession,
 } from "@/features/terminal/ghostty/ghosttySession";
@@ -36,6 +37,7 @@ import {
 import { toast } from "@/ui/toast";
 import {
   interruptRemoteCommand,
+  remotePromptImage,
   submitRemoteCommand,
 } from "@/web/terminal/remoteFileDrop";
 import { runScopeHandlers } from "@codemirror/view";
@@ -46,6 +48,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
+import { eventImage } from "./lib/eventImage";
 import { createTerminalVisualSettings } from "./terminalSettings";
 
 const COMMAND_LIMIT = 2000;
@@ -195,7 +198,7 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
     const deferPaste = (snapshot: PasteSnapshot) => {
       const revision = pasteRevision;
       const { copiedLines } = handle;
-      return queuePromptPaste(leaf, snapshot, (text) => {
+      const insert = (text: string) => {
         if (
           available &&
           prompt() &&
@@ -207,7 +210,12 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
             userEvent: "input.paste",
             scrollIntoView: true,
           });
-      });
+      };
+      if (isRemoteWorkspace() && typeof snapshot !== "string") {
+        void snapshot.then(text => { if (text) insert(text); });
+        return true;
+      }
+      return queuePromptPaste(leaf, snapshot, insert);
     };
     // The terminal input can own focus after a context click. Transfer it
     // when the user asks to paste, never when a delayed clipboard read ends.
@@ -248,6 +256,14 @@ function ShellEditor(props: PromptProps & { mode: BlockMode }) {
       const snapshot = terminalPasteSnapshot(
         event.clipboardData?.getData("text/plain"),
       );
+      const file = eventImage(event.clipboardData);
+      if (file && typeof snapshot === "string") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const read = isRemoteWorkspace() ? remotePromptImage(leaf, file) : promptImage(leaf, file);
+        if (read) deferPaste(read);
+        return;
+      }
       if (snapshot && deferPaste(snapshot)) event.preventDefault();
     };
     const blur = () => {

@@ -30,6 +30,7 @@ function harness(
   onPaste?: () => boolean,
   selection = "selected text",
   isWindows = true,
+  image?: {agentActive: () => boolean; onPasteImage: () => Promise<string | null>},
 ) {
   const input = new FakeTextArea();
   const onData = vi.fn<(bytes: Uint8Array) => void>();
@@ -78,6 +79,7 @@ function harness(
     onCopy,
     isMac: false,
     isWindows,
+    ...image,
   });
   const key = (
     type: "keydown" | "keyup",
@@ -120,6 +122,16 @@ describe("Ctrl+V forwarded as a key when the clipboard has no text", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it.each([true, false])("forwards Ctrl+V only to a local clipboard consumer (%s)", async native => {
+    const onPasteImage = vi.fn(async () => "'/tmp/image.png' ");
+    const { controller, pressPaste, sent } = harness(0, undefined, undefined, "", true, {agentActive: () => native, onPasteImage});
+    pressPaste().resolve("");
+    await settle();
+    expect(sent()).toEqual([native ? "\x16" : "'/tmp/image.png' "]);
+    expect(onPasteImage).toHaveBeenCalledTimes(native ? 0 : 1);
+    controller.dispose();
   });
 
   it.each([

@@ -100,6 +100,13 @@ pub trait AccessProvider: Send + Sync {
         None
     }
     fn snapshot(&self, scope: &AccessScope) -> Result<TabSnapshot, AccessError>;
+    fn image_target(
+        &self,
+        _scope: &AccessScope,
+        _id: u32,
+    ) -> Option<(crate::modules::workspace::WorkspaceEnv, String)> {
+        None
+    }
     fn authorize_pty(&self, scope: &AccessScope, pty_id: u32) -> Result<(), AccessError>;
     /// Tab mutation route-through: I performs the action after scope and
     /// stamp comparison. `Ok(Some(tab_id))` for `new`, `Ok(None)` for close.

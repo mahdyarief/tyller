@@ -180,6 +180,7 @@ vi.mock("@/features/terminal/ghostty/gpu/textContrast", () => ({
 }));
 
 const apiMock = vi.hoisted(() => ({
+  uploadTerminalImage: vi.fn(async () => ({path: "/tmp/a b.png", shell:"bash"})),
   sendResize: vi.fn(async () => undefined),
   sendInput: vi.fn(async () => undefined),
   documentQuery: () => "?document=n1",
@@ -1220,6 +1221,35 @@ describe("RemoteTerminal text selection", () => {
     press(input, "c");
     await vi.waitFor(() => expect(apiMock.sendInput).toHaveBeenCalledTimes(1));
     expect(setData).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it.each(["live", "changed", "invalid"] as const)("routes one device image to its original pane (%s)", async (scenario) => {
+    setup();
+    stubBrowser();
+    const [active, focus] = createSignal(true);
+    const view = render(() => <RemoteTerminal ptyId={7} app typing focused={active()} session="s" documentNonce="d" />);
+    const input = await ready(view);
+    const image = new File(["bytes"], "test", {type: scenario === "invalid" ? "image/svg+xml" : "image/png"});
+    const event = new Event("paste", { bubbles:true, cancelable:true });
+    Object.assign(event, {clipboardData: {getData: () => "", files:[image]}});
+    const upload = apiMock.uploadTerminalImage.mockClear();
+    let finish = () => {};
+    if (scenario !== "invalid") upload.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({path:"/tmp/a b.png", shell:"bash"});
+    }));
+    press(input, "v");
+    input.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    if (scenario !== "invalid") {
+      await vi.waitFor(() => expect(upload).toHaveBeenCalledExactlyOnceWith(7, image, "d", "s"));
+      if (scenario === "changed") focus(false);
+      finish();
+    } else expect(upload).not.toHaveBeenCalled();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    if (scenario === "live") {
+      expect(apiMock.sendInput).toHaveBeenCalledExactlyOnceWith(7, new TextEncoder().encode("'/tmp/a b.png' "), "d", "s");
+    } else expect(apiMock.sendInput).not.toHaveBeenCalled();
     view.unmount();
   });
 

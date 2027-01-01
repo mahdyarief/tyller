@@ -4,7 +4,10 @@ import {
   type WorkspaceEnv,
   type WorkspaceView_Serialize,
 } from "@/core/commands";
+import { imageFrame } from "@/core/imageFrame";
 import { ptyLifecycle, type WorkspaceProjection } from "@/core/ptyLifecycle";
+import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { shellDialect } from "@/core/shellQuote";
 import { useTopic } from "@/core/state";
 import type { BeginEditorNavigation } from "@/features/panes";
 import {
@@ -12,9 +15,11 @@ import {
   type PtyColors,
 } from "@/features/terminal/lib/ptyBridge";
 import { toast } from "@/ui/toast";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { untrack } from "solid-js";
+import { devicePng } from "./lib/deviceImage";
+import { pasteClipboardImage } from "./lib/pasteImage";
 import { useTerminalAgents } from "./terminalAgents";
 import {
   createTerminalSettings,
@@ -130,9 +135,24 @@ export function useTerminalSessionServices(
       openPty,
       isAgentActive: (ptyId: number) =>
         untrack(() => agents()?.[ptyId]?.activity != null),
-      // Native `pty_paste_image` for the captured owner env (the pane's
-      // admitted workspace). Resolves the quoted path or null.
-      pasteImage: () => commands.ptyPasteImage({ ...env }),
+      localClipboard: isTauri() && !isRemoteWorkspace() && env.kind === "local",
+      pasteImage: async (id: number, file?: Blob) => {
+        if (!isTauri() || isRemoteWorkspace()) return null;
+        try {
+          const frame = file && await imageFrame(env, await devicePng(file));
+          const value = await pasteClipboardImage(
+            () => frame ? invoke<string>("pty_save_image", frame) : commands.ptyPasteImage({ ...env }),
+            async () => shellDialect(await commands.ptySessionShell(id)) ??
+              (env.kind !== "local" ? "posix" : null),
+            (error) => { throw error; },
+          );
+          if (file && !value) throw Error("Could not read the clipboard image.");
+          return value ?? "";
+        } catch (error) {
+          toast.error("Could not paste image", { description: String(error) });
+          return null;
+        }
+      },
       activateLink: (
         hit: import("@/features/terminal/ghostty/core/terminalLinks").TerminalLinkHit,
         context: {

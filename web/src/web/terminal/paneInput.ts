@@ -20,6 +20,7 @@ import {
   wheelRoute,
   wheelUnits,
 } from "@/features/terminal/ghostty/input/terminalWheel";
+import { eventImage } from "@/features/terminal/lib/eventImage";
 import { toast } from "@/ui/toast";
 import { createEffect } from "solid-js";
 import { sendInput } from "../api";
@@ -32,6 +33,7 @@ import {
 } from "./namedKey";
 import type { PaneState } from "./paneState";
 import { attachSoftKeyboard } from "./softKeyboard";
+import { createDevicePaste } from "./terminalImage";
 import { isAwayFromBottom } from "./view";
 
 /** The key events an input method owns are the same as on the desktop. */
@@ -105,7 +107,7 @@ export function createPaneInput(pane: PaneState) {
       return;
     }
     if (clipboard === "paste") {
-      if (event.ctrlKey && !event.shiftKey) pasteKey = event;
+      if (event.ctrlKey) pasteKey = event;
       return;
     }
     const model = refs.modelRef;
@@ -161,13 +163,30 @@ export function createPaneInput(pane: PaneState) {
     });
   };
 
+  const pasteDevice = createDevicePaste(pane, sendBytes);
+
   const handlePaste = (event: ClipboardEvent) => {
     const model = refs.modelRef;
     const text = event.clipboardData?.getData("text") ?? "";
     const key = pasteKey;
     pasteKey = null;
     if (!props.typing || !model) return;
+    const image = eventImage(event.clipboardData);
+    if (image) {
+      event.preventDefault();
+      void pasteDevice(image);
+      return;
+    }
     if (!text) {
+      // Chromium strips files from a plain-text paste (Ctrl+Shift+V).
+      // Only ask for clipboard access when that gesture produced no text.
+      if (key?.shiftKey) {
+        if (props.app && event.isTrusted && typeof navigator.clipboard?.read === "function") {
+          event.preventDefault();
+          void pasteDevice();
+        }
+        return;
+      }
       const bytes = key && encodeKeydown(model, key);
       if (!bytes) return;
       event.preventDefault();
@@ -290,6 +309,7 @@ export function createPaneInput(pane: PaneState) {
     attachInput,
     handleKeyDown,
     handlePaste,
+    pasteDevice,
     copyWithFeedback,
     sendKey,
     sendChar,

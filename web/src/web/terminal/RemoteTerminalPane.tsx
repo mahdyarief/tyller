@@ -1,5 +1,4 @@
 import { IconButton } from "@/ui/icon-button";
-import { toast } from "@/ui/toast";
 import { Copy01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, Show } from "solid-js";
 import { encodePaste } from "./input";
@@ -67,6 +66,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
     attachInput,
     handleKeyDown,
     handlePaste,
+    pasteDevice,
     copyWithFeedback,
     sendKey,
     sendChar,
@@ -285,23 +285,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
           mods={mods()}
           onMods={setMods}
           keysOnly={props.app}
-          onPaste={async () => {
-            const clipboard = navigator.clipboard as Clipboard | undefined;
-            if (!clipboard?.readText) {
-              toast.info("Use the keyboard or a long press to paste");
-              return;
-            }
-            let text = "";
-            try {
-              text = await clipboard.readText();
-            } catch {
-              toast.info("Use the keyboard or a long press to paste");
-              return;
-            }
-            const model = refs.modelRef;
-            if (!text) toast.info("Nothing to paste");
-            else if (model) sendBytes(encodePaste(model, text), true);
-          }}
+          onPaste={() => void pasteDevice()}
           onCopy={() => void copyWithFeedback()}
         />
       </Show>

@@ -132,7 +132,6 @@ pub(crate) const RELAY_ALLOWLIST: &[&str] = &[
     "pty_list_shells",
     "pty_open",
     "pty_open_view",
-    "pty_paste_image",
     "pty_reconcile",
     "pty_resize",
     "pty_session_shell",

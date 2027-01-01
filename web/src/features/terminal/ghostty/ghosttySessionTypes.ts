@@ -121,7 +121,8 @@ export type GhosttySessionServices = {
   showCopyFailure(): void;
   openPty: ReturnType<typeof createPtyBridge>;
   isAgentActive(ptyId: number): boolean;
-  pasteImage(): Promise<string | null>;
+  localClipboard?: boolean;
+  pasteImage(id: number, file?: Blob): Promise<string | null>;
   activateLink(
     link: TerminalLinkHit,
     context: {

@@ -395,3 +395,57 @@ pub(super) async fn pty_resize(deps: &Deps, request: Request<ReqBody>, id: u32) 
         }
     }
 }
+
+/// Stage a device image only. The caller still has to paste through normal
+/// input (including the control lease) after checking the pane is current.
+pub(super) async fn pty_image(deps: &Deps, request: Request<ReqBody>, id: u32) -> Response<Body> {
+    use crate::modules::pty::paste_image::{save_device_png, MAX_PNG_BYTES};
+    let Some(caller) = caller(deps, request.headers()) else {
+        return secure(text(StatusCode::UNAUTHORIZED, "Pair this device first."));
+    };
+    let scope = scope_from(deps, &caller, request.headers());
+    if !caller.grant.input || !caller.grant.app || scope.session_id.is_empty() {
+        return secure(text(
+            StatusCode::FORBIDDEN,
+            "Terminal input access required.",
+        ));
+    }
+    if let Some(response) = check_document(deps, &caller, &scope) {
+        return response;
+    }
+    let missing = || secure(text(StatusCode::NOT_FOUND, "Terminal unavailable."));
+    if deps.access.authorize_pty(&scope, id).is_err() {
+        return missing();
+    }
+    let generation = || deps.sessions.terminal(id)?.generation();
+    let Some(pin) = generation() else {
+        return missing();
+    };
+    if !super::super::app::audit::admits(deps.rate_limit.as_deref(), &caller.id, "pty_image") {
+        return secure(text(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many image uploads.",
+        ));
+    }
+    let bytes = match read_body(request, MAX_PNG_BYTES).await {
+        Ok(bytes) => bytes,
+        Err(response) => return *response,
+    };
+    if let Some(response) = check_document(deps, &caller, &scope) {
+        return response;
+    }
+    let Some((env, shell)) = deps.access.image_target(&scope, id) else {
+        return missing();
+    };
+    if deps.access.authorize_pty(&scope, id).is_err() || generation() != Some(pin) {
+        return missing();
+    }
+    match crate::modules::fs::blocking(move || save_device_png(&env, &bytes)).await {
+        Ok(path) if generation() == Some(pin) => secure(json(
+            StatusCode::OK,
+            &serde_json::json!({"path": path, "shell": shell}),
+        )),
+        Ok(_) => missing(),
+        Err(error) => secure(text(StatusCode::BAD_REQUEST, &error)),
+    }
+}

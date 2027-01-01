@@ -5,6 +5,9 @@ import {
   type QueuedPaste,
 } from "./inputTypes";
 
+// A workspace upload (especially SSH) can outlive the clipboard deadline.
+export const imageReads = new WeakSet<Promise<string | null>>();
+
 /** Pastes in the order they were asked for, however long each clipboard read takes. */
 export class PasteQueue {
   private readonly entries = new Set<QueuedPaste>();
@@ -35,8 +38,11 @@ export class PasteQueue {
     });
     // A native copy may spend its first deadline reading the selection.
     // Allow a separate bounded interval for the clipboard write to finish.
-    const timer = setTimeout(
-      expire,
+    let timer = setTimeout(
+      () => {
+        if (imageReads.has(read)) timer = setTimeout(expire, 60_000);
+        else expire();
+      },
       pendingNativeWrite ? 2 * PASTE_READ_TIMEOUT_MS : PASTE_READ_TIMEOUT_MS,
     );
     const entry: QueuedPaste = {

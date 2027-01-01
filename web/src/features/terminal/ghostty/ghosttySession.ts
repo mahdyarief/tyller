@@ -3,7 +3,7 @@ import { disposeGhosttyBlocks, ghosttyBlocks } from "@/features/terminal/ghostty
 import { initializeSessionGeneration as startSessionInitialization } from "@/features/terminal/ghostty/sessionInitialization";
 import { forgetLeafPresentation, setLeafPresentation } from "@/features/terminal/lib/ptyPresentation";
 import type { PasteSnapshot } from "../lib/terminalClipboard";
-import { focusSessionSurface } from "./ghosttySessionInput";
+import { focusSessionSurface, readSessionPaste } from "./ghosttySessionInput";
 import {
   applyThemeToSession,
   attachGhosttySurface,
@@ -123,6 +123,7 @@ function updatePresentation(
   focused: boolean,
 ) {
   const { leafId } = session;
+  if (session.focused && (!visible || !focused)) session.input?.cancelPendingPastes();
   session.visible = visible;
   session.focused = focused;
   if (!visible || !focused) session.cancelFocusRetry?.();
@@ -249,6 +250,11 @@ export function clearGhosttySession(leafId: number): boolean {
   session.model.clear();
   focusGhosttySession(leafId);
   return true;
+}
+
+export function promptImage(leafId: number, file: Blob) {
+  const session = sessions.get(leafId);
+  return session && readSessionPaste(session, Promise.resolve(""), file);
 }
 
 export function queuePromptPaste(

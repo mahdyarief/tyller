@@ -64,9 +64,10 @@ pub fn run() {
     let invoke_handler = command_bindings().invoke_handler();
     #[cfg(feature = "bench")]
     let bench_handler = bench_bindings().invoke_handler();
-    // Keep raw IPC bodies, headers, responses and channels on their existing handlers.
+    // Raw IPC bypasses generated bindings.
     let raw_handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         pty::pty_write,
+        pty::paste_image::pty_save_image,
         modules::workspace_state::coordinator_bot::coordinator_add_image,
         lsp::lsp_spawn,
         modules::web_remote::remote_devices_inventory,
@@ -109,9 +110,7 @@ pub fn run() {
         .on_menu_event(app_menu::handle_event);
     builder
         .plugin(tauri_plugin_process::init())
-        // Skip restoring VISIBLE — frontend calls window.show() after first
-        // paint so the user never sees a transparent window-shadow flash on
-        // Windows/Linux.
+        // Show after first paint to avoid a window-shadow flash on Windows/Linux.
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
@@ -290,6 +289,7 @@ pub fn run() {
             match invoke.message.command() {
                 "lsp_spawn"
                 | "pty_write"
+                | "pty_save_image"
                 | "coordinator_add_image"
                 | "remote_devices_inventory"
                 | "remote_device_set_spaces"

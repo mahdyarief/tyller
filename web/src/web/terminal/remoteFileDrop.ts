@@ -1,3 +1,4 @@
+import { getRemoteContext } from "@/core/remoteWorkspace";
 import { leafAt } from "@/core/terminalSurfaceTarget";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
@@ -9,6 +10,7 @@ import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
 import { toast } from "@/ui/toast";
 import { createSignal } from "solid-js";
 import { sendInput } from "../api";
+import { terminalImage } from "./terminalImage";
 
 type RemotePty = {
   ptyId: number;
@@ -170,4 +172,13 @@ export function interruptRemoteCommand(leafId: number): void {
   ).catch((error: unknown) => {
     toast.error(String(error));
   });
+}
+
+export function remotePromptImage(leaf: number, file: Blob) {
+  const target = leaves.get(leaf);
+  const context = getRemoteContext();
+  if (!target?.session || !context?.grant.input || target.session !== context.session.id ||
+      target.documentNonce !== context.documentNonce) return;
+  return terminalImage(file, target.ptyId, target.documentNonce, target.session,
+    () => leaves.get(leaf) === target && getRemoteContext() === context);
 }
