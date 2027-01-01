@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         # macOS machines are scarce, so pull requests skip them.
-        os: ${{ fromJSON('["windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -174,23 +174,13 @@ jobs:
       fail-fast: false
       matrix:
         # macOS machines are scarce, so pull requests skip them.
-        os: ${{ fromJSON('["windows-latest", "macos-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]' || '["windows-latest", "macos-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Probe Python and temporary paths
-        if: runner.os == 'macOS'
-        run: |
-          show='import json,os,sys;print(sys.executable,sys.version_info[:3],json.dumps(dict(os.environ)))'
-          for n in 1 2 3; do time env -i /usr/bin/python3 -I -c "$show"; done
-          printf '#!/usr/bin/python3 -I\n%s\n' "$show" > "$TMPDIR/probe"
-          chmod 700 "$TMPDIR/probe"
-          for n in 1 2; do time env -i "$TMPDIR/probe"; done
-          echo "$TMPDIR"; ls -ld /var; cd "$TMPDIR" && pwd -P
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
