@@ -251,7 +251,7 @@ export const commands = {
 	gitPanelSnapshot: (cwd: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitPanelSnapshot_Serialize>("git_panel_snapshot", { cwd, workspace }, options),
 	gitStatus: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitStatusSnapshot_Serialize>("git_status", { repoRoot, workspace }, options),
 	gitDiff: (repoRoot: string, path: string | null, staged: boolean, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffResult>("git_diff", { repoRoot, path, staged, workspace }, options),
-	gitDiffContent: (repoRoot: string, path: string, staged: boolean, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult>("git_diff_content", { repoRoot, path, staged, originalPath, workspace }, options),
+	gitDiffContent: (repoRoot: string, path: string, staged: boolean, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult_Serialize>("git_diff_content", { repoRoot, path, staged, originalPath, workspace }, options),
 	gitStage: (repoRoot: string, paths: string[], workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage", { repoRoot, paths, workspace }, options),
 	gitUnstage: (repoRoot: string, paths: string[], workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_unstage", { repoRoot, paths, workspace }, options),
 	gitDiscard: (repoRoot: string, entries: DiscardEntry[], workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_discard", { repoRoot, entries, workspace }, options),
@@ -264,7 +264,7 @@ export const commands = {
 	gitLog: (repoRoot: string, limit: number | null, beforeSha: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitLogEntry[]>("git_log", { repoRoot, limit, beforeSha, workspace }, options),
 	gitShowCommit: (repoRoot: string, sha: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffResult>("git_show_commit", { repoRoot, sha, workspace }, options),
 	gitCommitFiles: (repoRoot: string, sha: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitCommitFileChange_Serialize[]>("git_commit_files", { repoRoot, sha, workspace }, options),
-	gitCommitFileDiff: (repoRoot: string, sha: string, path: string, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult>("git_commit_file_diff", { repoRoot, sha, path, originalPath, workspace }, options),
+	gitCommitFileDiff: (repoRoot: string, sha: string, path: string, originalPath: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitDiffContentResult_Serialize>("git_commit_file_diff", { repoRoot, sha, path, originalPath, workspace }, options),
 	gitRemoteUrl: (repoRoot: string, name: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("git_remote_url", { repoRoot, name, workspace }, options),
 	gitListBranches: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<GitBranchListResult_Serialize>("git_list_branches", { repoRoot, workspace }, options),
 	gitCheckoutBranch: (repoRoot: string, branch: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_checkout_branch", { repoRoot, branch, workspace }, options),
@@ -1877,12 +1877,16 @@ export type FilePatch_Deserialize = {
 	path: string,
 	hunks: DiffHunk_Deserialize[],
 	truncated: boolean,
+	/**  Both sides of a changed picture, when one file was asked for. */
+	images?: ImageSides_Deserialize | null,
 };
 
 export type FilePatch_Serialize = {
 	path: string,
 	hunks: DiffHunk_Serialize[],
 	truncated: boolean,
+	/**  Both sides of a changed picture, when one file was asked for. */
+	images?: ImageSides_Serialize | null,
 };
 
 export type FileRequest = FileRequest_Serialize | FileRequest_Deserialize;
@@ -2102,12 +2106,26 @@ export type GitCommitResult = {
 	summary: string,
 };
 
-export type GitDiffContentResult = {
+export type GitDiffContentResult = GitDiffContentResult_Serialize | GitDiffContentResult_Deserialize;
+
+export type GitDiffContentResult_Deserialize = {
 	originalContent: string,
 	modifiedContent: string,
 	isBinary: boolean,
 	fallbackPatch: string,
 	truncated: boolean,
+	/**  Both sides of a changed picture. */
+	images?: ImageSides_Deserialize | null,
+};
+
+export type GitDiffContentResult_Serialize = {
+	originalContent: string,
+	modifiedContent: string,
+	isBinary: boolean,
+	fallbackPatch: string,
+	truncated: boolean,
+	/**  Both sides of a changed picture. */
+	images?: ImageSides_Serialize | null,
 };
 
 export type GitDiffMode = "-" | "+";
@@ -2696,6 +2714,25 @@ export type HunkSelection_Serialize = {
 	 *  takes the whole hunk.
 	 */
 	lines: number[] | null,
+};
+
+/**  A side is missing where the file was added or deleted. */
+export type ImageSides = ImageSides_Serialize | ImageSides_Deserialize;
+
+/**  A side is missing where the file was added or deleted. */
+export type ImageSides_Deserialize = {
+	/**  `data:` addresses. */
+	before?: string | null,
+	after?: string | null,
+	tooLarge: boolean,
+};
+
+/**  A side is missing where the file was added or deleted. */
+export type ImageSides_Serialize = {
+	/**  `data:` addresses. */
+	before: string | null,
+	after: string | null,
+	tooLarge: boolean,
 };
 
 export type ImageSupport = "unsupported" | "unknown" | "supported";

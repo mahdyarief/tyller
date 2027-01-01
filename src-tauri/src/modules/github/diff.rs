@@ -85,6 +85,7 @@ fn entry(summary: DiffFileSummary, parsed: ParsedFileDiff) -> (PageFile, FilePat
         path: summary.path.clone(),
         hunks,
         truncated: parsed.incomplete || capped,
+        images: None,
     };
     let file = PageFile {
         summary,

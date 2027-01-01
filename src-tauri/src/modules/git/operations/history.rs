@@ -406,6 +406,16 @@ pub fn commit_file_diff(
 
     let is_binary =
         matches!(original, TextSource::Binary) || matches!(modified, TextSource::Binary);
+    let images = if is_binary {
+        image_sides(
+            &repo_root,
+            &rel,
+            Source::Object(format!("{sha}^:{original_rel}")),
+            Source::Object(format!("{sha}:{rel}")),
+        )?
+    } else {
+        None
+    };
 
     Ok(GitDiffContentResult {
         original_content: original.into_text(),
@@ -413,5 +423,6 @@ pub fn commit_file_diff(
         is_binary,
         fallback_patch: patch_text,
         truncated: patch_output.truncated,
+        images,
     })
 }

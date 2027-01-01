@@ -7,28 +7,24 @@ use std::ffi::OsString;
 
 use serde::{Deserialize, Serialize};
 
-use super::diff::{
-    cap_lines, header_paths, parse_unified, review_listing, DiffFileSummary, DiffHunk,
-    ParsedFileDiff,
-};
+use super::diff::{review_listing, DiffFileSummary};
 use super::errors::{GitError, Result};
 use super::plumbing::{
     empty_tree, open_worktree, os_args, resolve_commit_opt, run, run_ok, stdout_text,
 };
 use super::process::{ensure_success, run_git_capped};
-use super::review::{
-    diff_command, head_or_empty, merge_base_of, DiffSide, ResolvedScope, MAX_DIFF_LINES,
-};
+use super::review::{diff_command, head_or_empty, merge_base_of, DiffSide, ResolvedScope};
 use super::turn_marks::{self, freeze, Book, Freeze, GaveUp, LeftOut, Limits, Snap, LIMITS};
 use super::types::DEFAULT_TIMEOUT_SECS;
 use super::utils::ResolvedGitDirectory;
 use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
 
+mod files;
+pub use files::{files, FilePatch, FileRequest};
+
 pub type ObjectId = String;
 
 const SUMMARY_CAP_BYTES: usize = 8 * 1024 * 1024;
-const PATCH_CAP_BYTES: usize = 8 * 1024 * 1024;
-const MAX_FILES_PER_READ: usize = 200;
 
 /// Reading may take a little more than a mark that nobody waits for.
 const PAGE_LIMITS: Limits = Limits {
@@ -380,106 +376,6 @@ pub fn page(
         left_out,
     };
     Ok((page, book))
-}
-
-#[derive(Debug, Clone, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct FileRequest {
-    pub path: String,
-    pub old_path: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct FilePatch {
-    pub path: String,
-    pub hunks: Vec<DiffHunk>,
-    pub truncated: bool,
-}
-
-fn section_name(section: &ParsedFileDiff) -> Option<String> {
-    let (old, new) = header_paths(&section.header);
-    new.or(old)
-}
-
-fn patches(
-    repo: &ResolvedGitDirectory,
-    from: &str,
-    to: &str,
-    files: &[(String, Option<String>)],
-    spacing: bool,
-) -> Result<Vec<FilePatch>> {
-    let mut specs: Vec<String> = Vec::new();
-    for (path, old) in files {
-        specs.push(path.clone());
-        specs.extend(old.clone());
-    }
-    let output = run_git_capped(
-        &repo.workspace,
-        Some(&repo.git_path),
-        patch_command(from, to, &specs, spacing),
-        DEFAULT_TIMEOUT_SECS,
-        PATCH_CAP_BYTES,
-    )?;
-    if output.timed_out {
-        return Err(GitError::TimedOut("git diff"));
-    }
-    if output.truncated && files.len() > 1 {
-        let (left, right) = files.split_at(files.len() / 2);
-        let mut found = patches(repo, from, to, left, spacing)?;
-        found.extend(patches(repo, from, to, right, spacing)?);
-        return Ok(found);
-    }
-    if !output.truncated {
-        ensure_success(&output, "git diff failed")?;
-    }
-    let mut found: HashMap<String, (Vec<DiffHunk>, bool)> = HashMap::new();
-    for section in parse_unified(&output.stdout) {
-        if let Some(name) = section_name(&section) {
-            let (hunks, cut) = found.entry(name).or_default();
-            hunks.extend(section.hunks);
-            *cut |= section.incomplete;
-        }
-    }
-    Ok(files
-        .iter()
-        .map(|(path, _)| {
-            let (mut hunks, cut) = found.remove(path).unwrap_or_default();
-            let capped = cap_lines(&mut hunks, MAX_DIFF_LINES);
-            FilePatch {
-                path: path.clone(),
-                hunks,
-                truncated: cut || capped || output.truncated,
-            }
-        })
-        .collect())
-}
-
-pub fn files(
-    registry: &WorkspaceRegistry,
-    root: &str,
-    from: &str,
-    to: &str,
-    wanted: &[FileRequest],
-    spacing: bool,
-) -> Result<Vec<FilePatch>> {
-    let repo = open_worktree(registry, root, &WorkspaceEnv::Local)?;
-    let from = object(&repo, from)?;
-    let to = object(&repo, to)?;
-    let wanted: Vec<(String, Option<String>)> = wanted
-        .iter()
-        .take(MAX_FILES_PER_READ)
-        .map(|file| (file.path.clone(), file.old_path.clone()))
-        .filter(|(path, old)| {
-            // Only names inside the two objects, and never read from the disk.
-            let sound = |p: &str| !p.is_empty() && !p.contains('\0');
-            sound(path) && old.as_deref().is_none_or(sound)
-        })
-        .collect();
-    if wanted.is_empty() {
-        return Ok(Vec::new());
-    }
-    patches(&repo, &from, &to, &wanted, spacing)
 }
 
 pub fn mark_reviewed(

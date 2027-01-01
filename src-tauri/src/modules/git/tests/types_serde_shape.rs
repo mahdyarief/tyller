@@ -94,6 +94,7 @@ fn diff_content_result_keys_stay_camel_case() {
         is_binary: false,
         fallback_patch: "".into(),
         truncated: true,
+        images: None,
     };
     let json = serde_json::to_value(&diff).unwrap();
     for key in [
@@ -102,6 +103,7 @@ fn diff_content_result_keys_stay_camel_case() {
         "isBinary",
         "fallbackPatch",
         "truncated",
+        "images",
     ] {
         assert!(json.get(key).is_some(), "missing key {key}");
     }

@@ -6,8 +6,10 @@ import {
 } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import { useCoarsePointer } from "@/core/useNarrowViewport";
+import { ImageDiff } from "@/features/git-diff/ImageDiff";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { ScrollArea } from "@/ui/scroll-area";
 import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
@@ -88,6 +90,8 @@ export function FileDiff(
     };
   });
   const rows = createMemo(() => diffRows(patch()?.hunks ?? []));
+  const images = () =>
+    props.file.symlink || props.file.submodule ? undefined : patch()?.images;
   const noText = () => {
     const { binary, submodule, symlink } = props.file;
     if (submodule) return "A submodule changed.";
@@ -206,13 +210,24 @@ export function FileDiff(
         <Show
           when={rows().length}
           fallback={
-            <p class="p-4 text-center text-xs text-muted-foreground">
-              {patch()?.truncated
-                ? "GitHub did not include this patch."
-                : patch()
-                  ? noText()
-                  : "Loading changes…"}
-            </p>
+            <Show
+              when={images()}
+              fallback={
+                <p class="p-4 text-center text-xs text-muted-foreground">
+                  {patch()?.truncated
+                    ? "GitHub did not include this patch."
+                    : patch()
+                      ? noText()
+                      : "Loading changes…"}
+                </p>
+              }
+            >
+              {(sides) => (
+                <ScrollArea class="min-h-0 flex-1">
+                  <ImageDiff images={sides()} path={props.file.path} />
+                </ScrollArea>
+              )}
+            </Show>
           }
         >
           <VirtualList

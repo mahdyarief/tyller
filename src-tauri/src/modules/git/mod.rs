@@ -12,6 +12,7 @@ mod feedback_tests;
 mod followup_tests;
 #[cfg(test)]
 mod hardening_tests;
+pub mod images;
 pub mod operations;
 pub mod parser;
 pub mod patch;
