@@ -34,7 +34,7 @@ export default function CleanupDialog(props: {
       title="Clean up finished tasks"
       description="Removes tasks from the list only. Workers, branches, worktrees, pull requests and chat stay."
       onDismiss={() => props.close()}
-      class="gap-4 [font-family:system-ui,sans-serif] sm:max-w-lg"
+      class="gap-4 sm:max-w-lg"
     >
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <span>Finished</span>

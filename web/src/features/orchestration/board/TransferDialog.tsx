@@ -83,7 +83,7 @@ export default function TransferDialog(props: {
     <Dialog
       title="Export or import tasks"
       onDismiss={() => props.close()}
-      class="gap-4 [font-family:system-ui,sans-serif] sm:max-w-lg"
+      class="gap-4 sm:max-w-lg"
     >
       <section aria-label="Export" class="grid min-w-0 gap-2">
         <h3 class="font-semibold">Export</h3>
