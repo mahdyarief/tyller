@@ -5574,7 +5574,7 @@ dependencies = [
 
 [[package]]
 name = "tyller"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5654,7 +5654,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-agent"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "libc",
  "log",
@@ -5670,7 +5670,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-cli"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "dirs 7.0.0",
  "libc",
@@ -5683,7 +5683,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-control-protocol"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5692,7 +5692,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-pty-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "dirs 7.0.0",
  "libc",
@@ -5710,7 +5710,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-remote-protocol"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "libc",
  "proptest",
@@ -5725,7 +5725,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-sdk"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "serde_json",
  "tyller-control-protocol",
@@ -5733,7 +5733,7 @@ dependencies = [
 
 [[package]]
 name = "tyller-state"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "indexmap 2.14.0",
  "log",
@@ -5767,7 +5767,7 @@ version = "0.1.0"
 
 [[package]]
 name = "tyller-workspace-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "globset",
  "grep-regex",
