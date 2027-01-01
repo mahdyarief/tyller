@@ -148,6 +148,7 @@ const fakeTabs = {
   createRemoteTabActions: () => ({
     focusTab: helpers.focusTab,
     closeTab: vi.fn(),
+    run: vi.fn(async () => true),
     newTab: vi.fn(),
     switchSpace: vi.fn(),
     allowInput: () => true,
