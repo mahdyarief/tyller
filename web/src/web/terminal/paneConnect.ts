@@ -1,3 +1,4 @@
+import {KittyClipboard} from "@/core/oscClipboard";
 import { isPrimaryModifierPressed } from "@/core/platform";
 import { subscribeRemoteContext } from "@/core/remoteWorkspace";
 import { remoteViewers } from "@/core/terminalControl";
@@ -8,6 +9,7 @@ import { measureTerminalFont } from "@/features/terminal/ghostty/gpu/terminalVis
 import { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
 import { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import { documentQuery, sendResize } from "../api";
+import {clipboardOffer} from "./clipboardOffer";
 import { RemoteTerminalFeed } from "./feed";
 import {
   createRemoteModel,
@@ -64,9 +66,20 @@ function openStream(
       const core = await loadGhosttyCore();
       if (run.disposed) return;
       let controller: GhosttyBlocks | null = null;
-      run.model = createRemoteModel(core, 80, 24, (event) =>
-        controller?.handle(event, ""),
-      );
+      const {session,documentNonce} = props;
+      const kitty = new KittyClipboard();
+      let receiving = false;
+      let mine = false;
+      const current = () => !!(mine && props.app && props.typing && props.focused &&
+        props.ptyId === ptyId && session && props.session === session &&
+        documentNonce && props.documentNonce === documentNonce && !refs.ended &&
+        !refs.hidden && !run.disposed && !run.exited && !run.replacing &&
+        document.visibilityState !== "hidden");
+      const clipboard = clipboardOffer(current);
+      run.model = createRemoteModel(core, 80, 24, (event) => {
+        controller?.handle(event, "");
+        if (receiving && event.type === "clipboard") clipboard.osc52(event.selection,event.data);
+      });
       if (props.blocks) controller = new GhosttyBlocks(run.model);
       if (props.blocks && props.leafId != null && controller) {
         const state = ensureGhosttyBlocks(props.leafId);
@@ -143,6 +156,8 @@ function openStream(
       // No reply sink: replayed output (and live output) sends no replies.
       run.model.setReplySink(null);
       run.connect = () => {
+        mine = false;
+        kitty.reset();
         stream.setControl("free");
         run.undrawn = false;
         run.drawn = feed.sequence > 0;
@@ -194,6 +209,8 @@ function openStream(
           if (status === "mine") refs.arrived = false;
           if (status === "other") remoteViewers.add(ptyId);
           else remoteViewers.delete(ptyId);
+          mine = status === "mine";
+          if (!mine) kitty.reset();
           stream.setControl(status);
         });
         events.addEventListener("meta", (event) => {
@@ -226,6 +243,7 @@ function openStream(
           if (run.model && run.snapshotFeed) {
             rememberScroll(scrollKey, run.model.scrollPosition(), run.snapshotFeed.sequence);
           }
+          kitty.reset();
           feed.snapshot(msg.lastEventId, msg.data);
           run.snapshotFeed = feed;
           run.replacing = false;
@@ -239,7 +257,13 @@ function openStream(
         events.addEventListener("data", (event) => {
           if (run.disposed) return;
           const msg = event as MessageEvent<string>;
-          feed.data(msg.lastEventId, msg.data);
+          receiving = current();
+          try {
+            if (!receiving) kitty.reset();
+            feed.data(msg.lastEventId, msg.data, receiving ? bytes => kitty.push(bytes,clipboard.offer) : undefined);
+          } finally {
+            receiving = false;
+          }
           schedule();
         });
         events.addEventListener("resize", (event) => {

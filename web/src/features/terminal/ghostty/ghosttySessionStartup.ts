@@ -1,4 +1,5 @@
 import { ensureMonoFontsLoaded } from "@/core/fonts";
+import {KittyClipboard} from "@/core/oscClipboard";
 import type { TerminalCoreKind } from "@/features/terminal/backend/selection";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { loadSessionRenderer } from "@/features/terminal/ghostty/loadSessionRenderer";
@@ -310,6 +311,7 @@ export async function initializeSessionGeneration(
   }
   session.callbacks.onSearchReady?.(surface.searchController());
 
+  const kitty = core === "native" ? null : new KittyClipboard();
   const startCols = model.cols;
   const startRows = model.rows;
   const pty = await session.services.openPty(
@@ -320,6 +322,9 @@ export async function initializeSessionGeneration(
       onData: (bytes) => {
         if (recordOutput()) {
           model.write(bytes);
+          if (session.focused && session.visible)
+            kitty?.push(bytes, value => oscClipboard.enqueue(value));
+          else kitty?.reset();
           ghosttyBlocks(session.leafId)?.changed();
         }
         // Dev-server addresses from live output (row 188). The native
