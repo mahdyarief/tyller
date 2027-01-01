@@ -26,16 +26,18 @@ fn limit_includes_title_and_counts_utf16_like_markmap() {
 #[test]
 fn no_clobber_even_through_links() {
     let d = tempfile::tempdir().unwrap();
-    let root = d.path().to_str().unwrap();
+    // Spaces store a canonical root. On macOS the temporary folder is behind a link.
+    let base = d.path().canonicalize().unwrap();
+    let root = base.to_str().unwrap();
     let map = parse("Hemat Waktu!", "## Ideas\n- A\n  - B").unwrap();
     let name = save(root, &map).unwrap();
     assert_eq!(name, "hemat-waktu.mm.md");
-    let path = d.path().join(name);
+    let path = base.join(name);
     disk::write(&path, "original").unwrap();
-    symlink(&path, d.path().join("hemat-waktu-2.mm.md")).unwrap();
+    symlink(&path, base.join("hemat-waktu-2.mm.md")).unwrap();
     assert_eq!(save(root, &map).unwrap(), "hemat-waktu-3.mm.md");
     assert_eq!(disk::read_to_string(path).unwrap(), "original");
-    let link = d.path().join("alias");
+    let link = base.join("alias");
     symlink(root, &link).unwrap();
     assert!(save(link.to_str().unwrap(), &map).is_err());
     assert_eq!(save("ssh://host", &map).unwrap_err(), FAILED);
@@ -48,7 +50,7 @@ fn live_turn_records_one_openable_map_and_rejects_stale_keys() {
     let key = TurnKey {
         space: SpaceKey {
             id: "test".into(),
-            root: dir.path().to_str().unwrap().into(),
+            root: dir.path().canonicalize().unwrap().to_str().unwrap().into(),
         },
         turn: "first".into(),
         activation: 1,

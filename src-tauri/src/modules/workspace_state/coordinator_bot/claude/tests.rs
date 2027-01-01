@@ -8,8 +8,26 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     process::{Command, Stdio},
+    sync::LazyLock,
     time::{Duration, Instant},
 };
+
+/// What the system itself adds to an empty environment, as JSON. Apple's `/usr/bin/python3`
+/// is a shim that exports SDK paths. Its first start takes seconds, so read this before a
+/// timed step: the limits then measure the session and not the shim.
+pub(super) static CLEAN_ENV: LazyLock<String> = LazyLock::new(|| {
+    let output = Command::new("/usr/bin/python3")
+        .env_clear()
+        .args([
+            "-I",
+            "-c",
+            "import json,os;print(json.dumps(dict(os.environ)))",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+});
 
 const FAKE: &str = r#"#!/usr/bin/python3 -I
 import json,sys,os,time
@@ -23,7 +41,7 @@ settings=json.loads(option('--settings'))
 assert settings['disableAllHooks'] and not settings['autoMemoryEnabled']
 assert len(settings['enabledPlugins'])==7 and not any(settings['enabledPlugins'].values())
 assert option('--model')=='local-model'
-assert set(os.environ)<= {'LC_CTYPE'}
+assert os.environ.items()<= CLEAN_ENV.items()
 assert 'private text' not in str(args)
 os.write(4,b'ping\n')
 assert os.read(3,10)==b'ping\n'
@@ -100,13 +118,14 @@ fn fake(input: &str) -> Box<dyn Stream> {
 fn fixture(input: &str, open: bool) -> Box<dyn Stream> {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("fake");
+    let script = FAKE.replace("CLEAN_ENV", CLEAN_ENV.trim());
     let script = if open {
-        FAKE.replace("2.1.358", "99.0.0").replace(
+        script.replace("2.1.358", "99.0.0").replace(
             "option('--permission-prompts')=='none'",
             "'--permission-prompts' not in args and option('--provider')=='anthropic'",
         )
     } else {
-        FAKE.to_owned()
+        script
     };
     fs::write(&file, script).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
