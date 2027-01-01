@@ -6,6 +6,7 @@ export function createOutput(
   model: NonNullable<PaneState["refs"]["modelRef"]>,
   focus: () => void,
   schedule: () => void,
+  blocks: { navigate(direction: -1 | 1): boolean } | null,
 ) {
   const search = new GhosttySearchController(model, schedule);
   const target: NonNullable<PaneCapabilities["terminal"]["search"]> = {
@@ -19,7 +20,12 @@ export function createOutput(
     findPrevious: (query) => search.findPrevious(query),
     focus,
   };
-  return { model, search, target };
+  const navigateBlocks = blocks
+    ? (direction: -1 | 1) => {
+        if (blocks.navigate(direction)) schedule();
+      }
+    : undefined;
+  return { model, search, target, navigateBlocks };
 }
 
 export type RemoteOutput = ReturnType<typeof createOutput>;

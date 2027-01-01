@@ -1,8 +1,40 @@
 # Tyller Ghostty core lineage
 
-The production core is the maintained adaptation documented in
-`adapted/UPSTREAM.md`. It is built from current pinned Ghostty source and uses
-selected low-level bridge work from Restty. It is the model loaded by the `ghostty-webgl` and `ghostty-webgpu` backends.
+## Runtime selection
+
+Desktop defaults to the native libghostty-vt 1.1.0 model in
+`src-tauri/crates/tyller-vt`. The experimental Adapted setting and supported
+native initialization failures select the pinned SIMD or scalar WebAssembly
+build in [adapted/UPSTREAM.md](adapted/UPSTREAM.md). Both desktop models
+can draw with WebGPU or WebGL. Renderer selection alone does not identify
+the model.
+
+The browser runs an Adapted replica per remote pane. It restores a bounded
+snapshot and then applies live output. Search can only reach text retained
+by that replica. Neither snapshot playback nor local search sends terminal
+replies. The app uses shared font preferences and its own theme. The monitor
+retains its independent font and host palette.
+
+## Shell capabilities
+
+The default shell environment is `TERM=xterm-256color` and
+`COLORTERM=truecolor`. A VT response to XTGETTCAP TN can identify the
+underlying core as `xterm-ghostty` independently of that environment.
+
+To opt in, set `TYLLER_TERMINFO=xterm-ghostty` in the shell host environment
+before launch. Tyller's Bash, Zsh and Fish hooks only replace
+`xterm-256color` when that host's `infocmp xterm-ghostty` succeeds. They
+install no database and do not copy entries or preferences to other hosts.
+The opt-in does not promise every feature of the Ghostty application.
+
+Prompt tracking consumes OSC 133 markers and accepts OSC 7 directory
+metadata between commands. Shells with their own integration, including
+[Nushell](https://www.nushell.sh/book/config_reference.html) with
+`shell_integration.osc133` and `shell_integration.osc7`, can supply these
+directly. Tyller does not inject startup code into unknown shells. Bare
+shells and alternate screens retain ordinary terminal input.
+
+## Compatibility history
 
 The files described below are the first Ghostty WebAssembly integration kept
 temporarily for compatibility tests and source history. They are not imported

@@ -1,6 +1,7 @@
 import { isPrimaryModifierPressed } from "@/core/platform";
 import { subscribeRemoteContext } from "@/core/remoteWorkspace";
 import { remoteViewers } from "@/core/terminalControl";
+import { GhosttySemanticEventRouter } from "@/features/terminal";
 import { deferTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
@@ -66,11 +67,22 @@ function openStream(
       const core = await loadGhosttyCore();
       if (run.disposed) return;
       let controller: GhosttyBlocks | null = null;
+      // Only block metadata consumes OSC 7. It never becomes a link target or workspace path.
+      let cwd = "";
+      const shell = new GhosttySemanticEventRouter({
+        onCwd: (path) => {
+          if (!/\p{Cc}/u.test(path)) cwd = path;
+        },
+      });
       run.model = createRemoteModel(
         core,
         80,
         24,
-        (event) => controller?.handle(event, ""),
+        (event) => {
+          if (!controller) return;
+          if (event.type !== "clipboard") shell.handle(event);
+          controller.handle(event, cwd);
+        },
         props.scrollback,
       );
       if (props.blocks) controller = new GhosttyBlocks(run.model);
@@ -114,7 +126,7 @@ function openStream(
       if (!initial) return;
       refs.modelRef = run.model;
       if (props.app && props.onOutput) {
-        run.output = createOutput(run.model, activate, schedule);
+        run.output = createOutput(run.model, activate, schedule, controller);
         props.onOutput(run.output);
       }
       run.selectionController = new TerminalSelectionController({
@@ -270,6 +282,8 @@ function openStream(
             );
           }
           activity?.reset();
+          shell.reset();
+          cwd = "";
           feed.snapshot(msg.lastEventId, msg.data);
           seen = Math.max(seen, feed.sequence);
           run.snapshotFeed = feed;

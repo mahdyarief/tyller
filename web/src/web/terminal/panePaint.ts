@@ -58,10 +58,12 @@ export function createPaint(stream: PaneStream) {
       model: run.model,
       damage: changed ? { kind: "full" } : damage,
       // Before the first snapshot this only warms the renderer up.
-      cursorVisible: run.snapshotFeed !== undefined && (blink?.cursorVisible ?? true),
+      cursorVisible:
+        run.snapshotFeed !== undefined && (blink?.cursorVisible ?? true),
       textBlinkVisible: true,
       selection: run.selectionController?.normalizedBounds() ?? null,
-      searchMatchAt: (row, column) => run.output?.search.matchAt(row, column) ?? 0,
+      searchMatchAt: (row, column) =>
+        run.output?.search.matchAt(row, column) ?? 0,
     });
     if (run.undrawn) {
       run.undrawn = false;
@@ -80,10 +82,20 @@ export function createPaint(stream: PaneStream) {
     if (refs.viewport && refs.cellWidth) {
       const scale = fitScale();
       if (changed && run.output?.search.snapshot().query) {
-        const match = run.model.searchViewportMatches().find((span) => span.selected);
+        const match = run.model
+          .searchViewportMatches()
+          .find((span) => span.selected);
         if (match) {
-          refs.viewport.scrollLeft = Math.max(0, match.startColumn * refs.cellWidth * scale - refs.viewport.clientWidth / 2);
-          refs.viewport.scrollTop = Math.max(0, match.row * refs.cellHeight * scale - refs.viewport.clientHeight / 2);
+          refs.viewport.scrollLeft = Math.max(
+            0,
+            match.startColumn * refs.cellWidth * scale -
+              refs.viewport.clientWidth / 2,
+          );
+          refs.viewport.scrollTop = Math.max(
+            0,
+            match.row * refs.cellHeight * scale -
+              refs.viewport.clientHeight / 2,
+          );
         }
       }
       const target = followCursorScrollLeft(
@@ -98,14 +110,23 @@ export function createPaint(stream: PaneStream) {
     if (!run.frame && !run.disposed) run.frame = requestAnimationFrame(paint);
   };
   const state = {
-    get focused() { return props.focused !== false; },
-    get showing() { return !refs.hidden && !run.disposed; },
-    get documentSuspended() { return document.hidden; },
+    get focused() {
+      return props.focused !== false;
+    },
+    get showing() {
+      return !refs.hidden && !run.disposed;
+    },
+    get documentSuspended() {
+      return document.hidden;
+    },
     windowFocused: document.hasFocus(),
   };
-  const blink = props.app ? new SurfaceBlink(state, false, true, schedule) : null;
+  const blink = props.app
+    ? new SurfaceBlink(state, false, true, schedule)
+    : null;
   if (blink) {
-    const sync = () => blink.handleWindowFocus(document.hasFocus() && !document.hidden);
+    const sync = () =>
+      blink.handleWindowFocus(document.hasFocus() && !document.hidden);
     window.addEventListener("focus", sync);
     window.addEventListener("blur", sync);
     document.addEventListener("visibilitychange", sync);
@@ -119,7 +140,12 @@ export function createPaint(stream: PaneStream) {
   refs.redraw = schedule;
   const profile = (): WebGlRendererProfile | null =>
     run.m
-      ? { metrics: run.m, theme: run.theme, scale: run.m.scale, contrast: NO_TEXT_CONTRAST }
+      ? {
+          metrics: run.m,
+          theme: run.theme,
+          scale: run.m.scale,
+          contrast: NO_TEXT_CONTRAST,
+        }
       : null;
   const failed = (error: Error) => {
     if (run.disposed) return;

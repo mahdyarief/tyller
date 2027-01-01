@@ -9,6 +9,12 @@
 # ...) cannot break it; the user's files are sourced outside of it.
 
 {
+  # Opt in only on the shell host that actually has the requested entry.
+  if [ "${TYLLER_TERMINFO-}" = xterm-ghostty ] && [ "${TERM-}" = xterm-256color ] &&
+     command infocmp xterm-ghostty >/dev/null 2>&1; then
+    export TERM=xterm-ghostty
+  fi
+
   # Tyller's directory is still ZDOTDIR here (see zshenv.zsh). /etc/zshrc on
   # macOS derives HISTFILE from it, so move that to the user's directory.
   _tyller_zdotdir="${ZDOTDIR-}"

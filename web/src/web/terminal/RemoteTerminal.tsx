@@ -90,6 +90,10 @@ export function RemoteTerminalView(props: {
       get search() {
         return current()?.target;
       },
+      get navigateBlocks() {
+        return current()?.navigateBlocks;
+      },
+      scrollToBottom: () => current()?.model.scrollToBottom(),
       focus: () => current()?.target.focus(),
     }),
   );

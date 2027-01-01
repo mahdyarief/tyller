@@ -1,3 +1,4 @@
+export { GhosttySemanticEventRouter } from "./ghostty/core/GhosttySemanticEventRouter";
 export { SurfaceBlink } from "./ghostty/gpu/SurfaceBlink";
 export { GhosttySearchController } from "./ghostty/search/GhosttySearchController";
 export {
